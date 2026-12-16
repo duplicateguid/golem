@@ -28,3 +28,17 @@ dependencies:
   - name: some-other-dependency2
     version: 2.3.4
     repository: https://some-helm-repo/helm/
+---
+# ok: missing-dependencies-in-helm-v3-chart
+name: fake-library-chart
+version: 1.0.0
+apiVersion: v2
+type: library
+description: Only provides templates
+---
+# ruleid: missing-dependencies-in-helm-v3-chart
+name: fake-application-chart
+version: 1.0.0
+apiVersion: v2
+type: application
+description: Does nothing

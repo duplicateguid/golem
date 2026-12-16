@@ -1,0 +1,12 @@
+global:
+  namespace: consumer-ns
+  registry: registry.example.com
+images:
+  main:
+    image: team/app
+  sidecar:
+    image: team/sidecar
+    registry: other.example.com
+    tag: "2.0.0"
+    digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    pullPolicy: Always

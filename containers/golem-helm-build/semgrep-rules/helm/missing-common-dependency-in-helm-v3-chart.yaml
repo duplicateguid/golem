@@ -4,8 +4,8 @@ rules:
       - yaml
     severity: INFO
     message: >
-      Helm v3 charts should include the helm-common dependency,
-      since that is used to template the versions/tags in a consistent manner
+      Helm v3 charts should include the golem-common library chart dependency,
+      since its golem.* templates render the versions/tags in a consistent manner
     patterns:
       - pattern-inside: |
           dependencies:
@@ -13,7 +13,7 @@ rules:
       - pattern-not-inside: |
           dependencies:
             ...
-            - name: helm-common
+            - name: golem-common
               ...
             ...
     metadata:

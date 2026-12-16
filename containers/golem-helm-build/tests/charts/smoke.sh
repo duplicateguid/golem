@@ -8,6 +8,7 @@
 #   4. subchart Chart.yaml versions are restored, even when packaging fails
 #   5. a failing `helm dependency update` restores every set-aside dependency archive byte-for-byte and
 #      leaves no tmpcharts* or backup residue (table of scenarios in a temporary directory)
+#   6. `validate` passes on a repo whose charts are all library charts (nothing is templated)
 # Only file:// dependencies are used, so no network access is needed.
 
 set -euo pipefail
@@ -142,5 +143,11 @@ for scenario in "${deps_scenarios[@]}"; do
   [ -z "$(find "$work" -name 'tmpcharts*' -print -quit)" ] || fail "$name: tmpcharts residue left behind"
   [ -z "$(find "$scratch" -mindepth 1 -print -quit)" ] || fail "$name: backup residue left behind"
 done
+
+echo "== 6. validate a repo whose charts are all libraries"
+find "$REPO" -mindepth 1 -delete
+mkdir -p "$REPO/charts"
+cp -r "$FIXTURE/libs/smoke-lib" "$REPO/charts/"
+task validate
 
 echo "Smoke test passed"

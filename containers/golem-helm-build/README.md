@@ -105,9 +105,10 @@ The container uses organized Semgrep rules categorized by scope:
 - **`helm/` rules**: Chart-specific validations
   - Helm v3 compatibility checks
   - Template syntax and best practices
-  - Chart metadata validation
+  - Chart metadata validation, including a missing `dependencies` list (library charts are exempt)
   - Hardcoded namespace detection
-  - Invalid image/version templates
+  - Invalid image/version templates: images must use `golem.image.v1`, pull policies `golem.imagepullpolicy.v1`/`v2` or `.Values.images.<name>.pullPolicy`. The image rule checks `image:` keys at the start of a line (optionally as a list item) or in a flow mapping (after `{` or `,`), with the value on the same line or indented on the next one, so comments and keys such as `example.com/image` are not flagged. A next line starting with `{{-` is not treated as the value
+  - Missing `golem-common` dependency: these `golem.*` templates come from the `golem-common` library chart in [`charts/golem-common`](../../charts/golem-common/README.md)
 
 - **`k8s/` rules**: Kubernetes resource validations
   - Resource metadata requirements
@@ -171,7 +172,7 @@ The container uses organized Semgrep rules categorized by scope:
    - Dependency preparation (`deps.sh`) for every chart and subchart: removes leftover `tmpcharts*` working directories and sets aside the existing archives of declared dependencies in a temporary backup outside the chart, then runs `helm dependency update`. If any update fails, the newly downloaded archives are removed and the set-aside archives are restored, so a failed run never loses valid archives from the checkout; the backup is deleted only after the parent chart's update succeeds. Vendored archives that are not declared dependencies are left untouched
    - Helm lint validation for standalone charts and individual subcharts
    - For parent charts with embedded subcharts, parent-level `helm lint` is skipped (because Helm rejects undeclared `charts/` entries); the parent is instead validated via `helm template` rendering
-   - Template rendering checks (`helm template --include-crds`)
+   - Template rendering checks (`helm template --include-crds`), skipped for library charts (`type: library` in `Chart.yaml`) because Helm cannot template them; they are still linted and scanned
 
 4. **Kubernetes Resource Analysis**:
    - Kubeconform schema validation on templated resources
@@ -211,7 +212,7 @@ All results are output to the `artifacts/` directory:
    - `helm/` - Helm chart specific rules
    - `k8s/` - Kubernetes resource rules  
    - `general/` - Repository-wide rules
-6. **Tests** for Semgrep rules are in `tests/` (mirroring the rule structure).
+6. **Tests** for Semgrep rules are in `tests/` (mirroring the rule structure). When a rule names a `golem.*` template, keep it in step with `charts/golem-common`, whose `task test` checks a consumer chart against these rules.
 7. **Scripts** such as `lint.sh` can be modified to adjust linting logic. `deps.sh` prepares dependencies, `package.sh` stamps subchart versions and packages (restoring `Chart.yaml` files on every path), and `common.sh` holds shared helpers.
 8. **Smoke test** `tests/charts/smoke.sh` runs against the offline fixture in `tests/charts/fixture-repo/` during the image build. It builds without a prior validate, validates repeatedly (including with leftover `tmpcharts-*` directories) and checks that a failing package leaves `Chart.yaml` files untouched.
 

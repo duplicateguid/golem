@@ -1,0 +1,30 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Chart.Name }}
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    chart/name: {{ .Chart.Name }}
+    chart/version: {{ .Chart.Version }}
+spec:
+  revisionHistoryLimit: 1
+  selector:
+    matchLabels:
+      chart/name: {{ .Chart.Name }}
+  template:
+    metadata:
+      labels:
+        chart/name: {{ .Chart.Name }}
+        chart/version: {{ .Chart.Version }}
+    spec:
+      containers:
+        - name: main
+          image: {{ include "golem.image.v1" (list $ $.Values.images.main) }}
+          imagePullPolicy: {{ template "golem.imagepullpolicy.v1" $ }}
+          securityContext:
+            allowPrivilegeEscalation: false
+        - name: sidecar
+          image: {{ include "golem.image.v1" (list $ $.Values.images.sidecar) }}
+          imagePullPolicy: {{ include "golem.imagepullpolicy.v2" (list $ $.Values.images.sidecar) }}
+          securityContext:
+            allowPrivilegeEscalation: false

@@ -3,10 +3,12 @@ rules:
     languages:
       - generic
     severity: WARNING
-    message: Container images should use the golem.image template pattern
+    message: Container images should use the golem.image.v1 template pattern
     patterns:
-      - pattern: 'image: $ANY'
-      - pattern-not-regex: 'image:\s*\{\{\s*include\s+"golem\.image\.v\d"\s+\(list\s+\$\s+\$\.Values\.images\.[^\)]+\)\s*\}\}'
+      # Anchored to the start of a line or a flow mapping ({ or ,), so that comments and keys such as
+      # example.com/image are not flagged. A value on the next line must be indented and not start with {{-
+      - pattern-regex: '(?m)(?:^[ \t]*(?:-[ \t]+)?|[{,][ \t]*)image:(?:[ \t]*\S|[ \t]*\r?\n[ \t]+(?!\{\{-|\s)\S)'
+      - pattern-not-regex: '(?m)(?:^[ \t]*(?:-[ \t]+)?|[{,][ \t]*)image:\s*\{\{\s*include\s+"golem\.image\.v1"\s+\(list\s+\$\s+\$\.Values\.images\.[^\)]+\)\s*\}\}'
     metadata:
       technology:
         - helm

@@ -26,7 +26,7 @@ dependencies:
   - name: some-other-dependency
     version: 1.2.3
     repository: https://some-helm-repo/helm/
-  - name: helm-common
+  - name: golem-common
     version: 2.0.3
     repository: https://some-helm-repo/helm/
   - name: some-other-dependency2
@@ -42,6 +42,20 @@ maintainers:
   email: team@example.com
 description: yolo
 # ok: missing-common-dependency-in-helm-v3-chart
+dependencies:
+- name: golem-common
+  repository: https://some-helm-repo/helm
+  version: 2.0.3
+---
+name: fake-old-name-chart
+version: 1.0.0
+apiVersion: v2
+appVersion: 1.0.0
+maintainers:
+- name: Some team
+  email: team@example.com
+description: Still depends on the old common chart name
+# ruleid: missing-common-dependency-in-helm-v3-chart
 dependencies:
 - name: helm-common
   repository: https://some-helm-repo/helm

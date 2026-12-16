@@ -1,0 +1,5 @@
+apiVersion: v2
+name: golem-common
+description: Named templates (golem.*) that the golem-helm-build rules expect consumer charts to use
+type: library
+version: 0.1.0

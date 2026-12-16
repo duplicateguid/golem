@@ -104,6 +104,9 @@ tasks:
         vars:
           CHART_NAME: "{{.ITEM}}"
 
+      # Library charts render nothing, so the templated directory must exist for the k8s scan even when nothing fills it
+      - cmd: mkdir -p {{.BUILD_DIR}}
+
       - for: { var: CHARTS, as: ITEM }
         task: validate_chart
         vars:
@@ -221,7 +224,13 @@ tasks:
 
       - cmd: bash lint.sh {{.CHARTS_DIR}}/{{.CHART_NAME}}
 
-      - cmd: helm template --include-crds {{.CHARTS_DIR}}/{{.CHART_NAME}} --output-dir {{.BUILD_DIR}}
+      # Helm refuses to template a library chart ("library charts are not installable")
+      - cmd: |
+          if [ "$(yq '.type // "application"' {{.CHARTS_DIR}}/{{.CHART_NAME}}/Chart.yaml)" = "library" ]; then
+            echo "Skipping helm template for library chart {{.CHART_NAME}}"
+          else
+            helm template --include-crds {{.CHARTS_DIR}}/{{.CHART_NAME}} --output-dir {{.BUILD_DIR}}
+          fi
         silent: true
 
   package_chart:

@@ -1,0 +1,16 @@
+version: "3"
+
+vars:
+  # The golem-helm-build image supplies helm and semgrep. Override with HELM_BUILD_IMAGE=<ref>.
+  HELM_BUILD_IMAGE: '{{.HELM_BUILD_IMAGE | default "localhost/golem-helm-build:1-latest"}}'
+  RULES_DIR: "{{.TASKFILE_DIR}}/../../containers/golem-helm-build/semgrep-rules"
+
+tasks:
+  test:
+    desc: Render the golem-common templates through the consumer fixture and check them against the helm-build rules
+    cmds:
+      - >
+        docker run --rm --entrypoint bash
+        -v "{{.TASKFILE_DIR}}:/chart:ro,Z"
+        -v "{{.RULES_DIR}}:/rules:ro,Z"
+        {{.HELM_BUILD_IMAGE}} /chart/tests/run.sh /chart /rules

@@ -29,3 +29,55 @@ spec:
   - name: main
     # ok: invalid-image-template
     image: {{ include "golem.image.v1" (list $ $.Values.images.main) }}
+  - name: undefined-version
+    # ruleid: invalid-image-template
+    image: {{ include "golem.image.v2" (list $ $.Values.images.main) }}
+  - name: raw-value
+    # ruleid: invalid-image-template
+    image: {{ .Values.images.main.image }}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test-pod5
+  namespace: {{ .Values.global.namespace }}
+  annotations:
+    # ok: invalid-image-template
+    example.com/image: foo
+  labels:
+    chart/name: my-chart
+    chart/version: {{ .Chart.Version }}
+spec:
+  containers:
+  # renders [registry/]image:tag
+  # ok: invalid-image-template
+  # image: nginx:latest
+  - name: main
+    # ok: invalid-image-template
+    image: {{ include "golem.image.v1" (list $ $.Values.images.main) }}
+  # ruleid: invalid-image-template
+  - image: nginx:latest
+    name: first-key
+  # ruleid: invalid-image-template
+  - {name: flow-list-item, image: nginx:latest}
+  - name: next-line
+    # ruleid: invalid-image-template
+    image:
+      nginx:latest
+  - name: next-line-include
+    # ok: invalid-image-template
+    image:
+      {{ include "golem.image.v1" (list $ $.Values.images.main) }}
+  - name: next-line-action
+    # ok: invalid-image-template
+    image:
+      {{- include "golem.image.v1" (list $ $.Values.images.main) }}
+# ok: invalid-image-template
+image:
+{{- with .Values.extra }}
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+# ok: invalid-image-template
+image:
+---
+kind: ConfigMap
