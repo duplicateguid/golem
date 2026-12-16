@@ -26,7 +26,11 @@ shopt -s inherit_errexit
 
 HELM="${GOLEM_HELM_BIN:-helm}"
 OCI_SCHEME="oci://"
+# Every manifest kind a tag can name, so an existing tag is never reported absent
+# only because it is an index or a Docker manifest.
 MANIFEST_ACCEPT="application/vnd.oci.image.manifest.v1+json"
+MANIFEST_ACCEPT+=", application/vnd.oci.image.index.v1+json"
+MANIFEST_ACCEPT+=", application/vnd.docker.distribution.manifest.v2+json"
 
 die() {
 	echo "::error::$*" >&2
@@ -50,11 +54,14 @@ curl_auth() {
 	printf '%s\n' "${line}" | curl --config - --silent --show-error --max-time 60 "$@"
 }
 
-# registry_token <host> <repository> exchanges the credentials for a pull token.
+# registry_token <host> <repository> exchanges the credentials for a token. It
+# asks for push as well as pull: for a package that does not exist yet, ghcr
+# answers 403 DENIED to a pull-only request, so the first publish could never
+# reach the manifest query and its 404.
 registry_token() {
 	local body token
 	body="$(curl_auth "user = \"${REGISTRY_USER}:${REGISTRY_TOKEN}\"" --fail \
-		"https://$1/token?scope=repository:$2:pull")" ||
+		"https://$1/token?scope=repository:$2:pull,push")" ||
 		die "could not get a registry token for $1/$2; refusing to guess whether the chart exists"
 	token="$(printf '%s' "${body}" | sed -n -E 's/.*"(token|access_token)"[[:space:]]*:[[:space:]]*"([^"]+)".*/\2/p' | head -n1)"
 	[ -n "${token}" ] || die "the registry token response for $1/$2 carried no token"

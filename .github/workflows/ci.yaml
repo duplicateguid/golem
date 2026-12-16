@@ -159,6 +159,11 @@ jobs:
       plugin-name: tools
     secrets: inherit
 
+  # build_docker.yml has two callers, exactly one of which runs. This one
+  # publishes and alone holds packages: write; validate_docker builds everything
+  # else, including pull requests, with a read-only token, because the code a
+  # pull request builds can read its job's token. The two `needs:` lists must
+  # stay equal.
   build_docker:
     needs:
       [
@@ -172,6 +177,7 @@ jobs:
         build_report,
         build_tools,
       ]
+    if: needs.gate.outputs.publish == 'true'
     uses: ./.github/workflows/build_docker.yml
     with:
       publish: ${{ needs.gate.outputs.publish == 'true' }}
@@ -182,6 +188,27 @@ jobs:
     permissions:
       contents: read
       packages: write
+
+  validate_docker:
+    needs:
+      [
+        gate,
+        integration_tests,
+        build_cluster,
+        build_plugin_manager,
+        build_update_branches,
+        build_repo_health,
+        build_setup_dev,
+        build_report,
+        build_tools,
+      ]
+    if: needs.gate.outputs.publish != 'true'
+    uses: ./.github/workflows/build_docker.yml
+    with:
+      publish: false
+    secrets: inherit
+    permissions:
+      contents: read
 
   # Publishes charts/golem-common as an OCI chart, under the same publish gate
   # as the images. publish_chart.yml has its own ref guard.

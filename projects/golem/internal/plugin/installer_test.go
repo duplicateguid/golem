@@ -1003,8 +1003,8 @@ func TestInstallFromSource(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if clonedBranch != "master" {
-			t.Errorf("cloned branch = %q, want %q", clonedBranch, "master")
+		if clonedBranch != "" {
+			t.Errorf("cloned branch = %q, want no --branch", clonedBranch)
 		}
 	})
 
@@ -2737,7 +2737,7 @@ func TestCopyDirWalkError(t *testing.T) {
 }
 
 func TestInstallFromSourceDefaultBranchAndNotFound(t *testing.T) {
-	t.Run("default_branch_is_master", func(t *testing.T) {
+	t.Run("no_branch_clones_the_default_branch", func(t *testing.T) {
 		pluginDir := t.TempDir()
 		clonedBranch := ""
 
@@ -2759,13 +2759,13 @@ func TestInstallFromSourceDefaultBranchAndNotFound(t *testing.T) {
 
 		_, err := Install("defbranch", pluginDir, InstallOpts{
 			FromSource: "myorg/golem",
-			// Branch intentionally empty → should default to "master"
+			// Branch intentionally empty: the repository's default is cloned.
 		})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if clonedBranch != "master" {
-			t.Errorf("cloned branch = %q, want %q", clonedBranch, "master")
+		if clonedBranch != "" {
+			t.Errorf("cloned branch = %q, want no --branch", clonedBranch)
 		}
 	})
 

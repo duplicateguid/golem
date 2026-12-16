@@ -14,11 +14,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    permissions:
-      contents: read
-      # Image publishing pushes to ghcr.io/duplicateguid/golem with the run's
-      # GITHUB_TOKEN. The caller (ci.yaml) must grant it too.
-      packages: write
+    # No permissions block: the job inherits its caller's. ci.yaml grants
+    # packages: write only to the caller that publishes, and GitHub would reject
+    # the read-only caller if this job asked for more than it grants.
 
     steps:
       # Independent of the inputs.publish gate, in the style of
@@ -40,6 +38,8 @@ jobs:
 
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       # Install Task now FOLLOWS checkout, where it used to precede it: the
       # version is derived from the `go-task/task` pin in the Golem toolchain
@@ -186,8 +186,9 @@ jobs:
       # never reaches argv) before pushing the exact version plus
       # <major>-latest and <major>.<minor>-latest. docker stores the login
       # under the registry's host (ghcr.io), so the repository-prefixed
-      # registry below authenticates every push. The run's GITHUB_TOKEN is
-      # scoped to this step only.
+      # registry below authenticates every push. Only this step is handed the
+      # run's GITHUB_TOKEN in its environment; that is not an isolation boundary,
+      # as every step and action in the job can read the token.
       - name: Publish Docker images
         if: inputs.publish
         env:

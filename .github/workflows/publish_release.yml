@@ -10,7 +10,8 @@ jobs:
     permissions:
       contents: write
       # id-token + attestations let the attest step below sign build provenance
-      # for the release binaries with this workflow's OIDC identity.
+      # for the release binaries with this workflow's OIDC identity (public
+      # repository only; see "Decide whether the release is attested").
       id-token: write
       attestations: write
 
@@ -191,9 +192,88 @@ jobs:
           name: build-golem-update-branches
           path: ./artifacts/plugins
 
-      # PROVENANCE: `gol update` refuses to install a binary unless
-      # `gh attestation verify` finds an attestation for its digest signed by
-      # THIS workflow file on refs/heads/main
+      # REQUIRED ASSETS. golem-release refuses a release whose `files` match
+      # nothing at all, but a release missing one asset still matches the rest
+      # and would ship: a `golem` artifact without gol.exe, or a plugin artifact
+      # whose package is named for another platform, downloads cleanly. Every
+      # file below is one a client fetches by name (`gol update`, the
+      # bootstrap, `gol plugin install <name>`), so each must exist, be a
+      # regular file and be non-empty before the release is created. The SBOMs
+      # are best-effort and deliberately not listed.
+      - name: Refuse a release missing a required asset
+        shell: bash
+        env:
+          REQUIRED_ASSETS: |
+            ./artifacts/gol
+            ./artifacts/gol.exe
+            ./artifacts/plugins/golem-plugin-cluster-linux-amd64.tar.gz
+            ./artifacts/plugins/golem-plugin-plugin-manager-linux-amd64.tar.gz
+            ./artifacts/plugins/golem-plugin-repo-health-linux-amd64.tar.gz
+            ./artifacts/plugins/golem-plugin-report-linux-amd64.tar.gz
+            ./artifacts/plugins/golem-plugin-setup-dev-linux-amd64.tar.gz
+            ./artifacts/plugins/golem-plugin-tools-linux-amd64.tar.gz
+            ./artifacts/plugins/golem-plugin-update-branches-linux-amd64.tar.gz
+        run: |
+          set -euo pipefail
+          missing=0
+          count=0
+          while IFS= read -r asset; do
+            [ -n "$asset" ] || continue
+            count=$((count + 1))
+            if [ ! -f "$asset" ] || [ -L "$asset" ] || [ ! -s "$asset" ]; then
+              echo "::error::required release asset '$asset' is missing, not a regular file, or empty."
+              missing=$((missing + 1))
+            fi
+          done <<<"$REQUIRED_ASSETS"
+          if [ "$count" -eq 0 ]; then
+            echo "::error::REQUIRED_ASSETS lists no asset; refusing to publish a release nothing was checked for."
+            exit 1
+          fi
+          if [ "$missing" -ne 0 ]; then
+            echo "::error::$missing of $count required release asset(s) are missing; refusing to publish."
+            exit 1
+          fi
+          echo "All $count required release assets are present."
+
+      # ATTESTATION DEPENDS ON VISIBILITY. actions/attest-build-provenance
+      # fails on a private repository owned by a personal account (GitHub
+      # offers artifact attestations there only with GitHub Enterprise Cloud),
+      # so while this repository is private the attestation is skipped and the
+      # release carries none. On a public repository it is required: the step
+      # below runs and its failure fails the publish. Anything other than a
+      # clear true/false refuses, so a missing value can never skip it.
+      #
+      # The client mirrors this (internal/updater/verify.go:
+      # unattestedPrivateRelease): it installs an unattested download only when
+      # GitHub reports both no attestation for those bytes and the repository
+      # as private. A release cut while private stays unattested for good, so
+      # once the repository is public `gol update` rejects it and a new release
+      # must be cut for clients to verify.
+      - name: Decide whether the release is attested
+        id: visibility
+        shell: bash
+        env:
+          REPO_PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          set -euo pipefail
+          case "${REPO_PRIVATE-}" in
+            true)
+              echo "::warning::$GITHUB_REPOSITORY is private: GitHub offers no artifact attestations on a private personal repository, so build provenance is NOT attested and this release will carry no attestation. Releases cut while private stay unattested; after the repository goes public, cut a new release for gol update to verify."
+              echo "attest=false" >>"$GITHUB_OUTPUT"
+              ;;
+            false)
+              echo "Repository is public: build provenance attestation is required."
+              echo "attest=true" >>"$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "::error::repository visibility is '${REPO_PRIVATE-<unset>}', not true or false; refusing to decide whether the release is attested."
+              exit 1
+              ;;
+          esac
+
+      # PROVENANCE: on a public repository `gol update` refuses to install a
+      # binary unless `gh attestation verify` finds an attestation for its
+      # digest signed by THIS workflow file on refs/heads/main
       # (internal/updater/verify.go: attestationSignerWorkflow and
       # attestationSourceRef). Renaming or moving this file, or attesting from
       # a different workflow, makes every published release uninstallable by
@@ -205,8 +285,10 @@ jobs:
       # exists, so a failed attestation fails the publish instead of shipping
       # a release no client will accept. The first-party plugin packages are
       # attested in the same step, with the same identity, so their
-      # provenance can be checked the same way.
+      # provenance can be checked the same way. Skipped only on a private
+      # repository (see the step above).
       - name: Attest build provenance of the release binaries
+        if: steps.visibility.outputs.attest == 'true'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |

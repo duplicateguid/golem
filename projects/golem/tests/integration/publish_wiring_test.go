@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -15,9 +16,10 @@ import (
 )
 
 // Guards for publishing the images and the golem-common chart to ghcr.io with
-// the run's own GITHUB_TOKEN: the caller grants packages: write, each publish
-// has a ref guard independent of ci.yaml's gate, the token reaches only the
-// step that publishes, and the chart publish is wired under the same gate.
+// the run's own GITHUB_TOKEN: only the publishing callers grant packages:
+// write, each publish has a ref guard independent of ci.yaml's gate, the token
+// is handed only to the steps listed here, and the chart publish is wired under
+// the same gate.
 
 const (
 	ciWorkflow          = "ci.yaml"
@@ -28,13 +30,17 @@ const (
 	publishChartScript  = "publish-chart.sh"
 	publishGateIf       = "needs.gate.outputs.publish == 'true'"
 	runToken            = "${{ secrets.GITHUB_TOKEN }}"
-	runTokenName        = "GITHUB_TOKEN"
+	buildDockerJob      = "build_docker"
+	validateDockerJob   = "validate_docker"
 	publishBuildStep    = "Build Docker images (publish)"
 	chartOCIRepository  = "oci://ghcr.io/duplicateguid/golem/charts"
 	chartDir            = "charts/golem-common"
 	permissionsContents = "contents"
 	permissionsPackages = "packages"
 )
+
+// runTokenExpression matches both spellings of the run's own token.
+var runTokenExpression = regexp.MustCompile(`secrets\.GITHUB_TOKEN|github\.token`)
 
 // publishPermissions is what every image or chart publishing job, and its
 // caller, must grant: write to packages, and contents no wider than read.
@@ -74,47 +80,104 @@ func requirePublishPermissions(t *testing.T, where string, got map[string]string
 	}
 }
 
-// TestPublishPermissionsAreGrantedByTheCaller pins packages: write on both
-// sides of each call: a called workflow cannot hold a permission its caller
-// did not grant, so either side alone leaves the push unauthenticated.
+// TestPublishPermissionsAreGrantedByTheCaller pins packages: write on the
+// publishing callers: a called workflow cannot hold a permission its caller did
+// not grant. build_docker.yml declares none of its own, so it inherits from
+// whichever caller ran it.
 func TestPublishPermissionsAreGrantedByTheCaller(t *testing.T) {
-	requirePublishPermissions(t, ciWorkflow+" build_docker", readCICallerJob(t, "build_docker").Permissions)
-	requirePublishPermissions(t, buildDockerWorkflow+" build", readWorkflowJob(t, buildDockerWorkflow, "build").Permissions)
+	requirePublishPermissions(t, ciWorkflow+" "+buildDockerJob, readCICallerJob(t, buildDockerJob).Permissions)
 	requirePublishPermissions(t, ciWorkflow+" "+publishChartJob, readCICallerJob(t, publishChartJob).Permissions)
 	requirePublishPermissions(t, publishChartFile+" publish", readWorkflowJob(t, publishChartFile, "publish").Permissions)
+	if got := readWorkflowJob(t, buildDockerWorkflow, "build").Permissions; got != nil {
+		t.Errorf("%s build: declares permissions %v; it must inherit the caller's, or the read-only caller is rejected",
+			buildDockerWorkflow, got)
+	}
 }
 
-// TestPublishRunTokenReachesOnlyThePublishStep: the token is the run's own
-// GITHUB_TOKEN, passed in env (never argv) to the one step that pushes.
-func TestPublishRunTokenReachesOnlyThePublishStep(t *testing.T) {
-	cases := []struct{ file, job, step, envVar string }{
-		{buildDockerWorkflow, "build", runnerPublishStep, "CI_ARTIFACTORY_PAT"},
-		{publishChartFile, "publish", publishChartStep, "REGISTRY_TOKEN"},
+// TestOnlyThePublishingDockerCallerCanWritePackages: a pull request's own code
+// runs in build_docker.yml and can read its job's token, so only the caller
+// behind the publish gate may grant a write. Exactly one of the two callers
+// runs, after the same jobs.
+func TestOnlyThePublishingDockerCallerCanWritePackages(t *testing.T) {
+	publish := readCICallerJob(t, buildDockerJob)
+	validate := readCICallerJob(t, validateDockerJob)
+	uses := "./.github/workflows/" + buildDockerWorkflow
+	for name, job := range map[string]ciCallerJob{buildDockerJob: publish, validateDockerJob: validate} {
+		if job.Uses != uses {
+			t.Errorf("%s %s: uses %q, want %q", ciWorkflow, name, job.Uses, uses)
+		}
+	}
+	if got := normalizeSpace(publish.If); got != publishGateIf {
+		t.Errorf("%s %s: if %q, want %q", ciWorkflow, buildDockerJob, got, publishGateIf)
+	}
+	if got, want := normalizeSpace(validate.If), strings.Replace(publishGateIf, "==", "!=", 1); got != want {
+		t.Errorf("%s %s: if %q, want %q", ciWorkflow, validateDockerJob, got, want)
+	}
+	if got := validate.With["publish"]; got != "false" {
+		t.Errorf("%s %s: publish input %q, want false", ciWorkflow, validateDockerJob, got)
+	}
+	readOnly := map[string]string{permissionsContents: "read"}
+	if !maps.Equal(validate.Permissions, readOnly) {
+		t.Errorf("%s %s: permissions %v, want exactly %v", ciWorkflow, validateDockerJob, validate.Permissions, readOnly)
+	}
+	if p, v := releasePluginNeeds(publish.Needs), releasePluginNeeds(validate.Needs); !slices.Equal(p, v) {
+		t.Errorf("%s: %s needs %v but %s needs %v", ciWorkflow, buildDockerJob, p, validateDockerJob, v)
+	}
+	for _, dependent := range []string{publishChartJob, "publish_release"} {
+		needs := releasePluginNeeds(readCICallerJob(t, dependent).Needs)
+		if !slices.Contains(needs, buildDockerJob) || slices.Contains(needs, validateDockerJob) {
+			t.Errorf("%s %s: needs %v must include %s and not %s, which is skipped when publishing",
+				ciWorkflow, dependent, needs, buildDockerJob, validateDockerJob)
+		}
+	}
+}
+
+// runTokenUse is one place a job hands a step the run's token.
+type runTokenUse struct{ step, field string }
+
+// jobRunTokenUses lists every env, with and run field of the job that names
+// the run's token. Job and workflow env reach every step and are reported
+// under an empty step name.
+func jobRunTokenUses(workflow workflowFile, job workflowJob) map[runTokenUse]string {
+	uses := map[runTokenUse]string{}
+	record := func(step, prefix string, values map[string]string) {
+		for name, value := range values {
+			if runTokenExpression.MatchString(value) {
+				uses[runTokenUse{step, prefix + name}] = value
+			}
+		}
+	}
+	record("", "workflow env.", workflow.Env)
+	record("", "job env.", job.Env)
+	for _, s := range job.Steps {
+		record(s.label(), "env.", s.Env)
+		record(s.label(), "with.", s.With)
+		record(s.label(), "", map[string]string{"run": s.Run})
+	}
+	return uses
+}
+
+// TestPublishRunTokenIsHandedOnlyToListedSteps: the token is passed to the step
+// that pushes in env (never argv), and otherwise only to the steps listed here,
+// which need it to download releases.
+func TestPublishRunTokenIsHandedOnlyToListedSteps(t *testing.T) {
+	cases := []struct {
+		file, job string
+		want      map[runTokenUse]string
+	}{
+		{buildDockerWorkflow, "build", map[runTokenUse]string{
+			{runnerPublishStep, "env.CI_ARTIFACTORY_PAT"}: runToken,
+			{"Install Task", "with.repo-token"}:           runToken,
+			{"Setup golem", "with.github-token"}:          "${{ secrets.GOLEM_TOKEN || github.token }}",
+		}},
+		{publishChartFile, "publish", map[runTokenUse]string{
+			{publishChartStep, "env.REGISTRY_TOKEN"}: runToken,
+		}},
 	}
 	for _, tc := range cases {
-		where := tc.file + " " + tc.job
-		job := readWorkflowJob(t, tc.file, tc.job)
-		publish := findJobStep(t, job, "the publish step", stepNamed(tc.step))
-		if got := publish.step.Env[tc.envVar]; got != runToken {
-			t.Errorf("%s: %q binds %s to %q, want %s", where, tc.step, tc.envVar, got, runToken)
-		}
-		if strings.Contains(publish.step.Run, runTokenName) {
-			t.Errorf("%s: %q names the token in its script, where it reaches argv or logs", where, tc.step)
-		}
-		for name, value := range job.Env {
-			if strings.Contains(value, runTokenName) {
-				t.Errorf("%s: job env %s exposes the token to every step", where, name)
-			}
-		}
-		for i, s := range job.Steps {
-			if i == publish.index {
-				continue
-			}
-			for name, value := range s.Env {
-				if strings.Contains(value, runTokenName) {
-					t.Errorf("%s: step %q env %s also receives the token", where, s.label(), name)
-				}
-			}
+		got := jobRunTokenUses(readWorkflowFile(t, tc.file), readWorkflowJob(t, tc.file, tc.job))
+		if !maps.Equal(got, tc.want) {
+			t.Errorf("%s %s: the run token is handed to %v, want exactly %v", tc.file, tc.job, got, tc.want)
 		}
 	}
 	raw, err := os.ReadFile(filepath.Join(repoRootForGuards(t), ".github", "workflows", buildDockerWorkflow))
@@ -125,6 +188,42 @@ func TestPublishRunTokenReachesOnlyThePublishStep(t *testing.T) {
 		if strings.Contains(string(raw), stale) {
 			t.Errorf("%s still reads %s; images publish with the run's GITHUB_TOKEN", buildDockerWorkflow, stale)
 		}
+	}
+}
+
+func TestJobRunTokenUses(t *testing.T) {
+	job := workflowJob{
+		Env: map[string]string{"A": runToken, "B": "${{ github.actor }}"},
+		Steps: []jobStep{
+			{Name: "s", With: map[string]string{"token": "${{ github.token }}"}},
+			{Name: "r", Run: "echo ${{ secrets.GITHUB_TOKEN }}"},
+		},
+	}
+	want := map[runTokenUse]string{
+		{"", "job env.A"}:   runToken,
+		{"s", "with.token"}: "${{ github.token }}",
+		{"r", "run"}:        "echo ${{ secrets.GITHUB_TOKEN }}",
+	}
+	if got := jobRunTokenUses(workflowFile{}, job); !maps.Equal(got, want) {
+		t.Fatalf("jobRunTokenUses() = %v, want %v", got, want)
+	}
+}
+
+// TestChartPublishIsSerialised: two runs on main must not both find the
+// version absent and push it, and a queued publish must not cancel a running one.
+func TestChartPublishIsSerialised(t *testing.T) {
+	var doc struct {
+		Jobs map[string]struct {
+			Concurrency map[string]any `yaml:"concurrency"`
+		} `yaml:"jobs"`
+	}
+	raw := readFile(t, filepath.Join(repoRootForGuards(t), ".github", "workflows", publishChartFile))
+	if err := yaml.Unmarshal([]byte(raw), &doc); err != nil {
+		t.Fatalf("parsing %s: %v", publishChartFile, err)
+	}
+	want := map[string]any{"group": "publish-chart", "cancel-in-progress": false}
+	if got := doc.Jobs["publish"].Concurrency; !maps.Equal(got, want) {
+		t.Errorf("%s publish: concurrency %v, want exactly %v", publishChartFile, got, want)
 	}
 }
 
@@ -192,8 +291,8 @@ func TestChartPublishWiring(t *testing.T) {
 	if !slices.Contains(releasePluginNeeds(caller.Needs), "gate") {
 		t.Errorf("%s %s: needs %v must include gate", ciWorkflow, publishChartJob, caller.Needs)
 	}
-	if got := readCICallerJob(t, "build_docker").With["publish"]; got != "${{ "+publishGateIf+" }}" {
-		t.Errorf("%s build_docker: publish input %q no longer matches the chart gate %q", ciWorkflow, got, publishGateIf)
+	if got := readCICallerJob(t, buildDockerJob).With["publish"]; got != "${{ "+publishGateIf+" }}" {
+		t.Errorf("%s %s: publish input %q no longer matches the chart gate %q", ciWorkflow, buildDockerJob, got, publishGateIf)
 	}
 
 	job := readWorkflowJob(t, publishChartFile, "publish")

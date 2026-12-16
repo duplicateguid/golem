@@ -724,6 +724,18 @@ func TestBootstrapInstallsByAtomicRename(t *testing.T) {
 		}
 	})
 
+	// The same for the authenticated gh download, which names its output
+	// with --output.
+	t.Run("gh-output-mutation", func(t *testing.T) {
+		const staged = `--output "$TMP"`
+		if strings.Count(text, staged) != 1 {
+			t.Fatalf("expected the gh download to write %s once, found %d", staged, strings.Count(text, staged))
+		}
+		if !outputsToDest(strings.Replace(text, staged, `--output "`+dest+`"`, 1), dest) {
+			t.Error("the gh download pointed at " + dest + " was not detected")
+		}
+	})
+
 	t.Run("redirect", func(t *testing.T) {
 		if redirectsToDest(text, dest) {
 			t.Errorf("bootstrap redirects output onto %s, which truncates the live compiler "+

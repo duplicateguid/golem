@@ -40,7 +40,7 @@ const (
 
 	// attestationSourceRef is the only ref publish_release.yml accepts. A build
 	// attested from any other ref was, by construction, never a release.
-	attestationSourceRef = "refs/heads/master"
+	attestationSourceRef = "refs/heads/main"
 
 	// attestationSignerIdentity is the certificate SAN of a release
 	// attestation: the signer workflow pinned to the release ref. It is passed
@@ -69,9 +69,10 @@ const (
 	stagedVersionTimeout = 30 * time.Second
 )
 
-// ErrVerificationFailed marks a downloaded release that was rejected because its
-// provenance could not be established. It is never downgraded to a warning: a
-// binary that fails verification is not installed.
+// ErrVerificationFailed marks a downloaded release that was rejected, by the
+// provenance check or the version probe: a rejected binary is not installed. A
+// failed provenance check is let through with a warning in one case only, a
+// private repository with no attestation (see [unattestedPrivateRelease]).
 var ErrVerificationFailed = errors.New("integrity verification failed")
 
 // verifyAsset and verifyVersion are the verification steps the install paths
@@ -98,8 +99,9 @@ func defaultRunGh(args ...string) ([]byte, error) {
 	return out, toolexec.Explain(toolexec.GH, err)
 }
 
-// runStagedVersion runs `<path> version` and returns its stdout. It only ever
-// runs a binary whose provenance has already been verified.
+// runStagedVersion runs `<path> version` and returns its stdout. It runs a
+// binary that passed the provenance check, or, while the repository is private,
+// one that was let through unverified (see [unattestedPrivateRelease]).
 var runStagedVersion = defaultRunStagedVersion
 
 func defaultRunStagedVersion(path string) ([]byte, error) {
@@ -157,13 +159,16 @@ type releaseAsset struct {
 // releases. A tag is a mutable ref that anyone able to replace an asset can
 // also move, so the install paths additionally run [verifyVersion] on the
 // verified bytes once they are executable.
+//
+// The exception to all of the above is an unattested download from a private
+// repository; see [unattestedPrivateRelease].
 func verifyReleaseAsset(tag, path string) error {
 	if err := requireGhVersion(); err != nil {
 		return verificationError(tag, path, err)
 	}
 	out, err := runGh(attestationVerifyArgs(path)...)
 	if err != nil {
-		return verificationError(tag, path, err)
+		return unattestedPrivateRelease(tag, path, err)
 	}
 	want, err := expectedAsset(tag, path)
 	if err != nil {
@@ -173,6 +178,79 @@ func verifyReleaseAsset(tag, path string) error {
 		return verificationError(tag, path, err)
 	}
 	log.Debug("verified release provenance", "tag", tag, "sha256", want.digest, "commit", want.commit)
+	return nil
+}
+
+// unattestedPrivateRelease decides what a failed `gh attestation verify`
+// means. GitHub does not offer artifact attestations on a private personal
+// repository, so while this repository is private its releases carry none and
+// the release workflow does not attest them. Only then is the download let
+// through, with a visible warning: GitHub itself, asked through gh, must report
+// both that no attestation exists for these exact bytes and that the
+// repository is private. Every other outcome, including an error on either
+// query or output that cannot be read, is the original rejection.
+//
+// This gives no protection against a replaced asset. Both answers hold for any
+// bytes that were never attested, so while the repository is private, whoever
+// can replace a release asset gets it installed, with only the warning and the
+// [verifyVersion] check. That check is no defence either: the replacement
+// chooses what version it reports, and it is executed to ask. This risk is
+// accepted while the repository is private.
+func unattestedPrivateRelease(tag, path string, verifyErr error) error {
+	if err := attestationUnavailable(path); err != nil {
+		log.Debug("attestation verification is not skipped", "reason", err)
+		return verificationError(tag, path, verifyErr)
+	}
+	_, _ = fmt.Fprintf(warnOutput, msgUnattestedPrivate, tag, repo)
+	return nil
+}
+
+// msgUnattestedPrivate is the warning printed when verification is skipped.
+const msgUnattestedPrivate = "WARNING: provenance NOT verified for golem %s: %s is private and GitHub " +
+	"offers no attestations there, and GitHub reports none for this download. " +
+	"Installing it because it came from the private repository through your authenticated gh.\n"
+
+// warnOutput receives the skipped-verification warning.
+var warnOutput io.Writer = os.Stderr
+
+// attestationUnavailable returns nil only when GitHub reports no attestation
+// for the file's digest and reports the repository as private.
+func attestationUnavailable(path string) error {
+	digest, err := fileSHA256(path)
+	if err != nil {
+		return err
+	}
+	if err := requireNoAttestation(digest); err != nil {
+		return err
+	}
+	return requirePrivateRepo()
+}
+
+// requireNoAttestation asks GitHub for the attestations of digest. A 404 or
+// an empty list means there are none; anything else is not proof of absence.
+func requireNoAttestation(digest string) error {
+	out, err := runGh("api", reposPrefix+repo+"/attestations/sha256:"+digest, "--jq", ".attestations | length")
+	if err != nil {
+		if strings.Contains(err.Error(), "(HTTP 404)") {
+			return nil
+		}
+		return fmt.Errorf("could not list attestations: %w", err)
+	}
+	if got := strings.TrimSpace(string(out)); got != "0" {
+		return fmt.Errorf("GitHub lists %q attestation(s) for sha256:%s", got, digest)
+	}
+	return nil
+}
+
+// requirePrivateRepo requires GitHub to report the repository as private.
+func requirePrivateRepo() error {
+	out, err := runGh("api", reposPrefix+repo, "--jq", ".private")
+	if err != nil {
+		return fmt.Errorf("could not read the repository's visibility: %w", err)
+	}
+	if got := strings.TrimSpace(string(out)); got != "true" {
+		return fmt.Errorf("%s is not reported as private (private=%q)", repo, got)
+	}
 	return nil
 }
 
@@ -190,11 +268,12 @@ func expectedAsset(tag, path string) (releaseAsset, error) {
 	return releaseAsset{name: filepath.Base(path), digest: digest, commit: commit}, nil
 }
 
-// verifyReportedVersion requires the executable at path, whose bytes
-// [verifyReleaseAsset] has already proven to be a genuine release build, to
-// report tag as its version. The version is compiled into the attested bytes,
-// so it cannot change without invalidating the attestation; this is what binds
-// the bytes to the requested release even when its tag has been moved.
+// verifyReportedVersion requires the executable at path, which has been through
+// [verifyReleaseAsset], to report tag as its version. For attested bytes the
+// version is compiled in, so it cannot change without invalidating the
+// attestation; this is what binds them to the requested release even when its
+// tag has been moved. For bytes let through unattested from a private
+// repository it only catches an honest mix-up, not a deliberate replacement.
 //
 // The caller must pass a copy on the install directory's filesystem, already
 // executable: $TMPDIR is often mounted noexec.
@@ -208,10 +287,10 @@ func verifyReportedVersion(tag, path string) error {
 func checkReportedVersion(tag, path string) error {
 	out, err := runStagedVersion(path)
 	if err != nil {
-		return fmt.Errorf("could not run the verified binary to read its version: %w", err)
+		return fmt.Errorf("could not run the downloaded binary to read its version: %w", err)
 	}
 	if got := strings.TrimSpace(string(out)); got != tag {
-		return fmt.Errorf("the attested binary reports version %q, not the requested release %s", got, tag)
+		return fmt.Errorf("the downloaded binary reports version %q, not the requested release %s", got, tag)
 	}
 	return nil
 }

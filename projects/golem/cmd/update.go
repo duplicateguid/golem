@@ -39,12 +39,19 @@ Requires the GitHub CLI (gh) 2.66.0 or later, installed and authenticated.
 
 Every downloaded binary is verified before it is installed: it must carry a
 GitHub build-provenance attestation signed by the golem release workflow
-(publish_release.yml on refs/heads/master, matched exactly), checked with
+(publish_release.yml on refs/heads/main, matched exactly), checked with
 ` + "`gh attestation verify`" + `. A download that fails verification is never
-installed and the existing binary is left untouched. Releases published before
-verification was introduced carry no attestation, so they cannot be installed
-with this command; download one manually with ` + "`gh release download`" + ` if
-you genuinely need it.
+installed and the existing binary is left untouched. The one exception is a
+private repository, where GitHub offers no attestations: when GitHub reports
+both that the repository is private and that no attestation exists for the
+downloaded bytes, the binary is installed with a warning that its provenance
+was not verified. Its reported version is still checked, but while the
+repository is private, whoever can replace a release asset can get it installed
+and run: the warning and the version check do not stop them.
+
+In a public repository, releases published before verification was introduced
+carry no attestation, so this command cannot install them; download one manually
+with ` + "`gh release download`" + ` if you genuinely need it.
 
 NOTE — "update" names two unrelated things, and this page documents the first:
 

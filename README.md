@@ -33,7 +33,9 @@ gol version
 git clone https://github.com/duplicateguid/golem
 cd golem
 
-# One-time: install the compiler for the CLI (pinned release, or built from source)
+# One-time: install the compiler for the CLI (pinned release, or built from source).
+# The release is downloaded with gh when gh is logged in; while the repository is
+# private, an anonymous download answers 404 and the CLI is built from source.
 task bootstrap
 
 task build-cli

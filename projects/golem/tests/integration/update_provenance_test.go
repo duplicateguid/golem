@@ -165,7 +165,7 @@ func TestVersionStdoutIsExactlyTheVersion(t *testing.T) {
 const (
 	stubReleaseTag    = "99.0.0"
 	stubReleaseCommit = "7b7e76657deb1a6542b6d9514cfd8bdc8a5b1f12"
-	releaseSignerSAN  = "https://github.com/duplicateguid/golem/.github/workflows/publish_release.yml@refs/heads/master"
+	releaseSignerSAN  = "https://github.com/duplicateguid/golem/.github/workflows/publish_release.yml@refs/heads/main"
 )
 
 // ghReleaseStub is a POSIX-sh stand-in for every gh call `gol update
@@ -203,7 +203,7 @@ attestation)
     exit 1
   fi
   digest=$(sha256sum "$3" | cut -d' ' -f1)
-  printf '[{"verificationResult":{"signature":{"certificate":{"subjectAlternativeName":"%s","sourceRepositoryURI":"https://github.com/duplicateguid/golem","sourceRepositoryRef":"refs/heads/master","sourceRepositoryDigest":"%s"}},"statement":{"subject":[{"name":"gol","digest":{"sha256":"%s"}}]}}}]\n' \
+  printf '[{"verificationResult":{"signature":{"certificate":{"subjectAlternativeName":"%s","sourceRepositoryURI":"https://github.com/duplicateguid/golem","sourceRepositoryRef":"refs/heads/main","sourceRepositoryDigest":"%s"}},"statement":{"subject":[{"name":"gol","digest":{"sha256":"%s"}}]}}}]\n' \
     "` + releaseSignerSAN + `" "` + stubReleaseCommit + `" "$digest"
   exit 0 ;;
 esac
@@ -248,7 +248,7 @@ func TestUpdateRefusesAnUnverifiedRelease(t *testing.T) {
 			name:      "attested download that reports another version",
 			ghVersion: "2.98.0", attested: true, reports: "0.0.1",
 			wantCalls: []string{"attestation verify", "api repos/duplicateguid/golem/commits/" + stubReleaseTag},
-			wantErr:   []string{`the attested binary reports version "0.0.1", not the requested release ` + stubReleaseTag},
+			wantErr:   []string{`the downloaded binary reports version "0.0.1", not the requested release ` + stubReleaseTag},
 		},
 		{
 			name:      "release tag that cannot be resolved to a commit",

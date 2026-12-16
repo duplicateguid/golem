@@ -31,7 +31,7 @@ func TestNewInstallCmd(t *testing.T) {
 	}{
 		{"force", "false"},
 		{"from-source", ""},
-		{"branch", "master"},
+		{"branch", ""},
 	}
 	for _, tt := range tests {
 		f := cmd.Flags().Lookup(tt.flag)

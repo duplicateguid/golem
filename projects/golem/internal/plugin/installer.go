@@ -48,7 +48,7 @@ var shorthandRe = regexp.MustCompile(`^([^/]+/[^/@]+)(?:@(.+))?$`)
 type InstallOpts struct {
 	Force      bool
 	FromSource string // repo (org/repo or URL) to clone and find plugin in projects/ subdir
-	Branch     string // git branch/tag for --from-source (default: "master")
+	Branch     string // git branch/tag for --from-source (empty: the repository's default branch)
 	Name       string // plugin name hint for discovering plugin-specific releases
 	// Checksum is a user-supplied expected SHA-256 of the release asset, either
 	// bare hex or "sha256:<hex>". It is the only integrity source that survives
@@ -267,18 +267,13 @@ func installFromSource(pluginName, pluginDir string, opts InstallOpts) (manifest
 		return nil, fmt.Errorf("parsing source repo: %w", err)
 	}
 
-	branch := opts.Branch
-	if branch == "" {
-		branch = "master"
-	}
-
 	tmpDir, err := os.MkdirTemp("", "golem-plugin-source-*")
 	if err != nil {
 		return nil, fmt.Errorf(errFmtCreatingTempDir, err)
 	}
 	defer func() { _ = osRemoveAll(tmpDir) }()
 
-	if err := cloneRepo(url, branch, tmpDir); err != nil {
+	if err := cloneRepo(url, opts.Branch, tmpDir); err != nil {
 		return nil, err
 	}
 
@@ -306,7 +301,7 @@ func installFromSource(pluginName, pluginDir string, opts InstallOpts) (manifest
 		return nil, fmt.Errorf("copying plugin from source: %w", err)
 	}
 
-	manifest.Source = &SourceInfo{Type: "git", URL: url, Ref: branch}
+	manifest.Source = &SourceInfo{Type: "git", URL: url, Ref: opts.Branch}
 	return finalizeInstall(manifest, destDir)
 }
 
@@ -922,8 +917,46 @@ func runHook(pluginPath, hook string) error {
 	return runShellFn(pluginPath, hook)
 }
 
+// githubHost is the only host gh is asked to supply git credentials for.
+const githubHost = "github.com"
+
+// githubCredentialKey scopes the helper setting: git consults it only for
+// https://github.com itself, so GitHub credentials are never offered to
+// another host and other hosts keep the user's helpers.
+const githubCredentialKey = "credential.https://" + githubHost + ".helper="
+
+// ghCredentialHelper is gh's git credential helper. It reads the token from
+// gh's own store at the moment git asks, so no token appears in argv, in the
+// environment or in a saved remote URL.
+const ghCredentialHelper = "!gh auth git-credential"
+
+// ghLoggedInFn reports whether gh is installed and holds a github.com token; a
+// seam for tests. The check is local and the token it prints is discarded.
+var ghLoggedInFn = func() bool {
+	return exec.Command("gh", "auth", "token", "--hostname", githubHost).Run() == nil
+}
+
+// gitCredentialArgs returns the `-c` options that let git authenticate to
+// github.com through gh, so a private repository clones and fetches with the
+// user's gh login. They apply to this one invocation only, and do what `gh
+// auth setup-git` configures: the empty value first drops every helper
+// configured so far for github.com, then gh's is added. Without the reset,
+// git would hand gh's token to the user's helpers to `store` after a
+// successful fetch, writing it to a credentials file or a keychain. When gh
+// is missing or not logged in they are omitted, and the user's helpers work
+// as they always did.
+func gitCredentialArgs() []string {
+	if !ghLoggedInFn() {
+		return nil
+	}
+	return []string{
+		"-c", githubCredentialKey,
+		"-c", githubCredentialKey + ghCredentialHelper,
+	}
+}
+
 func runGit(args ...string) (string, error) {
-	cmd := exec.Command("git", args...)
+	cmd := exec.Command("git", append(gitCredentialArgs(), args...)...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return string(out), fmt.Errorf("git %s: %s: %w", args[0], strings.TrimSpace(string(out)), err)

@@ -80,7 +80,8 @@ Examples:
 	}
 	cmd.Flags().BoolVar(&force, "force", false, "Reinstall over an existing plugin, even one already at the same version")
 	cmd.Flags().StringVar(&fromSource, "from-source", "", "Clone git repository and install plugin from projects/ subdirectory")
-	cmd.Flags().StringVar(&branch, "branch", "master", "Git branch or tag to clone when using --from-source")
+	cmd.Flags().StringVar(&branch, "branch", "",
+		"Git branch or tag to clone when using --from-source (default: the repository's default branch)")
 	cmd.Flags().StringVar(&checksum, "checksum", "",
 		"Expected SHA-256 of the release asset (bare hex or sha256:<hex>); the install fails if it does not match")
 	return cmd

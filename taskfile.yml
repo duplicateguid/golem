@@ -126,21 +126,42 @@ tasks:
           TMP="$(mktemp "$(dirname "$DEST")/golem.XXXXXX")"
           trap 'rm -f "$TMP"' EXIT
 
-          # Anonymous HTTPS, so a clean clone needs no gh login and no token.
-          # INACTIVE until a release exists in {{.BOOTSTRAP_REPO}}: none does
-          # yet, so every bootstrap currently gets a 404 and builds from source.
-          # Only a 404 means "no release"; any other failure stops here rather
-          # than silently swapping in a source build.
-          URL="https://github.com/{{.BOOTSTRAP_REPO}}/releases/download/{{.BOOTSTRAP_VERSION}}/{{.CLI_BINARY_NAME}}"
-          echo "Downloading golem {{.BOOTSTRAP_VERSION}}..."
-          RC=0
-          HTTP_CODE="$(curl -fsSL --retry 2 -o "$TMP" -w '%{http_code}' "$URL")" || RC=$?
-          if [ "$RC" -eq 0 ]; then
-            echo "Using released golem {{.BOOTSTRAP_VERSION}}"
-          elif [ "$HTTP_CODE" != "404" ]; then
-            echo "bootstrap: download failed (curl exit $RC, HTTP $HTTP_CODE): $URL" >&2
-            exit 1
+          # The release is fetched with gh when gh is installed and logged in
+          # to github.com, so a private {{.BOOTSTRAP_REPO}} downloads with the
+          # user's own login (no token in argv or a URL). Without gh it falls
+          # back to anonymous HTTPS, which works once the repository is public.
+          # Either way, only a definite "no such release" builds from source;
+          # any other failure stops here rather than silently swapping in a
+          # source build. NO_RELEASE says why the source build happens.
+          NO_RELEASE=""
+          if command -v gh >/dev/null 2>&1 && gh auth status --hostname github.com >/dev/null 2>&1; then
+            echo "Downloading golem {{.BOOTSTRAP_VERSION}} with gh..."
+            RC=0
+            GH_ERR="$(gh release download "{{.BOOTSTRAP_VERSION}}" --repo "{{.BOOTSTRAP_REPO}}" \
+              --pattern "{{.CLI_BINARY_NAME}}" --output "$TMP" --clobber 2>&1)" || RC=$?
+            if [ "$RC" -eq 0 ]; then
+              echo "Using released golem {{.BOOTSTRAP_VERSION}}"
+            elif [ "$GH_ERR" = "release not found" ]; then
+              NO_RELEASE="No release {{.BOOTSTRAP_VERSION}} in {{.BOOTSTRAP_REPO}}"
+            else
+              echo "bootstrap: gh release download {{.BOOTSTRAP_VERSION}} --repo {{.BOOTSTRAP_REPO}} failed (exit $RC): $GH_ERR" >&2
+              exit 1
+            fi
           else
+            URL="https://github.com/{{.BOOTSTRAP_REPO}}/releases/download/{{.BOOTSTRAP_VERSION}}/{{.CLI_BINARY_NAME}}"
+            echo "Downloading golem {{.BOOTSTRAP_VERSION}} anonymously (gh is not installed or not logged in)..."
+            RC=0
+            HTTP_CODE="$(curl -fsSL --retry 2 -o "$TMP" -w '%{http_code}' "$URL")" || RC=$?
+            if [ "$RC" -eq 0 ]; then
+              echo "Using released golem {{.BOOTSTRAP_VERSION}}"
+            elif [ "$HTTP_CODE" = "404" ]; then
+              NO_RELEASE="GitHub answered 404 for $URL. Either release {{.BOOTSTRAP_VERSION}} does not exist, or {{.BOOTSTRAP_REPO}} is private and anonymous requests cannot see it: install gh and run \`gh auth login\` to download the release instead"
+            else
+              echo "bootstrap: download failed (curl exit $RC, HTTP $HTTP_CODE): $URL" >&2
+              exit 1
+            fi
+          fi
+          if [ -n "$NO_RELEASE" ]; then
             # No published release (ADR "Golem Builds Itself"): build
             # this checkout with the mise-pinned Go. It is stamped with the
             # bare version.yaml release number, which is what the --released
@@ -166,7 +187,7 @@ tasks:
               export GOTOOLCHAIN="go$GO_VERSION"
               set -- go
             fi
-            echo "No release {{.BOOTSTRAP_VERSION}} in {{.BOOTSTRAP_REPO}}; building golem $VERSION from source with Go $GO_VERSION..."
+            echo "$NO_RELEASE; building golem $VERSION from source with Go $GO_VERSION..."
             (cd {{.PROJECT_DIR}} && CGO_ENABLED=0 "$@" build \
               -ldflags "-X $MODULE/cmd.Version=$VERSION -X $MODULE/cmd.GitCommit={{.GIT_COMMIT}} -X $MODULE/cmd.BuildDate={{.BUILD_DATE}}" \
               -o "$TMP" .)

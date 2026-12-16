@@ -134,7 +134,7 @@ func fakeGhRelease(t *testing.T, tagCommit string, cert certificate, subjects ..
 		case reflect.DeepEqual(args, []string{"--version"}):
 			return []byte("gh version 2.98.0 (2026-08-20)\nhttps://github.com/cli/cli/releases/tag/v2.98.0\n"), nil
 		case args[0] == "api":
-			return []byte(tagCommit + "\n"), nil
+			return fakeGhAPI(args[1], tagCommit, subjects)
 		}
 		path := args[2]
 		if !reflect.DeepEqual(args, attestationVerifyArgs(path)) {
@@ -151,6 +151,24 @@ func fakeGhRelease(t *testing.T, tagCommit string, cert certificate, subjects ..
 		}
 		return nil, fmt.Errorf("Error: HTTP 404: Not Found (attestations/sha256:%s) (exit status 1)", digest)
 	})
+}
+
+// fakeGhAPI answers the `gh api` calls verification makes for a public
+// repository: the tag's commit, the attestations GitHub holds for a digest (a
+// 404 when there are none), and the repository's visibility.
+func fakeGhAPI(endpoint, tagCommit string, subjects []subject) ([]byte, error) {
+	switch {
+	case endpoint == reposPrefix+repo:
+		return []byte("false\n"), nil
+	case strings.Contains(endpoint, "/attestations/sha256:"):
+		for _, s := range subjects {
+			if strings.HasSuffix(endpoint, digestOf(s.content)) {
+				return []byte("1\n"), nil
+			}
+		}
+		return nil, errors.New("gh: Not Found (HTTP 404) (exit status 1)")
+	}
+	return []byte(tagCommit + "\n"), nil
 }
 
 func runStagedVersionStub(t *testing.T, fn func(string) ([]byte, error)) {
@@ -196,7 +214,7 @@ func TestAttestationVerifyArgs_PinsTheReleaseIdentity(t *testing.T) {
 	want := []string{
 		"attestation", "verify", "/tmp/x/golem",
 		"--repo", "duplicateguid/golem",
-		"--cert-identity", "https://github.com/duplicateguid/golem/.github/workflows/publish_release.yml@refs/heads/master",
+		"--cert-identity", "https://github.com/duplicateguid/golem/.github/workflows/publish_release.yml@refs/heads/main",
 		"--predicate-type", "https://slsa.dev/provenance/v1",
 		"--format", "json",
 	}
@@ -282,7 +300,7 @@ func TestVerifyReleaseAsset(t *testing.T) {
 		{
 			// GHSA-4mq3-hpgx-9cx8: gh 2.68-2.101 accepted this for --source-ref.
 			name:      "case-variant source ref is refused even when gh accepts it",
-			cert:      certificate{SAN: attestationSignerIdentity, RepoURI: attestationSourceRepoURI, Ref: "refs/heads/Master", Commit: releaseCommitSHA},
+			cert:      certificate{SAN: attestationSignerIdentity, RepoURI: attestationSourceRepoURI, Ref: "refs/heads/Main", Commit: releaseCommitSHA},
 			attested:  releaseSubjects,
 			file:      "gol",
 			content:   ptr(publishedContent),
@@ -316,7 +334,7 @@ func TestVerifyReportedVersion_IsAVerificationFailure(t *testing.T) {
 
 	err := verifyReportedVersion(releaseTag, writeFile(t, olderContent))
 
-	assertVerificationError(t, err, []string{`the attested binary reports version "` + olderTag + `", not the requested release ` + releaseTag})
+	assertVerificationError(t, err, []string{`the downloaded binary reports version "` + olderTag + `", not the requested release ` + releaseTag})
 }
 
 // TestCheckReportedVersion pins the version probe of a verified binary.
@@ -331,7 +349,7 @@ func TestCheckReportedVersion(t *testing.T) {
 		{name: "different version", out: olderTag + "\n", wantErr: `reports version "` + olderTag + `"`},
 		{name: "prefix of the requested version", out: "5.1", wantErr: `reports version "5.1"`},
 		{name: "empty output", out: "", wantErr: `reports version ""`},
-		{name: "binary cannot run", probeErr: errors.New("exec format error"), wantErr: "could not run the verified binary to read its version: exec format error"},
+		{name: "binary cannot run", probeErr: errors.New("exec format error"), wantErr: "could not run the downloaded binary to read its version: exec format error"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -511,7 +529,7 @@ func TestCheckVerifiedIdentity(t *testing.T) {
 		{
 			name: "other workflow in the repository",
 			out: attestationJSON(t, withCert(func(c *certificate) {
-				c.SAN = "https://github.com/duplicateguid/golem/.github/workflows/ci.yaml@refs/heads/master"
+				c.SAN = "https://github.com/duplicateguid/golem/.github/workflows/ci.yaml@refs/heads/main"
 			}), published),
 			wantErr: "none signed by",
 		},
@@ -1011,6 +1029,167 @@ func TestDiscardStaged(t *testing.T) {
 			if note != tt.wantNote {
 				t.Errorf("note = %q, want %q", note, tt.wantNote)
 			}
+		})
+	}
+}
+
+// ghAnswers overrides individual `gh api` endpoints on top of the current
+// runGh stub. A nil answer is the given error.
+type ghAnswer struct {
+	out string
+	err error
+}
+
+func overrideGhAPI(t *testing.T, answers map[string]ghAnswer) {
+	t.Helper()
+	next := runGh
+	runGhStub(t, func(args ...string) ([]byte, error) {
+		if len(args) > 1 && args[0] == "api" {
+			for prefix, a := range answers {
+				if strings.HasPrefix(args[1], prefix) && (prefix != reposPrefix+repo || args[1] == prefix) {
+					return []byte(a.out), a.err
+				}
+			}
+		}
+		return next(args...)
+	})
+}
+
+func captureWarnings(t *testing.T) *strings.Builder {
+	t.Helper()
+	var b strings.Builder
+	orig := warnOutput
+	warnOutput = &b
+	t.Cleanup(func() { warnOutput = orig })
+	return &b
+}
+
+const attestationsEndpoint = reposPrefix + repo + "/attestations/sha256:"
+
+// TestVerifyReleaseAsset_PrivateRepository pins the one case in which a
+// download without a verified attestation is let through: GitHub reports the
+// repository private AND no attestation for these bytes. Every other outcome
+// stays a rejection.
+func TestVerifyReleaseAsset_PrivateRepository(t *testing.T) {
+	private := ghAnswer{out: "true\n"}
+	tests := []struct {
+		name      string
+		attested  []subject
+		answers   map[string]ghAnswer
+		wantSkip  bool
+		wantInErr []string
+	}{
+		{name: "private repository without attestations is let through with a warning",
+			answers: map[string]ghAnswer{reposPrefix + repo: private}, wantSkip: true},
+		{name: "empty attestation list counts as none",
+			answers:  map[string]ghAnswer{reposPrefix + repo: private, attestationsEndpoint: {out: "0\n"}},
+			wantSkip: true},
+		{name: "public repository without attestations is refused",
+			wantInErr: []string{"HTTP 404"}},
+		{name: "private repository with a non-matching attestation is refused",
+			attested:  []subject{{"gol", olderContent}},
+			answers:   map[string]ghAnswer{reposPrefix + repo: private, attestationsEndpoint: {out: "2\n"}},
+			wantInErr: []string{"HTTP 404"}},
+		{name: "attestation lookup auth failure is refused",
+			answers:   map[string]ghAnswer{reposPrefix + repo: private, attestationsEndpoint: {err: errors.New("gh: Bad credentials (HTTP 401)")}},
+			wantInErr: []string{"HTTP 404"}},
+		{name: "attestation lookup rate limit is refused",
+			answers:   map[string]ghAnswer{reposPrefix + repo: private, attestationsEndpoint: {err: errors.New("gh: API rate limit exceeded (HTTP 403)")}},
+			wantInErr: []string{"HTTP 404"}},
+		{name: "unparseable attestation count is refused",
+			answers:   map[string]ghAnswer{reposPrefix + repo: private, attestationsEndpoint: {out: "{}"}},
+			wantInErr: []string{"HTTP 404"}},
+		{name: "visibility lookup network failure is refused",
+			answers:   map[string]ghAnswer{reposPrefix + repo: {err: errors.New("dial tcp: lookup api.github.com: no such host")}},
+			wantInErr: []string{"HTTP 404"}},
+		{name: "unparseable visibility is refused",
+			answers:   map[string]ghAnswer{reposPrefix + repo: {out: "null\n"}},
+			wantInErr: []string{"HTTP 404"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fakeGhAttestation(t, releaseCert, tt.attested...)
+			overrideGhAPI(t, tt.answers)
+			warnings := captureWarnings(t)
+
+			err := verifyReleaseAsset(releaseTag, writeFile(t, publishedContent))
+			if !tt.wantSkip {
+				assertVerificationError(t, err, tt.wantInErr)
+				if warnings.Len() != 0 {
+					t.Errorf("unexpected warning on a rejection: %q", warnings.String())
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if !strings.Contains(warnings.String(), "provenance NOT verified for golem "+releaseTag) {
+				t.Errorf("warning = %q, want the skipped-verification warning", warnings.String())
+			}
+		})
+	}
+}
+
+// TestVerifyReleaseAsset_PrivateRepositoryUnreadableFile refuses when the
+// download cannot be hashed for the absence check.
+func TestVerifyReleaseAsset_PrivateRepositoryUnreadableFile(t *testing.T) {
+	runGhStub(t, func(args ...string) ([]byte, error) {
+		if args[0] == "--version" {
+			return []byte("gh version 2.98.0\n"), nil
+		}
+		if args[0] == "api" {
+			return []byte("true\n"), nil
+		}
+		return nil, errors.New("Error: HTTP 404: Not Found")
+	})
+	err := verifyReleaseAsset(releaseTag, filepath.Join(t.TempDir(), "gol"))
+	assertVerificationError(t, err, []string{"an unreadable file"})
+}
+
+// TestDownloadRelease_PrivateRepositoryStillChecksVersion drives both install
+// paths for an unattested release of a private repository: the binary is
+// installed only when its reported version matches.
+func TestDownloadRelease_PrivateRepositoryStillChecksVersion(t *testing.T) {
+	for _, reports := range []string{releaseTag, olderTag} {
+		wantErr := reports != releaseTag
+		content := tamperedContent
+		serve := func(t *testing.T) {
+			fakeGhAttestation(t, releaseCert)
+			overrideGhAPI(t, map[string]ghAnswer{reposPrefix + repo: {out: "true\n"}})
+			runStagedVersionStub(t, func(string) ([]byte, error) { return []byte(reports + "\n"), nil })
+			captureWarnings(t)
+		}
+		t.Run("in place/reports "+reports, func(t *testing.T) {
+			execPath := fakeInstall(t, t.TempDir())
+			stagedDownload(t, content)
+			serve(t)
+			stubChmodFile(t, func(string, os.FileMode) error { return nil })
+
+			err := downloadRelease(releaseTag)
+
+			assertInstallOutcome(t, err, wantErr, execPath, content)
+		})
+		t.Run("sudo/reports "+reports, func(t *testing.T) {
+			if runtime.GOOS == osWindows {
+				t.Skip("sudo path is not used on Windows")
+			}
+			stubMkdirTemp(t, t.TempDir())
+			targetDir := t.TempDir()
+			dst := filepath.Join(targetDir, "gol")
+			if err := os.WriteFile(dst, []byte("original binary"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			rec := fakeSudoInstall(t, content)
+			serve(t)
+
+			err := downloadReleaseWithSudo(releaseTag, dst, targetDir, "gol")
+
+			assertInstallOutcome(t, err, wantErr, dst, content)
+			rejectedBy := ""
+			if wantErr {
+				rejectedBy = "version"
+			}
+			assertSudoSequence(t, rec.seq, rejectedBy)
 		})
 	}
 }

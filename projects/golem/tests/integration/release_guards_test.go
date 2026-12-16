@@ -186,6 +186,12 @@ const (
 	// named after its project like the coverage artifact.
 	releaseBinariesArtifact = "golem"
 	isReleaseGuard          = "Refuse when the build's is_release disagrees with the release path"
+	// attestVisibilityStep decides whether the release is attested, and
+	// attestCondition is the only `if:` the attest step may carry.
+	attestVisibilityStep = "Decide whether the release is attested"
+	attestCondition      = "steps.visibility.outputs.attest == 'true'"
+	// requiredAssetsGuard refuses a release missing any file a client fetches.
+	requiredAssetsGuard = "Refuse a release missing a required asset"
 	// releasePluginDir is where create_release downloads the first-party
 	// plugin packages.
 	releasePluginDir = releaseArtifactDir + "/plugins"
@@ -228,10 +234,12 @@ func uploadsArtifact(name string) func(jobStep) bool {
 // with the permissions to sign. Any one of these drifting makes every future
 // release uninstallable by `gol update` while CI stays green.
 //
-// The attestation is also a gate: a skipped (`if:`) or failure-tolerant
-// (`continue-on-error`) attest step lets the release publish binaries no client
-// will accept, and attesting before the binaries are downloaded attests
-// nothing, so all three steps must run unconditionally, in order.
+// The attestation is also a gate: a failure-tolerant (`continue-on-error`)
+// attest step lets the release publish binaries no client will accept, and
+// attesting before the binaries are downloaded attests nothing. Its only
+// permitted condition is the visibility decision (see
+// TestReleaseAttestationVisibilityDecision), which itself runs unconditionally
+// and fails on anything but a clear answer.
 func TestReleaseBinariesAreAttested(t *testing.T) {
 	const where = "publish_release.yml create_release"
 	job := readWorkflowJob(t, "publish_release.yml", "create_release")
@@ -241,10 +249,20 @@ func TestReleaseBinariesAreAttested(t *testing.T) {
 	download := findJobStep(t, job, "the download of the CLI binaries", downloadsArtifact(releaseBinariesArtifact))
 	attest := findJobStep(t, job, "the provenance attestation", stepUses(attestAction))
 	publish := findJobStep(t, job, "the release", stepUses(releaseAction))
-	for _, s := range []indexedStep{download, attest, publish} {
+	visibility := findJobStep(t, job, "the attestation visibility decision", stepNamed(attestVisibilityStep))
+	for _, s := range []indexedStep{download, visibility, publish} {
 		requireUnconditional(t, where, s)
 	}
+	if attest.step.If != attestCondition {
+		t.Errorf("%s: attest step runs `if: %s`, want `if: %s`: only the visibility decision may skip it",
+			where, attest.step.If, attestCondition)
+	}
+	if visibility.step.ID != "visibility" {
+		t.Errorf("%s: %q has id %q, want \"visibility\", which the attest condition reads", where, attestVisibilityStep, visibility.step.ID)
+	}
+	requireFailsTheJob(t, where, attest)
 	requireBefore(t, where, download, attest)
+	requireBefore(t, where, visibility, attest)
 	requireBefore(t, where, attest, publish)
 
 	if p := download.step.With["path"]; p != releaseArtifactDir {
@@ -619,5 +637,183 @@ func TestReleasePluginPackagesHaveAProducer(t *testing.T) {
 	requireUnconditional(t, "build_plugin.yaml build", upload)
 	if got, want := upload.step.With["path"], "artifacts/projects/golem-${{ inputs.plugin-name }}/"; got != want {
 		t.Errorf("build_plugin.yaml uploads %q, want %q: the package must sit at the artifact root", got, want)
+	}
+}
+
+// runReleaseScript runs a release step's script in dir with extra env and
+// returns its output and the GITHUB_OUTPUT it wrote.
+func runReleaseScript(t *testing.T, script, dir string, env ...string) (string, string, error) {
+	t.Helper()
+	outFile := filepath.Join(t.TempDir(), "github_output")
+	cmd := exec.Command("bash", "-c", script)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), append(env, "GITHUB_OUTPUT="+outFile, "GITHUB_REPOSITORY=owner/repo")...)
+	out, err := cmd.CombinedOutput()
+	written, _ := os.ReadFile(outFile)
+	return string(out), string(written), err
+}
+
+// TestReleaseAttestationVisibilityDecision runs the step that decides whether
+// a release is attested. Only an explicit private answer skips attestation,
+// with a warning; public requires it; any other value refuses the publish so a
+// missing payload field can never skip it silently. This mirrors the client,
+// which accepts an unattested download only from a private repository.
+func TestReleaseAttestationVisibilityDecision(t *testing.T) {
+	step := releaseWorkflowStep(t, "publish_release.yml", "create_release", attestVisibilityStep)
+	if step.If != "" {
+		t.Fatalf("%q only runs `if: %s`; it must decide on every release", attestVisibilityStep, step.If)
+	}
+	if got, want := step.Env["REPO_PRIVATE"], "${{ github.event.repository.private }}"; got != want {
+		t.Fatalf("%q binds REPO_PRIVATE to %q, want %s", attestVisibilityStep, got, want)
+	}
+	cases := []struct {
+		name, value string
+		unset       bool
+		wantOutput  string
+		wantWarning bool
+		pass        bool
+	}{
+		{name: "private", value: "true", wantOutput: "attest=false", wantWarning: true, pass: true},
+		{name: "public", value: "false", wantOutput: "attest=true", pass: true},
+		{name: "empty", value: ""},
+		{name: "unset", unset: true},
+		{name: "not lowercase", value: "True"},
+		{name: "null", value: "null"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var env []string
+			if !tc.unset {
+				env = append(env, "REPO_PRIVATE="+tc.value)
+			}
+			out, written, err := runReleaseScript(t, step.Run, t.TempDir(), env...)
+			if (err == nil) != tc.pass {
+				t.Fatalf("success = %t, want %t: %v\n%s", err == nil, tc.pass, err, out)
+			}
+			if !tc.pass {
+				if !strings.Contains(out, "::error") || strings.Contains(written, "attest=") {
+					t.Fatalf("refusal must explain itself and decide nothing:\n%s\noutput: %q", out, written)
+				}
+				return
+			}
+			if strings.TrimSpace(written) != tc.wantOutput {
+				t.Fatalf("GITHUB_OUTPUT = %q, want %q", written, tc.wantOutput)
+			}
+			if got := strings.Contains(out, "::warning::") && strings.Contains(out, "no attestation"); got != tc.wantWarning {
+				t.Fatalf("warning naming the missing attestation = %t, want %t:\n%s", got, tc.wantWarning, out)
+			}
+		})
+	}
+}
+
+// releaseRequiredAssets is every file a client fetches by name from a
+// release: the CLI binaries and each first-party plugin package.
+func releaseRequiredAssets() []string {
+	assets := []string{releaseArtifactDir + "/gol", releaseArtifactDir + "/gol.exe"}
+	for _, name := range plugin.FirstPartyPlugins() {
+		assets = append(assets, releasePluginPackage(name))
+	}
+	return assets
+}
+
+// TestReleaseRequiredAssetsGuard pins the guard that refuses a release missing
+// any required asset. golem-release only refuses when nothing matches, so a
+// release missing gol.exe or one plugin package would otherwise ship. The
+// guard's list must be exactly the required assets, every one released and
+// attested, and it must run before attestation and the release.
+func TestReleaseRequiredAssetsGuard(t *testing.T) {
+	const where = "publish_release.yml create_release"
+	job := readWorkflowJob(t, "publish_release.yml", "create_release")
+	guard := findJobStep(t, job, "the required-asset guard", stepNamed(requiredAssetsGuard))
+	attest := findJobStep(t, job, "the provenance attestation", stepUses(attestAction))
+	publish := findJobStep(t, job, "the release", stepUses(releaseAction))
+	requireUnconditional(t, where, guard)
+	requireBefore(t, where, guard, attest)
+	requireBefore(t, where, guard, publish)
+	for _, name := range plugin.FirstPartyPlugins() {
+		requireBefore(t, where, findJobStep(t, job, "the download of the "+name+" plugin package",
+			downloadsArtifact(releasePluginArtifact(name))), guard)
+	}
+	requireBefore(t, where, findJobStep(t, job, "the download of the CLI binaries",
+		downloadsArtifact(releaseBinariesArtifact)), guard)
+
+	want := releaseRequiredAssets()
+	listed := strings.Fields(guard.step.Env["REQUIRED_ASSETS"])
+	if !slices.Equal(listed, want) {
+		t.Errorf("%s: REQUIRED_ASSETS = %q, want %q", where, listed, want)
+	}
+	released := strings.Fields(publish.step.With["files"])
+	subjects := strings.Fields(attest.step.With["subject-path"])
+	if !slices.Equal(subjects, want) {
+		t.Errorf("%s: attest subjects = %q, want the required assets %q", where, subjects, want)
+	}
+	for _, f := range released {
+		if !strings.Contains(f, "/sboms/") && !slices.Contains(want, f) {
+			t.Errorf("%s: released file %s is neither a required asset nor an SBOM", where, f)
+		}
+	}
+
+	script := releaseWorkflowScript(t, "publish_release.yml", "create_release", requiredAssetsGuard)
+	assetList := "REQUIRED_ASSETS=" + strings.Join(want, "\n") + "\n"
+	cases := []struct {
+		name  string
+		setup func(dir string)
+		env   string
+		pass  bool
+	}{
+		{name: "all present", pass: true},
+		{name: "gol.exe missing", setup: func(dir string) { mustRemove(t, filepath.Join(dir, "artifacts", "gol.exe")) }},
+		{name: "one plugin missing", setup: func(dir string) {
+			mustRemove(t, filepath.Join(dir, releasePluginPackage(plugin.FirstPartyPlugins()[0])))
+		}},
+		{name: "empty gol", setup: func(dir string) { mustWrite(t, filepath.Join(dir, "artifacts", "gol"), "") }},
+		{name: "directory in place of gol", setup: func(dir string) {
+			p := filepath.Join(dir, "artifacts", "gol")
+			mustRemove(t, p)
+			if err := os.Mkdir(p, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "empty list", env: "REQUIRED_ASSETS="},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			for _, a := range want {
+				p := filepath.Join(dir, a)
+				if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				mustWrite(t, p, "x")
+			}
+			if tc.setup != nil {
+				tc.setup(dir)
+			}
+			env := assetList
+			if tc.env != "" {
+				env = tc.env
+			}
+			out, _, err := runReleaseScript(t, script, dir, env)
+			if (err == nil) != tc.pass {
+				t.Fatalf("success = %t, want %t: %v\n%s", err == nil, tc.pass, err, out)
+			}
+			if !tc.pass && !strings.Contains(out, "::error") {
+				t.Fatalf("refusal must explain the error:\n%s", out)
+			}
+		})
+	}
+}
+
+func mustRemove(t *testing.T, path string) {
+	t.Helper()
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func mustWrite(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
 	}
 }
