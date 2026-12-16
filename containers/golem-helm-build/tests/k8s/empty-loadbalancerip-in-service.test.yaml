@@ -1,0 +1,31 @@
+---
+# ruleid: empty-loadbalancerip-in-service
+apiVersion: v1
+kind: Service
+metadata:
+  name: test-service2
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    chart/name: my-chart
+    chart/version: {{ .Chart.Version }}
+spec:
+  type: LoadBalancer
+  loadBalancerIP: ""
+  ports:
+  - port: 80
+    targetPort: 8080
+---
+# ok: empty-loadbalancerip-in-service
+apiVersion: v1
+kind: Service
+metadata:
+  name: test-service3
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    chart/name: my-chart
+    chart/version: {{ .Chart.Version }}
+spec:
+  clusterIP: None
+  ports:
+  - port: 80
+    targetPort: 8080

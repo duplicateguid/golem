@@ -1,0 +1,7 @@
+version: "3"
+
+tasks:
+  my-custom-task:
+    desc: This is a user-defined task
+    cmds:
+      - echo "custom"

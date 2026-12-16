@@ -1,0 +1,7 @@
+version: "3"
+tasks:
+  # Ejected from golem — you own this task. Re-seed the default with `gol eject task validate-security --force`.
+  validate-security:
+    desc: Run security scans
+    cmds:
+      - cmd: gol validate security {{.VERBOSE_ARG}}

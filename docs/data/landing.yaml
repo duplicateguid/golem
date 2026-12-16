@@ -1,0 +1,82 @@
+# Golem Landing Page Configuration
+# See https://lotusdocs.dev/docs/guides/landing-page/templates/
+
+# Hero Section
+hero:
+  enable: true
+  weight: 10
+  template: hero
+
+  badge:
+    text: v1.x
+    color: info
+    pill: false
+    soft: true
+
+  titleLogo:
+    path: "images"
+    filename: "golem-logo.png"
+    alt: "Golem Logo"
+    height: 80px
+
+  title: "Golem"
+  subtitle: "A **convention-based build orchestrator** that automates CI/CD pipelines. Auto-detects your project structure and provides commands to **build**, **validate**, **publish**, and **deploy** your software."
+
+  # Loops in the hero; `still` replaces it under reduced motion. Replaces `image` when set.
+  # Paths are relative to static/ (no leading slash, so relURL keeps any baseURL subpath).
+  animation:
+    src: "images/golem-hero.gif"
+    still: "images/golem-builder.webp"
+    alt: "A stone golem holding a glowing cube above the word Golem"
+
+  ctaButton:
+    icon: rocket_launch
+    btnText: "Get Started"
+    url: "/docs/getting-started/"
+
+  cta2Button:
+    icon: code
+    btnText: "View on GitHub"
+    url: "https://github.com/duplicateguid/golem"
+
+  info: "**Builds set in stone** — Convention over configuration."
+
+# Feature Grid
+featureGrid:
+  enable: true
+  weight: 20
+  template: feature grid
+
+  title: "Why Golem?"
+  subtitle: "Golem scans your repository, detects what you're building, and generates the pipelines to build, test, validate, and ship it — locally and in CI."
+
+  items:
+    - title: Auto-Detection
+      icon: manage_search
+      description: "Scans your repo for Helm charts, Dockerfiles, documentation, and projects — then generates the right build steps automatically."
+
+    - title: CI / Local Parity
+      icon: sync
+      description: 'Run the exact same build, validate, and publish steps on your laptop as your CI/CD pipeline. No more "works on my machine".'
+
+    - title: Semantic Versioning
+      icon: tag
+      description: "Computes semantic versions from your conventional commit messages and tags, or fallback to familiar version.yaml defaults."
+
+    - title: Full Lifecycle
+      icon: all_inclusive
+      description: "Build, validate, publish, and deploy from a single CLI. Covers container images, Helm charts, libraries, binaries, and more."
+
+    - title: Convention over Config
+      icon: tune
+      description: "Zero config to get started. Drop your code in the right directories and Golem handles the rest. Customize when you need to."
+
+    - title: Security Scanning
+      icon: security
+      description: "Built-in Grype/Syft vulnerability scanning and Semgrep static analysis. Security checks configured automatically as part of the pipeline."
+
+# Disable default Lotus Docs sections
+imageCompare:
+  enable: false
+  weight: 30
+  template: image compare

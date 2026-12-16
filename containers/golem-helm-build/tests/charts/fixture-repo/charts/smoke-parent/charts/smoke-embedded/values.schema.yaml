@@ -1,0 +1,6 @@
+title: 'Smoke embedded values'
+description: 'Values accepted by the smoke-embedded fixture subchart'
+type: object
+properties:
+  note:
+    type: string

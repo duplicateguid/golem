@@ -1,0 +1,12 @@
+apiVersion: v2
+name: smoke-parent
+version: 1.0.0
+appVersion: 1.0.0
+maintainers:
+  - name: Orion
+    email: orion@example.com
+description: Fixture parent chart with a file:// dependency and an embedded subchart
+dependencies:
+  - name: smoke-lib
+    repository: file://../../libs/smoke-lib
+    version: 0.1.0

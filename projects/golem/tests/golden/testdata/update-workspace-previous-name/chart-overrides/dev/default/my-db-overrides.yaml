@@ -1,0 +1,2 @@
+# Override values for the my-db chart on the dev cluster.
+# Applied automatically by `gol deploy chart` when targeting the dev cluster.

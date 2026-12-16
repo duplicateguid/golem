@@ -1,0 +1,124 @@
+# golem:keep — golem will not overwrite this file
+#
+# Docs link checking. Builds the Hugo site and validates every
+# internal link — INCLUDING anchor fragments — against the rendered output, so a
+# renamed heading that silently invalidates a `../deploy/#anchor` link elsewhere
+# fails this check instead of shipping as a dead link in published docs.
+#
+# Why this exists: docs changes previously got NO build validation on PRs. The
+# only Hugo build is `documentation.yaml`, which runs on push to master, so an
+# anchor break (or a missing shortcode) merged on a feature branch stays invisible
+# until the site is deployed. This job closes that gap at PR time.
+#
+# It checks INTERNAL links only; the external-link policy and the rationale for
+# checking built output rather than raw markdown live in docs/.htmltest.yml.
+#
+# The doc-agreement job runs the Go guards that assert a docs page agrees
+# with the pin or name it cites, and the removed-vocabulary sweep over every
+# hand-written text file (projects/golem/tests/integration/docsagreement).
+# ci.yaml ignores docs/** and root *.md, so without this job those guards never
+# ran on a docs-only PR — the one edit they exist to catch — and the drift
+# surfaced later as a failure in some unrelated PR. The two workflows partition
+# the paths: ci.yaml covers everything but its paths-ignore, this workflow covers
+# exactly that set. Keep the two lists identical.
+name: Docs Link Check
+
+on:
+  pull_request:
+    paths:
+      - "docs/**"
+      - "*.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-link-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  link-check:
+    runs-on: ubuntu-latest
+    name: Build docs and check internal links
+    timeout-minutes: 15
+    env:
+      # Keep in step with the hugo-version default of the reusable docs workflow
+      # this repo deploys with — duplicateguid/orion-workflows
+      # .github/workflows/golem-docs.yaml, called from documentation.yaml — so
+      # this check builds the site the same way the deploy does. That default is
+      # now in another repository and nothing enforces the match, so a Renovate
+      # bump of the pin in documentation.yaml can move it without touching this
+      # file. On any such bump, re-check the upstream default against the value
+      # below; if they diverge, pass an explicit hugo-version from
+      # documentation.yaml rather than editing only this line.
+      HUGO_VERSION: "0.163.0"
+      HTMLTEST_VERSION: "v0.17.0"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up Go
+        # Provides the Go toolchain that Hugo Modules use to fetch the theme, and
+        # installs htmltest below.
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version: "stable"
+
+      - name: Install Hugo (extended)
+        run: |
+          set -euo pipefail
+          wget -O "${RUNNER_TEMP}/hugo.deb" \
+            "https://github.com/gohugoio/hugo/releases/download/v${HUGO_VERSION}/hugo_extended_${HUGO_VERSION}_linux-amd64.deb"
+          sudo dpkg -i "${RUNNER_TEMP}/hugo.deb"
+
+      - name: Install Dart Sass
+        run: sudo snap install dart-sass
+
+      - name: Install htmltest
+        run: go install "github.com/wjdp/htmltest@${HTMLTEST_VERSION}"
+
+      - name: Build docs site
+        env:
+          HUGO_CACHEDIR: ${{ runner.temp }}/hugo_cache
+          HUGO_ENVIRONMENT: production
+          TZ: America/Toronto
+        run: |
+          set -euo pipefail
+          cd docs
+          hugo --gc --minify --baseURL "/"
+
+      - name: Check internal links and anchors
+        run: |
+          set -euo pipefail
+          cd docs
+          # Reads docs/.htmltest.yml; exits non-zero on any broken internal link
+          # or anchor, failing the job.
+          "$(go env GOPATH)/bin/htmltest"
+
+  doc-agreement:
+    runs-on: ubuntu-latest
+    name: Docs agree with the sources they cite
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: projects/golem/go.mod
+          cache-dependency-path: projects/golem/go.sum
+
+      # Runs the whole package, not a list of test names: a renamed test cannot
+      # silently drop out, and a new guard added there is covered automatically.
+      # The package needs no golem binary by contract (see its doc.go), so this
+      # compiles only the guards and what they import — no CLI build.
+      - name: Run doc-agreement guards
+        working-directory: projects/golem
+        env:
+          GOLEM_REPO_ROOT: ${{ github.workspace }}
+        run: go test -tags=integration -count=1 -v ./tests/integration/docsagreement/

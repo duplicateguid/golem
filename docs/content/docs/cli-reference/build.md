@@ -1,0 +1,917 @@
++++
+title = "gol build"
+description = "Build projects, container images, and Helm charts."
+icon = "build"
+date = "2026-02-26T00:00:00+00:00"
+lastmod = "2026-04-08T00:00:00+00:00"
+draft = false
+toc = true
+weight = 210
++++
+
+## Synopsis
+
+```bash
+gol build [command] [flags]
+```
+
+## Description
+
+Build projects, container images, or Helm charts. Without a subcommand, runs the **full build pipeline** in order:
+
+1. Validate Helm charts (unless `--skip-validation`)
+2. Build projects — runs an overriding `build-projects` task when one is defined, otherwise builds each detected project via its language default (`gol build <lang>`). An empty or absent `projects/` is skipped gracefully.
+3. Generate repository SBOM (when `--generate-sbom` is set)
+4. Build and package Helm charts
+5. Build container images from `./containers/`
+
+## Previewing the build pipeline
+
+Each built-in build step is overridden by a user-owned Taskfile task of the
+step's name when one is defined. `--plan` (alias `--dry-run`) previews the
+resolved pipeline without executing: each step is labelled **built-in** vs
+**task**, and overriding steps show the exact `task <name> VAR=…` invocation the
+run uses and the taskfile that defines the task. For example,
+`--skip-validation` adds `SKIP_VALIDATION_ARG=--skip-validation` to every
+overriding build task except the artifact-staging tasks, and `--generate-sbom` adds
+`GENERATE_SBOM_ARG=--generate-sbom` to `build-images`:
+
+```text
+$ gol build --plan --skip-validation
+Plan for: gol build
+  ...
+  2. Build projects   task       → task build-projects SKIP_VALIDATION_ARG=--skip-validation  (from golem-tasks.yaml)
+```
+
+If a task is defined in both the root `taskfile.yml` and an include, the row
+lists both files and flags the conflict, because go-task rejects the duplicate
+at run time.
+
+```bash
+# Preview which steps run as a built-in default vs an overriding task:
+gol build --plan          # or --dry-run
+
+# Preview only the container-image steps (build-images + stage-artifacts):
+gol build images --plan
+```
+
+When resolving a step at run time, an overriding task (defined in the root
+`taskfile.yml` or a flattened include) wins, else the built-in default runs.
+`--plan` never touches the filesystem.
+
+To take ownership of a step, use the [`gol eject`](../eject/) subcommands, which
+materialize the named task the resolver then detects.
+
+### Ejectable steps
+
+| Step | Task name | Seeded default |
+|------|-----------|----------------|
+| Validate charts | `validate-charts` | `gol validate charts {{.SKIP_VALIDATION_ARG}}` |
+| Build projects | `build-projects` / `build-<project>` | `gol build <lang> <project>` per project |
+| Generate repo SBOM | `generate-sbom` | `gol build sbom --repo` |
+| Build charts | `build-charts` | `gol build charts --skip-validation` |
+| Stage artifacts | `stage-artifacts` / `stage-artifacts-<container>` | existing staging commands |
+| Build images | `build-images` | `gol build images` (forwards `--generate-sbom` when set) |
+
+### Build image registry
+
+The default build images are:
+
+| Command | Default image |
+|---------|---------------|
+| `gol build go` | `ghcr.io/duplicateguid/golem/build-go:1-latest` |
+| `gol build java` | `ghcr.io/duplicateguid/golem/build-maven:1-latest` |
+| `gol build dotnet` | `ghcr.io/duplicateguid/golem/build-dotnet:1-latest` |
+| `gol build python` | `ghcr.io/duplicateguid/golem/build-python:1-latest` |
+| `gol build pnpm` | `ghcr.io/duplicateguid/golem/build-pnpm:1-latest` |
+| `gol build charts` | `ghcr.io/duplicateguid/golem/golem-helm-build:1-latest` |
+
+> **These images are not published yet.** Until they are, build them locally (below) or pass
+> your own image with `--build-image` (`--helm-image` for charts).
+
+#### Locally built default images
+
+The images live in this repository under `containers/build-<lang>/` and
+`containers/golem-helm-build/`. `gol build images build-go` tags the result without a
+registry, which Podman stores as `localhost/build-go:1-latest`. With Docker, tag it under that
+name yourself (`docker tag build-go:1-latest localhost/build-go:1-latest`).
+
+When no image is given and `registries.pull` is unset, every builder checks the local image store
+for the default's `localhost/` name (the published name with `ghcr.io/duplicateguid/golem/`
+replaced by `localhost/`) and runs that copy when it is present, logging both names. To use the
+published image instead, name it with `--build-image` (`--helm-image` for charts), for example
+`--build-image ghcr.io/duplicateguid/golem/build-go:1-latest`, or remove the local copy
+(`docker rmi localhost/build-go:1-latest`). `--pull-policy always` alone does not switch back.
+
+In CI (`CI` set to a true value) there is no such check: the published default is always used.
+
+A `localhost/` image cannot be pulled from anywhere, so for any `localhost/` image, default or
+passed with `--build-image`/`--helm-image`, `--pull-policy always` is applied as `missing`.
+`never` and `missing` are kept as given. Images on a real registry, including
+`localhost:<port>/...`, keep the policy you chose; an explicit `--build-image` is never swapped
+for a local copy.
+
+When `registries.pull` is set in
+[`config.yaml`](../../configuration/config-yaml/#build--publish-registries), only the **host** of a
+fully-qualified image is swapped for it; the repository path and tag are preserved. For example,
+`registries.pull: registry.example.com` pulls the Go default as
+`registry.example.com/duplicateguid/golem/build-go:1-latest`. It is unset by default, and then
+images are pulled exactly as named. Bare names, Docker Hub references and `localhost/` images are
+never rewritten, so an unqualified `--build-image` resolves against Docker Hub when
+`registries.pull` is unset.
+
+### Rootless Podman
+
+`build python`, `build pnpm`, `build charts` and chart validation run their container as your
+user (`-u uid:gid`). Rootless Podman maps your user to container root, so the mounted project
+would not be writable by that UID. When `docker --version` does not start with `Docker version`
+(Podman prints `podman version` or, installed as a `docker` symlink, `docker version`) and
+`docker info` reports a rootless engine, Golem also passes `--userns=keep-id`, which keeps your
+UID inside the container. You set nothing.
+
+Docker and rootful Podman get the same arguments as without this check, as does any host where
+either query fails or takes longer than 10 seconds. The Docker CLI pointed at a Podman socket
+reports itself as Docker, so it is not detected. `build go`, `java` and `dotnet` pass no `-u`
+and need nothing extra.
+
+## Flags
+
+These flags apply to `gol build` and are inherited by subcommands:
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--skip-validation` | bool | `false` | Skip running validations before building |
+| `--generate-sbom` | bool | `false` | Generate SBOMs for container images and the repository (used by CI/CD) |
+| `--timeline` | bool | `false` | Show pipeline timeline view with step-by-step progress during the full build |
+| `--plan` | bool | `false` | Print the resolved build plan (built-in vs task, per step) without building |
+| `--dry-run` | bool | `false` | Alias for `--plan` |
+
+When `--skip-validation` is set, Golem passes `{{.SKIP_VALIDATION_ARG}}` through `task build-projects` to each generated per-project build task. Custom `build-<name>` commands should append `{{.SKIP_VALIDATION_ARG}}` when they call `gol build go`, `gol build python`, `gol build pnpm`, or similar validators.
+
+### Pipeline Timeline View
+
+The `--timeline` flag activates a persistent progress view that shows all pipeline steps, their status, and streaming log output in a single TUI. This replaces the default per-task spinner with a unified dashboard.
+
+```bash
+gol build --timeline
+```
+
+To always enable timeline mode, set `always-show-timeline: true` in your [config.yaml](../../configuration/config-yaml/).
+
+#### Success View
+
+When all steps complete successfully, the timeline displays each step with a ✓ glyph and its duration, then exits automatically.
+
+#### Error View
+
+When a step fails, the timeline stays interactive. Error logs are displayed in the viewport and the following keyboard shortcuts are available:
+
+| Key | Action |
+|-----|--------|
+| `↑` / `↓` | Scroll log output line by line |
+| `PgUp` / `PgDn` | Scroll log output by page |
+| `m` | Toggle maximized view (hides step list for full-height logs) |
+| `e` | Invoke AI error analysis for the failed step |
+| `q` / `Esc` | Quit |
+
+Pressing `e` launches the Copilot CLI to analyze the **failed step's** log output and suggest fixes. Only the output from the step that failed is saved to `logs/<step-name>-failure.log` and passed to the Copilot CLI — not the entire pipeline log. A spinner is displayed while waiting for the analysis to begin streaming.
+
+> **Tip:** Build failures are automatically analyzed and can be reported as GitHub issues. See [AI-Powered Error Analysis](../../troubleshooting/#ai-powered-error-analysis).
+
+## Subcommands
+
+### `gol build projects [name...]`
+
+Build projects. When one or more names are given, each project is built
+individually: an overriding `build-<name>` task runs when defined, otherwise the
+project is built via its detected language default (`gol build <lang>
+<name>`). Without names, all projects are built — running the `build-projects`
+task when it is defined, otherwise each detected project under `projects/` via
+its language default (using `builder.DetectProjectLanguage`).
+
+An empty or absent `projects/` directory is skipped gracefully — it is not an
+error. A named project whose language cannot be recognized (no `go.mod`,
+`pom.xml`, `*.csproj`, `package.json`, `pyproject.toml`, …) and that has no
+overriding `build-<name>` task is a clear error: Golem cannot infer how to build
+it, and reports *"no recognized build language; add an overriding build task or
+run `gol generate all`"*.
+
+```bash
+gol build projects              # build all
+gol build projects api          # build only 'api'
+gol build projects api worker   # build 'api' and 'worker'
+```
+
+---
+
+### `gol build images [name...]`
+
+Build container images from subdirectories of `./containers/` that contain a Dockerfile. When one or more names are given, only those images are built. Without arguments, all discovered images are built.
+
+Artifacts are staged into each container's build context before the image is built.
+
+```bash
+gol build images
+gol build images my-app
+gol build images team/base/go
+gol build images my-app --container-dir ./my-containers
+```
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--container-dir` | string | `./containers` | Path to the directory containing container definitions |
+
+#### Dockerfile Discovery
+
+The container directory is scanned recursively for directories containing a `Dockerfile`. Each image is named after its relative path from the container directory (e.g. `containers/team/base/go/Dockerfile` → `team/base/go`).
+
+When building a specific named image, a per-image staging task `stage-artifacts-<sanitized-name>` is invoked, where slashes become dashes (e.g. `team/base/go` → `stage-artifacts-team-base-go`). When building all images (no arguments), the global `stage-artifacts` task is invoked instead.
+
+#### Dockerfile Aliases
+
+If a `Dockerfile.aliases` file exists in the same directory as a `Dockerfile`, each non-blank, non-comment line is treated as an alternative image name (alias). Comment lines start with `#`.
+
+During `docker build`, every alias receives the full set of `-t` tags (semver, release, partial-version) in addition to the canonical image name derived from the directory path.
+
+For example, given:
+
+```text
+containers/team/base/python/3/
+├── Dockerfile
+└── Dockerfile.aliases
+```
+
+With `Dockerfile.aliases` containing:
+
+```text
+# Also tag as the unversioned python image
+team/base/python
+```
+
+The build produces tags for both `team/base/python/3:*` (canonical) and `team/base/python:*` (alias).
+
+> **Note:** Aliases are not independently addressable. Running `gol build images <alias>` does not work — only the canonical name (from the directory path) can be used to target a specific image.
+
+#### Docker Network Mode
+
+By default, Golem passes `--network=host` to all `docker build` invocations. This makes `RUN` steps (package restores, dependency downloads, etc.) use the host machine's network stack instead of Docker's isolated bridge network.
+
+This setting exists because Docker's default bridge network frequently cannot reach internal registries (e.g. Artifactory, private NuGet feeds) in WSL2 environments behind corporate VPNs such as Cisco AnyConnect. The `--network=host` flag bypasses the bridge and resolves these timeouts.
+
+To disable this behavior, set `docker-network-host: false` in your [config.yaml](../../configuration/config-yaml/):
+
+```yaml
+docker-network-host: false
+```
+
+> **Note:** On macOS and Windows, Docker Desktop treats `--network=host` as a no-op, so this setting has no practical effect on those platforms.
+
+---
+
+### `gol build charts`
+
+Validate (lint + template checks) and package all Helm charts using a Docker container.
+
+```bash
+gol build charts
+gol build charts --helm-image my-registry/golem-helm-build:latest
+gol build charts --helm-image golem-helm-build:local --pull-policy never
+```
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--helm-image` | string | *(built-in default)* | Docker image used to validate and build Helm charts |
+| `--pull-policy` | string | `always` | Docker pull policy for the golem-helm-build image (`always`, `missing`, `never`); `always` is applied as `missing` for a `localhost/` image |
+
+Both `--helm-image` and `--pull-policy` apply to the validation step as well as the build step.
+
+The build step is self-sufficient: it generates values schemas, cleans leftover
+`tmpcharts*` directories and stale archives of declared dependencies, runs
+`helm dependency update`, stamps subchart versions and packages. It does not
+depend on `gol validate charts` having run first, so
+`gol build charts --skip-validation` produces complete chart packages.
+
+When `--helm-image` is omitted, both steps use the default image with its host
+replaced by `registries.pull`. The full build pipeline uses the same default.
+An explicit `--helm-image` is used unchanged, even when it names the original
+built-in default.
+
+---
+
+### `gol build haul`
+
+Build a haul from a hauler component manifest. This syncs the manifest into a local
+hauler store and saves it as a compressed `.tar.zst` archive.
+
+The component manifest is a YAML file (e.g. `my-app.component.yaml`) that declares
+container images, Helm charts, and files to include in the haul. By default, Golem
+auto-detects a `*.component.yaml` file in the current directory.
+
+```bash
+gol build haul
+gol build haul --component-file my-app.component.yaml
+gol build haul --output /tmp/my-bundle.tar.zst
+```
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--component-file` | string | _(auto-detect `*.component.yaml`)_ | Path to the hauler component manifest |
+| `--output` | string | `./artifacts/haul/bundle.tar.zst` | Output path for the bundle archive |
+| `--store-dir` | string | `./artifacts/haul/store` | Hauler store working directory |
+
+---
+
+### `gol build plugin <name>`
+
+Build a Golem plugin for distribution. Reads the plugin's `version.yaml`, runs its Taskfile `build` task, stamps the version into `plugin.yaml`, and packages the result as a platform-specific tarball.
+
+```bash
+gol build plugin setup-dev
+gol build plugin update-branches --skip-validation
+gol build plugin my-plugin --project-dir ./projects/golem-my-plugin --artifact-dir ./out
+```
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--project-dir` | string | `projects/golem-<name>` | Path to the plugin project directory (derived from positional name if not set) |
+| `--artifact-dir` | string | `artifacts/projects/golem-<name>` | Artifact output directory |
+
+The build pipeline:
+
+1. Reads `version.yaml` (`major`, `minor`, `patch`) from the project directory
+2. Runs `task build` using the plugin's `Taskfile.yml` (Go plugins compile via `gol build go`; Taskfile plugins use a no-op)
+3. Stamps the computed version into `plugin.yaml`
+4. Creates `golem-plugin-<name>-<os>-<arch>.tar.gz` in the artifact directory
+5. Copies test results to the artifact directory
+
+The `--skip-validation` flag (inherited from `gol build`) is forwarded to the Taskfile build task.
+
+---
+
+### `gol build sbom`
+
+Generate Software Bill of Materials (SBOM) for the repository and container images. This runs independently after individual build subcommands, making it suitable for CI workflows that build projects individually.
+
+By default, it generates both a repository SBOM (by scanning the repo filesystem) and image SBOMs (for any container images defined in the `containers/` directory). Use `--repo` or `--images` to generate only one type.
+
+```bash
+gol build sbom                          # generate repo + image SBOMs (default)
+gol build sbom --repo                   # repo/filesystem SBOM only
+gol build sbom --images                 # image SBOMs only
+gol build sbom --output-dir ./my-sboms  # custom output directory
+gol build sbom --no-clean               # keep existing output dir
+```
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--repo` | bool | `false` | Generate only the repo/filesystem SBOM |
+| `--images` | bool | `false` | Generate only image SBOMs |
+| `--output-dir` | string | `artifacts/sboms` | SBOM output directory |
+| `--container-dir` | string | `./containers` | Container directory for image discovery |
+| `--clean` | bool | `true` | Remove existing output directory before generating |
+
+SBOMs are generated in [SPDX](https://spdx.dev/) JSON format (`spdx-json`) using [syft](https://github.com/anchore/syft), and written as `<name>-<semver>-sbom.spdx.json`. This format is standardized across every SBOM path — the build-time command here and the `orion-actions` security (syft → grype) PR-time checks — so the build-time and PR-time paths do not diverge. The build workflows pin the **syft binary to `v1.46.0`** (an explicit `syft-version` input on `download-syft`, matching the `orion-actions` `security/syft` composite) so the binary is deterministic rather than floating. Discovered SBOMs are consumed by [grype](https://github.com/anchore/grype) (see `gol validate security`), which writes a SARIF report as a local file artifact.
+
+#### Behavior
+
+1. **Default (no flags)** — both repo and image SBOMs are generated.
+2. **`--repo`** — generates only the repo/filesystem SBOM. Scans the repo filesystem and writes `<repo-name>-<semver>-sbom.spdx.json`. Useful in CI when Docker images haven't been built yet.
+3. **`--images`** — generates only image SBOMs. Useful in CI after Docker images have been built.
+4. **Image SBOMs are best-effort** — each image is checked in the local Docker daemon (`docker image inspect`). If the image exists with the computed semver tag, an SBOM is generated. If not, the image is skipped with an informational log.
+
+This allows CI to split SBOM generation across jobs:
+
+```yaml
+# In build_golem job (Go binary built, no Docker images yet):
+- run: gol build sbom --repo
+
+# In build_docker job (Docker images built):
+- run: gol build sbom --images
+```
+
+---
+
+### `gol build go [name]`
+
+Build a Go project for one or more platforms. Project type is automatically detected based on whether the project root (or `cmd/`) contains a `package main`. When `--build-package` names a local directory such as `./cmd/myapp`, a `.go` file, or an import path inside the project's module, that package is inspected instead, and the build fails if it holds no `package main` rather than silently producing no binary. Any other `--build-package` value (a `...` pattern or an import path outside the module) cannot be inspected and requires an explicit `--type`. Use `--type` to override inference.
+
+- **Executable** (default for projects with `package main`): builds one binary per requested platform (`linux/amd64` and `windows/amd64` by default), then runs tests.
+- **Library** (no `package main`): runs `go vet` and tests with coverage output; no binary is produced.
+
+Builds run inside a Docker container by default, matching CI behaviour. Use `--local` to build with the host Go toolchain instead.
+
+When building in a container, the host's Go build and module caches are automatically mounted into the container (auto-discovered via `go env GOCACHE` / `go env GOMODCACHE`), dramatically speeding up repeated builds. Override with `--go-cache-dir` / `--go-mod-cache-dir` if needed.
+
+**Monorepo sibling modules.** If the project's `go.mod` contains a local `replace` directive pointing at a sibling in-repo module (e.g. `replace example.com/projects/updaterlib => ../updaterlib`), the replace target is automatically bind-mounted **read-only** into the container at the path where Go resolves it (relative to `/app`), so the dependency builds without vendoring, publishing, or a bespoke `docker run`. This requires no extra flags — `gol build go azdoctl` just works. Only relative replace paths (`./`, `../`) are supported; absolute paths and module-version replacements are ignored.
+
+**Cross-compiling with `--platforms`.** `--platforms` takes a comma-separated list of `<goos>/<goarch>` pairs and defaults to `linux/amd64,windows/amd64`. Each component must be lowercase alphanumeric — which every Go port is (`linux`, `darwin`, `js`, `wasip1`, `amd64`, `arm64`, `386`, `ppc64le`, `riscv64`, …) — so a typo or stray quoting is rejected up front rather than producing a strange artifact filename. There is no allowlist of known platforms, so ports Go adds later work without a Golem release. Binaries keep their historical names for the two default targets (`<name>` and `<name>.exe`); any other platform is written as `<name>-<goos>-<goarch>` (plus `.exe` on Windows), e.g. `<name>-linux-arm64`. Only `linux/amd64` can run tests inside the build image, so it validates the build whenever it is in the list, regardless of its position.
+
+If a container build's `--platforms` list contains no `linux/amd64`, nothing could execute the test binary, so Golem fails immediately — before starting any container — with:
+
+```
+cannot run tests for platforms [windows/amd64, darwin/arm64]: the Go build image only executes
+linux/amd64 binaries; re-run with --skip-validation to build without validating, or include
+"linux/amd64" in --platforms
+```
+
+Add `linux/amd64` to the list to keep validating, or pass `--skip-validation` to build the cross targets without running tests. `--local` is unaffected: it cross-compiles with `go build` but runs `go test` natively on the host, so any platform list validates there.
+
+```bash
+gol build go myapp --platforms linux/amd64,linux/arm64
+gol build go myapp --platforms linux/amd64,linux/arm64,darwin/arm64
+gol build go myapp --platforms darwin/arm64 --skip-validation
+```
+
+**Forwarding arguments to `go test` with `--test-arg`.** `--test-arg` is repeatable, one value per occurrence (`--test-arg -race --test-arg -tags=integration`, never a single space-joined value). Values are forwarded to `go test` only, never `go build`, on both the container and `--local` paths. Requires build image version 2.2.0 or newer; against an older image the flag is treated as an unrecognised build argument. Prefer the `-flag=value` form (`-tags=integration`) over `-flag value`, because the image treats any argument not starting with `-` as a package pattern.
+
+```bash
+gol build go myapp --test-arg -race --test-arg -tags=integration
+```
+
+**Pass-through args and `--env`.** Arguments after a trailing `--` are forwarded verbatim to the build image's build-and-test entrypoint (or to the host Go toolchain with `--local`). Verbatim forwarding on the container path requires build image version 2.2.1 or newer: images 2.2.0 and older re-parsed their own arguments with `eval`, so a value containing `$(...)`, `$VAR`, a glob, a pipe or spaces was evaluated or split before it reached `go` — for example `-ldflags '-X main.version=$BUILD_ID'` was split into separate arguments and the build failed with `malformed import path`. On the container path, the image forwards unrecognised args to `go build` for executable projects and to `go test` for library projects, so use `--test-arg` above to target `go test` for executables. `--env KEY=VALUE` (repeatable) injects an extra environment variable into the build container as `-e KEY=VALUE`; repeat the flag for each variable — it is not comma-separated, so a value may itself contain commas (e.g. `--env GOFLAGS=-mod=mod,-x`). A bare `--env KEY` (no `=`) inherits `KEY` from the host environment. Caller values are appended after Golem's own `-e` flags, so a caller overriding one of Golem's own variables wins. With `--local`, `--env` is applied to the environment of every step — `go build`, `go test`, and `go vet` alike — matching the container path, where `docker run -e` necessarily applies to the whole container.
+
+**Operand ordering on executable builds.** For executable projects, pass-through args are placed after Golem's own flags but *before* the build package on the `go build` command line, because `go build` stops parsing flags at the first non-flag operand — a flag placed after the package would instead be read as another package path and fail with `malformed import path`. On `go test` (library projects, or `--test-arg` on any project), pass-through args remain trailing, since `go test` keeps parsing flags after the package pattern.
+
+```bash
+gol build go myapp -- -trimpath
+gol build go myapp --env GOFLAGS=-mod=mod -- -trimpath -tags=prod
+```
+
+**Trailing `--` support by verb.** The pass-through mechanism above is only reliable where the underlying build image's entrypoint tolerates unrecognised arguments. Today, that is:
+
+| Verb | Supports trailing `--` today | Notes |
+|------|-------------------------------|-------|
+| `go` | ✅ Yes | Forwarded to `go build`/`go test` as described above |
+| `pnpm` | ✅ Yes, build step only | Golem injects the args directly into the `pnpm run <build-script> -- <args...>` shell sequence it constructs; install, lint, and test never see them (see [`gol build pnpm`](#gol-build-pnpm-name)) |
+| `java` | ✅ Yes, requires build image 2.2.0 or newer | Forwarded to the Maven entrypoint |
+| `dotnet` | ✅ Yes, requires build image 2.2.0 or newer | Forwarded to the dotnet-sdk entrypoint |
+| `python` | ⚠️ Named channels only | Free-form args are rejected; five explicit, repeatable channels are supported instead — see the [`gol build python`](#gol-build-python-name) section below |
+
+`--env` is unaffected by this — it is a plain `docker run -e` flag that never reaches the entrypoint's argument parser, so it works for all five verbs today.
+
+```bash
+gol build go myapp
+gol build go myapp --local
+gol build go myapp --type library
+gol build go --project-dir ./projects/myapp --binary-name myapp
+gol build go myapp --build-image localhost/build-go:dev --pull never
+```
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--project-dir` | string | `projects/<name>` | Path to the Go project directory (derived from positional name if not set) |
+| `--binary-name` | string | `<name>` | Output binary name (derived from positional name if not set) |
+| `--artifact-dir` | string | `artifacts/projects/<name>` | Artifact output directory |
+| `--build-image` | string | *(built-in default)* | Docker image for container builds. Prefix with `localhost/` for local images (e.g. `localhost/build-go:dev`) |
+| `--coverage-path-prefix` | string | | Rewrite `coverage.out` paths from project-dir basename to this prefix |
+| `--type` | string | *(auto-detected)* | Project type: `executable` or `library` |
+| `--local` | bool | `false` | Build with the host Go toolchain instead of in a container |
+| `--pull-policy` | string | `always` | Docker pull policy for the build image (`always`, `missing`, `never`). Alias: `--pull` |
+| `--go-cache-dir` | string | *(auto-discovered)* | Host Go build cache directory to mount into the container |
+| `--go-mod-cache-dir` | string | *(auto-discovered)* | Host Go module cache directory to mount into the container |
+| `--build-package` | string | `.` | Go package path to build (e.g. `./cmd/myapp`). A local path is also where project-type detection looks for `package main` |
+| `--platforms` | stringSlice | `linux/amd64,windows/amd64` | Comma-separated `<goos>/<goarch>` cross-compile targets |
+| `--test-arg` | stringArray | *(none)* | Extra argument forwarded to `go test` only (repeatable, one value per occurrence). Requires build image v2.2.0+ |
+| `--env` | stringArray | *(none)* | Extra environment variable passed to the build container as `-e KEY=VALUE`. Repeat the flag for each variable — it is not comma-separated |
+
+The `--skip-validation` flag (inherited from `gol build`) skips test execution. For libraries, only `go vet` remains; for executables, only binary compilation runs.
+
+---
+
+### `gol build java [name]`
+
+Build a Java/Maven project using a containerized Maven build. Project type is automatically detected based on the `<packaging>` element in `pom.xml`. Use `--type` to override inference.
+
+For both executable and library types, the Maven goal is `package`. The main benefit of type detection is convention-based defaults and messaging. Spotless code formatting runs locally when `M2_HOME` is set.
+
+**`--env`.** `--env KEY=VALUE` (repeatable) forwards an extra `-e KEY=VALUE` to the build container, applied after Golem's own `-e` flags so a caller-supplied value wins. Repeat the flag for each variable — it is not comma-separated. A bare `--env KEY` (no `=`) inherits `KEY` from the host environment.
+
+```bash
+gol build java myapp
+gol build java myapp --type library
+gol build java --project-dir ./projects/myapp --project-name myapp
+gol build java myapp --env MAVEN_OPTS=-Xmx2g
+
+gol build java myapp --env MAVEN_OPTS=-Xmx2g -- -DskipITs
+```
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--project-dir` | string | `projects/<name>` | Path to the Java project directory (derived from positional name if not set) |
+| `--project-name` | string | `<name>` | Project name for build output (derived from positional name if not set) |
+| `--artifact-dir` | string | `artifacts/projects/<name>` | Artifact output directory |
+| `--build-image` | string | *(built-in default)* | Docker image for Maven builds |
+| `--build-args` | string | | Additional Maven arguments |
+| `--container-mount-dir` | string | *(built-in default)* | Mount directory inside container |
+| `--type` | string | *(auto-detected)* | Project type: `executable` or `library` |
+| `--env` | stringArray | *(none)* | Extra environment variable passed to the build container as `-e KEY=VALUE`. Repeat the flag for each variable — it is not comma-separated |
+
+The `--skip-validation` flag (inherited from `gol build`) passes `-DskipTests` to Maven.
+
+---
+
+### `gol build dotnet [name]`
+
+Build a .NET project using the dotnet-sdk container. The commands to run are determined by the `project-build-config.yaml` file in the project directory:
+
+- `publish` entries → runs `dotnet publish`
+- `pack` entries → runs `dotnet pack`
+- both → runs both `publish` and `pack`
+
+The project directory must contain a `.sln` file and a `project-build-config.yaml`. If the yaml file is missing, the command fails with a suggested example based on your project structure.
+
+**`--env`.** `--env KEY=VALUE` (repeatable) forwards an extra environment variable to the build container as `-e KEY=VALUE`, applied after Golem's own `-e` flags so a caller-supplied value wins. Repeat the flag for each variable — it is not comma-separated. A bare `--env KEY` (no `=`) inherits `KEY` from the host environment.
+
+```bash
+gol build dotnet myapp
+gol build dotnet myapp --skip-validation
+gol build dotnet --project-dir ./projects/myapp --project-name myapp
+gol build dotnet myapp --env NUGET_XMLDOC_MODE=skip
+
+gol build dotnet myapp --env NUGET_XMLDOC_MODE=skip -- --no-restore
+```
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--project-dir` | string | `projects/<name>` | Path to the .NET project directory (derived from positional name if not set) |
+| `--project-name` | string | `<name>` | Project name for artifact output (derived from positional name if not set) |
+| `--artifact-dir` | string | `artifacts/projects/<name>` | Artifact output directory |
+| `--build-image` | string | *(built-in default)* | Docker image for builds |
+| `--env` | stringArray | *(none)* | Extra environment variable passed to the build container as `-e KEY=VALUE`. Repeat the flag for each variable — it is not comma-separated |
+
+The `--skip-validation` flag (inherited from `gol build`) skips the `test` step.
+
+---
+
+### `gol build python [name]`
+
+Build a Python project inside the `build-python` container image instead of a public upstream image. The build system is auto-detected and overridable:
+
+- `pyproject.toml` + `uv.lock` → uv
+- `pyproject.toml` `[tool.poetry]` / `poetry.lock` → Poetry
+- `requirements.txt` (and no `pyproject.toml`) → pip (legacy)
+- bare PEP 621 `pyproject.toml` with no lockfile → `auto` (rejected by the image, see below)
+
+By default the build installs dependencies and runs validation: `pytest`, then the lint step. Linting defaults to Ruff (`ruff check` + `ruff format --check`); pass `--linter pylint` for the legacy `pylint` + `black --check`. No distributable is produced unless `--output` is set.
+
+**Lockfile policy (enforced by the image).** A `pyproject.toml` project must commit a lockfile: run `uv lock` (recommended) or `poetry lock` and commit the result, or the build fails fast. `uv` installs use `uv sync --frozen` and `poetry` uses `poetry install`, so the committed lock must be current. A bare PEP 621 `pyproject.toml` with no lockfile is rejected.
+
+**Legacy requirements.** `requirements.txt` is honored only when there is no `pyproject.toml`; a project carrying both is rejected (migrate to `uv`). The legacy `requirements` path is validation-only — `--output wheel`/`onefile` require `uv` or `poetry`.
+
+**Python version.** The image carries one interpreter (Python 3.15) with the build tools installed for it, and `uv` does not download others. A project whose `requires-python` or `.python-version` excludes that version fails at the install step. See [`containers/build-python`](https://github.com/duplicateguid/golem/blob/main/containers/build-python/README.md).
+
+**`--env`.** `--env KEY=VALUE` (repeatable) forwards an extra environment variable to the build container, applied after Golem's own `-e` flags so a caller-supplied value wins. Repeat the flag for each variable — it is not comma-separated. A bare `--env KEY` (no `=`) inherits `KEY` from the host environment.
+
+> **Trailing `--` is named channels only, not free-form.** Unlike `go`, `java`, `dotnet`, and `pnpm`, the Python build image's entrypoint does not accept arbitrary arguments after `--`; it still hard-fails with `ERROR: Unknown parameter: <arg>` on anything it doesn't recognise. This is deliberate: a single `build-python.sh` invocation drives install, `pytest`, lint, wheel, and PyInstaller steps, so an unqualified argument like `-x` has no unambiguous destination. Instead, there are five explicit, repeatable named channels, each routed to one step:
+>
+> | Channel | Forwarded to |
+> |---------|--------------|
+> | `--install-arg` | `uv sync` / `poetry install` / `uv pip install` |
+> | `--test-arg` | `pytest` |
+> | `--lint-arg` | the linter (`ruff check` or `pylint` — not the formatter) |
+> | `--wheel-arg` | `uv build` / `poetry build` |
+> | `--onefile-arg` | PyInstaller |
+>
+> `gol build python myapp -- -x` still fails; `gol build python myapp -- --test-arg -x` works.
+
+```bash
+gol build python mytool
+gol build python mytool --output onefile
+gol build python mylib --output wheel
+gol build python mylib --build-system poetry --skip-lint
+gol build python mylib --linter pylint
+gol build python mylib --pytest-marker smoke
+gol build python --project-dir . --project-name mytool --output onefile
+gol build python myapp --env PIP_INDEX_URL=https://internal.example.com/simple
+
+gol build python myapp -- --test-arg -x --lint-arg --fix
+```
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--project-dir` | string | `projects/<name>` | Path to the Python project directory (derived from positional name if not set) |
+| `--project-name` | string | `<name>` | Project name for artifact output (derived from positional name if not set). Must use only letters, digits, `.`, `_`, or `-` (PEP 503), and include at least one letter or digit (purely punctuation names like `.`, `..`, or `-` are rejected to prevent artifact-path traversal) |
+| `--artifact-dir` | string | `artifacts/projects/<name>` | Artifact output directory |
+| `--build-image` | string | *(built-in default)* | Docker image for builds |
+| `--build-system` | string | *(auto-detected)* | `auto`, `uv`, `poetry`, or `requirements` |
+| `--output` | string | *(none)* | Distributable to produce: `wheel` or `onefile`. Omit for validation only |
+| `--linter` | string | `ruff` *(image default)* | Lint toolchain: `ruff` or `pylint`. Omit to use the image default (`ruff`) |
+| `--skip-lint` | bool | `false` | Run `pytest` but skip the lint step |
+| `--pytest-marker` | string | *(none)* | Pytest marker expression (`pytest -m <expr>`) to select a subset of tests. A non-matching expression stays lenient (no tests collected is treated as success) |
+| `--pull-policy` / `--pull` | string | `always` | Docker pull policy (`always`, `missing`, `never`) |
+| `--env` | stringArray | *(none)* | Extra environment variable passed to the build container as `-e KEY=VALUE`. Repeat the flag for each variable — it is not comma-separated |
+
+**Output modes.** When `--output` is omitted the build is validation-only and the
+sole artifacts are test reports under `artifacts/projects/<name>/test-results/`.
+`--output wheel`/`onefile` additionally produce a distributable, and the build
+fails if none is generated. The `--skip-validation` flag (inherited from `Golem
+build`) skips all validation (`pytest` and lint); `--skip-lint` skips only the
+lint gate.
+
+> **Note:** When a wheel is produced, `stage-artifacts` currently just copies the
+> artifact into the consuming container build context. Publishing wheels to
+> Artifactory is tracked as a follow-up.
+
+---
+
+### `gol build pnpm [name]`
+
+Build and validate a pnpm/Node.js frontend project. By default the build runs
+inside the build image
+`ghcr.io/duplicateguid/golem/build-pnpm:1-latest`, matching CI behaviour.
+Use `--local` to run pnpm on the host via `mise exec` instead — useful for
+inner-loop development where re-pulling the image would be slow.
+
+The build pipeline runs these steps in order (lint and test can be skipped with
+`--skip-lint` / `--skip-validation`, and a missing lint script is skipped
+automatically):
+
+1. `pnpm install` (frozen lockfile by default — see `--no-frozen-lockfile`)
+2. `pnpm run <lint-script>` *(skipped automatically when the named script is absent in `package.json`, e.g. a project that has none; also skipped with `--skip-lint`)*
+3. `pnpm run <build-script>`
+4. `pnpm run <test-script>` (whatever `--test-script` points to; expected to emit `coverage/lcov.info` for coverage staging, e.g. via vitest, Jest, or nyc)
+
+**Coverage staging.** After the test step, if the test script wrote
+`coverage/lcov.info` it is copied into
+`artifacts/projects/<name>/test-results/lcov.info`. When the project directory
+is a direct child of a `projects/` directory, every relative `SF:` line in the
+lcov report is rewritten from a project-directory-relative path to the
+repo-root-relative `projects/<name>/...` so that SonarQube can correlate
+coverage findings back to source files across the whole monorepo. Projects in
+other layouts, and absolute or already-prefixed `SF:` paths, are left as-is.
+
+**No distributable staged automatically.** `gol build pnpm` does not stage
+the compiled frontend bundle (e.g. `dist/`). The deployable static bundle ships
+inside each service's own Dockerfile (typically a multi-stage build that copies
+the compiled output into a hardened runtime image). This keeps the build
+artifact in the same security context as its runtime and avoids copying built
+assets across Docker build contexts. Golem does, however, copy the project's
+own `artifacts/` directory into `artifacts/projects/<name>/` if the build
+writes one, alongside the staged coverage report.
+
+**pnpm version.** The image carries one pinned pnpm (major 11). A `packageManager` entry in `package.json` makes pnpm download and run that version instead. pnpm 11 also fails an install when a dependency has a build script the project has not approved (`ERR_PNPM_IGNORED_BUILDS`); approve it with `pnpm approve-builds` and commit the result. See [`containers/build-pnpm`](https://github.com/duplicateguid/golem/blob/main/containers/build-pnpm/README.md).
+
+**pnpm workspaces.** Golem does not do any workspace filtering: it always
+runs plain `pnpm install` and `pnpm run <script>` in the target project
+directory. If your project is a package inside a pnpm workspace whose
+`pnpm-lock.yaml` lives at the workspace root rather than the project root, run
+with `--no-frozen-lockfile` (a frozen install requires the lockfile in the
+project directory). Standalone projects with a committed project-level
+`pnpm-lock.yaml` build with the frozen default.
+
+**Pass-through args and `--env`.** Everything after a trailing `--` is forwarded
+verbatim to the **build script only**, appended as `pnpm run <build-script> --
+<args...>` (the pnpm-idiomatic way to pass arguments to a script). The install,
+lint, and test steps never receive these arguments, because pnpm's container
+invocation ends `--entrypoint sh <image> -c <sequence>` and the pass-through
+args are injected inside the shell sequence at the build step only. `--env
+KEY=VALUE` (repeatable) adds an environment variable to the build, appended
+after Golem's own `-e` flags so an explicit override wins. Repeat the flag for
+each variable — it is not comma-separated. A bare `--env KEY` (no `=`) inherits
+`KEY` from the host environment.
+
+```bash
+# Build a standalone frontend project
+gol build pnpm web-app
+
+# Build a package inside a pnpm workspace whose lockfile lives at the
+# workspace root (no lint script - golem skips the lint step automatically)
+gol build pnpm admin-ui --no-frozen-lockfile
+
+# Build with the host pnpm (requires mise, faster for inner-loop development)
+gol build pnpm web-app --local
+
+# Use a locally tagged image during hardened-image development
+gol build pnpm web-app --build-image localhost/build-pnpm:dev --pull never
+
+# Skip only the lint step (install + build + test still run)
+gol build pnpm web-app --skip-lint
+
+# Allow an out-of-date lockfile (e.g. for a quick local smoke test)
+gol build pnpm web-app --no-frozen-lockfile
+
+# Override default script names (e.g. project uses "check" for lint and "test" for tests)
+gol build pnpm web-app --lint-script check --test-script test
+
+# Forward arguments to the build script only
+gol build pnpm web -- --mode production
+
+# Forward an environment variable to the build container
+gol build pnpm web-app --env NODE_OPTIONS=--max-old-space-size=4096
+```
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--project-dir` | string | `projects/<name>` | Path to the pnpm project directory (derived from positional name if not set) |
+| `--project-name` | string | `<name>` | Project name for artifact output (derived from positional name if not set) |
+| `--artifact-dir` | string | `artifacts/projects/<name>` | Artifact output directory |
+| `--build-image` | string | `ghcr.io/duplicateguid/golem/build-pnpm:1-latest` | Docker image for container builds. Prefix with `localhost/` for local images (e.g. `localhost/build-pnpm:dev`) |
+| `--local` | bool | `false` | Run pnpm on the host via `mise exec` instead of in a container |
+| `--skip-lint` | bool | `false` | Run install, build, and tests but skip the lint step |
+| `--lint-script` | string | `lint` | `package.json` script name for linting |
+| `--build-script` | string | `build` | `package.json` script name for the build |
+| `--test-script` | string | `test:coverage` | `package.json` script name for tests (must produce `coverage/lcov.info`) |
+| `--store-dir` | string | `.pnpm-store` | pnpm content-addressable store path |
+| `--no-frozen-lockfile` | bool | `false` | Disable `--frozen-lockfile` on `pnpm install`. By default a frozen lockfile is required; pass this flag to allow an out-of-date lockfile |
+| `--pull-policy` / `--pull` | string | `always` | Docker pull policy for the build image (`always`, `missing`, `never`) |
+| `--env` | stringArray | *(none)* | Extra environment variable passed to the build container as `-e KEY=VALUE`. Repeat the flag for each variable — it is not comma-separated |
+
+The `--skip-validation` flag (inherited from `gol build`) skips the `lint` and
+`test` steps; only `pnpm install` and `pnpm run <build-script>` run.
+
+---
+
+## Examples
+
+### Full Build Pipeline
+
+```bash
+gol build
+```
+
+### Build Without Validation
+
+```bash
+gol build --skip-validation
+```
+
+### Build a Specific Go Project
+
+```bash
+gol build projects api
+```
+
+### Build Multiple Projects
+
+```bash
+gol build projects api worker
+```
+
+### Build a Single Container Image
+
+```bash
+gol build images my-app
+```
+
+### Build Multiple Container Images
+
+```bash
+gol build images my-app sidecar
+```
+
+### Build Only Container Images
+
+```bash
+gol build images
+```
+
+### Build a Go Executable
+
+```bash
+gol build go myapp
+```
+
+### Build Go Locally (Skip Container)
+
+```bash
+gol build go myapp --local
+```
+
+### Build Go with a Local Image
+
+```bash
+gol build go myapp --build-image localhost/build-go:dev --pull never
+```
+
+### Build a Go Library (Skip Binary Output)
+
+```bash
+gol build go mylib --type library
+```
+
+### Build Go with Backward-Compatible Flags
+
+```bash
+gol build go --project-dir ./projects/myapp --binary-name myapp
+```
+
+### Build Go with Pass-Through Arguments
+
+```bash
+gol build go myapp -- -trimpath
+```
+
+### Build Go for Multiple Platforms
+
+```bash
+gol build go myapp --platforms linux/amd64,linux/arm64
+```
+
+### Build Go with Extra Test Arguments
+
+```bash
+gol build go myapp --test-arg -race
+```
+
+### Build a Java Project
+
+```bash
+gol build java myapp
+```
+
+### Build a Java Library Without Tests
+
+```bash
+gol build java mylib --type library --skip-validation
+```
+
+### Build a .NET Executable
+
+```bash
+gol build dotnet myapp
+```
+
+### Build a .NET Library (Pack Instead of Publish)
+
+Ensure your `project-build-config.yaml` has a `pack` entry:
+
+```bash
+gol build dotnet mylib
+```
+
+### Build .NET Without Tests
+
+```bash
+gol build dotnet myapp --skip-validation
+```
+
+### Validate a Python Project (No Distributable)
+
+```bash
+gol build python mytool
+```
+
+### Build a Python Wheel
+
+```bash
+gol build python mylib --output wheel
+```
+
+### Build a Python Standalone Binary (Skip Lint)
+
+```bash
+gol build python mytool --output onefile --skip-lint
+```
+
+### Build a Python Project with a Custom Package Index
+
+```bash
+gol build python myapp --env PIP_INDEX_URL=https://internal.example.com/simple
+```
+
+### Build a pnpm Project with Pass-Through Arguments
+
+```bash
+gol build pnpm web -- --mode production
+```
+
+## Command Logging
+
+Every `gol build` invocation (including subcommands) automatically saves its full output to a log file in the `./logs/` directory. Two files are maintained per invocation:
+
+| File | Description |
+|------|-------------|
+| `logs/build-success.log` | Output from the last **successful** build |
+| `logs/build-failure.log` | Output from the last **failed** build |
+
+When using the `--timeline` view and pressing `e` to explain errors, an additional per-step log file is created containing only the output from the failed step:
+
+| File | Description |
+|------|-------------|
+| `logs/<step-name>-failure.log` | Output from the last **failed** pipeline step (e.g. `logs/build-container-images-failure.log`) |
+
+This focused log file is what gets passed to the Copilot CLI for analysis, keeping the context relevant and concise. Each subsequent failure of the same step overwrites the previous file.
+
+| File | Description |
+|------|-------------|
+| `logs/build-success.log` | Output from the last **successful** build |
+| `logs/build-failure.log` | Output from the last **failed** build |
+
+Each log file includes a header block:
+
+```
+=====================================
+Golem Build Log
+Command: gol build go myapp
+Status:  SUCCESS
+Date:    2026-03-12T23:30:00Z
+=====================================
+```
+
+The `logs/` directory is added to `.gitignore` by `gol generate all`.
+
+## See Also
+
+- [`gol validate`](../validate/) — Run validation checks separately
+- [`gol publish`](../publish/) — Publish built artifacts
+- [`gol deploy`](../deploy/) — Build, push, and deploy to a cluster

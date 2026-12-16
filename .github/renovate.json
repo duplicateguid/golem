@@ -1,0 +1,158 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Orion version pins held as Go constants. Register a pin by adding a `// renovate:` annotation on the line directly above it; see docs/content/docs/development/orion-pins.md.",
+      "managerFilePatterns": ["/^projects/golem/internal/generators/[^/]+\\.go$/"],
+      "matchStrings": [
+        "//\\s*renovate:\\s*datasource=(?<datasource>\\S+)\\s+packageName=(?<packageName>\\S+)(?:\\s+versioning=(?<versioning>\\S+))?\\s*\\n\\s*(?<depName>[A-Za-z]\\w*)\\s*=\\s*\"(?<currentValue>[^\"]+)\""
+      ],
+      "versioningTemplate": "{{#if versioning}}{{{versioning}}}{{else}}semver{{/if}}"
+    },
+    {
+      "customType": "regex",
+      "description": "Toolchain manifest packages: every public `owner/repo@<version>` (or `owner/repo/subpackage@<version>`) package in the tools plugin's aqua.yaml. Packages without an `owner/` prefix resolve through the private golem registry and are not extracted; see the golem-registry packageRule. A bump that leaves core's supported range fails guard_toolchain_manifest_ranges_test. See docs/content/docs/ci-cd/aqua-manifest.md.",
+      "managerFilePatterns": ["/^projects/golem-tools/manifest/aqua\\.yaml$/"],
+      "matchStrings": ["-\\s+name:\\s+(?<depName>[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+){1,2})@(?<currentValue>v?\\d[^\\s'\"]*)"],
+      "datasourceTemplate": "github-releases",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "description": "jq tags its releases `jq-<version>`, so its manifest pin carries that prefix. Match the bare version after it and strip the prefix from upstream tags.",
+      "managerFilePatterns": ["/^projects/golem-tools/manifest/aqua\\.yaml$/"],
+      "matchStrings": ["-\\s+name:\\s+(?<depName>jqlang/jq)@jq-(?<currentValue>\\d[^\\s'\"]*)"],
+      "datasourceTemplate": "github-releases",
+      "versioningTemplate": "semver",
+      "extractVersionTemplate": "^jq-(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "The toolchain manifest's pinned aqua standard registry ref, annotated `# renovate: depName=aquaproj/aqua-registry`. A newer ref can change a package's asset templates, so the runner image build (and its smoke test) is the check on this bump.",
+      "managerFilePatterns": ["/^projects/golem-tools/manifest/aqua\\.yaml$/"],
+      "matchStrings": ["ref:\\s+(?<currentValue>v?\\d[^\\s'\"]*)\\s+#\\s*renovate:\\s*depName=(?<depName>[^\\s'\"]+)"],
+      "datasourceTemplate": "github-releases",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "description": "Runner image build pins: `ARG NAME=<version> # renovate: depName=<owner/repo>` lines in the golem-runner Dockerfile.",
+      "managerFilePatterns": ["/^containers/golem-runner/Dockerfile$/"],
+      "matchStrings": ["ARG\\s+\\w+=(?<currentValue>v?\\d[^\\s'\"]*)\\s+#\\s*renovate:\\s*depName=(?<depName>[^\\s'\"]+)"],
+      "datasourceTemplate": "github-releases",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "description": "The one aqua pin read by the workflows (.github/scripts/aqua-version.sh). It must equal the Dockerfile's ARG AQUA_VERSION (check-aqua-version-drift.sh), so both move together (toolchain group; aqua group for majors).",
+      "managerFilePatterns": ["/^projects/golem-tools/manifest/aqua-version\\.txt$/"],
+      "matchStrings": ["(?<currentValue>v\\d+\\.\\d+\\.\\d+)"],
+      "depNameTemplate": "aquaproj/aqua",
+      "datasourceTemplate": "github-releases",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "description": "The syft version CI installs (`syft-version:` / `SYFT_VERSION:` literals in the workflows). guard_security_tool_pins_test requires it to equal the manifest's anchore/syft pin, so it rides in the toolchain group (and the syft and grype group for majors).",
+      "managerFilePatterns": ["/^\\.github/workflows/[^/]+\\.ya?ml$/"],
+      "matchStrings": ["(?:syft-version|SYFT_VERSION):\\s*['\"]?(?<currentValue>v?\\d[^\\s'\"]*)"],
+      "depNameTemplate": "anchore/syft",
+      "datasourceTemplate": "github-releases",
+      "versioningTemplate": "semver"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "A floating-major Orion pin only ever moves by a major (v2 -> v3), which the org config disables by default. Enable majors for these pins only.",
+      "matchManagers": ["custom.regex"],
+      "matchDepNames": ["ReusableActionsVersion", "ReusableWorkflowsVersion"],
+      "matchUpdateTypes": ["major"],
+      "enabled": true
+    },
+    {
+      "description": "Each Orion pin versions independently: give each its own pull request instead of the org-wide 'all dependencies' group.",
+      "matchManagers": ["custom.regex"],
+      "matchDepNames": ["ReusableActionsVersion"],
+      "groupName": "orion-actions leaf pin (ReusableActionsVersion)",
+      "groupSlug": "orion-reusable-actions-version"
+    },
+    {
+      "matchManagers": ["custom.regex"],
+      "matchDepNames": ["ReusableWorkflowsVersion"],
+      "groupName": "orion-workflows leaf pin (ReusableWorkflowsVersion)",
+      "groupSlug": "orion-reusable-workflows-version"
+    },
+    {
+      "description": "Toolchain pins ride in ONE `toolchain` pull request for minor, patch, digest and pin updates, instead of the org-wide 'all dependencies' group and instead of one PR per pin. Majors are excluded on purpose: they stay separate pull requests (the must-move-together rules below group only the coupled pins).",
+      "matchManagers": ["custom.regex"],
+      "matchFileNames": ["projects/golem-tools/manifest/aqua.yaml", "projects/golem-tools/manifest/aqua-version.txt", "containers/golem-runner/Dockerfile", ".github/workflows/*.yml", ".github/workflows/*.yaml"],
+      "matchUpdateTypes": ["minor", "patch", "digest", "pin"],
+      "groupName": "toolchain",
+      "groupSlug": "toolchain"
+    },
+    {
+      "description": "Toolchain majors leave the org-wide 'all dependencies' group: each pin's major is its own pull request, because one breaking tool must not hold back the rest. The must-move-together rules below re-group the coupled pins' majors.",
+      "matchManagers": ["custom.regex"],
+      "matchFileNames": ["projects/golem-tools/manifest/aqua.yaml", "projects/golem-tools/manifest/aqua-version.txt", "containers/golem-runner/Dockerfile", ".github/workflows/*.yml", ".github/workflows/*.yaml"],
+      "matchUpdateTypes": ["major"],
+      "groupName": null
+    },
+    {
+      "description": "The workflows' aquaproj/aqua-installer action is read by the built-in github-actions manager, not a custom one. It must move with the Dockerfile's ARG AQUA_INSTALLER_VERSION, so it joins the `toolchain` group for non-major updates.",
+      "matchManagers": ["github-actions"],
+      "matchDepNames": ["aquaproj/aqua-installer"],
+      "matchUpdateTypes": ["minor", "patch", "digest", "pin"],
+      "groupName": "toolchain",
+      "groupSlug": "toolchain"
+    },
+    {
+      "description": "The golem registry's packages are bumped by hand. mintaka is private and carries no `owner/` prefix, so the manifest manager never extracts it. hauler is public but its definition is the hand-written registry.yaml entry, whose asset templates must be re-verified against each release.",
+      "matchManagers": ["custom.regex"],
+      "matchFileNames": ["projects/golem-tools/manifest/aqua.yaml"],
+      "matchDepNames": ["hauler-dev/hauler"],
+      "enabled": false
+    },
+    {
+      "description": "aqua's kubernetes/kubernetes/kubectl package downloads from dl.k8s.io at kubernetes/kubernetes release tags.",
+      "matchManagers": ["custom.regex"],
+      "matchDepNames": ["kubernetes/kubernetes/kubectl"],
+      "overridePackageName": "kubernetes/kubernetes"
+    },
+    {
+      "description": "docker/cli publishes tags but no GitHub releases (aqua's package uses version_source: github_tag).",
+      "matchManagers": ["custom.regex"],
+      "matchDepNames": ["docker/cli"],
+      "overrideDatasource": "github-tags"
+    },
+    {
+      "description": "syft and grype are one pin written twice: grype links a specific syft, and the workflows' syft-version must equal the manifest pin. Within the `toolchain` group they already move together; this rule keeps major bumps together.",
+      "matchManagers": ["custom.regex"],
+      "matchDepNames": ["anchore/syft", "anchore/grype"],
+      "groupName": "toolchain syft and grype",
+      "groupSlug": "toolchain-syft-grype",
+      "matchUpdateTypes": ["major"]
+    },
+    {
+      "description": "aqua is pinned twice, in the Dockerfile's ARG AQUA_VERSION and in aqua-version.txt, and check-aqua-version-drift.sh fails when they differ. Within the `toolchain` group they already move together; this rule keeps major bumps together.",
+      "matchManagers": ["custom.regex"],
+      "matchDepNames": ["aquaproj/aqua"],
+      "groupName": "toolchain aqua",
+      "groupSlug": "toolchain-aqua",
+      "matchUpdateTypes": ["major"]
+    },
+    {
+      "description": "aqua-installer is pinned in the Dockerfile's ARG AQUA_INSTALLER_VERSION and as the workflows' aquaproj/aqua-installer action. Within the `toolchain` group they already move together; this rule keeps major bumps together.",
+      "matchDepNames": ["aquaproj/aqua-installer"],
+      "groupName": "toolchain aqua-installer",
+      "groupSlug": "toolchain-aqua-installer",
+      "matchUpdateTypes": ["major"]
+    },
+    {
+      "description": "go directives in go.mod must follow the Go build image (.github/go-build-image/Dockerfile), not the latest Go release: a directive newer than the CI image breaks the build. Never bump the `go` directive or the `toolchain` directive.",
+      "matchManagers": ["gomod"],
+      "matchDepTypes": ["golang", "toolchain"],
+      "enabled": false
+    }
+  ]
+}

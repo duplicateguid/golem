@@ -1,0 +1,34 @@
+rules:
+  - id: missing-selector-matchlabels
+    metadata:
+      technology:
+        - kubernetes
+      category:
+        - Kubernetes Best Practices
+    languages:
+      - yaml
+    message: "Kubernetes workloads (e.g., Deployment, StatefulSet, ReplicaSet, DaemonSet) must specify spec.selector.matchLabels."
+    patterns:
+      - pattern-inside: |
+          kind: $KIND
+          ...
+          spec:
+            ...
+      - metavariable-regex:
+          metavariable: $KIND
+          regex: ^(Deployment|StatefulSet|ReplicaSet|DaemonSet)$
+      - pattern: |
+          selector:
+            $X
+      - pattern-not-inside: |
+          selector:
+            ...
+            matchLabels:
+              ...
+    severity: ERROR
+    paths:
+      include:
+        - "**/*.yaml"
+        
+      exclude:
+        - "**/templates/NOTES.txt"

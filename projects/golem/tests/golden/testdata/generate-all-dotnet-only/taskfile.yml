@@ -1,0 +1,65 @@
+version: "3"
+vars:
+  # Required by golem for versioning.
+  SEMVER:
+    sh: mintaka repo-version
+  # Required by golem for build control (drop-in CLI args).
+  SKIP_VALIDATION_ARG: '{{.SKIP_VALIDATION_ARG | default ""}}'
+  # Required by golem.
+  VERBOSE_ARG: '{{.VERBOSE_ARG | default ""}}'
+tasks:
+  # ─── Golem Generate Merge ─────────────────────────────────
+  # Added tasks:   default, build-app, build-projects, clean-project, clean-projects
+  # Review tasks marked with TODO(golem) comments below.
+  # ADDED by golem — review and customize as needed
+  default:
+    # golem:generated default VERSION sha256:7870d9b94587@VERSION
+    cmds:
+      - task: build-projects
+    # golem:generated-end default
+  
+  # ─── Build Tasks ────────────────────────────────────────────
+  # ADDED by golem — review and customize as needed
+  build-app:
+    # golem:generated build-app VERSION sha256:4058f5117842@VERSION
+    # Managed by golem — builds with `gol build dotnet`. Customize if needed.
+    desc: "Build app project"
+    cmds:
+      - task: clean-project
+        vars:
+          PROJECT_NAME: app
+      - cmd: gol build dotnet app {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}}
+    # golem:generated-end build-app
+  
+  # ADDED by golem — review and customize as needed
+  build-projects:
+    # golem:generated build-projects VERSION sha256:2b5a1afb8049@VERSION
+    desc: Build all projects
+    deps:
+      - build-app
+    # golem:generated-end build-projects
+  
+  # ─── Utility Tasks ──────────────────────────────────────────
+  # ADDED by golem — review and customize as needed
+  clean-project:
+    # golem:generated clean-project VERSION sha256:ea43d00d0375@VERSION
+    # Managed by golem — safe to customize if needed.
+    desc: Clean artifacts for a specific project
+    requires:
+      vars: [PROJECT_NAME]
+    cmds:
+      - cmd: |
+          rm -rf artifacts/projects/{{.PROJECT_NAME}}
+          mkdir -p artifacts/projects/{{.PROJECT_NAME}}
+        silent: true
+    # golem:generated-end clean-project
+  
+  # ADDED by golem — review and customize as needed
+  clean-projects:
+    # golem:generated clean-projects VERSION sha256:06eb04853f19@VERSION
+    # Managed by golem — safe to customize if needed.
+    desc: Clean all project artifacts
+    cmds:
+      - cmd: rm -rf artifacts/projects
+        silent: true
+    # golem:generated-end clean-projects

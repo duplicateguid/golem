@@ -1,0 +1,115 @@
+version: "3"
+
+vars:
+  # Required by golem for versioning.
+  SEMVER:
+    sh: mintaka repo-version
+
+  # Required by golem for build control (drop-in CLI arg, e.g. "--skip-validation" or "").
+  SKIP_VALIDATION_ARG: '{{"{{.SKIP_VALIDATION_ARG | default \"\"}}"}}'
+{{- if .HasCharts}}
+
+  # Required by golem for chart deployment (drop-in CLI args).
+  CLUSTER_ARG: '{{"{{.CLUSTER_ARG | default \"\"}}"}}'
+  KUBE_CONTEXT_ARG: '{{"{{.KUBE_CONTEXT_ARG | default \"\"}}"}}'
+  HELM_TIMEOUT_ARG: '{{"{{.HELM_TIMEOUT_ARG | default \"--timeout 5m\"}}"}}'
+  PROFILE_ARG: '{{"{{.PROFILE_ARG | default \"\"}}"}}'
+  NAMESPACE_ARG: '{{"{{.NAMESPACE_ARG | default \"\"}}"}}'
+{{- end}}
+
+tasks:
+  default:
+    cmds:
+      - task: build-projects
+
+  # ─── Build Tasks ────────────────────────────────────────────
+{{range .Projects}}
+  # TODO(golem): Replace the echo commands below with your actual build steps.
+  # Copy all required build outputs to artifacts/projects/{{.}}/
+  # For Go projects, use:
+  #   gol build go {{.}} {{"{{.SKIP_VALIDATION_ARG}}"}}
+  # For Python projects, use:
+  #   gol build python {{.}} {{"{{.SKIP_VALIDATION_ARG}}"}}
+  build-{{.}}:
+    desc: "Build {{.}} project"
+    cmds:
+      - task: clean-project
+        vars:
+          PROJECT_NAME: {{.}}
+      - cmd: |
+          echo "TODO: implement build for {{.}}"
+          echo "You must copy all required build outputs to artifacts/projects/{{.}}/"
+        silent: true
+{{end}}
+  build-projects:
+{{- if .Projects}}
+    desc: Build all projects
+    cmds:
+      - task: clean-projects
+{{- range .Projects}}
+      - task: build-{{.}}
+{{- end}}
+{{- else}}
+    desc: Build all projects
+    cmds:
+      - cmd: 'echo "No projects detected — nothing to build. Run gol generate to configure projects."'
+{{- end}}
+{{- if .HasCharts}}
+
+  install-charts:
+    desc: Install Helm charts to the target cluster
+    cmds:
+{{- range .Charts}}
+      - gol deploy chart {{.}} {{"{{.CLUSTER_ARG}}"}} {{"{{.HELM_TIMEOUT_ARG}}"}} {{"{{.PROFILE_ARG}}"}} {{"{{.NAMESPACE_ARG}}"}}
+{{- end}}
+{{end}}
+{{- if .HasCharts}}
+
+  test-charts:
+    desc: Run Helm tests for charts on the target cluster
+    cmds:
+{{- range .Charts}}
+      - helm test {{.}} {{"{{.KUBE_CONTEXT_ARG}}"}} {{"{{.HELM_TIMEOUT_ARG}}"}} {{"{{.NAMESPACE_ARG}}"}} --logs
+{{- end}}
+{{end}}
+  # ─── Stage Tasks ────────────────────────────────────────────
+{{- if .HasArtifacts}}
+{{range $group := .StageGroups}}
+  # TODO(golem): Update the copy commands below to match your actual build output paths.
+  stage-artifacts-{{$group.Container}}:
+    desc: "Stage artifacts for {{$group.Container}} container"
+    cmds:
+      - cmd: |
+          echo "TODO: Update this task with the artifacts needed for your container build"
+{{- range $group.Projects}}
+          mkdir -p containers/{{$group.Container}}/artifacts/{{.}}
+          cp -r artifacts/projects/{{.}}/* containers/{{$group.Container}}/artifacts/{{.}}/
+{{- end}}
+{{end}}
+
+  stage-artifacts:
+    desc: Stage project artifacts into container build contexts
+    deps:
+{{- range $group := .StageGroups}}
+      - stage-artifacts-{{$group.Container}}
+{{- end}}
+{{end}}
+  # ─── Utility Tasks ─────────────────────────────────────────
+
+  # Managed by golem — safe to customize if needed.
+  clean-project:
+    desc: Clean artifacts for a specific project
+    requires:
+      vars: [PROJECT_NAME]
+    cmds:
+      - cmd: |
+          rm -rf artifacts/projects/{{"{{.PROJECT_NAME}}"}}
+          mkdir -p artifacts/projects/{{"{{.PROJECT_NAME}}"}}
+        silent: true
+
+  # Managed by golem — safe to customize if needed.
+  clean-projects:
+    desc: Clean all project artifacts
+    cmds:
+      - cmd: rm -rf artifacts/projects
+        silent: true

@@ -1,0 +1,33 @@
+rules:
+  - id: missing-selectors
+    metadata:
+      technology:
+        - kubernetes
+      category:
+        - Kubernetes Best Practices
+    languages:
+      - yaml
+    message: Deployments and StatefulSets must specify spec.selector
+    patterns:
+      - pattern: |
+          kind: $KIND
+          ...
+          spec:
+            ...
+      - metavariable-regex:
+          metavariable: $KIND
+          regex: ^(Deployment|StatefulSet)$
+      - pattern-not: |
+          kind: $KIND
+          ...
+          spec:
+            ...
+            selector:
+              ...
+    severity: ERROR
+    paths:
+      include:
+        - "**/*.yaml"
+        
+      exclude:
+        - "**/templates/NOTES.txt"

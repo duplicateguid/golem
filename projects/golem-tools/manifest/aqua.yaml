@@ -1,0 +1,240 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/aquaproj/aqua/main/json-schema/aqua-yaml.json
+#
+# Canonical Golem toolchain manifest.
+#
+# This aqua.yaml is the SINGLE SOURCE OF TRUTH for *which tools* are installed
+# and *at which exact versions*. It is consumed by the `tools` plugin
+# (`gol tools install`), which installs it on developer machines, and by the
+# golem-runner CI image, which bakes it (containers/golem-runner). CI
+# provisioning scripts in .github/scripts read pins from it too. See README.md
+# in this directory.
+#
+# The golem CLI itself does NOT embed, sync or read this file, and never
+# installs tools. It declares the MINIMUM version it supports per required tool
+# in projects/golem/internal/preflight/toolreq, and its preflight checks the
+# tools on PATH against those minimums (a newer tool is never flagged). A guard
+# (projects/golem/tests/integration/guard_toolchain_manifest_ranges_test.go)
+# keeps every `required` pin here at or above core's minimum, and the required
+# binary set and operation scopes identical to core's (see "Version pinning" at
+# the bottom of this header).
+#
+# ── The toolset ──────────────────────────────────────────────────────────────
+# Every package carries exactly one tier tag, using aqua's native `tags` field:
+#
+#   required  task, syft, grype and mintaka: the tools core's preflight checks
+#             (core calls this set "mandatory" in
+#             `gol preflight --list-mandatory`).
+#   optional  docker, helm, kubectl, jq, yq, gh and hauler: core does not check
+#             them. A command that needs docker, helm, kubectl, gh or hauler
+#             says so when it runs it and it is missing.
+#
+# The runner image bakes both tiers (mintaka in its own, token-gated step) and
+# `gol tools install` installs both into the user's global aqua config.
+#
+# docker is the one entry the plugin never installs: it stays here so the runner
+# image bakes the CLI, but `gol tools` only checks it (manifest.go,
+# `externalPackages`).
+#
+# To ADD A NEW TOOL: append a `packages:` entry below, named by its CANONICAL
+# registry name (aqua only caches registry lookups under that name; an alias such
+# as kubernetes/kubectl, canonical kubernetes/kubernetes/kubectl, misses the
+# cache and makes non-root shims warn on stderr), pin an exact version, and
+# tag it `required` or `optional`. A required tool must also be added to core's
+# requirement table (projects/golem/internal/preflight/toolreq) with a minimum
+# version at or below the pin, or the range guard fails. An optional public tool
+# must also be listed in OPTIONAL_PUBLIC_CMDS in
+# containers/golem-runner/tests/smoke.sh. Document it per
+# docs/content/docs/ci-cd/aqua-manifest.md.
+#
+# ── Operations ──────────────────────────────────────────────────────────────
+# Every REQUIRED package additionally declares one or more *operation* tags
+# saying which units of Golem work it is required for:
+#
+#   build | test | sbom | scan | deploy | publish | version
+#
+# Core's preflight resolves the running command to its operations and checks
+# only the tools required by them. Core reads the operations from its own
+# requirement table (internal/preflight/toolreq), not from these tags; the range
+# guard requires the two to agree tool by tool, so a tool can never be scoped
+# one way here and another way in the CLI. An optional package carries no
+# operation tag. helm's `charts` tag is not one: it is the selector
+# .github/scripts/provision-helm.sh installs by. aqua ignores all of these tags
+# unless asked to filter on them.
+#
+# ── Version pinning ──────────────────────────────────────────────────────────
+# Versions are pinned EXACTLY here: these are the versions the tools plugin
+# installs and the runner image bakes. Core's preflight does not compare against
+# these pins; for every required tool on PATH it resolves the binary's
+# actual version and checks it against the MINIMUM core declares in
+# internal/preflight/toolreq (e.g. syft `>=1.46.0`). A too-old or
+# missing tool warns locally and hard-fails in CI. Renovate proposes bumps for
+# every public package and the standard registry ref (.github/renovate.json;
+# `golem` registry packages are bumped by hand). A pin must never fall below core's
+# minimum, or the range guard fails.
+#
+# WHY a runtime check is needed even though aqua installs exactly these pins:
+# correctness is by construction ONLY WHILE AQUA IS THE SOLE INSTALLER. The
+# preflight gate exists precisely for the case where it is not — a baked CI
+# runner image, a developer's ~/.local/bin, an ARC pod image shipping whatever
+# version is current. In CI nothing installs at gate time, so by-construction
+# guarantees nothing in the one environment where the gate hard-fails.
+#
+# Adding a tool to the required tier therefore also requires a version probe in
+# core's preflight (these binaries disagree on both the flag and the output
+# format, and three of them reject `--version` outright), so a tool can never
+# join the checked tier with an uncheckable version.
+#
+# ── syft and grype are ONE pin, written twice ─────────────────────────
+# These two entries must move TOGETHER. grype consumes the SBOM syft produces
+# and links a specific syft release (`grype version` reports it as
+# `Syft Version:`); a mismatched pair does not error, it reads the newer
+# document through an older model and resolves fewer packages. So a one-sided
+# bump does not break the build, it quietly narrows what the scan can see.
+# .github/scripts/assert-security-tool-versions.sh asserts that coupling from
+# the binaries themselves, and refuses to treat it as verified when it cannot
+# observe it.
+#
+# These pins are ALSO the version CI installs. The `syft-version:` input in the
+# workflows must equal the pin here, and a guard
+# (projects/golem/tests/integration/guard_security_tool_pins_test.go) parses
+# both files and
+# fails when they disagree — because they did, by 28 minor versions, with both
+# sides green: the workflow read as pinned, this file read as pinned, and
+# nothing compared the two numbers.
+#
+# What that cost, measured rather than argued: the previously pinned grype
+# v0.87.0 reports `Supported DB Schema: 5`, and Anchore end-of-lifed the v5
+# vulnerability feed on 2026-03-06. `grype db update` still exits 0 against it —
+# it just returns a database built 2026-03-09 and says nothing. On the golem
+# tree itself, v0.87.0 found 0 vulnerabilities where v0.115.0 (schema v6, feed
+# current) found 1. The old pin did not report differently; it reported clean.
+#
+# DO NOT bump one of these without the other, and do not bump either to a
+# version whose counterpart does not exist. If the pair cannot be satisfied,
+# that is the signal to escalate, not to converge halfway.
+#
+# NOTE for the next bump: the standard registry ref pinned below (v4.320.0,
+# released 2025-02-24) predates both of these versions and still resolves them —
+# its syft/grype package definitions are template-and-constraint based
+# (`semver(">= 0.37.10")` / `semver(">= 0.33.0")`, asset
+# `<tool>_{{trimV .Version}}_{{.OS}}_{{.Arch}}.tar.gz`) and the release asset
+# naming has not changed. Verified with a clean-root `aqua i -a` at that ref
+# before bumping. A registry ref older than the version you are pinning is not
+# automatically a problem, but it is not automatically fine either — check it,
+# because an unverified bump breaks `aqua install` on a clean environment, which
+# is this same disease in a fresh location.
+registries:
+  # aqua's public standard registry — resolves the public toolchain below.
+  - type: standard
+    ref: v4.583.0 # renovate: depName=aquaproj/aqua-registry
+  # Golem custom registry — resolves internal packages (mintaka)
+  # and hauler. It is registry.yaml in this same directory, and
+  # every consumer installs the two files side by side (the runner image under
+  # /opt/aqua/config), because `path` is relative to this file. Keep the name
+  # `gol` and the file name in step with aqua-policy.yaml.
+  #
+  # POLICY NOTE: since aqua v2 this `local` registry is DENIED by default
+  # ("this package isn't allowed", code 002) until a policy allowlists it. That
+  # allowlist is aqua-policy.yaml in this same directory, passed to aqua via
+  # AQUA_POLICY_CONFIG by every consumer (the runner image sets it in its ENV).
+  # That policy — NOT a manual ~/.local/bin drop — is what makes `aqua install`
+  # install mintaka on a clean environment.
+  - type: local
+    name: golem
+    path: registry.yaml
+
+packages:
+  # ── Public toolchain ───────────────────────────────────────────────────────
+  # Core's preflight checks the `required` ones against its own minimums
+  # (internal/preflight/toolreq). docker is check-only for the plugin (see the
+  # header).
+  - name: go-task/task@v3.54.0
+    tags:
+      - required
+      - build
+      - test
+      - deploy
+      - publish
+  - name: docker/cli@v27.5.1
+    tags:
+      - optional
+  - name: anchore/syft@v1.57.0
+    tags:
+      - required
+      - sbom
+  - name: anchore/grype@v0.121.2
+    tags:
+      - required
+      - scan
+  - name: helm/helm@v4.3.1
+    tags:
+      - optional
+      - charts
+  - name: kubernetes/kubernetes/kubectl@v1.37.2
+    tags:
+      - optional
+  - name: jqlang/jq@jq-1.8.2
+    tags:
+      - optional
+  - name: mikefarah/yq@v4.54.2
+    tags:
+      - optional
+  # gh must be >= 2.66.0: every earlier release panics in
+  # `gh attestation verify` on the bundles GitHub's API now returns, and
+  # `gol update` verifies every download with it. It enforces that floor
+  # itself (internal/updater); core's preflight does not check gh. Verified at
+  # standard registry ref v4.320.0: its cli/cli entry's
+  # catch-all `version_constraint: "true"` override uses the unchanged asset
+  # `gh_{{trimV .Version}}_{{.OS}}_{{.Arch}}` (tar.gz on linux, zip on darwin),
+  # and a clean-root `aqua i -a` at that ref installs it.
+  - name: cli/cli@v2.103.3
+    tags:
+      - optional
+  # hauler is NOT in aqua's public standard registry at any ref (see the
+  # registry.yaml entry for the evidence), so it resolves through the Golem
+  # registry. It is a public repo, so unlike mintaka it needs no token and its
+  # checksum verification is live.
+  - name: hauler-dev/hauler@v1.2.0
+    registry: golem
+    tags:
+      - optional
+
+  # ── Internal (Golem registry) ──────────────────────────────────────
+  # mintaka — release/version CLI, resolved through the Golem registry.
+  # Pinned EXACTLY at v1.2.0 (core requires >=1.2.0). 1.2.0 removed
+  # mintaka's background auto-update: 1.1.x silently self-updated over the copy
+  # aqua installed, so the binary on PATH no longer matched the pin.
+  # `mintaka update` now refuses aqua-managed
+  # installs. mintaka needs AQUA_GITHUB_TOKEN to install because
+  # duplicateguid/mintaka is an INTERNAL (non-public) repo (`private: true`
+  # in registry.yaml) and aqua downloads the asset through the authenticated
+  # GitHub API.
+  #
+  # CHECKSUM/COSIGN IS INTENTIONALLY OFF (disabled) for mintaka right now:
+  # because mintaka is not public, aqua fetches the checksum + cosign
+  # .sig/.pem SIDECARS over the *unauthenticated* public download URL, which
+  # returns an HTML auth page instead of the asset — so aqua-native checksum and
+  # cosign verification currently FAIL (they are INERT; re-verified at v1.2.0,
+  # where `aqua update-checksum` fails with "error during PEM decoding"). The
+  # cosign metadata in registry.yaml is correct and will switch on
+  # automatically once the release assets are public/auth-fetchable (tracked as
+  # a separate follow-up). Until then we keep aqua checksum enforcement off (the
+  # default: no `checksum:` block here) so mintaka still installs; the binary
+  # verifies its own version.
+  # DO NOT silently enable checksum for mintaka before the assets go public.
+  #
+  # The extra `private` tag is a NON-TIER marker (aqua tier resolution ignores
+  # unrecognized tags): it flags that this package needs AQUA_GITHUB_TOKEN to
+  # install. The CI runner image build uses it to bake the *public*
+  # tools of both tiers deterministically with
+  # `aqua install --all --exclude-tags private` (no token
+  # required) and then bake mintaka separately with `--tags private`, which a
+  # publishing build requires. CI's provision-mintaka step selects mintaka by
+  # this same tag. Keep it: without it the public bake would need a token and
+  # the private bake would install nothing.
+  - name: mintaka@v1.2.0
+    registry: golem
+    tags:
+      - required
+      - version
+      - private

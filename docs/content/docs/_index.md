@@ -1,0 +1,58 @@
++++
+title = "Golem"
+description = "Builds set in stone. Convention over configuration."
+icon = "home"
+date = "2026-02-26T00:00:00+00:00"
+lastmod = "2026-10-22T00:00:00+00:00"
+draft = false
+toc = false
+weight = 1
++++
+
+Golem is a **convention-based build orchestrator** that automates CI/CD pipelines. It auto-detects your project structure and provides commands to build, validate, publish, and deploy your software.
+
+## Key Features
+
+- **Auto-detection** — Scans your repository for Helm charts, Docker images, Go/.NET/Node.js/pnpm projects and generates appropriate build pipelines
+- **CI / Local Parity** — Runs validation and packaging for you to ensure consistency across local and CI environments
+- **Semantic versioning** — Computes versions from a simple `version.yaml` file with prerelease support
+- **Full lifecycle** — Build, validate, publish, and deploy from a single CLI
+- **Automatic error reporting** — Classifies errors as user-error or bug using AI and auto-files GitHub issues for detected bugs with full diagnostic context
+
+## Quick Start
+
+```bash
+# Install Golem
+gh release download --repo duplicateguid/golem --pattern 'gol' --output gol
+chmod +x gol && sudo mv gol /usr/local/bin/
+
+# Generate project scaffolding
+cd your-project
+gol generate
+
+# Build everything
+gol build
+
+# Validate Helm charts
+gol validate charts
+```
+
+## CLI Commands
+
+| Command | Description |
+|---------|-------------|
+| `gol generate` | Generate CI/CD workflows and taskfiles (interactive wizard or `generate all`) |
+| `gol build` | Build projects, container images, and Helm charts |
+| `gol validate` | Validate Helm charts and run security scans |
+| `gol publish` | Publish container images to registries |
+| `gol deploy` | Build, push, and install to a target cluster |
+| `gol config` | Manage CLI configuration (e.g. remotes) |
+| `gol plugin` | Manage [plugins](plugins/) — install, update, enable, disable |
+| `mintaka repo-version` | Compute semantic version from `version.yaml` (external [mintaka](https://github.com/duplicateguid/mintaka) CLI; `gol repo-version` remains available as a thin passthrough) |
+| `gol version` | Display CLI tool version |
+
+## Documentation Sections
+
+{{< alert context="info" >}}
+New to Golem? Start with the [Getting Started](getting-started/) guide.
+{{< /alert >}}

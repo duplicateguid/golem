@@ -1,0 +1,19 @@
+apiVersion: golem.udit.ca/v2
+name: plugin-manager
+version: 0.0.1
+shortDescription: "TUI for managing golem plugins"
+longDescription: |
+    Interactive terminal UI for managing installed golem plugins. View,
+    update, and enable/disable plugins — all from a single interface.
+
+    Usage:
+      gol plugin-manager
+author: golem-team
+homepage: https://github.com/duplicateguid/golem
+golemMajor: 1
+examples:
+    - "gol plugin-manager"
+command: ./bin/golem-plugin-manager
+hooks:
+    install: task build
+    update: task build

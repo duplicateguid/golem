@@ -1,0 +1,33 @@
+rules:
+  - id: missing-chart-name-in-selector
+    metadata:
+      technology:
+        - kubernetes
+      category:
+        - Golem Conventions
+    languages:
+      - yaml
+    message: spec.selector.matchLabels must contain 'chart/name'
+    patterns:
+      - pattern-inside: |
+          $SELECTOR:
+            ...
+            matchLabels:
+              ...
+            ...
+      - metavariable-regex:
+          metavariable: $SELECTOR
+          regex: ^(selector)$
+      - pattern-not-inside: |
+          $SELECTOR:
+            ...
+            matchLabels:
+              ...
+              chart/name: $ANY
+    severity: ERROR
+    paths:
+      include:
+        - "**/*.yaml"
+        
+      exclude:
+        - "**/templates/NOTES.txt"

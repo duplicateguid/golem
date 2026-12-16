@@ -1,0 +1,81 @@
+# golem:keep — golem will not overwrite this file
+name: ci (golem)
+on:
+  push:
+    branches:
+      - master
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+  pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+
+permissions:
+  contents: read
+
+jobs:
+  set_version:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/duplicateguid/golem/golem-runner:VERSION-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          fetch-depth: 0
+
+      - name: Mark workspace as safe directory
+        shell: bash
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Get Version
+        uses: duplicateguid/orion-actions/actions/golem-version@v2
+
+  build_projects:
+    needs: set_version
+    uses: duplicateguid/orion-workflows/.github/workflows/golem-build-projects.yaml@4-latest
+    secrets: inherit
+    permissions:
+      actions: write
+      contents: read
+
+  build_docker:
+    needs: set_version
+    uses: duplicateguid/orion-workflows/.github/workflows/golem-build-docker.yaml@4-latest
+    secrets: inherit
+    permissions:
+      actions: write
+      contents: read
+
+  build_helm:
+    needs: [set_version, build_projects]
+    uses: duplicateguid/orion-workflows/.github/workflows/golem-build-helm.yaml@4-latest
+    secrets: inherit
+    permissions:
+      actions: write
+      contents: read
+
+  publish_helm:
+    needs: build_helm
+    if: (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop') && github.event_name == 'push'
+    uses: duplicateguid/orion-workflows/.github/workflows/golem-publish-helm.yaml@4-latest
+    secrets: inherit
+    permissions:
+      actions: read
+      contents: read
+
+  publish_release:
+    # build_docker is a REQUIRED dependency, not an ordering nicety: it is the
+    # sole producer of the `sbom-images` artifact this job downloads to attach
+    # to the release. Without it the two jobs start together and the download
+    # can only race the upload.
+    needs: [build_projects, build_docker]
+    if: github.ref == 'refs/heads/master' && github.event_name == 'push'
+    uses: duplicateguid/orion-workflows/.github/workflows/golem-publish-release.yaml@4-latest
+    secrets: inherit
+    permissions:
+      actions: read
+      contents: write

@@ -1,0 +1,59 @@
+---
+# ruleid: deployment-revision-history-limit
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: test-deployment
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    chart/name: my-chart
+    chart/version: {{ .Chart.Version }}
+spec:
+  selector:
+    matchLabels:
+      chart/name: my-chart
+---
+# ruleid: deployment-revision-history-limit
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: test-deployment
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    chart/name: my-chart
+    chart/version: {{ .Chart.Version }}
+spec:
+  selector:
+    matchLabels:
+      chart/name: my-chart
+  revisionHistoryLimit: 5
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: test-deployment
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    chart/name: my-chart
+    chart/version: {{ .Chart.Version }}
+# ok: deployment-revision-history-limit
+spec:
+  selector:
+    matchLabels:
+      chart/name: my-chart
+  revisionHistoryLimit: 0
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: test-deployment
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    chart/name: my-chart
+    chart/version: {{ .Chart.Version }}
+# ok: deployment-revision-history-limit
+spec:
+  revisionHistoryLimit: 1
+  selector:
+    matchLabels:
+      chart/name: my-chart

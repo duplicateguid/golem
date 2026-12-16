@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/aquaproj/aqua/main/json-schema/aqua-yaml.json
+# My personal aqua global config.
+checksum:
+  enabled: true # verify downloads
+  require_checksum: false
+registries:
+  # the public registry
+  - type: standard
+    ref: v4.300.0 # renovate: depName=aquaproj/aqua-registry
+  - name: mine
+    type: github_content
+    repo_owner: me
+    repo_name: my-registry
+    ref: v1.2.0
+    path: registry.yaml
+  - name: local-tools
+    type: local
+    path: ../tools/registry.yaml
+packages:
+  # hand-added; Golem must never touch these
+  - name: junegunn/fzf@0.40.0
+  - name: BurntSushi/ripgrep
+    version: 13.0.0 # old but mine
+  # below the Golem minimum, written in the version-field form
+  - name: go-task/task
+    version: v3.40.0 # pinned for project X
+    tags: [build]
+  - name: jqlang/jq@jq-1.6 # ancient jq
+  - name: helm/helm@v4.9.9 # above the manifest pin
+  - name: my/thing@v1.0.0
+    registry: mine
+import_dir: imports

@@ -1,0 +1,39 @@
+version: "3"
+vars:
+  # Required by golem for versioning.
+  SEMVER:
+    sh: mintaka repo-version
+  # Required by golem for build control (drop-in CLI args).
+  SKIP_VALIDATION_ARG: '{{.SKIP_VALIDATION_ARG | default ""}}'
+  # Required by golem.
+  VERBOSE_ARG: '{{.VERBOSE_ARG | default ""}}'
+  # Required by golem for chart deployment (drop-in CLI args).
+  CLUSTER_ARG: '{{.CLUSTER_ARG | default ""}}'
+  # Required by golem.
+  KUBE_CONTEXT_ARG: '{{.KUBE_CONTEXT_ARG | default ""}}'
+  # Required by golem.
+  HELM_TIMEOUT_ARG: '{{.HELM_TIMEOUT_ARG | default "--timeout 5m"}}'
+  # Required by golem.
+  PROFILE_ARG: '{{.PROFILE_ARG | default ""}}'
+  # Required by golem.
+  NAMESPACE_ARG: '{{.NAMESPACE_ARG | default ""}}'
+tasks:
+  # ─── Golem Generate Merge ─────────────────────────────────
+  # Added tasks:   install-charts, test-charts
+  # Review tasks marked with TODO(golem) comments below.
+  # ─── Chart Tasks ────────────────────────────────────────────
+  # ADDED by golem — review and customize as needed
+  install-charts:
+    # golem:generated install-charts VERSION sha256:0acc449b5033@VERSION
+    desc: Install Helm charts to the target cluster
+    cmds:
+      - gol deploy chart my-chart {{.CLUSTER_ARG}} {{.HELM_TIMEOUT_ARG}} {{.PROFILE_ARG}} {{.NAMESPACE_ARG}} {{.VERBOSE_ARG}}
+    # golem:generated-end install-charts
+  
+  # ADDED by golem — review and customize as needed
+  test-charts:
+    # golem:generated test-charts VERSION sha256:276709466e72@VERSION
+    desc: Run Helm tests for charts on the target cluster
+    cmds:
+      - gol test chart my-chart {{.CLUSTER_ARG}} {{.HELM_TIMEOUT_ARG}} {{.NAMESPACE_ARG}} {{.VERBOSE_ARG}}
+    # golem:generated-end test-charts

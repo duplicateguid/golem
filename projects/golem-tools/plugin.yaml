@@ -1,0 +1,27 @@
+apiVersion: golem.udit.ca/v2
+name: tools
+version: 0.3.0
+shortDescription: "Install the external tools Golem works with, at the pinned versions"
+longDescription: |
+    Opt-in installer for the external tools Golem works with: task, syft,
+    grype and mintaka, which its preflight requires, and the optional helm,
+    kubectl, jq, yq, gh and hauler. docker is only reported on, never
+    installed. Run with no arguments in a terminal for a wizard.
+
+    Tools are installed with your own aqua: missing or too-old tools are added
+    to your aqua global config (nothing is ever downgraded) and aqua installs
+    them. Golem never edits shell files; any lines you need are printed.
+    Golem core itself never installs anything; it only checks versions.
+author: golem-team
+homepage: https://github.com/duplicateguid/golem
+golemMajor: 1
+examples:
+    - "gol tools"
+    - "gol tools install"
+    - "gol tools install mintaka gh"
+    - "gol tools list --json"
+    - "gol tools doctor"
+command: ./bin/golem-tools
+hooks:
+    install: task build
+    update: task build

@@ -1,0 +1,26 @@
+rules:
+  - id: missing-common-dependency-in-helm-v3-chart
+    languages:
+      - yaml
+    severity: INFO
+    message: >
+      Helm v3 charts should include the helm-common dependency,
+      since that is used to template the versions/tags in a consistent manner
+    patterns:
+      - pattern-inside: |
+          dependencies:
+            ...
+      - pattern-not-inside: |
+          dependencies:
+            ...
+            - name: helm-common
+              ...
+            ...
+    metadata:
+      technology:
+        - helm
+      category:
+        - Golem Conventions
+    paths:
+      include:
+        - "**/Chart.yaml"

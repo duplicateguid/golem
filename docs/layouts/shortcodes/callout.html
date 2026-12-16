@@ -1,0 +1,20 @@
+{{- /*
+  callout — a thin wrapper over the Lotus Docs `alert` shortcode.
+
+  Usage:
+    {{< callout type="warning" >}}
+    **Body** in markdown.
+    {{< /callout >}}
+
+  `type` selects the alert context (info | warning | success | danger | primary);
+  it defaults to "info". Inner content is rendered as markdown. This exists so docs
+  can use a stable `callout` name; it delegates styling/icon to the theme's alert.
+*/ -}}
+{{- $type := .Get "type" | default "info" -}}
+{{- $icons := dict "info" "info" "warning" "warning" "success" "check_circle" "danger" "report" "primary" "info" -}}
+<div class="alert alert-{{ $type }} d-flex" role="alert">
+  <div class="flex-shrink-1 alert-icon">
+    <span class="material-icons size-20 me-2">{{ index $icons $type | default "info" }}</span>
+  </div>
+  <div class="w-100">{{ .InnerDeindent | .Page.RenderString }}</div>
+</div>

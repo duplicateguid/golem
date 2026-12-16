@@ -1,0 +1,54 @@
+---
+# ruleid: daemonset-update-strategy
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: test-daemonset
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    chart/name: my-chart
+    chart/version: {{ .Chart.Version }}
+spec:
+  selector:
+    matchLabels:
+      chart/name: my-chart
+---
+# ruleid: daemonset-update-strategy
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: test-daemonset
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    chart/name: my-chart
+    chart/version: {{ .Chart.Version }}
+spec:
+  selector:
+    matchLabels:
+      chart/name: my-chart
+  updateStrategy:
+    type: OnDelete
+  containers:
+  - name: main
+    image: {{ include "golem.image.v1" (list $ $.Values.images.main) }}
+    imagePullPolicy: {{ template "golem.imagepullpolicy.v1" $ }}
+---
+# ok: daemonset-update-strategy
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: test-daemonset
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    chart/name: my-chart
+    chart/version: {{ .Chart.Version }}
+spec:
+  selector:
+    matchLabels:
+      chart/name: my-chart
+  updateStrategy:
+    type: RollingUpdate
+  containers:
+  - name: main
+    image: {{ include "golem.image.v1" (list $ $.Values.images.main) }}
+    imagePullPolicy: {{ template "golem.imagepullpolicy.v1" $ }}

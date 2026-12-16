@@ -1,0 +1,223 @@
+# golem:keep — golem will not overwrite this file
+name: build docker
+
+on:
+  workflow_call:
+    inputs:
+      publish:
+        description: Whether this run should publish images and SBOMs.
+        type: boolean
+        required: false
+        default: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # Install Task now FOLLOWS checkout, where it used to precede it: the
+      # version is derived from the `go-task/task` pin in the Golem toolchain
+      # manifest (projects/golem-tools/manifest/aqua.yaml), which only exists
+      # once the repo is on disk. Nothing between
+      # the old position and here invokes `task`, so this is a pure reorder.
+      #
+      # It used to install a floating `version: 3.x`, a second pinning authority
+      # that disagreed with the manifest and drifted from it. See
+      # build_golem.yml for the full rationale.
+      - name: Resolve pinned task version
+        id: task_version
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Assign FIRST, then echo. `echo "version=$(script)"` would swallow a
+          # non-zero exit from the script — `echo` itself succeeds, so `set -e`
+          # never fires — writing an empty `version=` and handing setup-task a
+          # blank `version:` to float on. That is the very defect this step
+          # exists to close, one layer down. An assignment propagates it.
+          version="$(.github/scripts/task-version.sh)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Install Task
+        uses: arduino/setup-task@c0bc642852239c2689f73f4ea6459c29405f3c52 # v3.0.0
+        with:
+          version: ${{ steps.task_version.outputs.version }}
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download version artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: version-info
+
+      - name: Load version info
+        run: |
+          cat version.env >> $GITHUB_ENV
+
+      - name: Setup golem
+        uses: duplicateguid/orion-actions/actions/setup-golem@8d67930e76691439cd8913d820749981cde3d181 # 2.7.4
+
+      # ── mintaka provisioning ─────────────────────────────────────────────
+      # `gol build images` and `gol build sbom --images` below are gated
+      # by the mandatory-tool preflight, which hard-fails in CI when a mandatory
+      # tool is missing (runtime install is deliberately disabled there). The
+      # runner pod image ships the rest of the mandatory tier but
+      # not mintaka, so without these steps this job dies with
+      # "1 required tool missing in CI: • mintaka (supported: >=1.2.0)".
+      #
+      # This job is NOT in the set that was observed failing, because
+      # `needs: [sonar, gate]` means it has never been reached — sonar is
+      # skipped while any upstream job is red. It is unreached, not passing.
+      #
+      # aqua must be installed FIRST: provision-mintaka deliberately does not
+      # install it, so it cannot override the caller's pin. The pin is read out
+      # of projects/golem-tools/manifest/aqua-version.txt rather than
+      # hardcoded — see build_golem.yml for the full rationale on both steps.
+      - name: Resolve pinned aqua version
+        id: aqua_version
+        shell: bash
+        run: |
+          set -euo pipefail
+          .github/scripts/check-aqua-version-drift.sh
+          echo "version=$(.github/scripts/aqua-version.sh)" >> "$GITHUB_OUTPUT"
+
+      - name: Install aqua
+        uses: aquaproj/aqua-installer@5e54e5cee8a95ee2ce7c04cb993da6dfad13e59c # v3.1.2
+        with:
+          aqua_version: ${{ steps.aqua_version.outputs.version }}
+          enable_aqua_install: "false"
+
+      # Token for the PRIVATE duplicateguid/mintaka. It serves BOTH the
+      # provisioning step below (which mints its own when not given one) and —
+      # crucially — the `aqua_github_token` BuildKit secret that bakes mintaka
+      # INTO the golem-runner image.
+      #
+      # It is minted here rather than left to provision-mintaka because that
+      # action does not, and should not, emit a credential as a step output.
+      # No new org secret: the same ADMIN_TASK App this job already uses, scoped
+      # by least privilege to `contents: read` on mintaka alone.
+      #
+      # Without this, `gol build images` ran with no AQUA_GITHUB_TOKEN, the
+      # Dockerfile's private bake silently no-op'd, and EVERY published image
+      # shipped without mintaka — 403ing in every consumer pipeline that then
+      # tried to install it at runtime.
+      - name: Generate mintaka download token
+        id: mintaka_token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
+        with:
+          app-id: ${{ secrets.ADMIN_TASK_APP_ID }}
+          private-key: ${{ secrets.ADMIN_TASK_APP_PRIVATE_KEY }}
+          owner: duplicateguid
+          repositories: mintaka
+          permission-contents: read
+
+      # INTERIM and self-obsoleting. The three aqua path inputs are passed
+      # explicitly: the composite's defaults still name the old embedded
+      # layout under projects/golem/internal/preflight/, which no longer
+      # exists. Pinned by full SHA, not `@v2`.
+      - name: Provision mintaka
+        uses: duplicateguid/orion-actions/actions/provision-mintaka@8d67930e76691439cd8913d820749981cde3d181 # v2
+        with:
+          github-token: ${{ steps.mintaka_token.outputs.token }}
+          aqua-manifest: projects/golem-tools/manifest/aqua.yaml
+          aqua-registry: projects/golem-tools/manifest/registry.yaml
+          aqua-policy: projects/golem-tools/manifest/aqua-policy.yaml
+
+      - name: Stage golem binary for container build
+        run: |
+          mkdir -p artifacts/projects/golem
+          cp ${{ github.workspace }}/.bin/gol artifacts/projects/golem/gol
+
+      # ─── On PRs: build only (validate Dockerfiles) ────────────────────────────────────────────
+
+      - name: Build Docker images (PR)
+        if: github.event_name == 'pull_request'
+        env:
+          # Forwarded by `gol build images` as the `aqua_github_token`
+          # BuildKit secret (LABEL golem.required-secrets on the runner
+          # Dockerfile), so mintaka is baked in. In CI its absence is a hard
+          # error, not a warning.
+          AQUA_GITHUB_TOKEN: ${{ steps.mintaka_token.outputs.token }}
+        run: gol build images --prerelease-name "pr${{ github.event.pull_request.number }}"
+
+      # ─── On a publishing push: build for the release registry ─────────────────────────────
+
+      - name: Build Docker images (publish)
+        if: inputs.publish
+        env:
+          AQUA_GITHUB_TOKEN: ${{ steps.mintaka_token.outputs.token }}
+        run: gol build images
+
+      # ─── Gate: the runner image is current and its preflight passes ────
+      # Runs against the image just built, BEFORE anything is published, so a
+      # stale or broken golem-runner never leaves this job:
+      #   - verify-manifest-current.sh diffs the aqua.yaml, registry.yaml,
+      #     aqua-policy.yaml (baked under /opt/aqua/config) and aqua version
+      #     baked into the image against projects/golem-tools/manifest;
+      #   - the smoke test re-runs as a non-root user with --require-mintaka (a CI
+      #     build is always a publishing build), which includes
+      #     `gol preflight --check` over the whole required tier (each tool
+      #     inside the version range the CLI supports);
+      #   - it runs with --network=none and --require-offline, so the baked
+      #     payload is proven to run with no network. Docker's default
+      #     seccomp profile denies the unshare sandbox, and without --network=none
+      #     the checks fall back to an online run that a self-installing shim
+      #     also passes; --require-offline makes that fallback a failure.
+      # The image is addressed by ID: a fresh DinD daemon holds only what this
+      # job built, and every tag of golem-runner names the same image.
+      - name: Verify golem-runner image
+        if: github.event_name == 'pull_request' || inputs.publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="$(docker images --quiet golem-runner | head -n1)"
+          if [ -z "$image" ]; then
+            echo "::error::no golem-runner image was built; nothing to verify"
+            exit 1
+          fi
+          containers/golem-runner/tests/verify-manifest-current.sh "$image"
+          docker run --rm --network=none --user 65532:65532 --entrypoint golem-runner-smoke "$image" \
+            --require-mintaka --require-offline
+
+      - name: Publish Docker images
+        if: inputs.publish
+        env:
+          CI_ARTIFACTORY_USR: ${{ vars.REGISTRY_USR }}
+          CI_ARTIFACTORY_PAT: ${{ secrets.REGISTRY_PAT }}
+        run: |
+          gol publish images --registry "ghcr.io/duplicateguid/golem"
+
+      - name: Install Syft
+        if: inputs.publish
+        uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        with:
+          # Pin the syft binary (not just the installer action) to match the
+          # orion-actions security/syft composite so build-time and PR-time
+          # SBOMs cannot drift.
+          syft-version: v1.57.0
+
+      - name: Verify syft version
+        if: inputs.publish
+        shell: bash
+        # Reads the expected version from the toolchain manifest rather
+        # than restating it. The `expected="1.46.0"` literal this replaces was
+        # a check that a pin agreed with itself: it could catch PATH shadowing,
+        # but never a manifest that disagreed — and the manifest did disagree,
+        # by 28 minor versions, for as long as the check existed.
+        run: .github/scripts/assert-security-tool-versions.sh --tool syft
+
+      - name: Generate image SBOMs
+        if: inputs.publish
+        run: gol build sbom --images
+
+      - name: Upload image SBOM artifact
+        if: inputs.publish
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: sbom-images
+          path: artifacts/sboms/
+          if-no-files-found: warn

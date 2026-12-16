@@ -1,0 +1,27 @@
+rules:
+  - id: chart-version-in-selector
+    metadata:
+      technology:
+        - kubernetes
+      category:
+        - Kubernetes Best Practices
+    languages:
+      - yaml
+    message: "spec.selector.matchLabels must NOT contain 'chart/version' as this will break upgrades"
+    patterns:
+      - pattern-inside: |
+          $SELECTOR:
+            ...
+            matchLabels:
+              ...
+              chart/version: $ANY
+              ...
+      - metavariable-regex:
+          metavariable: $SELECTOR
+          regex: ^(selector)$
+    severity: ERROR
+    paths:
+      include:
+        - "**/*.yaml"
+      exclude:
+        - "**/templates/NOTES.txt"

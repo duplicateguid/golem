@@ -1,0 +1,183 @@
+version: "3"
+includes:
+  golem-tasks: {taskfile: golem-tasks.yaml, flatten: true}
+  golem-build: {taskfile: golem-build-tasks.yaml, flatten: true}
+vars:
+  # Required by golem for versioning.
+  SEMVER:
+    sh: mintaka repo-version
+  # Required by golem for build control (drop-in CLI args).
+  SKIP_VALIDATION_ARG: '{{.SKIP_VALIDATION_ARG | default ""}}'
+  # Required by golem.
+  VERBOSE_ARG: '{{.VERBOSE_ARG | default ""}}'
+  # Required by golem for chart deployment (drop-in CLI args).
+  CLUSTER_ARG: '{{.CLUSTER_ARG | default ""}}'
+  # Required by golem.
+  KUBE_CONTEXT_ARG: '{{.KUBE_CONTEXT_ARG | default ""}}'
+  # Required by golem.
+  HELM_TIMEOUT_ARG: '{{.HELM_TIMEOUT_ARG | default "--timeout 5m"}}'
+  # Required by golem.
+  PROFILE_ARG: '{{.PROFILE_ARG | default ""}}'
+  # Required by golem.
+  NAMESPACE_ARG: '{{.NAMESPACE_ARG | default ""}}'
+tasks:
+  # ─── Golem Generate Merge ─────────────────────────────────
+  # Added tasks:   default, build-api, build-lib, build-misc, build-svc, build-tool, build-web, build-projects, install-charts, test-charts, stage-artifacts, clean-project, clean-projects
+  # Review tasks marked with TODO(golem) comments below.
+  # ADDED by golem — review and customize as needed
+  default:
+    # golem:generated default VERSION sha256:7870d9b94587@VERSION
+    cmds:
+      - task: build-projects
+    # golem:generated-end default
+  
+  # ─── Build Tasks ────────────────────────────────────────────
+  # ADDED by golem — review and customize as needed
+  build-api:
+    # golem:generated build-api VERSION sha256:180b428601b4@VERSION
+    # Managed by golem — builds with `gol build go`. Customize if needed.
+    desc: "Build api project"
+    cmds:
+      - task: clean-project
+        vars:
+          PROJECT_NAME: api
+      - cmd: gol build go api {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}}
+    # golem:generated-end build-api
+  
+  # ADDED by golem — review and customize as needed
+  build-lib:
+    # golem:generated build-lib VERSION sha256:bc167d1199d2@VERSION
+    # Managed by golem — builds with `gol build java`. Customize if needed.
+    desc: "Build lib project"
+    cmds:
+      - task: clean-project
+        vars:
+          PROJECT_NAME: lib
+      - cmd: gol build java lib {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}}
+    # golem:generated-end build-lib
+  
+  # ADDED by golem — review and customize as needed
+  build-misc:
+    # golem:generated build-misc VERSION sha256:c139587a2416@VERSION
+    # TODO(golem): Replace the echo commands below with your actual build steps.
+    # Copy all required build outputs to artifacts/projects/misc/
+    #
+    # For Go projects, use:
+    #   gol build go misc {{.SKIP_VALIDATION_ARG}}
+    # For Python projects, use:
+    #   gol build python misc {{.SKIP_VALIDATION_ARG}}
+    # For pnpm/Node projects, use:
+    #   gol build pnpm misc {{.SKIP_VALIDATION_ARG}}
+    # When invoked with a positional project name (e.g. "gol build go misc"), the coverage path prefix
+    # is auto-inferred from that name; you can also set it explicitly via --coverage-path-prefix.
+    desc: "Build misc project"
+    cmds:
+      - task: clean-project
+        vars:
+          PROJECT_NAME: misc
+      - cmd: |-
+          echo "TODO: implement build for misc"
+          echo "You must copy all required build outputs to artifacts/projects/misc/"
+    # golem:generated-end build-misc
+  
+  # ADDED by golem — review and customize as needed
+  build-svc:
+    # golem:generated build-svc VERSION sha256:565a4273ab20@VERSION
+    # Managed by golem — builds with `gol build dotnet`. Customize if needed.
+    desc: "Build svc project"
+    cmds:
+      - task: clean-project
+        vars:
+          PROJECT_NAME: svc
+      - cmd: gol build dotnet svc {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}}
+    # golem:generated-end build-svc
+  
+  # ADDED by golem — review and customize as needed
+  build-tool:
+    # golem:generated build-tool VERSION sha256:a119da5a462b@VERSION
+    # Managed by golem — builds with `gol build python`. Customize if needed.
+    desc: "Build tool project"
+    cmds:
+      - task: clean-project
+        vars:
+          PROJECT_NAME: tool
+      - cmd: gol build python tool {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}}
+    # golem:generated-end build-tool
+  
+  # ADDED by golem — review and customize as needed
+  build-web:
+    # golem:generated build-web VERSION sha256:aeacf0132cf7@VERSION
+    # Managed by golem — builds with `gol build pnpm`. Customize if needed.
+    desc: "Build web project"
+    cmds:
+      - task: clean-project
+        vars:
+          PROJECT_NAME: web
+      - cmd: gol build pnpm web {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}}
+    # golem:generated-end build-web
+  
+  # ADDED by golem — review and customize as needed
+  build-projects:
+    # golem:generated build-projects VERSION sha256:ab6d09d7f23e@VERSION
+    desc: Build all projects
+    deps:
+      - build-api
+      - build-lib
+      - build-misc
+      - build-svc
+      - build-tool
+      - build-web
+    # golem:generated-end build-projects
+  
+  # ─── Chart Tasks ────────────────────────────────────────────
+  # ADDED by golem — review and customize as needed
+  install-charts:
+    # golem:generated install-charts VERSION sha256:32717f56e759@VERSION
+    # TODO: Please re-order the chart installs as applicable to your component.
+    desc: Install Helm charts to the target cluster
+    cmds:
+      - gol deploy chart my-app {{.CLUSTER_ARG}} {{.HELM_TIMEOUT_ARG}} {{.PROFILE_ARG}} {{.NAMESPACE_ARG}} {{.VERBOSE_ARG}}
+      - gol deploy chart my-db {{.CLUSTER_ARG}} {{.HELM_TIMEOUT_ARG}} {{.PROFILE_ARG}} {{.NAMESPACE_ARG}} {{.VERBOSE_ARG}}
+    # golem:generated-end install-charts
+  
+  # ADDED by golem — review and customize as needed
+  test-charts:
+    # golem:generated test-charts VERSION sha256:6de2f1230eac@VERSION
+    # TODO: Please re-order the chart tests as applicable to your component.
+    desc: Run Helm tests for charts on the target cluster
+    cmds:
+      - gol test chart my-app {{.CLUSTER_ARG}} {{.HELM_TIMEOUT_ARG}} {{.NAMESPACE_ARG}} {{.VERBOSE_ARG}}
+      - gol test chart my-db {{.CLUSTER_ARG}} {{.HELM_TIMEOUT_ARG}} {{.NAMESPACE_ARG}} {{.VERBOSE_ARG}}
+    # golem:generated-end test-charts
+  
+  # ─── Stage Tasks ────────────────────────────────────────────
+  # ADDED by golem — review and customize as needed
+  stage-artifacts:
+    # golem:generated stage-artifacts VERSION sha256:76ee48b6542c@VERSION
+    desc: Stage artifacts into container build contexts
+    # golem:generated-end stage-artifacts
+  
+  # ─── Utility Tasks ──────────────────────────────────────────
+  # ADDED by golem — review and customize as needed
+  clean-project:
+    # golem:generated clean-project VERSION sha256:ea43d00d0375@VERSION
+    # Managed by golem — safe to customize if needed.
+    desc: Clean artifacts for a specific project
+    requires:
+      vars: [PROJECT_NAME]
+    cmds:
+      - cmd: |
+          rm -rf artifacts/projects/{{.PROJECT_NAME}}
+          mkdir -p artifacts/projects/{{.PROJECT_NAME}}
+        silent: true
+    # golem:generated-end clean-project
+  
+  # ADDED by golem — review and customize as needed
+  clean-projects:
+    # golem:generated clean-projects VERSION sha256:06eb04853f19@VERSION
+    # Managed by golem — safe to customize if needed.
+    desc: Clean all project artifacts
+    cmds:
+      - cmd: rm -rf artifacts/projects
+        silent: true
+    # golem:generated-end clean-projects

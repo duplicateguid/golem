@@ -1,0 +1,16 @@
+rules:
+- id: gemfile-containertools-version
+  message: "ContainerTools gem must use at least version '~>15.0' or higher, without a patch version (Please update and run `bundle update`)"
+  languages:
+  - generic
+  patterns:
+  - pattern-not-regex: gem ['"]ContainerTools['"], ['"]~>(1[5-9]|[2-9][0-9]+)\.\d+['"]  # Matches 15.x or higher
+  - pattern-either:
+    - pattern-regex: gem ['"]ContainerTools['"], ['"]~>1[0-4]\.\d+['"]  # Matches versions below 15
+    - pattern-regex: gem ['"]ContainerTools['"], ['"]~>(1[5-9]|[2-9][0-9]+)\.\d+\.\d+['"]  # Matches version with patch number
+    - pattern-regex: gem ['"]ContainerTools['"], ['"](?!~>(1[5-9]|[2-9][0-9]+)\.\d+).*['"]  # Catch other version formats
+  severity: ERROR
+  paths:
+    include:
+    - "**/Gemfile"
+

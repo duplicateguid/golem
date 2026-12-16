@@ -1,0 +1,10 @@
+---
+name: fake-chart
+version: 1.0.0
+# ruleid: chart-is-not-helm-v3
+apiVersion: v1
+appVersion: 1.0.0
+maintainers:
+  - name: Some Team
+    email: someteam@example.com
+description: Does nothing

@@ -1,0 +1,24 @@
+rules:
+  - id: invalid-chart-version-template
+    languages:
+      - generic
+    severity: ERROR
+    message: The chart/version label must use exactly '{{ .Chart.Version }}'
+    patterns:
+      - pattern-regex: 'chart\/version:\s*.'
+      - pattern-not-regex: 'chart\/version:\s*"?\{\{\s*\$?\.Chart\.Version\s*\}\}"?'
+    fix: |
+      chart/version: {{ .Chart.Version }}
+    metadata:
+      technology:
+        - helm
+      category:
+        - Golem Conventions
+    paths:
+      include:
+        - "**/*.yaml"
+        - "**/*.tpl"
+      exclude:
+        - "**/templates/NOTES.txt"
+        - "**/values*.yaml"
+        - "**/Chart.yaml"

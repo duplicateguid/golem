@@ -1,0 +1,6 @@
+title: 'Smoke parent values'
+description: 'Values accepted by the smoke-parent fixture chart'
+type: object
+properties:
+  message:
+    type: string

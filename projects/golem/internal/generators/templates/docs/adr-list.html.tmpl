@@ -1,0 +1,85 @@
+{{ define "main" }}
+{{/* Render the _index.md body content */}}
+{{ with .Content }}
+<div class="mb-4">
+    {{ . }}
+</div>
+{{ end }}
+
+{{/*
+  ADR Timeline View
+  - Top-level: ADRs without superseded_by (accepted or standalone)
+  - Nested: Superseded ADRs grouped under the ADR that replaced them
+*/}}
+
+{{/* Separate top-level vs superseded pages */}}
+{{ $topLevel := slice }}
+{{ $supersededPages := dict }}
+{{ range .Pages }}
+  {{ if .Params.superseded_by }}
+    {{/* Group superseded pages by their superseded_by target */}}
+    {{ $target := .Params.superseded_by }}
+    {{ $existing := index $supersededPages $target | default slice }}
+    {{ $existing = $existing | append . }}
+    {{ $supersededPages = merge $supersededPages (dict $target $existing) }}
+  {{ else }}
+    {{ $topLevel = $topLevel | append . }}
+  {{ end }}
+{{ end }}
+
+<div class="adr-timeline">
+  {{ range $topLevel }}
+    {{ $status := .Params.status | default "Proposed" }}
+    {{ $statusClass := "accepted" }}
+    {{ if eq $status "Superseded" }}{{ $statusClass = "superseded" }}
+    {{ else if eq $status "Deprecated" }}{{ $statusClass = "deprecated" }}
+    {{ else if eq $status "Proposed" }}{{ $statusClass = "proposed" }}
+    {{ end }}
+
+    <div class="adr-entry adr-{{ $statusClass }}">
+      <div class="adr-marker">
+        <div class="adr-dot adr-dot-{{ $statusClass }}"></div>
+        <div class="adr-line"></div>
+      </div>
+      <div class="adr-content">
+        <div class="adr-date">{{ .Date.Format "Jan 2, 2006" }}</div>
+        <div class="adr-card">
+          <div class="adr-header">
+            <a href="{{ .Permalink }}" class="adr-title">
+              {{ with .Params.linkTitle }}{{ . }}{{ else }}{{ .Title }}{{ end }}
+            </a>
+            <span class="adr-badge adr-badge-{{ $statusClass }}">{{ $status }}</span>
+          </div>
+          <div class="adr-meta">
+            {{ with .Params.deciders }}<span class="adr-deciders"><i class="material-icons adr-meta-icon">group</i> {{ . }}</span>{{ end }}
+            {{ with .Params.tags }}
+            <span class="adr-tags">
+              {{ range . }}<span class="adr-tag">{{ . }}</span>{{ end }}
+            </span>
+            {{ end }}
+          </div>
+          {{ with .Description }}<p class="adr-description">{{ . }}</p>{{ end }}
+
+          {{/* Render superseded sub-items */}}
+          {{ $children := index $supersededPages .File.ContentBaseName }}
+          {{ with $children }}
+          <div class="adr-superseded-group">
+            <div class="adr-superseded-label"><i class="material-icons adr-meta-icon">history</i> Previous versions</div>
+            {{ range (sort . "Date" "desc") }}
+            <div class="adr-superseded-item">
+              <div class="adr-superseded-dot"></div>
+              <a href="{{ .Permalink }}" class="adr-superseded-link">
+                {{ with .Params.linkTitle }}{{ . }}{{ else }}{{ .Title }}{{ end }}
+              </a>
+              <span class="adr-superseded-date">{{ .Date.Format "Jan 2, 2006" }}</span>
+              <span class="adr-badge adr-badge-superseded">Superseded</span>
+            </div>
+            {{ end }}
+          </div>
+          {{ end }}
+        </div>
+      </div>
+    </div>
+  {{ end }}
+</div>
+{{ end }}

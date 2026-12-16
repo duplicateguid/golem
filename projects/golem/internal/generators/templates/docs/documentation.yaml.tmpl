@@ -1,0 +1,19 @@
+# golem:keep — golem will not overwrite this file
+name: Deploy Documentation site to GitHub Pages
+
+on:
+  push:
+    paths:
+      - "docs/**"
+    branches:
+      - master
+  workflow_dispatch:
+
+jobs:
+  hugo:
+    uses: duplicateguid/orion-workflows/.github/workflows/golem-docs.yaml@{{.ReusableWorkflowsVersion}}
+    secrets: inherit
+    permissions:
+      contents: read
+      pages: write
+      id-token: write

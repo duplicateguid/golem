@@ -1,0 +1,1943 @@
+# A repository generated under the previous name, derived from the 5.0.2 release
+# fixture, for the tests of the name migration (name_migration.go).
+-- .github/workflows/ci.yaml --
+# sirius:keep ci-schema=2 — sirius will not overwrite this file
+name: ci (sirius)
+on:
+  push:
+    branches:
+      - master
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+  pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+
+jobs:
+  ci:
+    uses: duplicateguid/orion-workflows/.github/workflows/sirius-ci.yaml@4-latest
+    secrets: inherit
+    permissions:
+      actions: write
+      contents: write
+      pages: write
+      id-token: write
+-- .github/workflows/documentation.yaml --
+# sirius:keep — sirius will not overwrite this file
+name: Deploy Documentation site to GitHub Pages
+
+on:
+  push:
+    paths:
+      - "docs/**"
+    branches:
+      - master
+  workflow_dispatch:
+
+jobs:
+  hugo:
+    uses: duplicateguid/orion-workflows/.github/workflows/sirius-docs.yaml@v1
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+-- .github/workflows/ejected-ci.yaml --
+# sirius:keep — sirius will not overwrite this file
+name: ci (sirius)
+on:
+  push:
+    branches:
+      - master
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+  pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+
+permissions:
+  contents: read
+
+jobs:
+  set_version:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/duplicateguid/sirius/sirius-runner:5-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          fetch-depth: 0
+
+      - name: Mark workspace as safe directory
+        shell: bash
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Get Version
+        uses: duplicateguid/orion-actions/actions/sirius-version@v2
+
+  build_projects:
+    needs: set_version
+    uses: duplicateguid/orion-workflows/.github/workflows/sirius-build-projects.yaml@4-latest
+    secrets: inherit
+    permissions:
+      actions: write
+      contents: read
+
+  build_docker:
+    needs: set_version
+    uses: duplicateguid/orion-workflows/.github/workflows/sirius-build-docker.yaml@4-latest
+    secrets: inherit
+    permissions:
+      actions: write
+      contents: read
+
+  build_helm:
+    needs: [set_version, build_projects]
+    uses: duplicateguid/orion-workflows/.github/workflows/sirius-build-helm.yaml@4-latest
+    secrets: inherit
+    permissions:
+      actions: write
+      contents: read
+
+  publish_helm:
+    needs: build_helm
+    if: (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop') && github.event_name == 'push'
+    uses: duplicateguid/orion-workflows/.github/workflows/sirius-publish-helm.yaml@4-latest
+    secrets: inherit
+    permissions:
+      actions: read
+      contents: read
+
+  publish_release:
+    # build_docker is a REQUIRED dependency, not an ordering nicety: it is the
+    # sole producer of the `sbom-images` artifact this job downloads to attach
+    # to the release. Without it the two jobs start together and the download
+    # can only race the upload.
+    needs: [build_projects, build_docker]
+    if: github.ref == 'refs/heads/master' && github.event_name == 'push'
+    uses: duplicateguid/orion-workflows/.github/workflows/sirius-publish-release.yaml@4-latest
+    secrets: inherit
+    permissions:
+      actions: read
+      contents: write
+-- .github/workflows/nightly.yaml --
+name: nightly
+on:
+  schedule:
+    - cron: "0 3 * * *"
+jobs:
+  nightly:
+    runs-on: ubuntu-latest
+    steps:
+      - run: sirius build projects
+-- .gitignore --
+
+# sirius:generated gitignore-entries 5
+artifacts/
+logs/
+docs/public/
+docs/resources/_gen/
+docs/.hugo_build.lock
+# sirius:generated-end gitignore-entries
+-- README.md --
+# repo
+
+Build with `sirius build`.
+-- chart-overrides/dev/default/my-app-overrides.yaml --
+# Override values for the my-app chart on the dev cluster.
+# Applied automatically by `sirius deploy chart` when targeting the dev cluster.
+-- chart-overrides/dev/default/my-db-overrides.yaml --
+# Override values for the my-db chart on the dev cluster.
+# Applied automatically by `sirius deploy chart` when targeting the dev cluster.
+-- chart-overrides/hub/default/my-app-overrides.yaml --
+# Override values for the my-app chart on the hub cluster.
+# Applied automatically by `sirius deploy chart` when targeting the hub cluster.
+-- chart-overrides/hub/default/my-db-overrides.yaml --
+# Override values for the my-db chart on the hub cluster.
+# Applied automatically by `sirius deploy chart` when targeting the hub cluster.
+-- charts/my-app/Chart.yaml --
+apiVersion: v2
+name: my-app
+version: 0.1.0
+-- charts/my-db/Chart.yaml --
+apiVersion: v2
+name: my-db
+version: 0.1.0
+-- containers/api/Dockerfile --
+FROM scratch
+
+# OCI image labels — static metadata managed by sirius.
+LABEL sirius.depends-on="api"
+LABEL sirius.required-secrets="TOKEN"
+-- docs/archetypes/adr.md --
++++
+date = '{{ now.Format "2006-01-02" }}'
+title = '{{ replace .File.ContentBaseName "-" " " | title }}'
+draft = false
+icon = "description"
+description = ''
+[params]
+  status = "Proposed"
+  deciders = "Decider1, Decider2"
+  tags = ["tag1", "tag2"]
++++
+
+| Status | Deciders | Date |
+|--------|----------|------|
+| Proposed | Decider1, Decider2 | {{ now.Format "2006-01-02" }} |
+
+Technical Story: [description | ticket/issue URL] <!-- optional -->
+
+## Context and Problem Statement
+
+[Describe the context and problem statement, e.g., in free form using two to three sentences. You may want to articulate the problem in form of a question.]
+
+## Decision Drivers <!-- optional -->
+
+- [driver 1, e.g., a force, facing concern, …]
+- [driver 2, e.g., a force, facing concern, …]
+- … <!-- numbers of drivers can vary -->
+
+## Considered Options
+
+- [option 1]
+- [option 2]
+- [option 3]
+- … <!-- numbers of options can vary -->
+
+## Decision Outcome
+
+Chosen option: "[option 1]", because [justification. e.g., only option, which meets k.o. criterion decision driver | which resolves force force | … | comes out best (see below)].
+
+### Positive Consequences <!-- optional -->
+
+- [e.g., improvement of quality attribute satisfaction, follow-up decisions required, …]
+- …
+
+### Negative Consequences <!-- optional -->
+
+- [e.g., compromising quality attribute, follow-up decisions required, …]
+- …
+
+## Pros and Cons of the Options <!-- optional -->
+
+### [option 1]
+
+[example | description | pointer to more information | …] <!-- optional -->
+
+- Good, because [argument a]
+- Good, because [argument b]
+- Bad, because [argument c]
+- … <!-- numbers of pros and cons can vary -->
+
+### [option 2]
+
+[example | description | pointer to more information | …] <!-- optional -->
+
+- Good, because [argument a]
+- Good, because [argument b]
+- Bad, because [argument c]
+- … <!-- numbers of pros and cons can vary -->
+
+### [option 3]
+
+[example | description | pointer to more information | …] <!-- optional -->
+
+- Good, because [argument a]
+- Good, because [argument b]
+- Bad, because [argument c]
+- … <!-- numbers of pros and cons can vary -->
+
+## More Info <!-- optional -->
+
+Any other information that might be useful for understanding the decision. <!-- optional -->
+
+## Links <!-- optional -->
+
+- [Link type][link to adr] <!-- example: Refined by [xxx](yyyymmdd-xxx.md) -->
+- … <!-- numbers of links can vary -->
+-- docs/archetypes/default.md --
++++
+date = '{{ .Date }}'
+draft = true
+title = '{{ replace .File.ContentBaseName "-" " " | title }}'
+description = ''
++++
+-- docs/assets/css/custom.css --
+/* Sidebar section links - make sections clickable while keeping expand behavior */
+.sidebar-section-link {
+    text-decoration: none !important;
+    color: inherit !important;
+}
+.sidebar-section-link:hover {
+    text-decoration: underline !important;
+}
+
+/* ============================================
+   ADR Timeline View
+   ============================================ */
+.adr-timeline {
+    position: relative;
+    padding: 0;
+}
+
+/* Timeline entry (each ADR row) */
+.adr-entry {
+    display: flex;
+    position: relative;
+    margin-bottom: 0;
+}
+
+/* Left column: dot + vertical line */
+.adr-marker {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 28px;
+    min-width: 28px;
+    margin-right: 16px;
+    position: relative;
+}
+
+.adr-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    margin-top: 20px;
+    z-index: 1;
+    flex-shrink: 0;
+    border: 2px solid;
+}
+
+.adr-dot-accepted {
+    background: #3fb950;
+    border-color: #238636;
+}
+.adr-dot-superseded {
+    background: #8b949e;
+    border-color: #6e7681;
+}
+.adr-dot-deprecated {
+    background: #f85149;
+    border-color: #da3633;
+}
+.adr-dot-proposed {
+    background: #d29922;
+    border-color: #bb8009;
+}
+
+.adr-line {
+    width: 2px;
+    flex-grow: 1;
+    background: #30363d;
+    margin-top: 4px;
+}
+
+.adr-entry:last-child .adr-line {
+    display: none;
+}
+
+/* Right column: content */
+.adr-content {
+    flex: 1;
+    padding-bottom: 24px;
+    min-width: 0;
+}
+
+.adr-date {
+    font-size: 0.8rem;
+    color: #8b949e;
+    font-weight: 500;
+    margin-bottom: 6px;
+    margin-top: 6px;
+}
+
+.adr-card {
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    padding: 16px;
+    background: rgba(22, 27, 34, 0.5);
+    transition: border-color 0.15s ease;
+}
+
+.adr-card:hover {
+    border-color: #58a6ff;
+}
+
+.adr-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.adr-title {
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: #58a6ff !important;
+    text-decoration: none !important;
+    line-height: 1.4;
+}
+
+.adr-title:hover {
+    text-decoration: underline !important;
+}
+
+/* Status badges */
+.adr-badge {
+    font-size: 0.7rem;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.adr-badge-accepted {
+    background: rgba(63, 185, 80, 0.15);
+    color: #3fb950;
+    border: 1px solid rgba(63, 185, 80, 0.3);
+}
+.adr-badge-superseded {
+    background: rgba(139, 148, 158, 0.15);
+    color: #8b949e;
+    border: 1px solid rgba(139, 148, 158, 0.3);
+}
+.adr-badge-deprecated {
+    background: rgba(248, 81, 73, 0.15);
+    color: #f85149;
+    border: 1px solid rgba(248, 81, 73, 0.3);
+}
+.adr-badge-proposed,
+.badge.bg-proposed {
+    background: rgba(210, 153, 34, 0.15) !important;
+    color: #d29922 !important;
+    border: 1px solid rgba(210, 153, 34, 0.3);
+}
+
+/* Metadata row */
+.adr-meta {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-top: 8px;
+    flex-wrap: wrap;
+    font-size: 0.85rem;
+    color: #8b949e;
+}
+
+.adr-meta-icon {
+    font-size: 16px !important;
+    vertical-align: middle;
+    margin-right: 4px;
+}
+
+.adr-deciders {
+    display: flex;
+    align-items: center;
+}
+
+.adr-tags {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+}
+
+.adr-tag {
+    font-size: 0.75rem;
+    padding: 1px 8px;
+    border-radius: 12px;
+    background: rgba(56, 139, 253, 0.1);
+    color: #58a6ff;
+    border: 1px solid rgba(56, 139, 253, 0.2);
+}
+
+.adr-description {
+    margin-top: 8px;
+    margin-bottom: 0;
+    font-size: 0.9rem;
+    color: #c9d1d9;
+    line-height: 1.5;
+}
+
+/* Superseded sub-items group */
+.adr-superseded-group {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px dashed #30363d;
+}
+
+.adr-superseded-label {
+    font-size: 0.8rem;
+    color: #8b949e;
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+}
+
+.adr-superseded-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 0 6px 8px;
+    margin-left: 4px;
+    border-left: 2px solid #30363d;
+    flex-wrap: wrap;
+}
+
+.adr-superseded-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #6e7681;
+    flex-shrink: 0;
+}
+
+.adr-superseded-link {
+    font-size: 0.9rem;
+    color: #8b949e !important;
+    text-decoration: none !important;
+}
+
+.adr-superseded-link:hover {
+    color: #58a6ff !important;
+    text-decoration: underline !important;
+}
+
+.adr-superseded-date {
+    font-size: 0.75rem;
+    color: #6e7681;
+}
+
+/* Light mode overrides */
+:root:not([data-dark-mode]) .adr-card {
+    background: rgba(246, 248, 250, 0.8);
+    border-color: #d0d7de;
+}
+:root:not([data-dark-mode]) .adr-card:hover {
+    border-color: #0969da;
+}
+:root:not([data-dark-mode]) .adr-line {
+    background: #d0d7de;
+}
+:root:not([data-dark-mode]) .adr-title {
+    color: #0969da !important;
+}
+:root:not([data-dark-mode]) .adr-date {
+    color: #57606a;
+}
+:root:not([data-dark-mode]) .adr-description {
+    color: #24292f;
+}
+:root:not([data-dark-mode]) .adr-meta {
+    color: #57606a;
+}
+:root:not([data-dark-mode]) .adr-superseded-item {
+    border-left-color: #d0d7de;
+}
+:root:not([data-dark-mode]) .adr-superseded-group {
+    border-top-color: #d0d7de;
+}
+-- docs/content/_index.md --
++++
+title = "Home"
+description = "Welcome to the project documentation."
+draft = false
+toc = false
++++
+
+Welcome to the project documentation. Use the sidebar to navigate through the available sections.
+
+## Sections
+
+- [Getting Started](docs/getting-started/) — Install and set up the project
+- [Configuration](docs/configuration/) — Configuration files and options
+- [Contributing](docs/contributing/) — How to contribute to the project
+-- docs/content/docs/_index.md --
++++
+title = "Documentation"
+description = "Browse the project documentation."
+icon = "home"
+draft = false
+toc = false
+weight = 1
++++
+
+Welcome to the project documentation. Choose a topic from the sidebar to get started.
+
+## Overview
+
+This documentation covers everything you need to know about installing, configuring, and contributing to the project.
+
+| Section | Description |
+|---------|-------------|
+| [Getting Started](getting-started/) | Installation, prerequisites, and first steps |
+| [Configuration](configuration/) | Configuration files and available options |
+| [Contributing](contributing/) | Development setup and contribution guidelines |
+-- docs/content/docs/adrs/_index.md --
++++
+title = "Architecture Decision Records"
+weight = 1000
+icon = "gavel"
+description = "Architecture Decision Records"
+draft = false
+layout = "adr-list"
++++
+
+Architecture Decision Records (ADRs) capture the key architectural decisions made during development, along with context, alternatives considered, and consequences. Superseded decisions are grouped under the most recent accepted version.
+-- docs/content/docs/configuration/_index.md --
++++
+title = "Configuration"
+description = "Configuration files and options."
+icon = "settings"
+draft = false
+toc = true
+weight = 200
++++
+
+This section describes the available configuration files and options.
+
+## Configuration Files
+
+<!-- List your configuration files here -->
+
+| File | Location | Purpose |
+|------|----------|---------|
+| `config.yaml` | Project root | Main project configuration |
+
+## Options Reference
+
+<!-- Document individual configuration options here -->
+
+### Example Option
+
+```yaml
+# config.yaml
+option_name: value
+```
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `option_name` | string | `"value"` | Description of this option |
+
+## Environment Variables
+
+<!-- Document any environment variable overrides here -->
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `PROJECT_ENV` | Sets the runtime environment | `development` |
+-- docs/content/docs/contributing/_index.md --
++++
+title = "Contributing"
+description = "How to contribute to the project."
+icon = "handshake"
+draft = false
+toc = true
+weight = 300
++++
+
+Thank you for your interest in contributing! This guide covers the development workflow and conventions.
+
+## Development Setup
+
+<!-- Describe how to set up a development environment -->
+
+1. Fork and clone the repository
+2. Install dependencies
+3. Create a feature branch
+
+```bash
+git clone https://github.com/your-org/your-repo.git
+cd your-repo
+git checkout -b feature/my-change
+```
+
+## Submitting Changes
+
+<!-- Describe your PR / review process -->
+
+1. Make your changes on a feature branch
+2. Write or update tests as needed
+3. Commit with a clear, descriptive message
+4. Open a pull request against the `main` branch
+
+## Code Standards
+
+<!-- Describe coding conventions, linting, formatting expectations -->
+
+- Follow existing code style and conventions
+- Run linters before committing
+- Keep commits focused and atomic
+
+## Reporting Issues
+
+If you find a bug or have a feature request, please open an issue with:
+
+- A clear description of the problem or suggestion
+- Steps to reproduce (for bugs)
+- Expected vs. actual behaviour
+-- docs/content/docs/getting-started/_index.md --
++++
+title = "Getting Started"
+description = "Install and set up the project."
+icon = "rocket_launch"
+draft = false
+toc = true
+weight = 100
++++
+
+This guide walks you through installing and running the project for the first time.
+
+## Prerequisites
+
+<!-- List any tools, runtimes, or system requirements here -->
+
+- Go 1.25+ (or your language runtime)
+- Git
+
+## Installation
+
+<!-- Add installation instructions here -->
+
+```bash
+# Example: install from source
+git clone https://github.com/your-org/your-repo.git
+cd your-repo
+```
+
+## Quick Start
+
+<!-- Add a minimal usage example here -->
+
+```bash
+# Example: run the project
+make build
+./your-binary --help
+```
+
+## Next Steps
+
+Once you have the project running, explore the [Configuration](../configuration/) section to customize your setup.
+-- docs/go.mod --
+module docs
+
+go 1.27.1
+
+require (
+	github.com/colinwilson/lotusdocs v0.2.0 // indirect
+	github.com/gohugoio/hugo-mod-bootstrap-scss/v5 v5.20300.20400 // indirect
+)
+-- docs/hugo.toml --
+baseURL = '/'
+locale = 'en-us'
+title = 'Project Documentation'
+contentDir = 'content'
+enableEmoji = true
+
+[module]
+[module.hugoVersion]
+extended = true
+min = "0.140.0"
+[[module.imports]]
+path = "github.com/colinwilson/lotusdocs"
+disable = false
+[[module.imports]]
+path = "github.com/gohugoio/hugo-mod-bootstrap-scss/v5"
+disable = false
+
+[params]
+google_fonts = [["Inter", "300, 400, 600, 700"], ["Fira Code", "500, 700"]]
+sans_serif_font = "Inter"
+secondary_font = "Inter"
+mono_font = "Fira Code"
+
+[params.footer]
+copyright = "© :YEAR: Built with [**Lotus Docs**](https://github.com/colinwilson/lotusdocs)"
+
+[params.social]
+# github = "your-org/your-repo"
+
+[params.docs]
+title = "Docs"
+pathName = "docs"
+themeColor = "cyan"
+darkMode = true
+prism = false
+sidebarIcons = true
+breadcrumbs = true
+backToTop = true
+toc = true
+tocMobile = true
+scrollSpy = true
+descriptions = true
+titleIcon = true
+navDesc = true
+navDescTrunc = 30
+listDescTrunc = 100
+lastMod = false
+# editPage = true
+# repoURL = "https://github.com/your-org/your-repo"
+# repoBranch = "main"
+logoLinkURL = "/"
+
+[params.flexsearch]
+enabled = true
+
+[markup]
+[markup.tableOfContents]
+endLevel = 3
+startLevel = 1
+[markup.highlight]
+noClasses = false
+[markup.goldmark]
+[markup.goldmark.renderer]
+unsafe = true
+[markup.goldmark.parser]
+[markup.goldmark.parser.attribute]
+block = true
+
+[menu]
+[[menu.primary]]
+name = "Docs"
+url = "docs/"
+identifier = "docs"
+weight = 10
+-- docs/layouts/_default/baseof.html --
+<!DOCTYPE html>
+{{ $.Scratch.Delete "social_list" }}
+<!-- social_list -->
+{{ $social_params := slice "github" "twitter" "instagram" "rss" }}
+{{ range $social_params }}
+{{ if isset site.Params.social . }}
+{{ $.Scratch.Add "social_list" (slice .) }}
+{{ end }}
+{{ end }}
+
+<!--
+Is an image_compare landing page template enabled?
+If so, collect and consolidate the items config from each enabled instance
+-->
+{{ $ic := newScratch }}
+{{ range $value := hugo.Data.landing }}
+{{ $template := string (replaceRE `( |-{1,})` "_" $value.template) }}
+{{ if eq $template "image_compare" }}
+{{ if $value.enable }}
+{{ $ic.Add "enabled" (slice $value.enable) }}
+{{ range $value.items }}
+{{ $ic.Add "config" (slice (.config | jsonify | safeJS)) }}
+{{ end }}
+{{ end }}
+{{- end }}
+{{ end }}
+
+{{ $.Scratch.Set "image_compare_enabled" (in ($ic.Get "enabled") true) }}
+
+<html lang="{{ site.Language.Locale }}" dir="ltr">
+{{- partial "head.html" . -}}
+
+<body>
+    <div>
+        {{- partial "header.html" . -}}
+    </div>
+    <div class="mb-4" id="content">
+        {{- block "main" . }}{{- end }}
+    </div>
+    {{- partial "footer.html" . -}}
+
+    <!-- Lotus Docs JS -->
+    {{ $app := resources.Get "/js/app.js" }}
+    {{- if not hugo.IsServer }}
+    {{- $js := (slice $app) | resources.Concat "/js/bundle.js" | minify | fingerprint "sha384" }}
+    <script type="text/javascript" src="{{ $js.Permalink }}" integrity="{{ $js.Data.Integrity }}"></script>
+    {{- else }}
+    {{- $js := (slice $app) | resources.Concat "/js/bundle.js" }}
+    <script type="text/javascript" src="{{ $js.Permalink }}" {{ if hugo.IsProduction
+        }}integrity="{{ $js.Data.Integrity }}" {{ end }}></script>
+    {{- end }}
+
+    <!-- Dark Mode Switch JS -->
+    {{ if eq .Site.Params.docs.darkMode true -}}
+    {{ $darkModeSwitch := resources.Get "docs/js/darkmode-switch.js" | js.Build | minify }}
+    <script>{{ $darkModeSwitch.Content | safeJS }}</script>
+    {{ end -}}
+
+    <!-- Image Compare Viewer Config -->
+    {{ if ($.Scratch.Get "image_compare_enabled") }}
+    <script>
+        const viewers = document.querySelectorAll(".image-compare");
+        let configs = [
+            {{ (delimit ($ic.Get `config`) `,`) | safeJS }}
+            ];
+        viewers.forEach((element, i) => {
+            let view = new ImageCompare(element, configs[i]).mount();
+        });
+    </script>
+    {{ end }}
+
+</body>
+
+</html>
+-- docs/layouts/docs/adr-list.html --
+{{ define "main" }}
+{{/* Render the _index.md body content */}}
+{{ with .Content }}
+<div class="mb-4">
+    {{ . }}
+</div>
+{{ end }}
+
+{{/*
+  ADR Timeline View
+  - Top-level: ADRs without superseded_by (accepted or standalone)
+  - Nested: Superseded ADRs grouped under the ADR that replaced them
+*/}}
+
+{{/* Separate top-level vs superseded pages */}}
+{{ $topLevel := slice }}
+{{ $supersededPages := dict }}
+{{ range .Pages }}
+  {{ if .Params.superseded_by }}
+    {{/* Group superseded pages by their superseded_by target */}}
+    {{ $target := .Params.superseded_by }}
+    {{ $existing := index $supersededPages $target | default slice }}
+    {{ $existing = $existing | append . }}
+    {{ $supersededPages = merge $supersededPages (dict $target $existing) }}
+  {{ else }}
+    {{ $topLevel = $topLevel | append . }}
+  {{ end }}
+{{ end }}
+
+<div class="adr-timeline">
+  {{ range $topLevel }}
+    {{ $status := .Params.status | default "Proposed" }}
+    {{ $statusClass := "accepted" }}
+    {{ if eq $status "Superseded" }}{{ $statusClass = "superseded" }}
+    {{ else if eq $status "Deprecated" }}{{ $statusClass = "deprecated" }}
+    {{ else if eq $status "Proposed" }}{{ $statusClass = "proposed" }}
+    {{ end }}
+
+    <div class="adr-entry adr-{{ $statusClass }}">
+      <div class="adr-marker">
+        <div class="adr-dot adr-dot-{{ $statusClass }}"></div>
+        <div class="adr-line"></div>
+      </div>
+      <div class="adr-content">
+        <div class="adr-date">{{ .Date.Format "Jan 2, 2006" }}</div>
+        <div class="adr-card">
+          <div class="adr-header">
+            <a href="{{ .Permalink }}" class="adr-title">
+              {{ with .Params.linkTitle }}{{ . }}{{ else }}{{ .Title }}{{ end }}
+            </a>
+            <span class="adr-badge adr-badge-{{ $statusClass }}">{{ $status }}</span>
+          </div>
+          <div class="adr-meta">
+            {{ with .Params.deciders }}<span class="adr-deciders"><i class="material-icons adr-meta-icon">group</i> {{ . }}</span>{{ end }}
+            {{ with .Params.tags }}
+            <span class="adr-tags">
+              {{ range . }}<span class="adr-tag">{{ . }}</span>{{ end }}
+            </span>
+            {{ end }}
+          </div>
+          {{ with .Description }}<p class="adr-description">{{ . }}</p>{{ end }}
+
+          {{/* Render superseded sub-items */}}
+          {{ $children := index $supersededPages .File.ContentBaseName }}
+          {{ with $children }}
+          <div class="adr-superseded-group">
+            <div class="adr-superseded-label"><i class="material-icons adr-meta-icon">history</i> Previous versions</div>
+            {{ range (sort . "Date" "desc") }}
+            <div class="adr-superseded-item">
+              <div class="adr-superseded-dot"></div>
+              <a href="{{ .Permalink }}" class="adr-superseded-link">
+                {{ with .Params.linkTitle }}{{ . }}{{ else }}{{ .Title }}{{ end }}
+              </a>
+              <span class="adr-superseded-date">{{ .Date.Format "Jan 2, 2006" }}</span>
+              <span class="adr-badge adr-badge-superseded">Superseded</span>
+            </div>
+            {{ end }}
+          </div>
+          {{ end }}
+        </div>
+      </div>
+    </div>
+  {{ end }}
+</div>
+{{ end }}
+-- docs/layouts/docs/baseof.html --
+<!DOCTYPE html>
+{{ $.Scratch.Delete "social_list" }}
+{{ $.Scratch.Set "pathName" (printf "%s" (.Site.Params.docs.pathName | default "docs")) }}
+<!-- social_list -->
+{{ $social_params := slice "github" "twitter" "instagram" "rss" }}
+{{ range $social_params }}
+    {{ if isset site.Params.social . }}
+        {{ $.Scratch.Add "social_list" (slice .) }}
+    {{ end }}
+{{ end }}
+<html lang="{{ site.Language.Locale }}">
+    {{- partial (printf "%s/%s" ($.Scratch.Get "pathName") "head.html") . -}}
+    <body>
+        <div class="content">
+            <div class="page-wrapper toggled">
+                {{- partial (printf "%s/%s" ($.Scratch.Get "pathName") "sidebar.html") . -}}
+                    <!-- Start Page Content -->
+                    <main class="page-content bg-transparent">
+                        {{ if hugo.IsMultilingual }}
+                            {{- partial (printf "%s/%s" ($.Scratch.Get "pathName") "top-header.html") . -}}
+                        {{ else }}
+                            {{- partialCached (printf "%s/%s" ($.Scratch.Get "pathName") "top-header.html") . -}}
+                        {{ end }}
+                            <div class="container-fluid">
+                                <div class="layout-spacing">
+                                    {{ $currentPage := . -}}
+                                    {{ if site.Params.docs.breadcrumbs | default true }}
+                                        <div class="d-md-flex justify-content-between align-items-center">
+                                            {{- partial (printf "%s/%s" ($.Scratch.Get "pathName") "breadcrumbs.html") . -}}
+                                        </div>
+                                    {{ end }}
+                                    {{/* Determine TOC visibility: show if TOC is enabled AND page has headings */}}
+                                    {{ $hasToc := and (ne .Params.toc false) (ne .TableOfContents "<nav id=\"TableOfContents\"></nav>") }}
+                                    {{ $tocEnabled := site.Params.docs.toc | default true }}
+                                    {{ $showToc := and $tocEnabled $hasToc }}
+                                    <div class="row flex-xl-nowrap">
+                                        {{ if $tocEnabled }}
+                                        <div class="docs-toc col-xl-3 {{ if not $showToc }}visually-hidden{{ end }} d-xl-block">
+                                            {{- partial (printf "%s/%s" ($.Scratch.Get "pathName") "toc.html") . -}}
+                                        </div>
+                                        {{ end }}
+                                        {{ if site.Params.docs.tocMobile | default true }}
+                                        <div class="docs-toc-mobile {{ if not $showToc }}visually-hidden{{ end }} d-print-none d-xl-none">
+                                            <button id="toc-dropdown-btn" class="btn-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" data-bs-offset="0,0" aria-expanded="false">
+                                                Table of Contents
+                                            </button>
+                                            {{- partial (printf "%s/%s" ($.Scratch.Get "pathName") "toc-mobile.html") . -}}
+                                        </div>
+                                        {{ end -}}
+                                        <div class="docs-content col-12 {{ if $showToc }}col-xl-9{{ end }} mt-0">
+                                            <div class="mb-0 d-flex">
+                                                {{ if site.Params.docs.titleIcon | default false }}
+                                                {{ $isSuperseded := eq (.Params.status | default "") "Superseded" }}
+                                                <i class="material-icons title-icon me-2">{{ if $isSuperseded }}unpublished{{ else }}{{- .Params.icon | default "article" }}{{ end }}</i>
+                                                {{ end }}
+                                                <h1 class="content-title mb-0">
+                                                    {{ if eq (.Params.status | default "") "Superseded" }}<del>{{ end }}
+                                                    {{ $currentPage.Title }}
+                                                    {{ if eq (.Params.status | default "") "Superseded" }}</del>{{ end }}
+                                                    {{ if .Draft }}
+                                                        <span class="badge bg-default fs-6 mb-1 align-middle">DRAFT</span>
+                                                    {{ end }}
+                                                    {{ if eq (.Params.status | default "") "Superseded" }}
+                                                        <span class="badge bg-secondary fs-6 mb-1 align-middle">SUPERSEDED</span>
+                                                    {{ end }}
+                                                    {{ if eq (.Params.status | default "") "Proposed" }}
+                                                        <span class="badge bg-proposed fs-6 mb-1 align-middle">PROPOSED</span>
+                                                    {{ end }}
+                                                </h1>
+                                            </div>
+                                            {{ if eq (.Params.status | default "") "Superseded" }}
+                                            <div class="alert alert-warning d-flex align-items-center mt-3 mb-3" role="alert">
+                                                <i class="material-icons me-2">warning</i>
+                                                <div>
+                                                    This decision has been superseded.
+                                                    {{ with .Params.superseded_by }}
+                                                    {{ $target := printf "/%s/adrs/%s" ($.Scratch.Get "pathName") . }}
+                                                    {{ with site.GetPage $target }}
+                                                    See <a href="{{ .Permalink }}" class="alert-link">{{ .Title }}</a> for the current version.
+                                                    {{ end }}
+                                                    {{ end }}
+                                                </div>
+                                            </div>
+                                            {{ end }}
+                                            {{ if site.Params.docs.descriptions | default false }}
+                                                <p class="lead mb-3">{{ $currentPage.Description | markdownify }}</p>
+                                            {{ end }}
+                                            <div id="content" class="main-content" {{ if eq .Site.Params.docs.toc true -}}data-bs-spy="scroll" data-bs-root-margin="0px 0px -65%" data-bs-target="#toc-mobile"{{ end }}>
+                                                {{ block "main" . }}{{ end }}
+                                            </div>
+                                            <div>
+                                                {{- partial (printf "%s/%s" ($.Scratch.Get "pathName") "doc-nav.html") . -}}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            {{- partialCached (printf "%s/%s" ($.Scratch.Get "pathName") "footer.html") . -}}
+
+                    </main>
+            </div>
+        </div>
+
+        {{ if site.Params.docs.backToTop | default true }}
+        <!-- Back to top -->
+        <button onclick="topFunction()" id="back-to-top" aria-label="Back to Top Button" class="back-to-top fs-5"><svg width="24" height="24"><path d="M12,10.224l-6.3,6.3L4.32,15.152,12,7.472l7.68,7.68L18.3,16.528Z" style="fill:#fff"/></svg></button>
+        <!-- Back to top -->
+        {{ end }}
+
+        <!-- Dark Mode Switch JS -->
+        {{ if eq .Site.Params.docs.darkMode true -}}
+            {{ $darkModeSwitch := resources.Get (printf "/%s/%s" ($.Scratch.Get "pathName") "js/darkmode-switch.js") | js.Build | minify }}
+            <script>{{ $darkModeSwitch.Content | safeJS }}</script>
+        {{ end -}}
+
+        {{- partialCached (printf "%s/%s" ($.Scratch.Get "pathName") "footer/footer-scripts.html") . -}}
+
+        <!-- DocSearch Config -->
+        {{ if and (.Site.Params.docsearch.appID) (.Site.Params.docsearch.apiKey) -}}
+            {{- partialCached (printf "%s/%s" ($.Scratch.Get "pathName") "footer/docsearch.html") . -}}
+        {{ end }}
+
+        <!-- FlexSearch Config -->
+        {{ if or (not (isset .Site.Params.flexsearch "enabled")) (eq .Site.Params.flexsearch.enabled true) -}}
+            {{ if and (.Site.Params.docsearch.appID) (.Site.Params.docsearch.apiKey) -}}
+            {{ else }}
+                {{- partialCached (printf "%s/%s" ($.Scratch.Get "pathName") "footer/flexsearch.html") . -}}
+            {{ end }}
+        {{ end }}
+    </body>
+</html>
+-- docs/layouts/docs/list.html --
+{{ define "main" }}
+{{/* Render the _index.md body content above the child-page cards */}}
+{{ with .Content }}
+<div data-prismjs-copy="" data-prismjs-copy-success="" data-prismjs-copy-error="">
+    {{ . }}
+</div>
+{{ end }}
+
+<div class="row flex-xl-wrap">
+    {{ range .Pages.ByWeight }}
+    <div class="list-item col-md-4 col-12 mt-4 pt-2">
+        <a class="text-decoration-none text-reset" href="{{ .Permalink }}">
+            <div class="card h-100 features feature-full-bg rounded p-4 position-relative overflow-hidden border-1">
+                <span class="icon-color d-flex my-3">
+                    <i class="material-icons align-middle">{{- .Params.icon | default "article" }}</i>
+                    {{ if .Draft }}<span class="badge bg-default ms-2 fs-6 align-middle">DRAFT</span>{{ end }}
+                    {{ if .IsSection }}<i class="material-icons icon-faint align-middle ms-auto"
+                        title="Directory">folder</i>{{ end }}
+                </span>
+                <div class="card-body p-0 content">
+                    <p class="fs-5 fw-semibold card-title mb-1">{{ .Title }}</p>
+                    <p class="para card-text mb-0">{{ .Description | truncate (.Site.Params.docs.listDescTrunc | default
+                        100) | markdownify }}</p>
+                </div>
+            </div>
+        </a>
+    </div><!--end col-->
+    {{ end }}
+</div>
+{{ end }}
+-- docs/layouts/index.html --
+<!-- Remove this file to use a landing page instead. -->
+<!DOCTYPE html>
+<html>
+<head>
+    <meta http-equiv="refresh" content="0; url=/docs" />
+</head>
+<body>
+</body>
+</html>
+-- docs/layouts/partials/docs/head.html --
+<head>
+    <meta charset="utf-8" />
+    <title>
+        {{- $url := replace .Permalink ( printf "%s" .Site.BaseURL) "" }}
+        {{- if eq $url "/" }}
+        {{- .Site.Title }}
+        {{- else }}
+        {{- if .Params.heading }}
+        {{ .Params.heading }}
+        {{ else }}
+        {{- if eq .Title .Site.Title }}
+        {{- .Title }}
+        {{- else }}
+        {{- .Title }} | {{ .Site.Params.docs.Title | default (.Site.Title) }}
+        {{- end }}
+        {{- end }}
+        {{- end -}}
+    </title>
+    {{- if not hugo.IsProduction }}
+    <meta name="robots" content="noindex">
+    {{- end }}
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    {{- with .Description | default ($.Param "description") }}
+    <meta name="description" content="{{ . }}">
+    {{- end }}
+    {{- with $.Param "author" }}
+    <meta name="author" content="{{ . }}" />
+    {{- end }}
+    {{- with $.Param "version" }}
+    <meta name="Version" content="{{ . }}" />
+    {{- end }}
+    <!-- favicon -->
+    {{ block "favicon" . }}{{ partialCached (printf "%s/%s" ($.Scratch.Get "pathName") "head/favicon.html") . }}{{ end
+    }}
+    {{- partial (printf "%s/%s" ($.Scratch.Get "pathName") "head/opengraph") . }}
+    {{- partial (printf "%s/%s" ($.Scratch.Get "pathName") "head/twitter_cards") . }}
+    <!-- Atom feed autodiscovery -->
+    {{- with .Site.Title }}
+    <link rel="alternate" type="application/atom+xml" title="Atom feed for {{ . }}" href="{{ "index.xml" | relLangURL }}" />
+    {{- end }}
+    <!-- Dark Mode -->
+    {{ if eq .Site.Params.docs.darkMode true -}}
+    {{ $darkModeInit := resources.Get (printf "/%s/%s" ($.Scratch.Get "pathName") "js/darkmode-init.js") | js.Build |
+    minify -}}
+    <script>{{$darkModeInit.Content|safeJS}}</script>
+    {{ end -}}
+    <!-- FlexSearch -->
+    {{ if or (not (isset .Site.Params.flexsearch "enabled")) (eq .Site.Params.flexsearch.enabled true) -}}
+    {{ if and (.Site.Params.docsearch.appID) (.Site.Params.docsearch.apiKey) -}}
+    {{ else }}
+    {{ $flexSearch := resources.Get (printf "/%s/%s" ($.Scratch.Get "pathName") "js/flexsearch.bundle.js") }}
+    {{- if not hugo.IsServer }}
+    {{ $flexSearch := $flexSearch | minify | fingerprint "sha384" }}
+    <script type="text/javascript" src="{{ $flexSearch.Permalink }}" integrity="{{ $flexSearch.Data.Integrity }}"
+        crossorigin="anonymous"></script>
+    {{ else }}
+    <script type="text/javascript" src="{{ $flexSearch.Permalink }}"></script>
+    {{ end }}
+    {{ end }}
+    {{ end }}
+    <!-- Google Fonts -->
+    {{- partialCached "google-fonts" . }}
+    <!-- Theme SCSS -->
+    {{- $options := dict "enableSourceMap" true }}
+    {{- if hugo.IsProduction}}
+    {{- $options = dict "enableSourceMap" false "outputStyle" "compressed" }}
+    {{- end }}
+    {{- $style := resources.Get (printf "/%s/%s" ($.Scratch.Get "pathName") "scss/style.scss") }}
+    {{- $style = $style | resources.ExecuteAsTemplate (printf "/%s/%s" ($.Scratch.Get "pathName") "scss/style.scss") . |
+    css.Sass $options }}
+    {{- if hugo.IsProduction }}
+    {{- $style = $style | minify | fingerprint "sha384" }}
+    {{- end -}}
+    <link rel="stylesheet" href="{{ $style.RelPermalink }}" {{ if hugo.IsProduction
+        }}integrity="{{ $style.Data.Integrity }}" {{ end -}} crossorigin="anonymous">
+    <!-- Tokyo Night Custom CSS -->
+    {{- $customCSS := resources.Get "css/custom.css" }}
+    {{- if $customCSS }}
+    {{- if hugo.IsProduction }}
+    {{- $customCSS = $customCSS | minify | fingerprint "sha384" }}
+    {{- end }}
+    <link rel="stylesheet" href="{{ $customCSS.RelPermalink }}" {{ if hugo.IsProduction
+        }}integrity="{{ $customCSS.Data.Integrity }}" {{ end -}} crossorigin="anonymous">
+    {{- end }}
+    <!-- Katex CSS -->
+    {{- if .Params.katex -}}
+    {{- $options := dict "enableSourceMap" true }}
+    {{- if hugo.IsProduction}}
+    {{- $options = dict "enableSourceMap" false "outputStyle" "compressed" }}
+    {{- end -}}
+    {{- $katexCSS := resources.Get (printf "/%s/%s" ($.Scratch.Get "pathName") "scss/katex.scss") }}
+    {{- $katexCSS = $katexCSS | resources.ExecuteAsTemplate (printf "/%s/%s" ($.Scratch.Get "pathName")
+    "scss/katex.scss") . | css.Sass $options }}
+    {{- if hugo.IsProduction }}
+    {{- $katexCSS = $katexCSS | minify | fingerprint "sha384" }}
+    {{- end -}}
+    <link rel="stylesheet" href="{{ $katexCSS.RelPermalink }}" {{ if hugo.IsProduction
+        }}integrity="{{ $katexCSS.Data.Integrity }}" {{ end -}} crossorigin="anonymous">
+    {{- end -}}
+    <!-- Katex JS -->
+    {{- if .Params.katex -}}
+    {{ $katex := resources.Get (printf "/%s/%s" ($.Scratch.Get "pathName") "js/katex.js") }}
+    {{ $katexAutoRender := resources.Get (printf "/%s/%s" ($.Scratch.Get "pathName") "js/auto-render.js") }}
+    {{ if hugo.IsProduction }}
+    {{ $katex = $katex | minify | fingerprint "sha384" }}
+    {{ $katexAutoRender = $katexAutoRender | minify | fingerprint "sha384" }}
+    {{- end -}}
+    <script src="{{ $katex.RelPermalink }}" {{ if hugo.IsProduction }}integrity="{{ $katex.Data.Integrity }}" {{ end -}}
+        defer></script>
+    <script src="{{ $katexAutoRender.RelPermalink }}" {{ if hugo.IsProduction
+        }}integrity="{{ $katexAutoRender.Data.Integrity }}" {{ end -}} defer></script>
+    {{ end -}}
+
+    <!-- Katex Config -->
+    {{ if .Params.katex }}
+    {{- partialCached (printf "%s/%s" ($.Scratch.Get "pathName") "footer/katex.html") . -}}
+    {{ end }}
+    <!-- Plausible Analytics Config -->
+    {{- if not hugo.IsServer }}
+    {{ if and (.Site.Params.plausible.scriptURL | default "https://plausible.io") (.Site.Params.plausible.dataDomain)
+    -}}
+    {{- partialCached (printf "%s/%s" ($.Scratch.Get "pathName") "head/plausible") . }}
+    {{- end -}}
+    {{- end -}}
+    <!-- Google Analytics v4 Config -->
+    {{- if not hugo.IsServer }}
+    {{- if .Site.Config.Services.GoogleAnalytics.ID }}
+    {{- template "_internal/google_analytics.html" . -}}
+    {{- end -}}
+    {{- end -}}
+</head>
+-- docs/layouts/partials/docs/sidebar.html --
+<!-- sidebar-wrapper -->
+<nav id="sidebar" class="sidebar-wrapper">
+    <div class="sidebar-brand">
+        <a href='{{ with .Site.Params.docs.logoLinkURL }}{{ . }}{{ else }}{{ relLangURL "" }}{{ end }}'
+            class="d-flex align-items-center text-decoration-none" aria-label="HomePage">
+            <span class="sidebar-brand-text">{{ .Site.Params.docs.title | default "Docs" }}</span>
+        </a>
+    </div>
+    <div class="sidebar-content" style="height: calc(100% - 131px);">
+        <ul class="sidebar-menu">
+            {{ $currentPage := . -}}
+            {{ $section := $currentPage.Section -}}
+            {{ range (where .Site.Sections.ByWeight "Section" "in" $section) }}
+            {{ $child_pages := union .Sections .Pages }}
+            {{ range $child_pages.ByWeight }}
+            {{ if or (.Sections) (.Pages) }}
+            {{ $active := in $currentPage.RelPermalink .RelPermalink }}
+            <li
+                class="sidebar-dropdown {{ if eq .Site.Params.docs.sidebarIcons true -}}{{ else }}no-icon{{ end }} {{ if $active }}current active{{ end }}">
+                <a class="btn sidebar-section-link" href="{{ .Permalink }}">
+                    {{ if eq .Site.Params.docs.sidebarIcons true -}}
+                    <i class="material-icons me-2">{{- .Params.icon | default "notes" }}</i>
+                    {{ end }}
+                    {{- .Title }}
+                </a>
+                <div class="sidebar-submenu {{ if $active }}d-block{{ end }}">
+                    <ul>
+                        {{ range where .Pages ".Params.status" "ne" "Superseded" }}
+                        {{ $active := in $currentPage.RelPermalink .RelPermalink }}
+                        {{ if .IsSection }}
+                        <li
+                            class="sidebar-dropdown nested {{ if eq .Site.Params.docs.sidebarIcons true -}}{{ else }}no-icon{{ end }} {{ if $active }}current active{{ end }}">
+                            <a class="btn sidebar-section-link" href="{{ .Permalink }}">
+                                {{- .Title }}
+                            </a>
+                            <div class="sidebar-submenu {{ if $active }}d-block{{ end }}">
+                                <ul>
+                                    {{ range where .Pages ".Params.status" "ne" "Superseded" }}
+                                    {{ $active := in $currentPage.RelPermalink .RelPermalink }}
+                                    <li
+                                        class="{{ if $active }}current{{ end }} {{ if eq .Site.Params.docs.sidebarIcons true -}}{{ else }}no-icon{{ end }}">
+                                        <a class="sidebar-nested-link" href="{{ .Permalink }}">{{ .Title }}</a></li>
+                                    {{ end }}
+                                </ul>
+                            </div>
+                        </li>
+                        {{ else }}
+                        <li
+                            class="{{ if $active }}current{{ end }} {{ if eq .Site.Params.docs.sidebarIcons true -}}{{ else }}no-icon{{ end }}">
+                            <a class="sidebar-nested-link" href="{{ .Permalink }}">{{ .Title }}</a></li>
+                        {{ end }}
+                        {{ end }}
+                    </ul>
+                </div>
+            </li>
+            {{ else }}
+            {{ $active := in $currentPage.RelPermalink .RelPermalink }}
+            <li class="{{ if $active }}current{{ end }}">
+                <a class="sidebar-root-link" href="{{ .Permalink }}">
+                    {{ if eq .Site.Params.docs.sidebarIcons true -}}
+                    <i class="material-icons me-2">{{ .Params.icon }}</i>
+                    {{ end }}
+                    {{ .Title }}
+                </a>
+            </li>
+            {{ end }}
+            {{ end }}
+            {{ end }}
+        </ul>
+    </div>
+    <ul class="sidebar-footer list-unstyled mb-0">
+    </ul>
+</nav>
+-- docs/layouts/partials/docs/top-header.html --
+<!-- Top Header -->
+<div id="top-header" class="top-header d-print-none">
+    <div class="header-bar d-flex justify-content-between">
+        <div class="d-flex align-items-center">
+            <a href='{{ with .Site.Params.docs.logoLinkURL }}{{ . }}{{ else }}{{ relLangURL "" }}{{ end }}'
+                class="logo-icon me-3" aria-label="HomePage">
+                {{- $logo := resources.Get "images/logos/logo.jpg" -}}
+                {{- if $logo -}}
+                {{- $resized := $logo.Fit "200x40 webp" -}}
+                <img src="{{ $resized.RelPermalink }}" alt="{{ .Site.Title }}" class="navbar-logo" height="32">
+                {{- else -}}
+                <div class="small">
+                    {{ with resources.Get "images/logos/mark.svg" }}
+                    {{ .Content | safeHTML }}
+                    {{ end }}
+                </div>
+                <div class="big">
+                    {{ with resources.Get "images/logos/logo.svg" }}
+                    {{ .Content | safeHTML }}
+                    {{ end }}
+                </div>
+                {{- end -}}
+            </a>
+            <button id="close-sidebar" class="btn btn-icon btn-soft">
+                <span class="material-icons size-20 menu-icon align-middle">menu</span>
+            </button>
+            {{ if and (.Site.Params.docsearch.appID) (.Site.Params.docsearch.apiKey) -}}
+            <span>
+                <div id="docsearch"></div>
+            </span>
+            {{ end }}
+            {{ if or (not (isset .Site.Params.flexsearch "enabled")) (eq .Site.Params.flexsearch.enabled true) -}}
+            {{ if and (.Site.Params.docsearch.appID) (.Site.Params.docsearch.apiKey) -}}
+            {{ else }}
+            <!-- <form class="flexsearch position-relative flex-grow-1 ms-2 me-lg-2 d-none">
+                        <input id="flexsearch" class="form-control is-search" type="search" placeholder="{{ i18n "search_title" }}" aria-label="{{ i18n "search_title" }}" autocomplete="off">
+                        <div id="suggestions" class="shadow bg-white rounded d-none"></div>
+                    </form> -->
+            <button id="flexsearch-button" class="ms-3 btn btn-soft" data-bs-toggle="collapse"
+                data-bs-target="#FlexSearchCollapse" aria-expanded="false" aria-controls="FlexSearchCollapse">
+                <span class="material-icons size-20 menu-icon align-middle">search</span>
+                <span class="flexsearch-button-placeholder ms-1 me-2 d-none d-sm-block">{{ i18n "search_title" }}</span>
+                <div class="d-none d-sm-block">
+                    <span class="flexsearch-button-keys">
+                        <kbd class="flexsearch-button-cmd-key">
+                            <svg width="44" height="15">
+                                <path
+                                    d="M2.118,11.5A1.519,1.519,0,0,1,1,11.042,1.583,1.583,0,0,1,1,8.815a1.519,1.519,0,0,1,1.113-.458h.715V6.643H2.118A1.519,1.519,0,0,1,1,6.185,1.519,1.519,0,0,1,.547,5.071,1.519,1.519,0,0,1,1,3.958,1.519,1.519,0,0,1,2.118,3.5a1.519,1.519,0,0,1,1.114.458A1.519,1.519,0,0,1,3.69,5.071v.715H5.4V5.071A1.564,1.564,0,0,1,6.976,3.5,1.564,1.564,0,0,1,8.547,5.071,1.564,1.564,0,0,1,6.976,6.643H6.261V8.357h.715a1.575,1.575,0,0,1,1.113,2.685,1.583,1.583,0,0,1-2.227,0A1.519,1.519,0,0,1,5.4,9.929V9.214H3.69v.715a1.519,1.519,0,0,1-.458,1.113A1.519,1.519,0,0,1,2.118,11.5Zm0-.857a.714.714,0,0,0,.715-.714V9.214H2.118a.715.715,0,1,0,0,1.429Zm4.858,0a.715.715,0,1,0,0-1.429H6.261v.715a.714.714,0,0,0,.715.714ZM3.69,8.357H5.4V6.643H3.69ZM2.118,5.786h.715V5.071a.714.714,0,0,0-.715-.714.715.715,0,0,0-.5,1.22A.686.686,0,0,0,2.118,5.786Zm4.143,0h.715a.715.715,0,0,0,.5-1.22.715.715,0,0,0-1.22.5Z"
+                                    fill="currentColor"></path>
+                                <path d="M12.4,11.475H11.344l3.879-7.95h1.056Z" fill="currentColor"></path>
+                                <path
+                                    d="M25.073,5.384l-.864.576a2.121,2.121,0,0,0-1.786-.923,2.207,2.207,0,0,0-2.266,2.326,2.206,2.206,0,0,0,2.266,2.325,2.1,2.1,0,0,0,1.782-.918l.84.617a3.108,3.108,0,0,1-2.622,1.293,3.217,3.217,0,0,1-3.349-3.317,3.217,3.217,0,0,1,3.349-3.317A3.046,3.046,0,0,1,25.073,5.384Z"
+                                    fill="currentColor"></path>
+                                <path d="M30.993,5.142h-2.07v5.419H27.891V5.142h-2.07V4.164h5.172Z" fill="currentColor">
+                                </path>
+                                <path
+                                    d="M34.67,4.164c1.471,0,2.266.658,2.266,1.851,0,1.087-.832,1.809-2.134,1.855l2.107,2.691h-1.28L33.591,7.87H33.07v2.691H32.038v-6.4Zm-1.6.969v1.8h1.572c.832,0,1.22-.3,1.22-.918s-.411-.882-1.22-.882Z"
+                                    fill="currentColor"></path>
+                                <path d="M42.883,10.561H38.31v-6.4h1.033V9.583h3.54Z" fill="currentColor"></path>
+                            </svg>
+                        </kbd>
+                        <kbd class="flexsearch-button-key">
+                            <svg width="15" height="15">
+                                <path d="M5.926,12.279H4.41L9.073,2.721H10.59Z" fill="currentColor" />
+                            </svg>
+                        </kbd>
+                    </span>
+                </div>
+            </button>
+            {{ end }}
+            {{ end -}}
+        </div>
+
+        <div class="d-flex align-items-center">
+            <ul class="list-unstyled mb-0">
+                {{ with $.Scratch.Get "social_list" }}
+                {{ range . }}
+                {{ $path := printf "images/social/%s.%s" . "svg" }}
+                <li class="list-inline-item mb-0">
+                    <a href="{{ if eq . `rss` }} {{ `index.xml` | absURL }} {{ else }} https://{{ . }}.com/{{ index site.Params.social . }} {{ end }}"
+                        aria-label="{{ . }}" rel="noopener noreferrer" target="_blank">
+                        <div class="btn btn-icon btn-default border-0">
+                            {{ with resources.Get $path }}
+                            {{ .Content | safeHTML }}
+                            {{ end }}
+                        </div>
+                    </a>
+                </li>
+                {{ end }}
+                {{ end }}
+            </ul>
+            {{ if eq .Site.Params.docs.darkMode true -}}
+            <button id="mode" class="btn btn-icon btn-default ms-2" type="button"
+                aria-label="Toggle user interface mode">
+                <span class="toggle-dark">
+                    <svg xmlns="http://www.w3.org/2000/svg" height="30" width="30" viewBox="0 0 48 48"
+                        fill="currentColor">
+                        <title>{{ i18n "enable_dark_mode" | default "Enable dark mode" }}</title>
+                        <path
+                            d="M24 42q-7.5 0-12.75-5.25T6 24q0-7.5 5.25-12.75T24 6q.4 0 .85.025.45.025 1.15.075-1.8 1.6-2.8 3.95-1 2.35-1 4.95 0 4.5 3.15 7.65Q28.5 25.8 33 25.8q2.6 0 4.95-.925T41.9 22.3q.05.6.075.975Q42 23.65 42 24q0 7.5-5.25 12.75T24 42Zm0-3q5.45 0 9.5-3.375t5.05-7.925q-1.25.55-2.675.825Q34.45 28.8 33 28.8q-5.75 0-9.775-4.025T19.2 15q0-1.2.25-2.575.25-1.375.9-3.125-4.9 1.35-8.125 5.475Q9 18.9 9 24q0 6.25 4.375 10.625T24 39Zm-.2-14.85Z" />
+                    </svg>
+                </span>
+                <span class="toggle-light">
+                    <svg xmlns="http://www.w3.org/2000/svg" height="30" width="30" viewBox="0 0 48 48"
+                        fill="currentColor">
+                        <title>{{ i18n "enable_light_mode" | default "Enable light mode" }}</title>
+                        <path
+                            d="M24 31q2.9 0 4.95-2.05Q31 26.9 31 24q0-2.9-2.05-4.95Q26.9 17 24 17q-2.9 0-4.95 2.05Q17 21.1 17 24q0 2.9 2.05 4.95Q21.1 31 24 31Zm0 3q-4.15 0-7.075-2.925T14 24q0-4.15 2.925-7.075T24 14q4.15 0 7.075 2.925T34 24q0 4.15-2.925 7.075T24 34ZM3.5 25.5q-.65 0-1.075-.425Q2 24.65 2 24q0-.65.425-1.075Q2.85 22.5 3.5 22.5h5q.65 0 1.075.425Q10 23.35 10 24q0 .65-.425 1.075-.425.425-1.075.425Zm36 0q-.65 0-1.075-.425Q38 24.65 38 24q0-.65.425-1.075.425-.425 1.075-.425h5q.65 0 1.075.425Q46 23.35 46 24q0 .65-.425 1.075-.425.425-1.075.425ZM24 10q-.65 0-1.075-.425Q22.5 9.15 22.5 8.5v-5q0-.65.425-1.075Q23.35 2 24 2q.65 0 1.075.425.425.425.425 1.075v5q0 .65-.425 1.075Q24.65 10 24 10Zm0 36q-.65 0-1.075-.425-.425-.425-.425-1.075v-5q0-.65.425-1.075Q23.35 38 24 38q.65 0 1.075.425.425.425.425 1.075v5q0 .65-.425 1.075Q24.65 46 24 46ZM12 14.1l-2.85-2.8q-.45-.45-.425-1.075.025-.625.425-1.075.45-.45 1.075-.45t1.075.45L14.1 12q.4.45.4 1.05 0 .6-.4 1-.4.45-1.025.45-.625 0-1.075-.4Zm24.7 24.75L33.9 36q-.4-.45-.4-1.075t.45-1.025q.4-.45 1-.45t1.05.45l2.85 2.8q.45.45.425 1.075-.025.625-.425 1.075-.45.45-1.075.45t-1.075-.45ZM33.9 14.1q-.45-.45-.45-1.05 0-.6.45-1.05l2.8-2.85q.45-.45 1.075-.425.625.025 1.075.425.45.45.45 1.075t-.45 1.075L36 14.1q-.4.4-1.025.4-.625 0-1.075-.4ZM9.15 38.85q-.45-.45-.45-1.075t.45-1.075L12 33.9q.45-.45 1.05-.45.6 0 1.05.45.45.45.45 1.05 0 .6-.45 1.05l-2.8 2.85q-.45.45-1.075.425-.625-.025-1.075-.425ZM24 24Z" />
+                    </svg>
+                </span>
+            </button>
+            {{ end -}}
+            {{ if hugo.IsMultilingual }}
+            <div class="dropdown">
+                <button class="btn btn-link btn-default dropdown-toggle ps-2" type="button" data-bs-toggle="dropdown"
+                    aria-expanded="false">
+                    {{ site.Language.Lang | upper }}
+                </button>
+                <ul class="dropdown-menu text-end">
+                    {{ partial (printf "%s/%s" ($.Scratch.Get "pathName") "i18nlist") . }}
+                </ul>
+            </div>
+            {{ end }}
+        </div>
+    </div>
+    <!-- FlexSearch Input Start -->
+    {{ if or (not (isset .Site.Params.flexsearch "enabled")) (eq .Site.Params.flexsearch.enabled true) -}}
+    {{ if and (.Site.Params.docsearch.appID) (.Site.Params.docsearch.apiKey) -}}
+    {{ else }}
+    <div class="collapse" id="FlexSearchCollapse">
+        <div class="flexsearch-container">
+            <div class="flexsearch-keymap">
+                <li>
+                    <kbd class="flexsearch-button-cmd-key"><svg width="15" height="15" aria-label="Arrow down"
+                            role="img">
+                            <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
+                                stroke-width="1.2">
+                                <path d="M7.5 3.5v8M10.5 8.5l-3 3-3-3"></path>
+                            </g>
+                        </svg></kbd>
+                    <kbd class="flexsearch-button-cmd-key"><svg width="15" height="15" aria-label="Arrow up" role="img">
+                            <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
+                                stroke-width="1.2">
+                                <path d="M7.5 11.5v-8M10.5 6.5l-3-3-3 3"></path>
+                            </g>
+                        </svg></kbd>
+                    <span class="flexsearch-key-label">{{ i18n "search_navigate" | default "to navigate" }}</span>
+                </li>
+                <li>
+                    <kbd class="flexsearch-button-cmd-key"><svg width="15" height="15" aria-label="Enter key"
+                            role="img">
+                            <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
+                                stroke-width="1.2">
+                                <path d="M12 3.53088v3c0 1-1 2-2 2H4M7 11.53088l-3-3 3-3"></path>
+                            </g>
+                        </svg></kbd>
+                    <span class="flexsearch-key-label">{{ i18n "search_select" | default "to select" }}</span>
+                </li>
+                <li>
+                    <kbd class="flexsearch-button-cmd-key"><svg width="15" height="15" aria-label="Escape key"
+                            role="img">
+                            <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
+                                stroke-width="1.2">
+                                <path
+                                    d="M13.6167 8.936c-.1065.3583-.6883.962-1.4875.962-.7993 0-1.653-.9165-1.653-2.1258v-.5678c0-1.2548.7896-2.1016 1.653-2.1016.8634 0 1.3601.4778 1.4875 1.0724M9 6c-.1352-.4735-.7506-.9219-1.46-.8972-.7092.0246-1.344.57-1.344 1.2166s.4198.8812 1.3445.9805C8.465 7.3992 8.968 7.9337 9 8.5c.032.5663-.454 1.398-1.4595 1.398C6.6593 9.898 6 9 5.963 8.4851m-1.4748.5368c-.2635.5941-.8099.876-1.5443.876s-1.7073-.6248-1.7073-2.204v-.4603c0-1.0416.721-2.131 1.7073-2.131.9864 0 1.6425 1.031 1.5443 2.2492h-2.956">
+                                </path>
+                            </g>
+                        </svg></kbd>
+                    <span class="flexsearch-key-label">{{ i18n "search_close" | default "to close" }}</span>
+                </li>
+            </div>
+            <form class="flexsearch position-relative flex-grow-1 ms-2 me-2">
+                <div class="d-flex flex-row">
+                    <input id="flexsearch" class="form-control" type="search" placeholder="{{ i18n "search_title" }}"
+                        aria-label="{{ i18n "search_title" }}" autocomplete="off">
+                    <button id="hideFlexsearch" type="button" class="ms-2 btn btn-soft">
+                        {{ i18n "search_cancel" | default "cancel" }}
+                    </button>
+                </div>
+                <div id="suggestions" class="shadow rounded-1 d-none"></div>
+            </form>
+        </div>
+    </div>
+    {{ end }}
+    {{ end }}
+    <!-- FlexSearch Input End -->
+</div>
+<!-- Top Header -->
+-- docs/layouts/partials/head.html --
+<head>
+    <meta charset="utf-8" />
+    <title>{{- .Site.Title }}</title>
+    {{- if not hugo.IsProduction }}
+    <meta name="robots" content="noindex">
+    {{- end }}
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="{{ .Site.Params.description | default .Site.Title }}" />
+    <meta name="keywords" content="{{ .Site.Params.keywords | default .Site.Title }}" />
+    <meta name="author" content="{{ .Site.Params.author | default "" }}" />
+    <!-- favicon -->
+    {{ block "head/favicon" . }}{{ partialCached "head/favicon.html" . }}{{ end }}
+    <!-- Dark Mode Init (system preference detection) -->
+    {{ if eq .Site.Params.docs.darkMode true -}}
+    {{ $darkModeInit := resources.Get "docs/js/darkmode-init.js" | js.Build | minify -}}
+    <script>{{$darkModeInit.Content|safeJS}}</script>
+    {{ end -}}
+    <!-- Google Fonts -->
+    {{- partial "google-fonts" . }}
+    <!-- Custom CSS -->
+    {{- $options := dict "enableSourceMap" true }}
+    {{- if hugo.IsProduction}}
+    {{- $options = dict "enableSourceMap" false "outputStyle" "compressed" }}
+    {{- end }}
+    {{- $style := resources.Get "/scss/style.scss" }}
+    {{- $style = $style | resources.ExecuteAsTemplate "/scss/style.scss" . | css.Sass $options }}
+    {{- if hugo.IsProduction }}
+    {{- $style = $style | minify | fingerprint "sha384" }}
+    {{- end -}}
+    <link rel="stylesheet" href="{{ $style.RelPermalink }}" {{ if hugo.IsProduction
+        }}integrity="{{ $style.Data.Integrity }}" {{ end -}} />
+    <!-- Tokyo Night Custom CSS -->
+    {{- $customCSS := resources.Get "css/custom.css" }}
+    {{- if $customCSS }}
+    {{- if hugo.IsProduction }}
+    {{- $customCSS = $customCSS | minify | fingerprint "sha384" }}
+    {{- end }}
+    <link rel="stylesheet" href="{{ $customCSS.RelPermalink }}" {{ if hugo.IsProduction
+        }}integrity="{{ $customCSS.Data.Integrity }}" {{ end -}} />
+    {{- end }}
+    <!-- Bootstrap JS -->
+    {{ $js := resources.Get "js/bootstrap.js" }}
+    {{ $params := dict }}
+    {{ $sourceMap := cond hugo.IsProduction "" "inline" }}
+    {{ $opts := dict "sourceMap" $sourceMap "minify" hugo.IsProduction "target" "es2018" "params" $params }}
+    {{ $js = $js | js.Build $opts }}
+    {{ if hugo.IsProduction }}
+    {{ $js = $js | fingerprint "sha384" }}
+    {{ end }}
+    <script src="{{ $js.RelPermalink }}" {{ if hugo.IsProduction }}integrity="{{ $js.Data.Integrity }}" {{ end -}}
+        defer></script>
+    <!-- Image Compare Viewer -->
+    {{ if ($.Scratch.Get "image_compare_enabled") }}
+    {{ $imagecompare := resources.Get "js/image-compare-viewer.min.js" }}
+    {{- if not hugo.IsServer }}
+    {{- $js := (slice $imagecompare) | resources.Concat "/js/image-compare.js" | minify | fingerprint "sha384" }}
+    <script type="text/javascript" src="{{ $js.Permalink }}" integrity="{{ $js.Data.Integrity }}"></script>
+    {{- else }}
+    {{- $js := (slice $imagecompare) | resources.Concat "/js/image-compare.js" }}
+    <script type="text/javascript" src="{{ $js.Permalink }}" {{ if hugo.IsProduction
+        }}integrity="{{ $js.Data.Integrity }}" {{ end }}></script>
+    {{- end }}
+    {{- end }}
+    <!-- Plausible Analytics Config -->
+    {{- if not hugo.IsServer }}
+    {{ if and (.Site.Params.plausible.scriptURL) (.Site.Params.plausible.dataDomain) -}}
+    {{- partialCached "head/plausible" . }}
+    {{- end -}}
+    {{- end -}}
+    <!-- Google Analytics v4 Config -->
+    {{- if not hugo.IsServer }}
+    {{- if .Site.Config.Services.GoogleAnalytics.ID }}
+    {{- template "_internal/google_analytics.html" . -}}
+    {{- end -}}
+    {{- end -}}
+</head>
+-- docs/layouts/partials/header.html --
+<!-- Navbar Start -->
+<header id="topnav">
+    <div class="container d-flex justify-content-between align-items-center">
+        <!-- Logo container-->
+        <a class="logo" aria-label="Home" href='{{ relLangURL "" }}'>
+            {{- $logo := resources.Get "images/logos/logo.jpg" -}}
+            {{- if $logo -}}
+            {{- $resized := $logo.Fit "200x40 webp" -}}
+            <img src="{{ $resized.RelPermalink }}" alt="{{ .Site.Title }}" class="navbar-logo" height="32">
+            {{- else -}}
+            {{ with resources.Get "images/logos/mark.svg" }}
+            {{ .Content | safeHTML }}
+            {{ end }}
+            {{- end -}}
+        </a>
+        <!-- End Logo container-->
+
+        <div class="d-flex align-items-center">
+
+            <div id="navigation">
+                <!-- Navigation Menu -->
+                <ul class="navigation-menu nav-right">
+                    {{- range .Site.Menus.primary }}
+                    <li><a href="{{ relLangURL .URL }}">{{ .Name }}</a></li>
+                    {{ end }}
+                </ul><!--end navigation menu-->
+            </div><!--end navigation-->
+
+            <!-- Dark Mode Toggle -->
+            {{ if eq .Site.Params.docs.darkMode true -}}
+            <button id="mode" class="btn btn-icon btn-landing border-0 ms-2" type="button"
+                aria-label="Toggle user interface mode">
+                <span class="toggle-dark">
+                    <svg xmlns="http://www.w3.org/2000/svg" height="24" width="24" viewBox="0 0 48 48"
+                        fill="currentColor">
+                        <title>{{ i18n "enable_dark_mode" | default "Enable dark mode" }}</title>
+                        <path
+                            d="M24 42q-7.5 0-12.75-5.25T6 24q0-7.5 5.25-12.75T24 6q.4 0 .85.025.45.025 1.15.075-1.8 1.6-2.8 3.95-1 2.35-1 4.95 0 4.5 3.15 7.65Q28.5 25.8 33 25.8q2.6 0 4.95-.925T41.9 22.3q.05.6.075.975Q42 23.65 42 24q0 7.5-5.25 12.75T24 42Zm0-3q5.45 0 9.5-3.375t5.05-7.925q-1.25.55-2.675.825Q34.45 28.8 33 28.8q-5.75 0-9.775-4.025T19.2 15q0-1.2.25-2.575.25-1.375.9-3.125-4.9 1.35-8.125 5.475Q9 18.9 9 24q0 6.25 4.375 10.625T24 39Zm-.2-14.85Z" />
+                    </svg>
+                </span>
+                <span class="toggle-light">
+                    <svg xmlns="http://www.w3.org/2000/svg" height="24" width="24" viewBox="0 0 48 48"
+                        fill="currentColor">
+                        <title>{{ i18n "enable_light_mode" | default "Enable light mode" }}</title>
+                        <path
+                            d="M24 31q2.9 0 4.95-2.05Q31 26.9 31 24q0-2.9-2.05-4.95Q26.9 17 24 17q-2.9 0-4.95 2.05Q17 21.1 17 24q0 2.9 2.05 4.95Q21.1 31 24 31Zm0 3q-4.15 0-7.075-2.925T14 24q0-4.15 2.925-7.075T24 14q4.15 0 7.075 2.925T34 24q0 4.15-2.925 7.075T24 34ZM3.5 25.5q-.65 0-1.075-.425Q2 24.65 2 24q0-.65.425-1.075Q2.85 22.5 3.5 22.5h5q.65 0 1.075.425Q10 23.35 10 24q0 .65-.425 1.075-.425.425-1.075.425Zm36 0q-.65 0-1.075-.425Q38 24.65 38 24q0-.65.425-1.075.425-.425 1.075-.425h5q.65 0 1.075.425Q46 23.35 46 24q0 .65-.425 1.075-.425.425-1.075.425ZM24 10q-.65 0-1.075-.425Q22.5 9.15 22.5 8.5v-5q0-.65.425-1.075Q23.35 2 24 2q.65 0 1.075.425.425.425.425 1.075v5q0 .65-.425 1.075Q24.65 10 24 10Zm0 36q-.65 0-1.075-.425-.425-.425-.425-1.075v-5q0-.65.425-1.075Q23.35 38 24 38q.65 0 1.075.425.425.425.425 1.075v5q0 .65-.425 1.075Q24.65 46 24 46ZM12 14.1l-2.85-2.8q-.45-.45-.425-1.075.025-.625.425-1.075.45-.45 1.075-.45t1.075.45L14.1 12q.4.45.4 1.05 0 .6-.4 1-.4.45-1.025.45-.625 0-1.075-.4Zm24.7 24.75L33.9 36q-.4-.45-.4-1.075t.45-1.025q.4-.45 1-.45t1.05.45l2.85 2.8q.45.45.425 1.075-.025.625-.425 1.075-.45.45-1.075.45t-1.075-.45ZM33.9 14.1q-.45-.45-.45-1.05 0-.6.45-1.05l2.8-2.85q.45-.45 1.075-.425.625.025 1.075.425.45.45.45 1.075t-.45 1.075L36 14.1q-.4.4-1.025.4-.625 0-1.075-.4ZM9.15 38.85q-.45-.45-.45-1.075t.45-1.075L12 33.9q.45-.45 1.05-.45.6 0 1.05.45.45.45.45 1.05 0 .6-.45 1.05l-2.8 2.85q-.45.45-1.075.425-.625-.025-1.075-.425ZM24 24Z" />
+                    </svg>
+                </span>
+            </button>
+            {{ end -}}
+            <!-- Dark Mode Toggle End -->
+
+            <!-- Social Links Start -->
+            {{ with $.Scratch.Get "social_list" }}
+            <ul class="social-link d-flex list-inline mb-0">
+                {{ range . }}
+                {{ $path := printf "images/social/%s.%s" . "svg" }}
+                <li class="list-inline-item mb-0">
+                    <a href="{{ if eq . `rss` }} {{ `index.xml` | absURL }} {{ else }} https://{{ . }}.com/{{ index site.Params.social . }} {{ end }}"
+                        aria-label="{{ . }}" rel="noopener noreferrer" target="_blank">
+                        <div class="btn btn-icon btn-landing border-0">
+                            {{ with resources.Get $path }}
+                            {{ .Content | safeHTML }}
+                            {{ end }}
+                        </div>
+                    </a>
+                </li>
+                {{ end }}
+            </ul>
+            {{ end }}
+            <!-- Social Links End -->
+
+            <div class="menu-extras ms-3 me-2">
+                <div class="menu-item">
+                    <!-- Mobile menu toggle-->
+                    <button class="navbar-toggle btn btn-icon btn-soft-light" id="isToggle" aria-label="toggleMenu"
+                        onclick="toggleMenu()">
+                        <div class="lines">
+                            <span></span>
+                            <span></span>
+                            <span></span>
+                        </div>
+                    </button>
+                    <!-- End mobile menu toggle-->
+                </div>
+            </div>
+
+        </div>
+    </div><!--end container-->
+</header><!--end header-->
+<!-- Navbar End -->
+-- projects/api/go.mod --
+module example.com/api
+
+go 1.26
+-- projects/lib/pom.xml --
+<project/>
+-- projects/misc/README.md --
+# misc
+-- projects/svc/svc.csproj --
+<Project Sdk="Microsoft.NET.Sdk"/>
+-- projects/tool/pyproject.toml --
+[project]
+name = "tool"
+version = "0.1.0"
+-- projects/web/package.json --
+{"name":"web","packageManager":"pnpm@9.0.0"}
+-- sirius-build-tasks.yaml --
+version: "3"
+tasks:
+  # Ejected from sirius — you own this task. Re-seed the default with `sirius eject task validate-charts --force`.
+  validate-charts:
+    desc: Validate Helm charts
+    cmds:
+      - cmd: sirius validate charts {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}}
+-- sirius-tasks.yaml --
+version: "3"
+tasks:
+  # Ejected from sirius — you own this task. Re-seed the default with `sirius eject task validate-security --force`.
+  validate-security:
+    desc: Run security scans
+    cmds:
+      - cmd: sirius validate security {{.VERBOSE_ARG}}
+-- sonar-project.properties --
+# Generated by sirius.
+# Sirius adds any missing managed keys on re-run but never overwrites edits you make.
+
+sonar.projectKey=repo
+
+# sirius:generated sonar-managed-keys 5
+sonar.sources=projects/api,projects/lib,projects/misc,projects/svc,projects/tool,projects/web
+sonar.tests=projects/api,projects/lib,projects/misc,projects/svc,projects/tool,projects/web
+sonar.exclusions=projects/**/*_test.go,projects/**/*_mock.go,projects/**/testdata/**,projects/**/target/**,projects/**/bin/**,projects/**/obj/**,projects/**/__pycache__/**,projects/**/*.pyc,projects/**/node_modules/**,projects/**/dist/**,projects/**/coverage/**,projects/**/.pnpm-store/**
+sonar.go.coverage.reportPaths=artifacts/projects/api/test-results/*coverage.out
+sonar.javascript.lcov.reportPaths=artifacts/projects/web/test-results/lcov.info
+# sirius:generated-end sonar-managed-keys
+-- taskfile.yml --
+version: "3"
+includes:
+  sirius-tasks: {taskfile: sirius-tasks.yaml, flatten: true}
+  sirius-build: {taskfile: sirius-build-tasks.yaml, flatten: true}
+vars:
+  # Required by sirius for versioning.
+  SEMVER:
+    sh: mintaka repo-version
+  # Required by sirius for build control (drop-in CLI args).
+  SKIP_VALIDATION_ARG: '{{.SKIP_VALIDATION_ARG | default ""}}'
+  # Required by sirius.
+  VERBOSE_ARG: '{{.VERBOSE_ARG | default ""}}'
+  # Required by sirius for chart deployment (drop-in CLI args).
+  CLUSTER_ARG: '{{.CLUSTER_ARG | default ""}}'
+  # Required by sirius.
+  KUBE_CONTEXT_ARG: '{{.KUBE_CONTEXT_ARG | default ""}}'
+  # Required by sirius.
+  HELM_TIMEOUT_ARG: '{{.HELM_TIMEOUT_ARG | default "--timeout 5m"}}'
+  # Required by sirius.
+  PROFILE_ARG: '{{.PROFILE_ARG | default ""}}'
+tasks:
+  # ─── Sirius Generate Merge ─────────────────────────────────
+  # Added tasks:   default, build-api, build-lib, build-misc, build-svc, build-tool, build-web, build-projects, install-charts, test-charts, stage-artifacts, clean-project, clean-projects
+  # Review tasks marked with TODO(sirius) comments below.
+  # ADDED by sirius — review and customize as needed
+  default:
+    # sirius:generated default 5
+    cmds:
+      - task: build-projects
+    # sirius:generated-end default
+  
+  # ─── Build Tasks ────────────────────────────────────────────
+  # ADDED by sirius — review and customize as needed
+  build-api:
+    # sirius:generated build-api 5 sha256:6f943e819789@5.8.1
+    # Managed by sirius — builds with `sirius build go`. Customize if needed.
+    desc: "Build api project"
+    cmds:
+      - task: clean-project
+        vars:
+          PROJECT_NAME: api
+      - cmd: sirius build go api {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}}
+    # sirius:generated-end build-api
+  
+  # ADDED by sirius — review and customize as needed
+  build-lib:
+    # sirius:generated build-lib 5 sha256:d2eb013d5492@5.8.1
+    # Managed by sirius — builds with `sirius build java`. Customize if needed.
+    desc: "Build lib project"
+    cmds:
+      - task: clean-project
+        vars:
+          PROJECT_NAME: lib
+      - cmd: sirius build java lib {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}}
+    # sirius:generated-end build-lib
+  
+  # ADDED by sirius — review and customize as needed
+  build-misc:
+    # sirius:generated build-misc 5 sha256:acd993214ac9@5.8.1
+    # TODO(sirius): Replace the echo commands below with your actual build steps.
+    # Copy all required build outputs to artifacts/projects/misc/
+    #
+    # For Go projects, use:
+    #   sirius build go misc {{.SKIP_VALIDATION_ARG}}
+    # For Python projects, use:
+    #   sirius build python misc {{.SKIP_VALIDATION_ARG}}
+    # For pnpm/Node projects, use:
+    #   sirius build pnpm misc {{.SKIP_VALIDATION_ARG}}
+    # When invoked with a positional project name (e.g. "sirius build go misc"), the coverage path prefix
+    # is auto-inferred from that name; you can also set it explicitly via --coverage-path-prefix.
+    desc: "Build misc project"
+    cmds:
+      - task: clean-project
+        vars:
+          PROJECT_NAME: misc
+      - cmd: |-
+          echo "TODO: implement build for misc"
+          echo "You must copy all required build outputs to artifacts/projects/misc/"
+    # sirius:generated-end build-misc
+  
+  # ADDED by sirius — review and customize as needed
+  build-svc:
+    # sirius:generated build-svc 5 sha256:0ce8754925c0@5.8.1
+    # Managed by sirius — builds with `sirius build dotnet`. Customize if needed.
+    desc: "Build svc project"
+    cmds:
+      - task: clean-project
+        vars:
+          PROJECT_NAME: svc
+      - cmd: sirius build dotnet svc {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}}
+    # sirius:generated-end build-svc
+  
+  # ADDED by sirius — review and customize as needed
+  build-tool:
+    # sirius:generated build-tool 5 sha256:3ad12f8f4ce0@5.8.1
+    # Managed by sirius — builds with `sirius build python`. Customize if needed.
+    desc: "Build tool project"
+    cmds:
+      - task: clean-project
+        vars:
+          PROJECT_NAME: tool
+      - cmd: sirius build python tool {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}}
+    # sirius:generated-end build-tool
+  
+  # ADDED by sirius — review and customize as needed
+  build-web:
+    # sirius:generated build-web 5 sha256:9c4eb5a27f37@5.8.1
+    # Managed by sirius — builds with `sirius build pnpm`. Customize if needed.
+    desc: "Build web project"
+    cmds:
+      - task: clean-project
+        vars:
+          PROJECT_NAME: web
+      - cmd: sirius build pnpm web {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}}
+    # sirius:generated-end build-web
+  
+  # ADDED by sirius — review and customize as needed
+  build-projects:
+    # sirius:generated build-projects 5 sha256:ab6d09d7f23e@5.8.1
+    desc: Build all projects
+    deps:
+      - build-api
+      - build-lib
+      - build-misc
+      - build-svc
+      - build-tool
+      - build-web
+    # sirius:generated-end build-projects
+  
+  # ─── Chart Tasks ────────────────────────────────────────────
+  # ADDED by sirius — review and customize as needed
+  install-charts:
+    # sirius:generated install-charts 5 sha256:41e36609e7a8@5.8.1
+    # TODO: Please re-order the chart installs as applicable to your component.
+    desc: Install Helm charts to the target cluster
+    cmds:
+      - sirius deploy chart my-app {{.CLUSTER_ARG}} {{.HELM_TIMEOUT_ARG}} {{.PROFILE_ARG}} {{.VERBOSE_ARG}}
+      - sirius deploy chart my-db {{.CLUSTER_ARG}} {{.HELM_TIMEOUT_ARG}} {{.PROFILE_ARG}} {{.VERBOSE_ARG}}
+    # sirius:generated-end install-charts
+  
+  # ADDED by sirius — review and customize as needed
+  test-charts:
+    # sirius:generated test-charts 5 sha256:f8fe0b786278@5.8.1
+    # TODO: Please re-order the chart tests as applicable to your component.
+    desc: Run Helm tests for charts on the target cluster
+    cmds:
+      - sirius test chart my-app {{.CLUSTER_ARG}} {{.HELM_TIMEOUT_ARG}} {{.VERBOSE_ARG}}
+      - sirius test chart my-db {{.CLUSTER_ARG}} {{.HELM_TIMEOUT_ARG}} {{.VERBOSE_ARG}}
+    # sirius:generated-end test-charts
+  
+  # ─── Stage Tasks ────────────────────────────────────────────
+  # ADDED by sirius — review and customize as needed
+  stage-artifacts:
+    # sirius:generated stage-artifacts 5 sha256:76ee48b6542c@5.8.1
+    desc: Stage artifacts into container build contexts
+    # sirius:generated-end stage-artifacts
+  
+  # ─── Utility Tasks ──────────────────────────────────────────
+  # ADDED by sirius — review and customize as needed
+  clean-project:
+    # sirius:generated clean-project 5 sha256:23e2916d42ee@5.8.1
+    # Managed by sirius — safe to customize if needed.
+    desc: Clean artifacts for a specific project
+    requires:
+      vars: [PROJECT_NAME]
+    cmds:
+      - cmd: |
+          rm -rf artifacts/projects/{{.PROJECT_NAME}}
+          mkdir -p artifacts/projects/{{.PROJECT_NAME}}
+        silent: true
+    # sirius:generated-end clean-project
+  
+  # ADDED by sirius — review and customize as needed
+  clean-projects:
+    # sirius:generated clean-projects 5 sha256:1dc9794bceb0@5.8.1
+    # Managed by sirius — safe to customize if needed.
+    desc: Clean all project artifacts
+    cmds:
+      - cmd: rm -rf artifacts/projects
+        silent: true
+    # sirius:generated-end clean-projects
+-- version.yaml --
+version:
+  major: 1
+  minor: 0
+  patch: 0

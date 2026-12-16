@@ -1,0 +1,73 @@
+# Generic temporary files
+*.tmp
+
+# Build outputs
+[Dd]ebug/
+[Rr]elease/
+*.tgz
+target/
+reports/
+dist/
+vendor/
+TestResults/
+*.jar
+*.zip
+*.log
+requirements.lock
+docker-bake.hcl
+containers/golem-runner/gol
+containers/golem-runner/aqua.yaml
+containers/golem-runner/registry.yaml
+containers/golem-runner/aqua-policy.yaml
+# Staged from containers/_shared by the stage-artifacts-build-<lang> tasks.
+containers/build-*/entrypoint.sh
+docs/resources/_gen/
+docs/assets/jsconfig.json
+docs/public/
+docs/resources/_gen/images/
+
+# Output of the go coverage tool, specifically when used with LiteIDE
+*.out
+artifacts/
+**/logs/
+.task/
+
+
+## IDE section
+.idea/
+.vscode
+*.iml
+*.ipr
+*.iws
+out/
+.idea_modules/
+.vs/
+
+
+# System Files
+.DS_Store
+Thumbs.db
+
+# env file
+.env
+projects/golem-plugin-manager/golem-plugin-manager
+# Squad: ignore all squad state
+.squad/
+.squad-workstream
+.github/agents/
+.github/workflows/squad-*
+.github/workflows/sync-squad-*
+.copilot/skills/
+.copilot/mcp-config.json
+projects/golem/build/windows-test/
+
+projects/golem-tools/test-results/
+
+# Local tool state
+.impeccable/
+.claude/worktrees/
+docs/.hugo_build.lock
+
+# golem:generated gitignore-entries 1
+logs/
+# golem:generated-end gitignore-entries

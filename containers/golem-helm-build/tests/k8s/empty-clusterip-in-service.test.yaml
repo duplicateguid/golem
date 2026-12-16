@@ -1,0 +1,30 @@
+---
+# ruleid: empty-clusterip-in-service
+apiVersion: v1
+kind: Service
+metadata:
+  name: test-service
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    chart/name: my-chart
+    chart/version: {{ .Chart.Version }}
+spec:
+  clusterIP: ""
+  ports:
+  - port: 80
+    targetPort: 8080
+---
+# ok: empty-clusterip-in-service
+apiVersion: v1
+kind: Service
+metadata:
+  name: test-service3
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    chart/name: my-chart
+    chart/version: {{ .Chart.Version }}
+spec:
+  clusterIP: None
+  ports:
+  - port: 80
+    targetPort: 8080

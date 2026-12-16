@@ -1,0 +1,42 @@
+{{ define "main" }}
+{{/* Render the _index.md body content above the child-page cards */}}
+{{ with .Content }}
+<div data-prismjs-copy="" data-prismjs-copy-success="" data-prismjs-copy-error="">
+    {{ . }}
+</div>
+{{ end }}
+{{/* Lotus Docs loads Mermaid in docs/single.html only; this list override
+     must do the same, or diagrams in a section's _index.md render as code. */}}
+{{ if .Page.Store.Get "hasMermaid" }}
+{{ $mermaid := resources.Get (printf "%s/%s" ($.Scratch.Get "pathName") "js/mermaid.min.js") }}
+{{ if hugo.IsProduction }}
+{{ $mermaid = $mermaid | fingerprint "sha384" }}
+{{ end }}
+<script src="{{ $mermaid.RelPermalink }}" {{ if hugo.IsProduction }}integrity="{{ $mermaid.Data.Integrity }}"{{ end }}></script>
+<script>
+    mermaid.initialize({ startOnLoad: true, logLevel: "error", align: "center", theme: "null" });
+</script>
+{{ end }}
+
+<div class="row flex-xl-wrap">
+    {{ range .Pages.ByWeight }}
+    <div class="list-item col-md-4 col-12 mt-4 pt-2">
+        <a class="text-decoration-none text-reset" href="{{ .Permalink }}">
+            <div class="card h-100 features feature-full-bg rounded p-4 position-relative overflow-hidden border-1">
+                <span class="icon-color d-flex my-3">
+                    <i class="material-icons align-middle">{{- .Params.icon | default "article" }}</i>
+                    {{ if .Draft }}<span class="badge bg-default ms-2 fs-6 align-middle">DRAFT</span>{{ end }}
+                    {{ if .IsSection }}<i class="material-icons icon-faint align-middle ms-auto"
+                        title="Directory">folder</i>{{ end }}
+                </span>
+                <div class="card-body p-0 content">
+                    <p class="fs-5 fw-semibold card-title mb-1">{{ .Title }}</p>
+                    <p class="para card-text mb-0">{{ .Description | truncate (.Site.Params.docs.listDescTrunc | default
+                        100) | markdownify }}</p>
+                </div>
+            </div>
+        </a>
+    </div><!--end col-->
+    {{ end }}
+</div>
+{{ end }}

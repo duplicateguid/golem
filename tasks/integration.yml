@@ -1,0 +1,201 @@
+version: "3"
+
+tasks:
+  run:
+    desc: Run integration + golden tests in the hardened Go container
+    vars:
+      # Host-dependent `docker run` flags, decided once for both containers.
+      HOST_RUN_ARGS:
+        sh: |
+          # `go test -race` outgrows Podman's default limit of 2048 pids
+          # ("newosproc errno 11"). Docker sets no limit by default.
+          args="--pids-limit=-1"
+          # Rootless Podman maps the host user to container uid 0, so under
+          # --user the mounts look foreign-owned: git reports "dubious
+          # ownership" and /app is not writable. Docker has no such mode.
+          case "$(docker --version 2>/dev/null)" in
+            "podman "*) args="$args --userns=keep-id" ;;
+          esac
+          # A worktree's .git is a file naming a directory inside the main
+          # checkout, which git can only follow if that is mounted as well.
+          git_dir="$(git -C "{{.ROOT_DIR}}" rev-parse --path-format=absolute --git-dir 2>/dev/null)" || git_dir=""
+          common_dir="$(git -C "{{.ROOT_DIR}}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || common_dir=""
+          if [ "$git_dir" != "$common_dir" ]; then
+            args="$args --mount \"type=bind,src=$common_dir,dst=$common_dir,readonly\""
+          fi
+          printf '%s' "$args"
+    cmds:
+      - cmd: |
+          set -eu
+          # Like run-helm-equivalence.sh, resolve the real binary rather than
+          # bind-mounting Aqua's PATH launcher into a container without Aqua.
+          resolve_task() {
+            # An explicit Linux binary need not execute on the host (macOS).
+            # Validate its path here; only the target container may execute it.
+            if [ "${GOLEM_TASK_BIN+x}" = x ]; then
+              case "$GOLEM_TASK_BIN" in
+                /*)
+                  if [ -f "$GOLEM_TASK_BIN" ] && [ -x "$GOLEM_TASK_BIN" ]; then
+                    printf '%s\n' "$GOLEM_TASK_BIN"
+                    return 0
+                  fi
+                  ;;
+              esac
+              echo "error: GOLEM_TASK_BIN must name an absolute regular executable file; no fallback will be used." >&2
+              return 1
+            fi
+            for candidate in \
+              "$(aqua which task 2>/dev/null || true)" \
+              "$(command -v task 2>/dev/null || true)"; do
+              [ -n "$candidate" ] || continue
+              case "$candidate" in
+                /*)
+                  if [ -f "$candidate" ] && [ -x "$candidate" ] &&
+                    env -i PATH= "$candidate" --version >/dev/null 2>&1; then
+                    printf '%s\n' "$candidate"
+                    return 0
+                  fi
+                  ;;
+              esac
+              echo "Cannot use Task candidate '$candidate': need an absolute, standalone executable." >&2
+            done
+            return 1
+          }
+          TASK_BIN="$(resolve_task)" || {
+            echo "error: no standalone Task binary; install the manifest-pinned Task or set GOLEM_TASK_BIN to a real static Linux Task binary, not an Aqua proxy." >&2
+            exit 1
+          }
+          JQ_DIR="$(mktemp -d "${TMPDIR:-/tmp}/golem-integration-jq.XXXXXX")"
+          trap 'rm -f "$JQ_DIR/jq"; rmdir "$JQ_DIR"' EXIT
+          JQ_VERSION="$(bash "{{.ROOT_DIR}}/.github/scripts/provision-jq.sh" "$JQ_DIR")"
+          mkdir -p "{{.ROOT_DIR}}/projects/golem/artifacts/test-results"
+          # Create the nested mount points here. Left to the runtime they can be
+          # unreadable to the container user and owned by another uid on the
+          # host, which breaks the tests that sweep /app/.repo.
+          mkdir -p "{{.ROOT_DIR}}/projects/golem/.bin" "{{.ROOT_DIR}}/projects/golem/.repo"
+          BIN_MP="{{.ROOT_DIR}}/projects/golem/.bin/gol"
+          [ -e "$BIN_MP" ] || [ -L "$BIN_MP" ] || : > "$BIN_MP"
+          docker run --rm --pull {{.GO_BUILD_PULL}} {{.HOST_RUN_ARGS}} \
+            --user $(id -u):$(id -g) \
+            -e HOME=/tmp \
+            -e GOTOOLCHAIN=auto \
+            -e CGO_ENABLED=1 \
+            -e GOLEM_BIN=/app/.bin/gol \
+            -e GOLEM_REPO_ROOT=/app/.repo \
+            -e "GOLEM_JQ_VERSION=$JQ_VERSION" \
+            --mount "type=bind,src={{.ROOT_DIR}}/projects/golem,dst=/app" \
+            --mount "type=bind,src={{.ROOT_DIR}}/artifacts/projects/golem/gol,dst=/app/.bin/gol,readonly" \
+            --mount "type=bind,src={{.ROOT_DIR}},dst=/app/.repo,readonly" \
+            --mount "type=bind,src=$JQ_DIR/jq,dst=/usr/local/bin/jq,readonly" \
+            --mount "type=bind,src=$TASK_BIN,dst=/usr/local/bin/task,readonly" \
+            --entrypoint /bin/sh \
+            {{.GO_BUILD_IMAGE}} \
+            -c '
+              export PATH="/usr/local/bin:$PATH"
+              actual="$(jq --version)" || exit 1
+              echo "jq: $actual (expected $GOLEM_JQ_VERSION)"
+              if [ "$actual" != "$GOLEM_JQ_VERSION" ]; then
+                echo "error: provisioned jq does not match the manifest pin" >&2
+                exit 1
+              fi
+              /usr/bin/env -i PATH= /usr/local/bin/task --version || {
+                echo "error: mounted Task cannot run in the hardened Go image; provide a compatible static Linux binary." >&2
+                exit 1
+              }
+              go test -tags=integration -race -count=1 ./tests/integration/...
+            '
+      - cmd: |
+          mkdir -p "{{.ROOT_DIR}}/projects/golem/artifacts/test-results"
+          docker run --rm --pull {{.GO_BUILD_PULL}} {{.HOST_RUN_ARGS}} \
+            --user $(id -u):$(id -g) \
+            -e HOME=/tmp \
+            -e GOTOOLCHAIN=auto \
+            -e GOLEM_BIN=/app/.bin/gol \
+            --mount "type=bind,src={{.ROOT_DIR}}/projects/golem,dst=/app" \
+            --mount "type=bind,src={{.ROOT_DIR}}/artifacts/projects/golem/gol,dst=/app/.bin/gol,readonly" \
+            --entrypoint /bin/sh \
+            {{.GO_BUILD_IMAGE}} \
+            -c 'go test -tags=golden -count=1 ./tests/golden/...'
+
+  local:
+    desc: Run integration + golden tests locally (Linux only; use integration:run on other platforms)
+    dir: "{{.ROOT_DIR}}/projects/golem"
+    cmds:
+      - cmd: |
+          GOLEM_BIN="{{.ROOT_DIR}}/artifacts/projects/golem/gol" \
+          GOLEM_REPO_ROOT="{{.ROOT_DIR}}" \
+            go test -v -race -count=1 -tags=integration \
+            ./tests/integration/...
+      - cmd: |
+          GOLEM_BIN="{{.ROOT_DIR}}/artifacts/projects/golem/gol" \
+            go test -v -count=1 -tags=golden \
+            ./tests/golden/...
+
+  e2e:
+    desc: |
+      Run the opt-in real-image build e2e tests (Linux only). Builds the golem
+      binary, then runs `gol build python` and `gol build pnpm` against
+      the hardened Python and pnpm images respectively. Each test
+      skips itself when its image (GOLEM_PYTHON_E2E_IMAGE /
+      GOLEM_PNPM_E2E_IMAGE) is unavailable, since it runs with --pull never, so
+      whichever image is present locally is exercised and the other is skipped.
+    dir: "{{.ROOT_DIR}}/projects/golem"
+    cmds:
+      - cmd: mkdir -p "{{.ROOT_DIR}}/artifacts/projects/golem"
+      - cmd: go build -o "{{.ROOT_DIR}}/artifacts/projects/golem/gol" ./.
+      - cmd: |
+          GOLEM_BIN="{{.ROOT_DIR}}/artifacts/projects/golem/gol" \
+            go test -v -count=1 -timeout 25m -tags=e2e \
+            ./tests/e2e/...
+
+  local-cover:
+    desc: Run integration + golden tests locally with binary coverage instrumentation
+    dir: "{{.ROOT_DIR}}/projects/golem"
+    cmds:
+      - task: go:build-cover
+        vars:
+          GO_PROJECT_DIR: "projects/golem"
+          GO_BINARY_NAME: "gol"
+      - cmd: |
+          mkdir -p artifacts/test-results
+          COVDATA_INT=$(mktemp -d)
+          echo "Running integration tests (GOCOVERDIR=$COVDATA_INT)..."
+          GOCOVERDIR="$COVDATA_INT" \
+          GOLEM_BIN="{{.ROOT_DIR}}/projects/golem/artifacts/gol-cov" \
+            go test -v -race -count=1 -tags=integration \
+            ./tests/integration/...
+          echo "Converting integration coverage..."
+          go tool covdata textfmt -i="$COVDATA_INT" -o=artifacts/test-results/coverage-integration.out
+          rm -rf "$COVDATA_INT"
+          echo "Integration coverage: artifacts/test-results/coverage-integration.out"
+        silent: true
+      - cmd: |
+          mkdir -p artifacts/test-results
+          COVDATA_GOLDEN=$(mktemp -d)
+          echo "Running golden tests (GOCOVERDIR=$COVDATA_GOLDEN)..."
+          GOCOVERDIR="$COVDATA_GOLDEN" \
+          GOLEM_BIN="{{.ROOT_DIR}}/projects/golem/artifacts/gol-cov" \
+            go test -v -count=1 -tags=golden \
+            ./tests/golden/...
+          echo "Converting golden coverage..."
+          go tool covdata textfmt -i="$COVDATA_GOLDEN" -o=artifacts/test-results/coverage-golden.out
+          rm -rf "$COVDATA_GOLDEN"
+          echo "Golden coverage: artifacts/test-results/coverage-golden.out"
+        silent: true
+
+  update-golden:
+    desc: Regenerate golden files locally (review diff before committing)
+    dir: "{{.ROOT_DIR}}/projects/golem"
+    cmds:
+      # -count=1 states the no-cache requirement directly. This suite exec's the
+      # binary named by GOLEM_BIN, and a subprocess's reads are invisible to the
+      # parent's cache accounting, so a rebuilt binary can otherwise be served a
+      # stale pass. Today this run happens to be uncacheable anyway, because Go
+      # refuses to cache any test invoked with a non-allowlisted flag and -update
+      # is one -- but that immunity is incidental to a custom flag's existence,
+      # and would vanish silently if -update ever became an env var. Do not
+      # remove this on the grounds that it is currently redundant.
+      - cmd: |
+          GOLEM_BIN="{{.ROOT_DIR}}/artifacts/projects/golem/gol" \
+            go test -v -count=1 -tags=golden \
+            ./tests/golden/... -update

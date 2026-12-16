@@ -1,0 +1,21 @@
+rules:
+  - id: hardcoded-default-namespace
+    metadata:
+      technology:
+        - helm
+      category:
+        - Golem Conventions
+    languages:
+      - generic
+    message: "Don't hardcode 'namespace: default'. Use '{{ .Values.global.namespace }}' instead."
+    patterns:
+      - pattern-regex: '^\s*namespace:\s*default\s*$'
+    severity: ERROR
+    paths:
+      include:
+        - "**/*.yaml"
+        - "**/*.tpl"
+      exclude:
+        - "**/templates/NOTES.txt"
+        - "**/values*.yaml"
+        - "**/Chart.yaml"

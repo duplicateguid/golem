@@ -1,0 +1,44 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: test-deployment
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    chart/name: my-chart
+    chart/version: {{ .Chart.Version }}
+spec:
+  # ruleid: missing-selector-matchlabels
+  selector:
+    # This selector has no matchLabels at all
+---
+# ok: missing-selector-matchlabels
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: test-deployment
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    chart/name: my-chart
+    chart/version: {{ .Chart.Version }}
+spec:
+  revisionHistoryLimit: 1
+  selector:
+    matchLabels:
+      chart/name: my-chart
+---
+# ok: missing-selector-matchlabels
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Chart.Name }}
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    chart/name: {{ .Chart.Name }}
+    chart/version: {{ .Chart.Version }}
+spec:
+  ports:
+  - port: {{ .Values.service.port }}
+    targetPort: {{ .Values.service.containerPort }}
+  selector:
+    chart/name: {{ .Chart.Name }}

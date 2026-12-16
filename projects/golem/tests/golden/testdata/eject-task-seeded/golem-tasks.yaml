@@ -1,0 +1,11 @@
+version: "3"
+tasks:
+  # Ejected from golem — you own this task. Re-seed the default with `gol eject task build-api --force`.
+  build-api:
+    # Managed by golem — builds with `gol build go`. Customize if needed.
+    desc: "Build api project"
+    cmds:
+      - task: clean-project
+        vars:
+          PROJECT_NAME: api
+      - cmd: gol build go api {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}}

@@ -1,0 +1,47 @@
+---
+# ruleid: namespace-in-non-namespaced-resources
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingWebhookConfiguration
+metadata:
+  name: {{ .Chart.Name }}
+  namespace: {{ .Values.namespace }}
+  labels:
+    chart/name: {{ .Chart.Name }}
+    chart/version: {{ .Chart.Version }}
+webhooks:
+- name: something
+  reinvocationPolicy: IfNeeded
+---
+apiVersion: v1
+kind: Pod
+# ok: namespace-in-non-namespaced-resources
+metadata:
+  name: test-pod4
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    chart/name: my-chart
+    chart/version: {{ .Chart.Version }}
+---
+apiVersion: v1
+kind: Namespace
+# ok: namespace-in-non-namespaced-resources
+metadata:
+  name: test-namespace
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+# ok: namespace-in-non-namespaced-resources
+metadata:
+  name: {{ .Chart.Name }}
+  labels:
+    chart/name: {{ .Chart.Name }}
+    chart/version: {{ .Chart.Version }}
+subjects:
+- kind: ServiceAccount
+  name: {{ .Chart.Name }}
+  namespace: {{ .Values.global.namespace }}
+  apiGroup: ""
+roleRef:
+  kind: ClusterRole
+  name: "{{ .Values.global.namespace }}-{{ .Chart.Name }}"
+  apiGroup: rbac.authorization.k8s.io

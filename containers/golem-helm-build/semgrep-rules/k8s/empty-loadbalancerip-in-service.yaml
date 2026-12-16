@@ -1,0 +1,26 @@
+rules:
+  - id: empty-loadbalancerip-in-service
+    metadata:
+      technology:
+        - kubernetes
+      category:
+        - Golem Conventions
+        - Kubernetes Best Practices
+    languages:
+      - yaml
+    message: "If specifying 'spec.loadBalancerIP' in a Service, it must not be empty."
+    patterns:
+      - pattern: |
+          kind: Service
+          ...
+          spec:
+            ...
+            loadBalancerIP: ""
+            ...
+    severity: ERROR
+    paths:
+      include:
+        - "**/*.yaml"
+        
+      exclude:
+        - "**/templates/NOTES.txt"

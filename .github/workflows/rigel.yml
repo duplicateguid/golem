@@ -1,0 +1,1001 @@
+name: "Rigel — PR Rebase Agent ⭐"
+run-name: "Rigel — rebase PR #${{ inputs.item_number }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      item_number:
+        description: "PR number to rebase"
+        required: true
+        type: string
+      model:
+        description: "Copilot model override (defaults to vars.RIGEL_COPILOT_MODEL, then claude-opus-5.5)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+  copilot-requests: write
+
+concurrency:
+  group: "rigel-${{ inputs.item_number }}"
+
+jobs:
+  rebase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Input defaults cannot read vars, so resolve the model once here.
+      RIGEL_MODEL: ${{ inputs.model || vars.RIGEL_COPILOT_MODEL || 'claude-opus-5.5' }}
+    steps:
+      - name: Validate input
+        run: |
+          set -euo pipefail
+          if [[ -z "${{ inputs.item_number }}" ]]; then
+            echo "::error::No PR number provided"
+            exit 1
+          fi
+          if ! [[ "${{ inputs.item_number }}" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::Invalid PR number: '${{ inputs.item_number }}' is not a positive integer"
+            exit 1
+          fi
+
+      - name: Fetch PR details
+        id: pr
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        with:
+          script: |
+            const pr = await github.rest.pulls.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: parseInt('${{ inputs.item_number }}')
+            });
+
+            if (pr.data.state !== 'open') {
+              core.info(`PR #${{ inputs.item_number }} is ${pr.data.state}. Skipping.`);
+              core.setOutput('skip', 'true');
+              core.setOutput('reason', `PR is ${pr.data.state}`);
+              return;
+            }
+
+            if (pr.data.draft) {
+              core.info(`PR #${{ inputs.item_number }} is a draft. Skipping.`);
+              core.setOutput('skip', 'true');
+              core.setOutput('reason', 'PR is a draft');
+              return;
+            }
+
+            core.setOutput('skip', 'false');
+            core.setOutput('head_ref', pr.data.head.ref);
+            core.setOutput('base_ref', pr.data.base.ref);
+            core.setOutput('title', pr.data.title);
+            core.setOutput('mergeable_state', pr.data.mergeable_state || 'unknown');
+
+            // Fork detection: we must only push to origin (the base repo) when the PR head lives in
+            // the base repo. Pushing HEAD:head_ref to origin for a fork would target a base-repo
+            // branch of the same name, which is wrong, so downstream push steps are skipped for forks.
+            const headRepo = (pr.data.head.repo && pr.data.head.repo.full_name) || '';
+            const baseRepo = `${context.repo.owner}/${context.repo.repo}`;
+            core.setOutput('head_repo', headRepo);
+            core.setOutput('is_fork', String(headRepo !== baseRepo));
+
+      - name: Generate push token
+        id: push-token
+        # Mint a short-lived GitHub App installation token used for the rebase + pushes so the
+        # updated PR head re-triggers CI (pushes made with the default GITHUB_TOKEN deliberately do
+        # NOT start new workflow runs). Skipped for forks (we never push to a fork) and best-effort:
+        # if the App secrets are absent the steps fall back to GITHUB_TOKEN (functional, but CI won't
+        # auto-rerun). The token is consumed only via step env at push time, never persisted to
+        # .git/config, so the conflict-resolution agent cannot read it.
+        if: steps.pr.outputs.skip != 'true' && steps.pr.outputs.is_fork != 'true'
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
+        with:
+          app-id: ${{ secrets.ADMIN_TASK_APP_ID }}
+          private-key: ${{ secrets.ADMIN_TASK_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+
+      - name: Attempt API rebase
+        id: update
+        if: steps.pr.outputs.skip != 'true'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        with:
+          # Use the App token (when available) so a successful server-side rebase re-triggers CI.
+          github-token: ${{ steps.push-token.outputs.token != '' && steps.push-token.outputs.token || github.token }}
+          script: |
+            const prNumber = parseInt('${{ inputs.item_number }}');
+            // toJson safely JSON-escapes the branch names before they are embedded in this script,
+            // so a ref containing quotes/backticks/`${` cannot break the literal or inject code.
+            const baseRef = ${{ toJson(steps.pr.outputs.base_ref) }};
+            const headRef = ${{ toJson(steps.pr.outputs.head_ref) }};
+
+            // Check if PR is already up to date
+            let comparison;
+            try {
+              comparison = await github.rest.repos.compareCommitsWithBasehead({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                basehead: `${baseRef}...${headRef}`
+              });
+            } catch (err) {
+              core.warning(`Could not compare branches: ${err.message}. Proceeding with update attempt.`);
+              comparison = null;
+            }
+
+            if (comparison && (comparison.data.status === 'identical' || comparison.data.behind_by === 0)) {
+              core.info('PR branch is already up to date with base branch.');
+              core.setOutput('status', 'up-to-date');
+              return;
+            }
+
+            if (comparison) {
+              core.info(`PR branch is ${comparison.data.behind_by} commit(s) behind base. Attempting rebase...`);
+            }
+
+            try {
+              await github.rest.pulls.updateBranch({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                pull_number: prNumber,
+                expected_head_sha: undefined,
+                update_method: 'rebase'
+              });
+              core.info('Branch rebased successfully via API.');
+              core.setOutput('status', 'updated');
+            } catch (error) {
+              if (error.status === 422) {
+                core.warning('API rebase failed — conflicts detected. Will attempt copilot resolution.');
+                core.setOutput('status', 'conflicts');
+              } else if (error.status === 403) {
+                core.warning('Branch update forbidden (branch protection or permissions).');
+                core.setOutput('status', 'forbidden');
+              } else {
+                core.setFailed(`Unexpected error updating branch: ${error.message}`);
+                core.setOutput('status', 'error');
+              }
+            }
+
+      # --- Copilot conflict resolution fallback ---
+
+      - name: Checkout repository
+        if: steps.update.outputs.status == 'conflicts'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ steps.pr.outputs.head_ref }}
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Mark workspace as safe directory
+        shell: bash
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Fetch prompt template from base branch
+        id: fetch-prompt-template
+        if: steps.update.outputs.status == 'conflicts'
+        run: |
+          set -euo pipefail
+          # Retrieve the prompt template from the trusted base branch, not the PR checkout
+          git show "origin/${{ steps.pr.outputs.base_ref }}:.github/prompts/rigel-conflict-resolution.md" \
+            > /tmp/rigel-prompt-template.md 2>/dev/null || {
+            echo "::warning::Prompt template not found on base branch. Using inline fallback."
+            cat > /tmp/rigel-prompt-template.md << 'FALLBACK'
+          You are resolving git merge conflicts during a rebase.
+          Resolve each conflict by preserving the intent of both sides.
+          Do NOT leave any conflict markers in the output.
+          FALLBACK
+          }
+
+      - name: Attempt local rebase
+        id: local-rebase
+        if: steps.update.outputs.status == 'conflicts'
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Attempt the rebase; capture conflicts if it fails
+          if git rebase "origin/${{ steps.pr.outputs.base_ref }}"; then
+            echo "status=rebased" >> "$GITHUB_OUTPUT"
+          else
+            # Capture the full conflicted file list (no truncation, so the
+            # downstream agent_files decision and staging loops see every conflict).
+            CONFLICTED=$(git diff --name-only --diff-filter=U)
+            echo "status=conflicts" >> "$GITHUB_OUTPUT"
+            {
+              echo "files<<EOF"
+              echo "$CONFLICTED"
+              echo "EOF"
+            } >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Force push clean rebase
+        if: steps.local-rebase.outputs.status == 'rebased' && steps.pr.outputs.is_fork != 'true'
+        env:
+          PUSH_TOKEN: ${{ steps.push-token.outputs.token != '' && steps.push-token.outputs.token || github.token }}
+          HEAD_REF: ${{ steps.pr.outputs.head_ref }}
+        run: |
+          set -euo pipefail
+          # Push with the App token so the updated head re-triggers CI. checkout persists the
+          # GITHUB_TOKEN auth as an http.<origin>.extraheader inside a credentials file under
+          # $RUNNER_TEMP (referenced from .git/config via includeIf), so a local --unset-all would
+          # NOT remove it. Instead reset the header for this one invocation with an empty
+          # `-c http.https://github.com/.extraheader=` (highest precedence, empties the inherited
+          # list) and supply the App token via an ephemeral credential helper (token stays in step
+          # env, never written to .git/config).
+          git -c http.https://github.com/.extraheader= \
+            -c credential."https://github.com".helper='!f() { echo username=x-access-token; echo "password=${PUSH_TOKEN}"; }; f' \
+            push --force-with-lease origin "HEAD:${HEAD_REF}"
+
+      - name: Resolve version files deterministically
+        id: resolve-version
+        if: steps.local-rebase.outputs.status == 'conflicts'
+        env:
+          PR_TITLE: ${{ steps.pr.outputs.title }}
+        run: |
+          set -euo pipefail
+
+          # version.yaml conflicts are pure semver math, so resolve them with the
+          # pinned `mintaka deconflict` binary rather than asking the LLM to infer
+          # the rules. mintaka is a mandatory aqua tool
+          # baked into the runner image, so trust comes from the pinned,
+          # checksum-verified binary rather than a run-time fetch of executable logic.
+          export RIGEL_ADVISORY_FILE=/tmp/rigel-version-advisory.txt
+          export RIGEL_VERSION_FAILED=/tmp/rigel-version-failed
+          export RIGEL_RESOLVED_DIR=/tmp/rigel-resolved
+          export RIGEL_VERSION_RESOLVED=/tmp/rigel-version-resolved
+          : > "$RIGEL_ADVISORY_FILE"
+          rm -f "$RIGEL_VERSION_FAILED" "$RIGEL_VERSION_RESOLVED"
+          rm -rf "$RIGEL_RESOLVED_DIR"
+          mkdir -p "$RIGEL_RESOLVED_DIR"
+
+          # Recompute the conflicted file list from the index so the agent_files
+          # decision below is based on the COMPLETE set of conflicts.
+          CONFLICTED=$(git diff --name-only --diff-filter=U || true)
+
+          emit_files() {
+            {
+              echo "files<<RIGEL_FILES_EOF"
+              printf '%s\n' "$1"
+              echo "RIGEL_FILES_EOF"
+            } >> "$GITHUB_OUTPUT"
+          }
+
+          has_version_conflict() {
+            printf '%s\n' "$CONFLICTED" | grep -qE '(^|/)version\.yaml$'
+          }
+
+          # Trust now comes from the pinned aqua binary, not a run-time fetch of the
+          # resolver from a trusted git ref: a PR cannot alter a checksum-pinned tool.
+          # If mintaka is somehow absent while a version.yaml is conflicted, fail
+          # closed — the agent is forbidden from touching version.yaml.
+          if ! command -v mintaka >/dev/null 2>&1; then
+            if has_version_conflict; then
+              echo "::error::mintaka not found on the runner while version.yaml is conflicted; failing closed for manual resolution."
+              git rebase --abort 2>/dev/null || true
+              emit_files ""
+              echo "agent_files=false" >> "$GITHUB_OUTPUT"
+              echo "version_resolved=false" >> "$GITHUB_OUTPUT"
+              echo "version_failed=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "::warning::mintaka not found on the runner; passing all files to the agent."
+            emit_files "$CONFLICTED"
+            echo "agent_files=true" >> "$GITHUB_OUTPUT"
+            echo "version_resolved=false" >> "$GITHUB_OUTPUT"
+            echo "version_failed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Reusable resolver function, shared with the rebase-continue loop so that
+          # version.yaml conflicts on LATER replayed commits are also handled. Reads
+          # conflicted paths on stdin; for each version file it resolves it in place
+          # using the current index stages (:2: = ours/base, :3: = theirs/PR), stages
+          # it, stashes a copy under RIGEL_RESOLVED_DIR (so the resolution can be
+          # pushed to the PR branch even if the wider rebase fails), and emits a notice
+          # with the resolved version. On resolver failure it records a sentinel and
+          # does NOT emit the file — the agent must never see version.yaml. Non-version
+          # paths are echoed for the agent to resolve.
+          cat > /tmp/rigel-resolve-fn.sh <<'RIGEL_FN'
+          rigel_assert_version_tag_free() {
+            local file major minor patch version
+            file=$1
+            [ -f "$file" ] || return 0
+
+            major=$(awk '/^[[:space:]]*major:/{print $2; exit}' "$file")
+            minor=$(awk '/^[[:space:]]*minor:/{print $2; exit}' "$file")
+            patch=$(awk '/^[[:space:]]*patch:/{print $2; exit}' "$file")
+            if [ -n "$major" ] && [ -n "$minor" ] && [ -n "$patch" ]; then
+              version="${major}.${minor}.${patch}"
+              if git rev-parse -q --verify "refs/tags/v${version}" >/dev/null 2>&1 \
+                || git rev-parse -q --verify "refs/tags/${version}" >/dev/null 2>&1; then
+                echo "::error::Resolved ${file} to ${version}, which is already tagged; failing closed for manual resolution." >&2
+                : > "$RIGEL_VERSION_FAILED"
+                return 1
+              fi
+            fi
+            return 0
+          }
+
+          rigel_resolve_versions() {
+            local file ours theirs adv rv
+            while IFS= read -r file; do
+              [ -z "$file" ] && continue
+              case "$file" in
+                version.yaml|*/version.yaml)
+                  ours=$(mktemp); theirs=$(mktemp); adv=$(mktemp)
+                  if git show ":2:${file}" > "$ours" 2>/dev/null \
+                    && git show ":3:${file}" > "$theirs" 2>/dev/null \
+                    && mintaka deconflict --ours "$ours" --theirs "$theirs" --title "$PR_TITLE" --out "$file" --advisory-out "$adv"; then
+                    git add "$file"
+                    rv=$(awk '/^[[:space:]]*major:/{m=$2} /^[[:space:]]*minor:/{n=$2} /^[[:space:]]*patch:/{p=$2} /^[[:space:]]*name:/{nm=$2} END{printf "%s.%s.%s%s", m, n, p, (nm=="" ? "" : "-" nm)}' "$file")
+                    echo "::notice::Deterministically resolved ${file} to ${rv}" >&2
+                    mkdir -p "${RIGEL_RESOLVED_DIR}/$(dirname "$file")"
+                    cp "$file" "${RIGEL_RESOLVED_DIR}/${file}"
+                    : > "$RIGEL_VERSION_RESOLVED"
+                    [ -s "$adv" ] && printf '%s: %s\n' "$file" "$(cat "$adv")" >> "$RIGEL_ADVISORY_FILE"
+                    rm -f "$ours" "$theirs" "$adv"
+                    continue
+                  fi
+                  echo "::error::Could not deterministically resolve ${file}; failing closed for manual resolution." >&2
+                  : > "$RIGEL_VERSION_FAILED"
+                  rm -f "$ours" "$theirs" "$adv"
+                  continue
+                  ;;
+                *) ;;
+              esac
+              printf '%s\n' "$file"
+            done
+          }
+          RIGEL_FN
+          # shellcheck source=/dev/null
+          . /tmp/rigel-resolve-fn.sh
+
+          REMAINING=$(printf '%s\n' "$CONFLICTED" | rigel_resolve_versions)
+          REMAINING=$(printf '%s' "$REMAINING" | sed '/^[[:space:]]*$/d')
+
+          # A resolver failure on any version file is fatal: stop before the agent
+          # round-trip (which cannot touch version.yaml) and leave it for a human.
+          if [ -e "$RIGEL_VERSION_FAILED" ]; then
+            echo "::error::Deterministic version.yaml resolution failed; aborting rebase for manual resolution."
+            git rebase --abort 2>/dev/null || true
+            emit_files ""
+            echo "agent_files=false" >> "$GITHUB_OUTPUT"
+            echo "version_resolved=false" >> "$GITHUB_OUTPUT"
+            echo "version_failed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          AGENT_FILES=false
+          [ -n "$REMAINING" ] && AGENT_FILES=true
+
+          emit_files "$REMAINING"
+          echo "agent_files=${AGENT_FILES}" >> "$GITHUB_OUTPUT"
+          echo "version_failed=false" >> "$GITHUB_OUTPUT"
+          if [ -e "$RIGEL_VERSION_RESOLVED" ]; then
+            echo "version_resolved=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "version_resolved=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build conflict resolution prompt
+        id: build-prompt
+        if: steps.local-rebase.outputs.status == 'conflicts' && steps.resolve-version.outputs.agent_files == 'true'
+        env:
+          BASE_REF: ${{ steps.pr.outputs.base_ref }}
+          HEAD_REF: ${{ steps.pr.outputs.head_ref }}
+          PR_TITLE: ${{ steps.pr.outputs.title }}
+          CONFLICTED_FILES: ${{ steps.resolve-version.outputs.files }}
+        run: |
+          set -euo pipefail
+
+          # Use the trusted template fetched from the base branch
+          PROMPT=$(cat /tmp/rigel-prompt-template.md)
+          PROMPT="${PROMPT//\{\{BASE_REF\}\}/$BASE_REF}"
+          PROMPT="${PROMPT//\{\{HEAD_REF\}\}/$HEAD_REF}"
+          PROMPT="${PROMPT//\{\{PR_TITLE\}\}/$PR_TITLE}"
+          PROMPT="${PROMPT//\{\{CONFLICTED_FILES\}\}/$CONFLICTED_FILES}"
+
+          # Append actual conflict content from each file
+          PROMPT+=$'\n\n## File Contents with Conflicts\n\n'
+          # Snapshot pre-resolution line counts so a later validation step can
+          # detect accidental whole-file truncation by the resolver.
+          : > /tmp/rigel-orig-sizes.txt
+          # Context window (lines) shown around each conflict hunk in large files
+          CONTEXT_LINES=20
+          # Files at or below this size are included whole; larger files have
+          # their conflict hunks extracted with surrounding context so that no
+          # hunk is ever dropped (a hunk past a fixed line cutoff would be
+          # invisible to the agent and silently abort the rebase later).
+          WHOLE_FILE_MAX_LINES=400
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            PROMPT+="### ${file}"$'\n'
+            PROMPT+='```'$'\n'
+            if [ -f "$file" ]; then
+              TOTAL_LINES=$(wc -l < "$file" | tr -d '[:space:]')
+              printf '%s\t%s\n' "$file" "$TOTAL_LINES" >> /tmp/rigel-orig-sizes.txt
+              if [ "$TOTAL_LINES" -le "$WHOLE_FILE_MAX_LINES" ]; then
+                PROMPT+="$(cat "$file")"
+              else
+                # Extract every <<<<<<< ... >>>>>>> region with +/- CONTEXT_LINES
+                # of surrounding context, merging overlapping/adjacent windows so
+                # lines are never duplicated. Output preserves original content.
+                EXCERPT=$(awk -v ctx="$CONTEXT_LINES" '
+                  {
+                    lines[NR] = $0
+                    if ($0 ~ /^<<<<<<</) inhunk = 1
+                    if (inhunk || $0 ~ /^=======/ || $0 ~ /^>>>>>>>/) core[NR] = 1
+                    if ($0 ~ /^>>>>>>>/) inhunk = 0
+                  }
+                  END {
+                    for (i = 1; i <= NR; i++) {
+                      if (core[i]) {
+                        s = i - ctx; if (s < 1) s = 1
+                        e = i + ctx; if (e > NR) e = NR
+                        for (j = s; j <= e; j++) show[j] = 1
+                      }
+                    }
+                    prev = 0
+                    for (i = 1; i <= NR; i++) {
+                      if (show[i]) {
+                        if (prev && i > prev + 1) print "..."
+                        print lines[i]
+                        prev = i
+                      }
+                    }
+                  }
+                ' "$file")
+                PROMPT+="(large file — showing conflict hunks with context; read the full file from disk before editing)"$'\n'
+                PROMPT+="$EXCERPT"
+              fi
+            else
+              PROMPT+="(file not readable)"
+            fi
+            PROMPT+=$'\n''```'$'\n\n'
+          done <<< "$CONFLICTED_FILES"
+
+          # Write prompt to file for the copilot-analyze action to read
+          printf '%s' "$PROMPT" > /tmp/rigel-prompt.txt
+
+          # Export as multiline output
+          {
+            echo "content<<RIGEL_PROMPT_EOF"
+            cat /tmp/rigel-prompt.txt
+            echo "RIGEL_PROMPT_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Verify Copilot CLI authentication
+        id: copilot-smoke-test
+        if: steps.local-rebase.outputs.status == 'conflicts' && steps.resolve-version.outputs.agent_files == 'true'
+        env:
+          COPILOT_GITHUB_TOKEN: ${{ github.token }}
+          S2STOKENS: "true"
+          GITHUB_COPILOT_INTEGRATION_ID: agentic-workflows
+        run: |
+          set -euo pipefail
+
+          # Fail fast with a clear message before we attempt any conflict
+          # resolution, so a missing/invalid token does not surface mid-rebase.
+          if [[ -z "${COPILOT_GITHUB_TOKEN:-}" ]]; then
+            echo "::error::Actions GITHUB_TOKEN is empty or unset. Ensure the job grants 'copilot-requests: write' permissions so Copilot CLI can authenticate."
+            exit 1
+          fi
+
+          # Install Copilot CLI directly — do NOT use the composite action from
+          # the untrusted PR checkout as it could be modified by the PR author.
+          npm install -g @github/copilot@1.0.63 2>/dev/null || {
+            echo "::error::Failed to install Copilot CLI"
+            exit 1
+          }
+
+          copilot --version
+
+          # Minimal model round-trip to confirm the token has a valid Copilot
+          # seat and access to the requested model before doing real work.
+          if ! copilot \
+            -p "Reply with the single word: ok" \
+            --no-ask-user \
+            -s \
+            --model "$RIGEL_MODEL" \
+            --output-format "text" \
+            > /tmp/copilot-smoke.txt 2>/tmp/copilot-smoke-err.txt; then
+            echo "::error::Copilot CLI authentication failed. Verify the org has 'Allow use of Copilot CLI billed to the organization' enabled, that the job grants 'copilot-requests: write', and that the requested model is available to the org."
+            cat /tmp/copilot-smoke-err.txt >&2
+            exit 1
+          fi
+
+      - name: Resolve conflicts with Copilot
+        id: copilot-resolve
+        if: steps.local-rebase.outputs.status == 'conflicts' && steps.resolve-version.outputs.agent_files == 'true'
+        env:
+          COPILOT_GITHUB_TOKEN: ${{ github.token }}
+          S2STOKENS: "true"
+          GITHUB_COPILOT_INTEGRATION_ID: agentic-workflows
+        run: |
+          set -euo pipefail
+
+          # Auto-approve the file-edit tool ("write") so the agent can actually
+          # rewrite conflicted files non-interactively, and DENY shell so conflict
+          # content cannot execute arbitrary commands (prompt-injection guard).
+          # Read tools are available and auto-approved by default, so the agent can
+          # still open the full file from disk before editing. NOTE: the previous
+          # value "--allow-tool filesystem" was not a real tool name, so the write
+          # tool was never approved and the agent silently left every marker in
+          # place — turning all non-version conflicts into manual failures.
+          # The checkout token is NOT readable here: actions/checkout writes it to a
+          # credentials file under $RUNNER_TEMP (outside this working dir), and the
+          # agent's file access is confined to the working dir.
+          # The prompt is delivered via stdin (-s, input redirection) rather than as a
+          # `-p "$(cat ...)"` argument: a large conflict prompt passed as a single argv
+          # entry can exceed the OS per-argument limit (MAX_ARG_STRLEN, ~128KB) and fail
+          # with "Argument list too long". Stdin has no such limit.
+          copilot \
+            --no-ask-user \
+            -s \
+            --model "$RIGEL_MODEL" \
+            --output-format "text" \
+            --allow-tool write \
+            --deny-tool shell \
+            < /tmp/rigel-prompt.txt \
+            > /tmp/copilot-output.txt 2>/tmp/copilot-stderr.txt || {
+              echo "::warning::Copilot CLI exited with code $?"
+              cat /tmp/copilot-stderr.txt >&2
+            }
+
+      - name: Validate copilot resolutions
+        id: validate-resolution
+        if: steps.local-rebase.outputs.status == 'conflicts' && steps.resolve-version.outputs.version_failed != 'true'
+        run: |
+          set -euo pipefail
+
+          # Ensure release tags are available locally for the collision check.
+          # A failed fetch must NOT silently pass the guard, so record it and
+          # treat it as a validation failure if a version.yaml is being checked.
+          TAGS_FETCHED=true
+          git fetch --tags --quiet origin || TAGS_FETCHED=false
+
+          # Files larger than this were shown to the resolver as conflict-hunk
+          # excerpts rather than whole; only those carry whole-file truncation
+          # risk, so the truncation guard is scoped to them. Must match the
+          # WHOLE_FILE_MAX_LINES used in the prompt-building step.
+          WHOLE_FILE_MAX_LINES=400
+
+          VALID=true
+          REASON=""
+
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            [ -f "$file" ] || continue
+
+            # --- Truncation guard (excerpt-mode files only) ---
+            ORIG=$(awk -F'\t' -v f="$file" '$1 == f {print $2}' /tmp/rigel-orig-sizes.txt 2>/dev/null | tr -d '[:space:]' || true)
+            if [ -n "$ORIG" ] && [ "$ORIG" -gt "$WHOLE_FILE_MAX_LINES" ]; then
+              NEW=$(wc -l < "$file" | tr -d '[:space:]')
+              if [ "$NEW" -lt $((ORIG / 2)) ]; then
+                VALID=false
+                REASON="${REASON}truncation:${file} (was ${ORIG} lines, now ${NEW}); "
+              fi
+            fi
+
+            # --- Tag-collision guard (version.yaml only) ---
+            case "$file" in
+              version.yaml|*/version.yaml)
+                # Tolerate leading whitespace: the resolver may emit valid YAML
+                # with indentation that simple ^key anchors would miss.
+                MAJOR=$(awk '/^[[:space:]]*major:/{print $2; exit}' "$file")
+                MINOR=$(awk '/^[[:space:]]*minor:/{print $2; exit}' "$file")
+                PATCH=$(awk '/^[[:space:]]*patch:/{print $2; exit}' "$file")
+                if [ -n "$MAJOR" ] && [ -n "$MINOR" ] && [ -n "$PATCH" ]; then
+                  V="${MAJOR}.${MINOR}.${PATCH}"
+                  if [ "$TAGS_FETCHED" != "true" ]; then
+                    # Tags unavailable — cannot verify collision, so fail closed
+                    # rather than claim the guard ran.
+                    VALID=false
+                    REASON="${REASON}tag-fetch-failed:${file} (cannot verify ${V} against existing tags); "
+                  elif git rev-parse -q --verify "refs/tags/v${V}" >/dev/null 2>&1 \
+                    || git rev-parse -q --verify "refs/tags/${V}" >/dev/null 2>&1; then
+                    VALID=false
+                    REASON="${REASON}version-collision:${file} (${V} is already tagged); "
+                  fi
+                fi
+                ;;
+              *) ;;
+            esac
+          done <<< "${{ steps.local-rebase.outputs.files }}"
+
+          if [ "$VALID" != "true" ]; then
+            echo "::warning::Copilot resolution failed validation — aborting rebase: ${REASON}"
+            git rebase --abort 2>/dev/null || true
+          fi
+          echo "valid=${VALID}" >> "$GITHUB_OUTPUT"
+
+      - name: Apply copilot resolutions and continue rebase
+        id: apply-resolution
+        if: steps.local-rebase.outputs.status == 'conflicts' && steps.resolve-version.outputs.version_failed != 'true' && steps.validate-resolution.outputs.valid == 'true'
+        env:
+          PR_TITLE: ${{ steps.pr.outputs.title }}
+        run: |
+          set -euo pipefail
+
+          # Make the deterministic version resolver available to the rebase-continue
+          # loop so version.yaml conflicts on LATER replayed commits are auto-resolved
+          # too (the resolve-version step only handles the first conflict stop). The
+          # resolution itself is done by the pinned `mintaka deconflict` binary.
+          export RIGEL_ADVISORY_FILE=/tmp/rigel-version-advisory.txt
+          export RIGEL_VERSION_FAILED=/tmp/rigel-version-failed
+          export RIGEL_RESOLVED_DIR=/tmp/rigel-resolved
+          export RIGEL_VERSION_RESOLVED=/tmp/rigel-version-resolved
+          TAGS_FETCHED=true
+          git fetch --tags --quiet origin || TAGS_FETCHED=false
+          if [ "$TAGS_FETCHED" != "true" ]; then
+            echo "::notice::Could not fetch tags; version.yaml conflicts resolved during rebase continuation will fail closed."
+          fi
+          if [ -f /tmp/rigel-resolve-fn.sh ]; then
+            # shellcheck source=/dev/null
+            . /tmp/rigel-resolve-fn.sh
+          fi
+          can_resolve_versions() {
+            command -v mintaka >/dev/null 2>&1 && command -v rigel_resolve_versions >/dev/null 2>&1
+          }
+
+          # Check if any conflict markers remain in the conflicted files
+          # Validate all marker types: <<<<<<<, =======, >>>>>>>
+          REMAINING_CONFLICTS=""
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            if [ -f "$file" ] && grep -qE "^(<<<<<<<|=======|>>>>>>>)" "$file" 2>/dev/null; then
+              REMAINING_CONFLICTS+="$file"$'\n'
+            fi
+          done <<< "${{ steps.local-rebase.outputs.files }}"
+
+          if [ -n "$REMAINING_CONFLICTS" ]; then
+            echo "::warning::Copilot could not resolve all conflicts. Remaining:"
+            echo "$REMAINING_CONFLICTS"
+            git rebase --abort 2>/dev/null || true
+            echo "status=unresolved" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Stage resolved files — handle both modifications and deletions
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            if [ -f "$file" ]; then
+              git add "$file"
+            else
+              # File was deleted as part of the resolution (delete/modify conflict)
+              git rm "$file" 2>/dev/null || true
+            fi
+          done <<< "${{ steps.local-rebase.outputs.files }}"
+
+          # Continue the rebase (may need multiple iterations for multi-commit rebases)
+          MAX_ITERATIONS=20
+          ITERATION=0
+          while [ $ITERATION -lt $MAX_ITERATIONS ]; do
+            if GIT_EDITOR=true git rebase --continue 2>/dev/null; then
+              echo "status=resolved" >> "$GITHUB_OUTPUT"
+              break
+            fi
+
+            # Check for new unmerged paths
+            NEW_CONFLICTS=$(git diff --name-only --diff-filter=U 2>/dev/null || true)
+            if [ -n "$NEW_CONFLICTS" ]; then
+              # Auto-resolve any version.yaml among the new conflicts; only abort if
+              # NON-version conflicts remain (the agent is not re-invoked mid-continue).
+              if can_resolve_versions; then
+                rm -f "$RIGEL_VERSION_FAILED"
+                LEFTOVER=$(printf '%s\n' "$NEW_CONFLICTS" | rigel_resolve_versions)
+                LEFTOVER=$(printf '%s' "$LEFTOVER" | sed '/^[[:space:]]*$/d')
+                # A version resolver failure here is fatal — it would otherwise be
+                # silently swallowed (empty LEFTOVER looks "resolved").
+                if [ -e "$RIGEL_VERSION_FAILED" ]; then
+                  echo "::error::Deterministic version.yaml resolution failed during rebase continuation."
+                  git rebase --abort 2>/dev/null || true
+                  echo "status=unresolved" >> "$GITHUB_OUTPUT"
+                  echo "version_failed=true" >> "$GITHUB_OUTPUT"
+                  break
+                fi
+
+                VERSION_TAG_FAILED=false
+                while IFS= read -r file; do
+                  [ -z "$file" ] && continue
+                  case "$file" in
+                    version.yaml|*/version.yaml)
+                      if [ "$TAGS_FETCHED" != "true" ]; then
+                        echo "::error::Could not verify ${file} against existing tags during rebase continuation; failing closed."
+                        : > "$RIGEL_VERSION_FAILED"
+                        VERSION_TAG_FAILED=true
+                        break
+                      fi
+                      if ! rigel_assert_version_tag_free "$file"; then
+                        VERSION_TAG_FAILED=true
+                        break
+                      fi
+                      ;;
+                    *) ;;
+                  esac
+                done <<< "$NEW_CONFLICTS"
+                if [ "$VERSION_TAG_FAILED" = "true" ] || [ -e "$RIGEL_VERSION_FAILED" ]; then
+                  echo "::error::Deterministic version.yaml tag validation failed during rebase continuation."
+                  git rebase --abort 2>/dev/null || true
+                  echo "status=unresolved" >> "$GITHUB_OUTPUT"
+                  echo "version_failed=true" >> "$GITHUB_OUTPUT"
+                  break
+                fi
+
+                if [ -z "$LEFTOVER" ]; then
+                  ITERATION=$((ITERATION + 1))
+                  continue
+                fi
+              fi
+              echo "::warning::Additional conflicts encountered during rebase continuation."
+              git rebase --abort 2>/dev/null || true
+              echo "status=unresolved" >> "$GITHUB_OUTPUT"
+              break
+            fi
+
+            # No unmerged paths — check if this is a truly empty commit (all changes
+            # already applied by prior commits). Only skip if diff is empty.
+            if git diff --cached --quiet 2>/dev/null; then
+              echo "::notice::Empty commit detected after resolution — skipping."
+              GIT_EDITOR=true git rebase --skip 2>/dev/null || true
+            else
+              # Non-empty staged changes but rebase --continue failed for another reason
+              echo "::warning::Rebase --continue failed with staged changes. Aborting."
+              git rebase --abort 2>/dev/null || true
+              echo "status=unresolved" >> "$GITHUB_OUTPUT"
+              break
+            fi
+
+            ITERATION=$((ITERATION + 1))
+          done
+
+          if [ $ITERATION -ge $MAX_ITERATIONS ]; then
+            git rebase --abort 2>/dev/null || true
+            echo "status=unresolved" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Push copilot-resolved rebase
+        if: steps.apply-resolution.outputs.status == 'resolved' && steps.pr.outputs.is_fork != 'true'
+        env:
+          PUSH_TOKEN: ${{ steps.push-token.outputs.token != '' && steps.push-token.outputs.token || github.token }}
+          HEAD_REF: ${{ steps.pr.outputs.head_ref }}
+        run: |
+          set -euo pipefail
+          # Push with the App token so the rebased head re-triggers CI. The GITHUB_TOKEN auth
+          # checkout persisted lives as an http.<origin>.extraheader in a credentials file under
+          # $RUNNER_TEMP (referenced via includeIf), so reset it for this one invocation with an
+          # empty `-c http.https://github.com/.extraheader=` and supply the App token via an
+          # ephemeral credential helper (token stays in step env, never written to .git/config).
+          git -c http.https://github.com/.extraheader= \
+            -c credential."https://github.com".helper='!f() { echo username=x-access-token; echo "password=${PUSH_TOKEN}"; }; f' \
+            push --force-with-lease origin "HEAD:${HEAD_REF}"
+
+      # --- PR comment ---
+
+      - name: Comment on PR
+        if: always() && steps.pr.outcome == 'success' && steps.pr.outputs.skip != 'true' && steps.update.outputs.status != 'up-to-date'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        env:
+          JOB_STATUS: ${{ job.status }}
+        with:
+          script: |
+            const prNumber = parseInt('${{ inputs.item_number }}');
+            const apiStatus = '${{ steps.update.outputs.status }}';
+            const localRebaseStatus = '${{ steps.local-rebase.outputs.status }}';
+            const resolutionStatus = '${{ steps.apply-resolution.outputs.status }}';
+            const headRef = ${{ toJson(steps.pr.outputs.head_ref) }};
+            const baseRef = ${{ toJson(steps.pr.outputs.base_ref) }};
+            // Single-quote a value for safe copy/paste into a POSIX shell. Branch names can legally
+            // contain shell metacharacters (`;`, `$`, backtick, ...), so the manual-resolution
+            // snippets below must quote any interpolated ref to keep copy/paste safe.
+            const shQuote = (s) => `'${String(s).replace(/'/g, "'\\''")}'`;
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const agentFiles = '${{ steps.resolve-version.outputs.agent_files }}';
+            const versionFailed = '${{ steps.resolve-version.outputs.version_failed }}' === 'true'
+              || '${{ steps.apply-resolution.outputs.version_failed }}' === 'true';
+            // Read the version advisory from disk (written by the resolver steps) rather
+            // than interpolating it into this script, which would be an injection vector.
+            let versionAdvisory = '';
+            try {
+              versionAdvisory = require('fs').readFileSync('/tmp/rigel-version-advisory.txt', 'utf8').trim();
+            } catch (e) {
+              versionAdvisory = '';
+            }
+
+            // Determine final status
+            let finalStatus;
+            if (process.env.JOB_STATUS !== 'success' && !versionFailed) {
+              finalStatus = 'job-failed';
+            } else if (versionFailed) {
+              finalStatus = 'version-failed';
+            } else if (apiStatus === 'updated') {
+              finalStatus = 'updated';
+            } else if (localRebaseStatus === 'rebased') {
+              finalStatus = 'updated';
+            } else if (resolutionStatus === 'resolved') {
+              // Only version files were auto-resolved (Copilot was skipped).
+              finalStatus = agentFiles === 'false' ? 'auto-resolved' : 'copilot-resolved';
+            } else if (apiStatus === 'conflicts' || localRebaseStatus === 'conflicts') {
+              finalStatus = 'conflicts';
+            } else {
+              finalStatus = apiStatus;
+            }
+
+            let body;
+            switch (finalStatus) {
+              case 'updated':
+                body = [
+                  '## ⭐ Rigel Rebase Report',
+                  '',
+                  `**Branch**: \`${headRef}\``,
+                  `**Status**: ✅ Rebased`,
+                  '',
+                  `Rebased \`${headRef}\` onto latest \`${baseRef}\` successfully.`,
+                  '',
+                  `> [Workflow run](${runUrl})`
+                ].join('\n');
+                break;
+              case 'auto-resolved':
+                body = [
+                  '## ⭐ Rigel Rebase Report',
+                  '',
+                  `**Branch**: \`${headRef}\``,
+                  `**Status**: ✅ Version conflict resolved automatically`,
+                  '',
+                  `Rebased \`${headRef}\` onto \`${baseRef}\`; the only conflict was in \`version.yaml\`, which was resolved deterministically.`,
+                  '',
+                  `> [Workflow run](${runUrl})`
+                ].join('\n');
+                break;
+              case 'copilot-resolved':
+                body = [
+                  '## ⭐ Rigel Rebase Report',
+                  '',
+                  `**Branch**: \`${headRef}\``,
+                  `**Status**: ✅ Conflicts resolved by Copilot`,
+                  '',
+                  `Rebased \`${headRef}\` onto \`${baseRef}\` with conflicts resolved automatically by Copilot (\`${process.env.RIGEL_MODEL}\`).`,
+                  '',
+                  '> ⚠️ **Please review the conflict resolutions** to ensure correctness.',
+                  '',
+                  `> [Workflow run](${runUrl})`
+                ].join('\n');
+                break;
+              case 'conflicts':
+                body = [
+                  '## ⭐ Rigel Rebase Report',
+                  '',
+                  `**Branch**: \`${headRef}\``,
+                  `**Status**: ⚠️ Rebase conflicts could not be auto-resolved`,
+                  '',
+                  `Could not automatically rebase \`${headRef}\` onto \`${baseRef}\`.`,
+                  '',
+                  'Please resolve conflicts manually:',
+                  '```bash',
+                  `git fetch origin`,
+                  `git checkout ${shQuote(headRef)}`,
+                  `git rebase ${shQuote('origin/' + baseRef)}`,
+                  '# resolve conflicts, then:',
+                  'git add .',
+                  'git rebase --continue',
+                  'git push --force-with-lease',
+                  '```',
+                  '',
+                  `> [Workflow run](${runUrl})`
+                ].join('\n');
+                break;
+              case 'version-failed':
+                body = [
+                  '## ⭐ Rigel Rebase Report',
+                  '',
+                  `**Branch**: \`${headRef}\``,
+                  `**Status**: ❌ Deterministic version.yaml resolution failed`,
+                  '',
+                  'Rigel could not deterministically resolve the `version.yaml` conflict (the resolver was unavailable or the file was not in the expected format), so the rebase was stopped without handing `version.yaml` to the agent. Please resolve it manually:',
+                  '```bash',
+                  `git fetch origin`,
+                  `git checkout ${shQuote(headRef)}`,
+                  `git rebase ${shQuote('origin/' + baseRef)}`,
+                  '# resolve version.yaml (and any other conflicts), then:',
+                  'git add .',
+                  'git rebase --continue',
+                  'git push --force-with-lease',
+                  '```',
+                  '',
+                  `> [Workflow run](${runUrl})`
+                ].join('\n');
+                break;
+              case 'job-failed':
+                body = [
+                  '## ⭐ Rigel Rebase Report',
+                  '',
+                  `**Branch**: \`${headRef}\``,
+                  `**Status**: ❌ Rebase failed`,
+                  '',
+                  `Rigel failed while rebasing \`${headRef}\` onto \`${baseRef}\`; the branch was not updated. See the [workflow run](${runUrl}) for details.`,
+                  '',
+                  `> [Workflow run](${runUrl})`
+                ].join('\n');
+                break;
+              case 'forbidden':
+                body = [
+                  '## ⭐ Rigel Rebase Report',
+                  '',
+                  `**Branch**: \`${headRef}\``,
+                  `**Status**: ❌ Update forbidden`,
+                  '',
+                  'Branch protection rules or insufficient permissions prevented the rebase.',
+                  '',
+                  `> [Workflow run](${runUrl})`
+                ].join('\n');
+                break;
+              default:
+                body = [
+                  '## ⭐ Rigel Rebase Report',
+                  '',
+                  `**Branch**: \`${headRef}\``,
+                  `**Status**: ❌ Error (${finalStatus})`,
+                  '',
+                  'An unexpected error occurred while rebasing the branch.',
+                  '',
+                  `> [Workflow run](${runUrl})`
+                ].join('\n');
+            }
+
+            // Surface the deterministic version.yaml advisory (e.g. a breaking-change
+            // title that Rigel did not auto-translate into a major bump) so a human
+            // can decide on the correct semver bump.
+            if (versionAdvisory) {
+              body += [
+                '',
+                '',
+                '### ⚠️ version.yaml advisory',
+                '',
+                versionAdvisory
+              ].join('\n');
+            }
+
+            // Minimize noise: find and update existing Rigel comment, or create new one
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: prNumber,
+              per_page: 100
+            });
+
+            const existing = comments.find(c =>
+              c.user.login === 'github-actions[bot]' &&
+              c.body.includes('⭐ Rigel Rebase Report')
+            );
+
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body
+              });
+              core.info(`Updated existing comment #${existing.id}`);
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: prNumber,
+                body
+              });
+              core.info('Created new comment');
+            }
+
+      # Surface a deterministic-version-resolution failure as a red check AFTER the
+      # PR comment has been posted, so the failure is both explained and visible.
+      - name: Fail if deterministic version resolution failed
+        if: >-
+          steps.resolve-version.outputs.version_failed == 'true' ||
+          steps.apply-resolution.outputs.version_failed == 'true'
+        run: |
+          echo "::error::Deterministic version.yaml resolution failed; manual resolution required (see the Rigel PR comment)."
+          exit 1

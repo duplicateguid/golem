@@ -1,0 +1,22 @@
+rules:
+  - id: invalid-image-template
+    languages:
+      - generic
+    severity: WARNING
+    message: Container images should use the golem.image template pattern
+    patterns:
+      - pattern: 'image: $ANY'
+      - pattern-not-regex: 'image:\s*\{\{\s*include\s+"golem\.image\.v\d"\s+\(list\s+\$\s+\$\.Values\.images\.[^\)]+\)\s*\}\}'
+    metadata:
+      technology:
+        - helm
+      category:
+        - Golem Conventions
+    paths:
+      include:
+        - "**/*.yaml"
+        - "**/*.tpl"
+      exclude:
+        - "**/templates/NOTES.txt"
+        - "**/values*.yaml"
+        - "**/Chart.yaml"

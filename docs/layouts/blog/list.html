@@ -1,0 +1,25 @@
+{{ define "main" }}
+<section class="blog-section">
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-lg-8">
+                <header class="blog-header">
+                    <h1>{{ .Title }}</h1>
+                    {{ with .Description }}<p class="lead blog-lead">{{ . }}</p>{{ end }}
+                </header>
+                {{ .Content }}
+                {{ range .Pages.ByDate.Reverse }}
+                <article class="blog-card">
+                    <h2 class="blog-card-title"><a href="{{ .RelPermalink }}">{{ .Title }}</a></h2>
+                    {{ partial "blog/meta.html" . }}
+                    <p class="blog-card-summary">{{ with .Description }}{{ . }}{{ else }}{{ .Summary | plainify | truncate 200 }}{{ end }}</p>
+                    <a class="blog-card-more" href="{{ .RelPermalink }}">Read more &rarr;</a>
+                </article>
+                {{ else }}
+                <p class="blog-empty">No posts yet.</p>
+                {{ end }}
+            </div>
+        </div>
+    </div>
+</section>
+{{ end }}

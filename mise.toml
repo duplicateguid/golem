@@ -1,0 +1,7 @@
+# Pinned toolchain for golem
+#
+# mise (https://mise.jdx.dev) provisions these tool versions for both local
+# development (`task dev`) and CI. Install mise, then run `mise install`
+# from the repo root to provision everything.
+[tools]
+go = "1.27.4"

@@ -1,0 +1,37 @@
+apiVersion: golem.udit.ca/v2
+name: cluster
+version: 0.1.0
+shortDescription: "Manage clusters and switch the kubectl context between them"
+longDescription: |
+    A kube-context switcher over the clusters section of Golem's config.yaml.
+    A cluster is a name, a kubectl context and an optional list of container
+    registries. kubectl is needed to switch and to check the current context.
+author: golem-team
+homepage: https://github.com/duplicateguid/golem
+golemMajor: 1
+examples:
+    - "gol cluster add"
+    - "gol cluster add --non-interactive --name prod --kube-context prod --set-active"
+    - "gol cluster switch prod"
+    - "gol cluster show"
+    - "gol cluster status --json"
+    - "gol cluster delete prod"
+subcommands:
+    - name: add
+      description: Add a cluster (wizard, or --name, --kube-context, --registries, --set-active, --non-interactive)
+    - name: delete
+      description: Remove a cluster from the config
+      completionType: clusters
+    - name: show
+      description: Display a cluster's configuration
+      completionType: clusters
+    - name: status
+      description: Check that the active cluster and kubectl context agree (--json)
+      completionType: clusters
+    - name: switch
+      description: Set the active cluster and switch the kubectl context
+      completionType: clusters
+command: ./bin/golem-cluster
+hooks:
+    install: task build
+    update: task build

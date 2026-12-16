@@ -1,0 +1,50 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/aquaproj/aqua/main/json-schema/policy.json
+#
+# Golem aqua Policy-as-Code file.
+#
+# WHY THIS FILE EXISTS ────────────────────────────────────────────────────────
+# Since aqua v2.0.0, aqua's Policy-as-Code allows ONLY the public Standard
+# Registry by default; every other registry (and its packages) is DENIED unless
+# a policy explicitly allows it. The toolchain manifest (aqua.yaml in this
+# directory) references a `local` registry named `golem` (registry.yaml, also in
+# this directory) to resolve the private toolchain (mintaka)
+# and hauler. Without a policy that allowlists that local registry, a clean
+# `aqua install` rejects it with:
+#
+#   FATA ... this package isn't allowed  code=002
+#
+# That code-002 rejection is neither cosign nor the private-repo token. This
+# policy fixes it: it allowlists both the Standard Registry and the local
+# `golem` registry so `aqua install` accepts the pinned Golem registry packages.
+#
+# HOW IT IS APPLIED ───────────────────────────────────────────────────────────
+# Every consumer of the manifest installs this file next to aqua.yaml and
+# registry.yaml — the golem-runner image under /opt/aqua/config, CI's
+# provisioning steps in a staging dir, and the `tools` plugin — and
+# points aqua at it with the AQUA_POLICY_CONFIG environment
+# variable, which — unlike a Git-repo policy file — requires no `aqua policy
+# allow` step. The golem CLI itself no longer embeds or syncs it.
+#
+# NOTE ON `path` ──────────────────────────────────────────────────────────────
+# The local registry `path` is resolved relative to the directory containing
+# THIS policy file. Consumers install it into the same directory as
+# registry.yaml, so a bare `registry.yaml` resolves correctly. Keep the registry
+# name (`golem`) and file name (`registry.yaml`) in step with the `golem` entry in
+# aqua.yaml.
+registries:
+  # aqua's public Standard Registry. It MUST be re-declared here: providing an
+  # AQUA_POLICY_CONFIG replaces the built-in default policy (which allowed only
+  # the Standard Registry), so omitting it would deny every public tool.
+  - type: standard
+    ref: semver(">= 3.0.0")
+  # The Golem custom registry (local). This is the entry that lifts the code-002
+  # rejection for mintaka and hauler.
+  - name: golem
+    type: local
+    path: registry.yaml
+packages:
+  # Allow every package resolved through either allowlisted registry. Golem
+  # pins exact versions in aqua.yaml, so registry-level trust is sufficient and
+  # we do not enumerate individual packages here.
+  - registry: standard
+  - registry: golem

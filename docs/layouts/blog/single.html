@@ -1,0 +1,23 @@
+{{ define "main" }}
+<section class="blog-section">
+    <div class="container">
+        <div class="row justify-content-center">
+            <article class="col-lg-8 blog-post">
+                <a class="blog-back" href="{{ .Parent.RelPermalink }}">&larr; {{ .Parent.Title }}</a>
+                <header class="blog-header">
+                    <h1>{{ .Title }}</h1>
+                    {{ partial "blog/meta.html" . }}
+                    {{ with .Params.tags }}
+                    <ul class="blog-tags list-inline">
+                        {{ range . }}<li class="list-inline-item"><span class="badge blog-tag">{{ . }}</span></li>{{ end }}
+                    </ul>
+                    {{ end }}
+                </header>
+                <div class="blog-content">
+                    {{ .Content }}
+                </div>
+            </article>
+        </div>
+    </div>
+</section>
+{{ end }}

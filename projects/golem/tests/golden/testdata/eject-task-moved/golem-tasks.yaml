@@ -1,0 +1,12 @@
+version: "3"
+tasks:
+  # ─── Build Tasks ────────────────────────────────────────────
+  # ADDED by golem — review and customize as needed
+  build-api:
+    # Managed by golem — builds with `gol build go`. Customize if needed.
+    desc: "Build api project"
+    cmds:
+      - task: clean-project
+        vars:
+          PROJECT_NAME: api
+      - cmd: gol build go api {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}}

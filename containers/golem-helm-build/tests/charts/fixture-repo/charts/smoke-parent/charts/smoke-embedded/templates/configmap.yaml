@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: smoke-embedded
+  labels:
+    {{- include "smoke-lib.labels" . | nindent 4 }}
+data:
+  note: {{ .Values.note | quote }}

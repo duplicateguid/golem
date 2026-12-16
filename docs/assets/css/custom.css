@@ -1,0 +1,1106 @@
+/*
+ * Tokyo Night Theme for Lotus Docs
+ *
+ * Color palette from the Tokyo Night editor theme,
+ * applied to Lotus Docs / Bootstrap 5 components.
+ */
+
+/* ===================================================================
+   Tokyo Night Color Palette Variables
+   =================================================================== */
+:root {
+    --tn-bg: #1a1b26;
+    --tn-bg-dark: #16161e;
+    --tn-bg-highlight: #24283b;
+    --tn-terminal: #414868;
+    --tn-fg: #c0caf5;
+    --tn-fg-dark: #a9b1d6;
+    --tn-fg-gutter: #3b4261;
+    --tn-comment: #565f89;
+    --tn-dark5: #737aa2;
+    --tn-blue0: #3d59a1;
+    --tn-blue: #7aa2f7;
+    --tn-cyan: #7dcfff;
+    --tn-blue1: #2ac3de;
+    --tn-blue2: #0db9d7;
+    --tn-blue5: #89ddff;
+    --tn-magenta: #bb9af7;
+    --tn-magenta2: #ff007c;
+    --tn-purple: #9d7cd8;
+    --tn-orange: #ff9e64;
+    --tn-yellow: #e0af68;
+    --tn-green: #9ece6a;
+    --tn-green1: #73daca;
+    --tn-green2: #41a6b5;
+    --tn-teal: #1abc9c;
+    --tn-red: #f7768e;
+    --tn-red1: #db4b4b;
+}
+
+/* ===================================================================
+   Dark Mode Overrides
+   =================================================================== */
+[data-dark-mode],
+.bg-dark,
+[data-bs-theme="dark"] {
+    /* Core page colors */
+    --bs-body-bg: var(--tn-bg);
+    --bs-body-color: var(--tn-fg);
+    --bs-emphasis-color: var(--tn-fg);
+
+    /* Link colors */
+    --bs-link-color: var(--tn-blue);
+    --bs-link-hover-color: var(--tn-cyan);
+
+    /* Card / surface colors */
+    --bs-secondary-bg: var(--tn-bg-dark);
+    --bs-tertiary-bg: var(--tn-bg-highlight);
+
+    /* Border colors */
+    --bs-border-color: var(--tn-terminal);
+
+    color: var(--tn-fg);
+    background-color: var(--tn-bg);
+}
+
+/* ===================================================================
+   Sidebar / Navigation
+   =================================================================== */
+[data-dark-mode] .docs-sidebar,
+[data-dark-mode] #sidebar-default,
+[data-dark-mode] .sidebar {
+    background-color: var(--tn-bg-dark) !important;
+    border-right-color: var(--tn-terminal) !important;
+}
+
+[data-dark-mode] .docs-sidebar .docs-links a,
+[data-dark-mode] .sidebar a {
+    color: var(--tn-fg-dark);
+}
+
+[data-dark-mode] .docs-sidebar .docs-links a:hover,
+[data-dark-mode] .sidebar a:hover {
+    color: var(--tn-cyan);
+}
+
+[data-dark-mode] .docs-sidebar .docs-links .active>a,
+[data-dark-mode] .sidebar .active>a {
+    color: var(--tn-cyan);
+    border-left-color: var(--tn-blue);
+}
+
+/* ===================================================================
+   Top Navigation Bar
+   =================================================================== */
+[data-dark-mode] .navbar,
+[data-dark-mode] header.navbar {
+    background-color: var(--tn-bg-dark) !important;
+    border-bottom-color: var(--tn-terminal) !important;
+}
+
+[data-dark-mode] .navbar a,
+[data-dark-mode] .navbar .nav-link {
+    color: var(--tn-fg-dark);
+}
+
+[data-dark-mode] .navbar a:hover,
+[data-dark-mode] .navbar .nav-link:hover {
+    color: var(--tn-cyan);
+}
+
+/* ===================================================================
+   Main Content Area
+   =================================================================== */
+[data-dark-mode] .docs-content,
+[data-dark-mode] main {
+    background-color: var(--tn-bg);
+    color: var(--tn-fg);
+}
+
+/* Headings */
+[data-dark-mode] h1,
+[data-dark-mode] .h1 {
+    color: var(--tn-magenta);
+}
+
+[data-dark-mode] h2,
+[data-dark-mode] .h2 {
+    color: var(--tn-blue);
+}
+
+[data-dark-mode] h3,
+[data-dark-mode] .h3 {
+    color: var(--tn-cyan);
+}
+
+[data-dark-mode] h4,
+[data-dark-mode] .h4 {
+    color: var(--tn-green);
+}
+
+[data-dark-mode] h5,
+[data-dark-mode] .h5 {
+    color: var(--tn-yellow);
+}
+
+[data-dark-mode] h6,
+[data-dark-mode] .h6 {
+    color: var(--tn-orange);
+}
+
+/* ===================================================================
+   Docs Content — Heading Spacing
+   =================================================================== */
+.docs-content h1 {
+    margin-bottom: 1rem;
+}
+
+.docs-content h1:first-child {
+    margin-top: 0;
+}
+
+.docs-content h2 {
+    margin-top: 2.25rem;
+    margin-bottom: 0.75rem;
+}
+
+.docs-content h3 {
+    margin-top: 2rem;
+    margin-bottom: 0.75rem;
+}
+
+.docs-content h4,
+.docs-content h5,
+.docs-content h6 {
+    margin-top: 1.75rem;
+    margin-bottom: 0.5rem;
+}
+
+/* Links */
+[data-dark-mode] a {
+    color: var(--tn-blue);
+}
+
+[data-dark-mode] a:hover {
+    color: var(--tn-cyan);
+}
+
+/* ===================================================================
+   Code Blocks & Inline Code
+   =================================================================== */
+[data-dark-mode] pre {
+    background-color: var(--tn-bg-highlight) !important;
+    border-color: var(--tn-terminal) !important;
+    color: var(--tn-fg);
+}
+
+[data-dark-mode] code {
+    color: var(--tn-green);
+}
+
+[data-dark-mode] pre code {
+    color: var(--tn-fg);
+    background-color: transparent;
+}
+
+[data-dark-mode] :not(pre)>code {
+    background-color: var(--tn-bg-highlight);
+    border: 1px solid var(--tn-terminal);
+    color: var(--tn-green);
+    padding: 0.125rem 0.375rem;
+    border-radius: 0.25rem;
+}
+
+/* ===================================================================
+   Tables
+   =================================================================== */
+[data-dark-mode] .table,
+[data-dark-mode] table {
+    --bs-table-bg: var(--tn-bg);
+    --bs-table-border-color: var(--tn-terminal);
+    --bs-table-striped-bg: var(--tn-bg-highlight);
+    color: var(--tn-fg);
+}
+
+[data-dark-mode] thead th {
+    background-color: var(--tn-bg-dark);
+    border-bottom-color: var(--tn-blue0);
+    color: var(--tn-fg);
+}
+
+/* ===================================================================
+   Cards (used for section landing pages in Lotus Docs)
+   =================================================================== */
+[data-dark-mode] .card {
+    background-color: var(--tn-bg-highlight);
+    border-color: var(--tn-terminal);
+}
+
+[data-dark-mode] .card:hover {
+    border-color: var(--tn-blue);
+}
+
+[data-dark-mode] .card-title {
+    color: var(--tn-cyan);
+}
+
+[data-dark-mode] .card-text {
+    color: var(--tn-fg-dark);
+}
+
+/* ===================================================================
+   Alerts / Callouts (Bootstrap alerts used by Lotus Docs)
+   =================================================================== */
+[data-dark-mode] .alert-info {
+    background-color: rgba(122, 162, 247, 0.1);
+    border-color: var(--tn-blue);
+    color: var(--tn-blue);
+}
+
+[data-dark-mode] .alert-warning {
+    background-color: rgba(224, 175, 104, 0.1);
+    border-color: var(--tn-yellow);
+    color: var(--tn-yellow);
+}
+
+[data-dark-mode] .alert-danger {
+    background-color: rgba(247, 118, 142, 0.1);
+    border-color: var(--tn-red);
+    color: var(--tn-red);
+}
+
+[data-dark-mode] .alert-success {
+    background-color: rgba(158, 206, 106, 0.1);
+    border-color: var(--tn-green);
+    color: var(--tn-green);
+}
+
+/* ===================================================================
+   Search
+   =================================================================== */
+[data-dark-mode] .search-input,
+[data-dark-mode] input[type="search"] {
+    background-color: var(--tn-bg-highlight);
+    border-color: var(--tn-terminal);
+    color: var(--tn-fg);
+}
+
+[data-dark-mode] .search-input:focus,
+[data-dark-mode] input[type="search"]:focus {
+    border-color: var(--tn-blue);
+}
+
+/* ===================================================================
+   Breadcrumbs
+   =================================================================== */
+[data-dark-mode] .breadcrumb {
+    background-color: transparent;
+}
+
+[data-dark-mode] .breadcrumb-item a {
+    color: var(--tn-dark5);
+}
+
+[data-dark-mode] .breadcrumb-item.active {
+    color: var(--tn-fg-dark);
+}
+
+/* ===================================================================
+   Table of Contents (right sidebar)
+   =================================================================== */
+[data-dark-mode] .docs-toc a {
+    color: var(--tn-comment);
+}
+
+[data-dark-mode] .docs-toc a:hover,
+[data-dark-mode] .docs-toc a.active {
+    color: var(--tn-cyan);
+}
+
+/* ===================================================================
+   Footer
+   =================================================================== */
+[data-dark-mode] footer {
+    background-color: var(--tn-bg-dark);
+    border-top-color: var(--tn-terminal);
+    color: var(--tn-comment);
+}
+
+/* ===================================================================
+   Prev / Next navigation cards
+   =================================================================== */
+[data-dark-mode] .page-nav-link {
+    background-color: var(--tn-bg-highlight);
+    border-color: var(--tn-terminal);
+    color: var(--tn-fg);
+}
+
+[data-dark-mode] .page-nav-link:hover {
+    border-color: var(--tn-blue);
+}
+
+/* ===================================================================
+   Scrollbar (Webkit browsers)
+   =================================================================== */
+[data-dark-mode] ::-webkit-scrollbar-track {
+    background: var(--tn-bg-dark);
+}
+
+[data-dark-mode] ::-webkit-scrollbar-thumb {
+    background: var(--tn-terminal);
+    border-radius: 4px;
+}
+
+[data-dark-mode] ::-webkit-scrollbar-thumb:hover {
+    background: var(--tn-comment);
+}
+
+/* ===================================================================
+   Back to Top button
+   =================================================================== */
+[data-dark-mode] .btn-back-to-top {
+    background-color: var(--tn-blue0);
+    color: var(--tn-fg);
+}
+
+[data-dark-mode] .btn-back-to-top:hover {
+    background-color: var(--tn-blue);
+}
+
+/* ===================================================================
+   Chroma Syntax Highlighting (Tokyo Night)
+   =================================================================== */
+.chroma {
+    background-color: #24283b;
+    color: #c0caf5;
+}
+
+.chroma .err {
+    color: #f7768e;
+}
+
+.chroma .lnlinks {
+    outline: none;
+    text-decoration: none;
+    color: inherit;
+}
+
+.chroma .lntd {
+    vertical-align: top;
+    padding: 0;
+    margin: 0;
+    border: 0;
+}
+
+.chroma .lntable {
+    border-spacing: 0;
+    padding: 0;
+    margin: 0;
+    border: 0;
+}
+
+.chroma .hl {
+    background-color: #3b4261;
+}
+
+.chroma .lnt {
+    white-space: pre;
+    user-select: none;
+    margin-right: 0.4em;
+    padding: 0 0.4em;
+    color: #565f89;
+}
+
+.chroma .ln {
+    white-space: pre;
+    user-select: none;
+    margin-right: 0.4em;
+    padding: 0 0.4em;
+    color: #565f89;
+}
+
+.chroma .line {
+    display: flex;
+}
+
+.chroma .k {
+    color: #bb9af7;
+}
+
+.chroma .kc {
+    color: #ff9e64;
+}
+
+.chroma .kd {
+    color: #bb9af7;
+}
+
+.chroma .kn {
+    color: #bb9af7;
+}
+
+.chroma .kp {
+    color: #bb9af7;
+}
+
+.chroma .kr {
+    color: #bb9af7;
+}
+
+.chroma .kt {
+    color: #2ac3de;
+}
+
+.chroma .na {
+    color: #7aa2f7;
+}
+
+.chroma .nb {
+    color: #7dcfff;
+}
+
+.chroma .nc {
+    color: #2ac3de;
+}
+
+.chroma .no {
+    color: #ff9e64;
+}
+
+.chroma .nd {
+    color: #e0af68;
+}
+
+.chroma .ne {
+    color: #2ac3de;
+}
+
+.chroma .nf {
+    color: #7aa2f7;
+}
+
+.chroma .nt {
+    color: #f7768e;
+}
+
+.chroma .nl {
+    color: #7aa2f7;
+}
+
+.chroma .nn {
+    color: #7dcfff;
+}
+
+.chroma .nx {
+    color: #7aa2f7;
+}
+
+.chroma .py {
+    color: #7aa2f7;
+}
+
+.chroma .ow {
+    color: #89ddff;
+}
+
+.chroma .w {
+    color: #c0caf5;
+}
+
+.chroma .m {
+    color: #ff9e64;
+}
+
+.chroma .mb {
+    color: #ff9e64;
+}
+
+.chroma .mf {
+    color: #ff9e64;
+}
+
+.chroma .mh {
+    color: #ff9e64;
+}
+
+.chroma .mi {
+    color: #ff9e64;
+}
+
+.chroma .il {
+    color: #ff9e64;
+}
+
+.chroma .mo {
+    color: #ff9e64;
+}
+
+.chroma .o {
+    color: #89ddff;
+}
+
+.chroma .p {
+    color: #89ddff;
+}
+
+.chroma .c {
+    color: #565f89;
+    font-style: italic;
+}
+
+.chroma .ch {
+    color: #565f89;
+    font-style: italic;
+}
+
+.chroma .cm {
+    color: #565f89;
+    font-style: italic;
+}
+
+.chroma .c1 {
+    color: #565f89;
+    font-style: italic;
+}
+
+.chroma .cs {
+    color: #565f89;
+    font-style: italic;
+}
+
+.chroma .cp {
+    color: #565f89;
+}
+
+.chroma .cpf {
+    color: #565f89;
+}
+
+.chroma .s {
+    color: #9ece6a;
+}
+
+.chroma .sa {
+    color: #9ece6a;
+}
+
+.chroma .sb {
+    color: #9ece6a;
+}
+
+.chroma .sc {
+    color: #9ece6a;
+}
+
+.chroma .dl {
+    color: #9ece6a;
+}
+
+.chroma .sd {
+    color: #565f89;
+    font-style: italic;
+}
+
+.chroma .s2 {
+    color: #9ece6a;
+}
+
+.chroma .se {
+    color: #89ddff;
+}
+
+.chroma .sh {
+    color: #9ece6a;
+}
+
+.chroma .si {
+    color: #2ac3de;
+}
+
+.chroma .sx {
+    color: #ff9e64;
+}
+
+.chroma .sr {
+    color: #b4f9f8;
+}
+
+.chroma .s1 {
+    color: #9ece6a;
+}
+
+.chroma .ss {
+    color: #73daca;
+}
+
+.chroma .bp {
+    color: #f7768e;
+}
+
+.chroma .fm {
+    color: #7aa2f7;
+}
+
+.chroma .vc {
+    color: #c0caf5;
+}
+
+.chroma .vg {
+    color: #c0caf5;
+}
+
+.chroma .vi {
+    color: #c0caf5;
+}
+
+.chroma .vm {
+    color: #c0caf5;
+}
+
+.chroma .ge {
+    font-style: italic;
+}
+
+.chroma .gs {
+    font-weight: bold;
+}
+
+.chroma .gi {
+    color: #9ece6a;
+    background-color: rgba(158, 206, 106, 0.1);
+}
+
+.chroma .gd {
+    color: #f7768e;
+    background-color: rgba(247, 118, 142, 0.1);
+}
+
+.chroma .gl {
+    text-decoration: underline;
+}
+
+.chroma .gh {
+    color: #7aa2f7;
+    font-weight: bold;
+}
+
+.chroma .gu {
+    color: #565f89;
+}
+
+.chroma .go {
+    color: #565f89;
+}
+
+.chroma .gp {
+    color: #7dcfff;
+    font-weight: bold;
+}
+
+.chroma .gr {
+    color: #f7768e;
+}
+
+.chroma .gt {
+    color: #f7768e;
+}
+
+/* ===================================================================
+   Landing Page — Tokyo Night Overrides
+   =================================================================== */
+
+/* Navbar logo sizing */
+.navbar-logo {
+    height: 32px;
+    width: auto;
+    object-fit: contain;
+}
+
+/* Landing page background */
+[data-dark-mode] body {
+    background-color: var(--tn-bg) !important;
+    color: var(--tn-fg);
+}
+
+[data-dark-mode] #content {
+    background-color: var(--tn-bg);
+}
+
+[data-dark-mode] #hero,
+[data-dark-mode] .section {
+    background-color: var(--tn-bg);
+    color: var(--tn-fg);
+}
+
+[data-dark-mode] #hero .heading,
+[data-dark-mode] #hero .hero-title,
+[data-dark-mode] #hero h1,
+[data-dark-mode] #hero h4 {
+    color: var(--tn-magenta);
+}
+
+[data-dark-mode] #hero .hero-subtitle,
+[data-dark-mode] #hero .para-desc {
+    color: var(--tn-fg-dark) !important;
+}
+
+[data-dark-mode] #hero .hero-subtitle strong,
+[data-dark-mode] #hero .para-desc strong {
+    color: var(--tn-cyan);
+}
+
+[data-dark-mode] #hero .badge {
+    background-color: var(--tn-blue0) !important;
+    color: var(--tn-fg) !important;
+}
+
+[data-dark-mode] #hero .btn-primary,
+[data-dark-mode] #hero .btn-soft-primary {
+    background-color: var(--tn-blue);
+    border-color: var(--tn-blue);
+    color: var(--tn-bg);
+}
+
+[data-dark-mode] #hero .btn-primary:hover,
+[data-dark-mode] #hero .btn-soft-primary:hover {
+    background-color: var(--tn-cyan);
+    border-color: var(--tn-cyan);
+}
+
+[data-dark-mode] #hero .btn-outline-primary {
+    border-color: var(--tn-blue);
+    color: var(--tn-blue);
+}
+
+[data-dark-mode] #hero .btn-outline-primary:hover {
+    background-color: var(--tn-blue);
+    color: var(--tn-bg);
+}
+
+[data-dark-mode] #hero .hero-info {
+    color: var(--tn-comment);
+}
+
+/* Feature Grid */
+[data-dark-mode] #featureGrid {
+    background-color: var(--tn-bg-dark);
+}
+
+[data-dark-mode] #featureGrid .section-title h4,
+[data-dark-mode] #featureGrid .feature-grid-title,
+[data-dark-mode] #featureGrid h4 {
+    color: var(--tn-blue);
+}
+
+[data-dark-mode] #featureGrid .section-title .text-muted,
+[data-dark-mode] #featureGrid .section-title .para-desc,
+[data-dark-mode] #featureGrid .feature-grid-subtitle {
+    color: var(--tn-fg-dark) !important;
+}
+
+[data-dark-mode] #featureGrid .features,
+[data-dark-mode] #featureGrid .d-flex.features {
+    background-color: var(--tn-bg-highlight) !important;
+    border: 1px solid var(--tn-fg-gutter);
+    border-radius: 0.5rem;
+}
+
+[data-dark-mode] #featureGrid .features:hover,
+[data-dark-mode] #featureGrid .d-flex.features:hover {
+    border-color: var(--tn-blue);
+    box-shadow: 0 0 15px rgba(122, 162, 247, 0.15);
+}
+
+[data-dark-mode] #featureGrid .card,
+[data-dark-mode] #featureGrid .feature-card {
+    background-color: var(--tn-bg-highlight);
+    border-color: var(--tn-fg-gutter);
+    color: var(--tn-fg);
+}
+
+[data-dark-mode] #featureGrid .card:hover,
+[data-dark-mode] #featureGrid .feature-card:hover {
+    border-color: var(--tn-blue);
+    box-shadow: 0 0 15px rgba(122, 162, 247, 0.15);
+}
+
+[data-dark-mode] #featureGrid .features .title,
+[data-dark-mode] #featureGrid .features h4.title,
+[data-dark-mode] #featureGrid .card-title,
+[data-dark-mode] #featureGrid .feature-card h5 {
+    color: var(--tn-cyan);
+}
+
+[data-dark-mode] #featureGrid .features .text-muted,
+[data-dark-mode] #featureGrid .features .para,
+[data-dark-mode] #featureGrid .features p,
+[data-dark-mode] #featureGrid .card-body,
+[data-dark-mode] #featureGrid .feature-card p {
+    color: var(--tn-fg-dark) !important;
+}
+
+[data-dark-mode] #featureGrid .material-icons,
+[data-dark-mode] #featureGrid .fea {
+    color: var(--tn-magenta);
+}
+
+/* Landing page navbar */
+[data-dark-mode] #topnav {
+    background-color: var(--tn-bg) !important;
+    border-bottom: 1px solid var(--tn-fg-gutter);
+}
+
+[data-dark-mode] #topnav .navigation-menu a {
+    color: var(--tn-fg);
+}
+
+[data-dark-mode] #topnav .navigation-menu a:hover {
+    color: var(--tn-blue);
+}
+
+/* Landing page footer */
+[data-dark-mode] footer,
+[data-dark-mode] footer.footer-light,
+[data-dark-mode] .footer-bar,
+[data-dark-mode] footer#footer {
+    background-color: var(--tn-bg-dark) !important;
+    color: var(--tn-comment);
+    border-top: 1px solid var(--tn-fg-gutter);
+}
+
+[data-dark-mode] footer p,
+[data-dark-mode] footer a {
+    color: var(--tn-comment);
+}
+
+[data-dark-mode] footer a:hover {
+    color: var(--tn-blue);
+}
+
+/* Global text-muted override for landing page */
+[data-dark-mode] .text-muted {
+    color: var(--tn-fg-dark) !important;
+}
+
+/* ===================================================================
+   Landing Page — Spacing & Breathing Room
+   =================================================================== */
+
+/* Hero section: more bottom padding before the feature grid */
+#hero {
+    padding-bottom: 5rem !important;
+}
+
+/* Feature grid section: generous vertical padding */
+#featureGrid {
+    padding: 5rem 0 6rem !important;
+}
+
+/* The section padding already separates it from the hero; the theme's
+   extra top margin left a dead band above the title. */
+#featureGrid > .container {
+    margin-top: 0 !important;
+}
+
+/* Feature grid title/subtitle: more separation from the cards */
+#featureGrid .section-title {
+    margin-bottom: 3rem;
+}
+
+/* Feature cards: more internal padding and row spacing */
+#featureGrid .d-flex.features {
+    padding: 1.5rem !important;
+    margin-bottom: 1.5rem;
+}
+
+/* Slightly wider gap between card columns on large screens */
+@media (min-width: 768px) {
+    #featureGrid .col-md-4 {
+        padding-left: 1rem;
+        padding-right: 1rem;
+    }
+}
+
+/* ===================================================================
+   Landing Page — Hero Image Fade-In
+   =================================================================== */
+@keyframes heroFadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+#hero .classic-hero-image img {
+    animation: heroFadeIn 1.2s ease-out both;
+    -webkit-mask-image: radial-gradient(circle at center, rgba(0, 0, 0, 1) 40%, transparent 70%);
+    mask-image: radial-gradient(circle at center, rgba(0, 0, 0, 1) 40%, transparent 70%);
+}
+
+/* ===================================================================
+   Landing Page — Hero Animation
+   =================================================================== */
+
+/* Framed hero animation. */
+#hero .hero-animation img {
+    height: auto;
+    border: 1px solid var(--tn-fg-gutter);
+    border-radius: 0.75rem;
+    background-color: var(--tn-bg-dark);
+    box-shadow:
+        0 32px 64px -32px rgba(22, 22, 30, 0.7),
+        0 18px 40px -22px rgba(125, 207, 255, 0.45);
+    animation: heroFadeIn 1.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #hero .hero-animation img,
+    #hero .classic-hero-image img {
+        animation: none;
+    }
+}
+
+/* ===================================================================
+   Landing Page — Image Styling
+   =================================================================== */
+
+/* Hero image sizing */
+#hero .hero-image img {
+    max-width: 280px;
+    height: auto;
+}
+
+/* Smaller title logo — rounded corners */
+#hero .title-heading img {
+    max-height: 80px;
+    width: auto;
+    border-radius: 0.75rem;
+}
+
+/* ===================================================================
+   Sidebar — Brand Avatar
+   =================================================================== */
+.sidebar-brand-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.sidebar-brand-text {
+    font-weight: 700;
+    font-size: 1.1rem;
+    margin-left: 0.5rem;
+    vertical-align: middle;
+    color: inherit;
+    text-transform: none;
+}
+
+[data-dark-mode] .sidebar-brand-text {
+    color: var(--tn-fg);
+}
+/* Sidebar section links - make sections clickable while keeping expand behavior */
+.sidebar-section-link {
+    text-decoration: none !important;
+    color: inherit !important;
+}
+.sidebar-section-link:hover {
+    text-decoration: underline !important;
+}
+
+/* ===================================================================
+   Blog (Golem Weekly)
+   =================================================================== */
+.blog-section {
+    /* Clear the fixed top navigation bar. */
+    padding: 120px 0 64px;
+}
+
+.blog-header {
+    margin-bottom: 2rem;
+}
+
+.blog-lead,
+.blog-meta,
+.blog-empty {
+    color: var(--bs-secondary-color);
+}
+
+.blog-meta {
+    font-size: 0.9rem;
+    margin-bottom: 0.75rem;
+}
+
+.blog-card {
+    padding: 1.5rem;
+    margin-bottom: 1.5rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 0.5rem;
+    background-color: var(--bs-body-bg);
+    transition: border-color 0.15s ease-in-out;
+}
+
+.blog-card:hover {
+    border-color: var(--bs-link-color);
+}
+
+.blog-card-title {
+    font-size: 1.5rem;
+    margin-bottom: 0.25rem;
+}
+
+.blog-card-title a {
+    color: inherit;
+    text-decoration: none;
+}
+
+.blog-card-title a:hover {
+    color: var(--bs-link-color);
+}
+
+.blog-card-more,
+.blog-back {
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.blog-back {
+    display: inline-block;
+    margin-bottom: 1.5rem;
+}
+
+.blog-tag {
+    color: var(--bs-link-color);
+    border: 1px solid var(--bs-link-color);
+    background-color: transparent;
+}
+
+.blog-content h2 {
+    margin-top: 2rem;
+}
+
+[data-dark-mode] .blog-card {
+    background-color: var(--tn-bg-dark);
+    border-color: var(--tn-fg-gutter);
+}
+
+[data-dark-mode] .blog-card:hover,
+[data-dark-mode] .blog-tag {
+    border-color: var(--tn-blue);
+}
+
+[data-dark-mode] .blog-tag,
+[data-dark-mode] .blog-card-title a:hover {
+    color: var(--tn-blue);
+}
+
+[data-dark-mode] .blog-lead,
+[data-dark-mode] .blog-meta,
+[data-dark-mode] .blog-empty {
+    color: var(--tn-dark5);
+}

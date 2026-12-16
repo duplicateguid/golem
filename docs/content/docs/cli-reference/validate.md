@@ -1,0 +1,144 @@
++++
+title = "gol validate"
+description = "Validate Helm charts and run security scans."
+icon = "verified"
+date = "2026-02-26T00:00:00+00:00"
+lastmod = "2026-02-26T00:00:00+00:00"
+draft = false
+toc = true
+weight = 265
++++
+
+## Synopsis
+
+```bash
+gol validate [command] [flags]
+```
+
+## Description
+
+Run validation checks on your project. Without a subcommand, `gol validate`
+runs all applicable validations: Helm chart validation followed by security
+scans.
+
+### Plan preview
+
+Each validation step (`validate-charts`, `validate-security`) resolves to a
+user-owned [Taskfile](https://taskfile.dev) task of the step's name when one is
+defined (in the root `taskfile.yml` or a flattened include), else the built-in
+default runs. `validate-charts` is shared with the build pipeline's pre-build
+validation, so an override applies to both.
+
+`--plan` (alias `--dry-run`) previews the resolution without executing: each
+step is labelled **built-in** vs **task**, and overriding steps show the exact
+`task <name>` invocation and the taskfile that defines the task.
+
+```bash
+gol validate --plan              # show built-in vs task per step (no run, no write)
+gol validate security --plan     # preview only the security step
+```
+
+> `validate-charts` and `validate-security` are
+> not `gol eject task` targets. To override one, define a task of that name
+> yourself, in the root `taskfile.yml` or in a flattened include such as the
+> [`gol eject`](../eject/) override file `golem-tasks.yaml`.
+
+The plan flags are available on `validate` and each sub-command:
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--plan` / `--dry-run` | bool | `false` | Show whether each step runs a built-in default or an overriding task, then exit without executing |
+
+## Subcommands
+
+### `gol validate charts`
+
+Validate all Helm charts using a Docker container that runs linting, template checks, and static analysis (Semgrep, kubeconform).
+
+```bash
+gol validate charts
+gol validate charts --helm-image my-registry/golem-helm-build:latest
+gol validate charts --helm-image golem-helm-build:local --pull-policy never
+```
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--helm-image` | string | *(built-in default)* | Docker image used to validate Helm charts |
+| `--pull-policy` | string | `always` | Docker pull policy for the golem-helm-build image (`always`, `missing`, `never`) |
+| `--skip` | bool | `false` | Skip chart validation entirely |
+
+When `--helm-image` is omitted, validation uses the default image with its host
+replaced by `registries.pull`, including when run through `gol validate` or
+the build pipeline. An explicit `--helm-image` is used unchanged, even when it
+names the original built-in default.
+
+---
+
+### `gol validate security`
+
+Run security scans using the locally-installed [Grype](https://github.com/anchore/grype) binary. Results are written in SARIF format.
+
+The scan reads `artifacts/sboms/`, and which cataloguer it uses depends on what that directory reports:
+
+| SBOM directory | Behaviour |
+|----------------|-----------|
+| Contains SBOMs | Each SBOM is scanned individually |
+| Empty, or does not exist | Falls back to scanning the filesystem |
+| Exists but cannot be listed (permission error, not a directory, I/O error) | **Fails.** Nothing is scanned |
+
+The last row is deliberate. A filesystem scan makes Grype catalogue the tree with its *own embedded* Syft rather than the pinned Syft that produces SBOMs, so falling back on a directory that could not be read would silently change the cataloguer while still reporting success. An unreadable directory is a configuration error, and it is reported as one.
+
+Both outcomes log the mode that ran — and, when falling back, the reason.
+
+```bash
+gol validate security
+```
+
+Output location: `artifacts/sarif/security/`
+
+#### Scan provenance in every SARIF report
+
+The log expires with the job; the SARIF does not. So every report also records which cataloguer produced its findings, in the SARIF run's property bag (`runs[].properties.golemScanProvenance`):
+
+```bash
+jq '.runs[].properties.golemScanProvenance' artifacts/sarif/security/*.sarif
+```
+
+| Field | Meaning |
+|-------|---------|
+| `schemaVersion` | Version of this record's shape (currently `1`) |
+| `scanMode` | `sbom` or `filesystem` |
+| `cataloguer` | `syft` (the SBOM names syft as its producer), `grype-embedded-syft` (filesystem mode: the syft compiled into grype, whose version follows the grype release in `runs[].tool.driver.version`), or `unknown` (the SBOM does not name syft; see `sbomCreators`) |
+| `fallbackReason` | Filesystem mode only: why the scan fell back |
+| `sbom` | SBOM mode only: the scanned SBOM, relative to the repository root |
+| `sbomCreators` | SBOM mode only: the SBOM's SPDX `creationInfo.creators`, verbatim |
+| `syftVersion` | SBOM mode only: the syft version that produced the SBOM, or `unknown` if the SBOM does not name it |
+| `pinnedSyftVersion` | The minimum syft this Golem supports (the lower bound of `supportedSyftRange`, e.g. `1.46.0`), for comparison with `syftVersion`. |
+| `supportedSyftRange` | The syft version range this Golem supports, e.g. `>=1.46.0` (a minimum only, with no upper bound) |
+
+An SBOM produced by a syft outside `supportedSyftRange` (or one that does not say which syft produced it) is scanned, but logged as a warning and recorded as such. If the record cannot be written into a report — grype's output is not valid SARIF, or the SBOM cannot be read — the scan **fails**; it never leaves an unattributed report behind a green run.
+
+## Examples
+
+### Validate Helm Charts
+
+```bash
+gol validate charts
+```
+
+### Run Security Scan
+
+```bash
+gol validate security
+```
+
+### Skip Validation (useful in build pipeline)
+
+```bash
+gol build --skip-validation
+```
+
+## See Also
+
+- [`gol build`](../build/) — Full build pipeline (includes validation)
+- [`gol build charts`](../build/) — Build Helm charts (includes validation)

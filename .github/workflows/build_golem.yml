@@ -1,0 +1,346 @@
+name: build golem
+
+on:
+  workflow_call:
+    inputs:
+      publish:
+        description: Whether this run should generate and upload SBOMs.
+        type: boolean
+        required: false
+        default: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      # One pin for every Go container in this job, read from
+      # .github/go-build-image/Dockerfile rather than restated here. Assign
+      # first, then export: `echo "X=$(script)"` would swallow the script's
+      # failure and export an empty image name.
+      - name: Resolve pinned Go build image
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="$(.github/scripts/go-build-image.sh)"
+          echo "GO_BUILD_IMAGE=$image" >> "$GITHUB_ENV"
+
+      - name: Mark workspace as safe directory
+        shell: bash
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      # golem builds itself. Driving that build with the last *released* golem
+      # makes the release pipeline unable to recover from a bug in its own
+      # builder: fixing the bug requires a build, and the build uses the broken
+      # binary. It has happened: the fix merged to master and
+      # master still could not build. Build the driver from the current source
+      # instead, so a builder fix takes effect on the very commit that lands it.
+      #
+      # --entrypoint go bypasses the image entrypoint's argument handling, so
+      # this step cannot be broken by the entrypoint contract it exists to fix.
+      # No -ldflags here: this throwaway binary only drives the real build.
+      - name: Build bootstrap golem from source
+        run: |
+          set -euo pipefail
+          mkdir -p projects/golem/artifacts
+          docker run --rm --pull always \
+            --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp \
+            -e GOTOOLCHAIN=auto \
+            -e CGO_ENABLED=0 \
+            --mount type=bind,src="$PWD/projects/golem",dst=/app \
+            --entrypoint go \
+            "$GO_BUILD_IMAGE" \
+            build -o artifacts/golem-bootstrap ./
+
+          BOOTSTRAP_DIR="$RUNNER_TEMP/golem-bootstrap"
+          mkdir -p "$BOOTSTRAP_DIR"
+          mv projects/golem/artifacts/golem-bootstrap "$BOOTSTRAP_DIR/gol"
+          chmod +x "$BOOTSTRAP_DIR/gol"
+          echo "$BOOTSTRAP_DIR" >> "$GITHUB_PATH"
+
+      - name: Verify bootstrap golem
+        run: |
+          set -euo pipefail
+          echo "Using golem at: $(command -v gol)"
+          gol version || echo "version subcommand unavailable; binary is present"
+
+      # ── mintaka provisioning ─────────────────────────────────────────────
+      # Every Golem command below this point is gated by the mandatory-tool
+      # preflight. That gate is scoped to the operation being run, so
+      # this job requires exactly ONE tool the runner pod image does
+      # not already ship: mintaka, which resolves the repo version for both
+      # `repo-version` and `build`.
+      #
+      # This is environment PROVISIONING, not a preflight bypass. The gate still
+      # runs, and still fails the job, if these steps did not do their work.
+      #
+      # The provisioning itself lives in the shared orion-actions composite
+      # called below, so the four golem jobs that need mintaka share ONE
+      # implementation of the token mint, the aqua install and the PATH/env
+      # handoff. What remains inline here is only the part that composite
+      # deliberately refuses to own: installing aqua itself.
+
+      # TWO different versions are in play here and they are governed
+      # differently — conflating them is what let this drift before:
+      #
+      #   aqua-installer — the ACTION below, pinned to v3.1.2. This is the same
+      #                    installer script golem-runner curls. Kept in step
+      #                    by review; both currently read v3.1.2.
+      #
+      #   aqua ITSELF    — deliberately NOT hardcoded here any more. It is read
+      #                    out of projects/golem-tools/manifest/aqua-version.txt
+      #                    by the step below, so this workflow provably installs
+      #                    the same aqua the runner image bakes rather than
+      #                    merely being expected to. (Core no longer bootstraps
+      #                    aqua at all.)
+      #
+      # aqua's own version is the load-bearing one: left unpinned, aqua-installer
+      # runs `aqua update-aqua` with no argument, which resolves "latest" through
+      # an UNAUTHENTICATED GET /repos/aquaproj/aqua/releases/latest and 403s once
+      # the shared runner egress IP exhausts the 60 req/hr anonymous quota.
+      # golem-runner bakes the same pin, gated by
+      # containers/golem-runner/tests/verify-manifest-current.sh.
+      - name: Resolve pinned aqua version
+        id: aqua_version
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Fails the build if the golem-runner Dockerfile — the one site
+          # that must restate the version as a literal — has drifted from
+          # aqua-version.txt. Static and checkout-only, so it runs on every PR.
+          .github/scripts/check-aqua-version-drift.sh
+          echo "version=$(.github/scripts/aqua-version.sh)" >> "$GITHUB_OUTPUT"
+
+      - name: Install aqua
+        uses: aquaproj/aqua-installer@5e54e5cee8a95ee2ce7c04cb993da6dfad13e59c # v3.1.2
+        with:
+          aqua_version: ${{ steps.aqua_version.outputs.version }}
+          # Install the aqua binary only. The action's default `aqua i` would
+          # run with no config in scope (this repo has no root aqua.yaml) and
+          # fail; provision-mintaka does the install explicitly with `-c`.
+          enable_aqua_install: "false"
+
+      # provision-mintaka is an INTERIM, self-obsoleting step. mintaka lives in
+      # the PRIVATE duplicateguid/mintaka (registry.yaml marks it
+      # `private: true`), which secrets.GITHUB_TOKEN — scoped to THIS repository
+      # — cannot read, so the composite mints a short-lived mintaka token
+      # from the same ADMIN_TASK App this repo already uses elsewhere
+      # (golem-build-docker.yaml) and installs the pin with aqua.
+      #
+      # It installs from the Golem toolchain manifest, registry and policy in
+      # projects/golem-tools/manifest, so what CI provisions can never drift
+      # from the pin the runner image bakes (mintaka@v1.2.0 — deliberately NOT
+      # latest; a guard keeps it inside the range core's preflight accepts).
+      # The `aqua-manifest`, `aqua-registry` and `aqua-policy` inputs are passed
+      # explicitly: the composite's defaults still name the old layout
+      # under projects/golem/internal/preflight/, which no longer exists.
+      # `aqua-tags` is omitted: its `private` default selects exactly mintaka
+      # (the only private package in the manifest).
+      #
+      # The composite checks FIRST whether the runner image already provides
+      # mintaka at the pinned version and, if so, provisions nothing and reports
+      # itself as removable. The durable fix is the pod image shipping mintaka;
+      # when that lands, this step and its three siblings get deleted.
+      #
+      # Pinned by full SHA, not a moving `@v2`: a composite consumed at a moving
+      # ref makes every push to orion-actions a production deploy here.
+      - name: Provision mintaka
+        uses: duplicateguid/orion-actions/actions/provision-mintaka@8d67930e76691439cd8913d820749981cde3d181 # v2
+        with:
+          app-id: ${{ secrets.ADMIN_TASK_APP_ID }}
+          private-key: ${{ secrets.ADMIN_TASK_APP_PRIVATE_KEY }}
+          aqua-manifest: projects/golem-tools/manifest/aqua.yaml
+          aqua-registry: projects/golem-tools/manifest/registry.yaml
+          aqua-policy: projects/golem-tools/manifest/aqua-policy.yaml
+
+      - name: Compute version and build
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # `gol repo-version` is a transparent passthrough of mintaka's
+          # stdout, so this stdout is a machine-read contract. Validate the whole
+          # payload BEFORE deriving version.env: `jq -r` prints nothing and, in a
+          # command substitution, cannot fail the step, so a contaminated stdout
+          # used to yield a version.env of three empty values. Nothing noticed
+          # until publish_release — four jobs and several minutes later — tried to
+          # cut a release with an empty tag. Fail here, at the producer, instead.
+          #
+          # `gol repo-version --json` ALSO validates this payload
+          # before emitting it, so this check is now the second of two. Keep it:
+          # it is the only guard when the payload comes from `mintaka` directly,
+          # and it is what pins the contract from the consumer's side. The two
+          # are kept in agreement by TestRepoVersionJSONSatisfiesTheCIGuard in
+          # projects/golem/tests/integration.
+          VERSION_JSON=$(gol repo-version --json)
+          if ! echo "$VERSION_JSON" | jq -e '
+                (.version_tag  | type) == "string"  and (.version_tag  | length) > 0 and
+                (.base_version | type) == "string"  and (.base_version | length) > 0 and
+                (.is_release   | type) == "boolean"
+              ' >/dev/null 2>&1; then
+            echo "::error::gol repo-version --json did not emit a usable version payload."
+            echo "--- raw stdout ---"
+            echo "$VERSION_JSON"
+            echo "--- end raw stdout ---"
+            exit 1
+          fi
+
+          {
+            echo "VERSION_TAG=$(echo "$VERSION_JSON" | jq -r '.version_tag')"
+            echo "BASE_VERSION=$(echo "$VERSION_JSON" | jq -r '.base_version')"
+            echo "IS_RELEASE=$(echo "$VERSION_JSON" | jq -r '.is_release')"
+          } > version.env
+
+          cat version.env >> "$GITHUB_ENV"
+
+          echo "=== Version Info ==="
+          cat version.env
+
+          # --build-image: the pinned image, not the default compiled into the
+          # bootstrap, decides which Go builds the released binary.
+          gol build go golem --binary-name gol --build-image "$GO_BUILD_IMAGE"
+
+      # helm is a package in the toolchain manifest
+      # (projects/golem-tools/manifest/aqua.yaml), but the
+      # job runs on ubuntu-latest, where nothing consults that manifest —
+      # so helm is simply absent. containers/golem-runner does bake it (it
+      # runs `aqua install --all --exclude-tags private` against this same file), and
+      # the difference between the two runners is why the tier below found
+      # nothing to run.
+      #
+      # Provisioned from the manifest rather than a setup action on purpose: an
+      # action with a version input would be a second, disagreeing pinning
+      # authority, which is what was removed for `task`. The script
+      # fails closed if the install does not produce the pinned version.
+      - name: Provision helm from the toolchain manifest
+        run: .github/scripts/provision-helm.sh
+
+      # The unit suite above cannot run the Helm merge-equivalence tier: helm is
+      # absent from the Go build image, so those tests skipped — including here — and
+      # a skip reports as a non-failure. They are the only executable check that
+      # Golem's ordered `-f` layering produces the values Helm actually
+      # computes, and cli-reference/deploy.md documents merge semantics on the
+      # basis that a Helm behaviour change would fail them. Unarmed, that
+      # tripwire was decorative.
+      #
+      # This runner has helm (provisioned above) but no Go; the container has Go
+      # but no helm. The script bind-mounts the runner's helm into the
+      # container, which is the same remedy
+      # .github/workflows/integration_tests.yml already applies to `task` for
+      # the identical defect shape.
+      #
+      # "pinned" additionally requires the helm reported to be the version
+      # aqua.yaml pins, so a green here is a claim about the helm that ships
+      # rather than about whichever helm happened to win PATH resolution. The
+      # script mounts projects/golem-tools/manifest/aqua.yaml into the
+      # container and names it with GOLEM_TOOLCHAIN_MANIFEST, since the test
+      # only sees projects/golem.
+      - name: Verify Helm merge equivalence
+        env:
+          GOLEM_REQUIRE_HELM_EQUIVALENCE: pinned
+        run: .github/scripts/run-helm-equivalence.sh
+
+      # `task` is a MANDATORY package in the toolchain manifest, pinned
+      # there at an exact version. Installing it here with a floating
+      # `version: 3.x` created a SECOND, disagreeing pinning authority: the
+      # manifest said v3.40.0 while 3.x resolved to whatever go-task had
+      # released most recently, and nothing held the two together — setup-task
+      # never consulted the manifest. That is not an unpinned input; it is a
+      # pinned input pinned twice, differently.
+      #
+      # The floating side moves faster than anyone tracks it: `3.x` was believed
+      # to be 3.52.0, and a CI log for this very workflow then reported
+      # "Successfully setup Task version v3.53.1" hours later. Bumping the
+      # manifest to chase it would have been red on arrival.
+      #
+      # Reading the pin out of the manifest means this workflow provably
+      # installs the same `task` the runner image bakes rather than merely being
+      # expected to — the same move the aqua steps above make, and for the
+      # reason check-aqua-version-drift.sh records: those sites were once
+      # guarded only by a comment saying "keep them in step", and drifted
+      # anyway. A comment is a request; this is the mechanism.
+      #
+      # The script fails closed, so a manifest whose pin is missing or non-exact
+      # breaks the build loudly instead of handing setup-task an empty
+      # `version:` and letting it float again, silently.
+      - name: Resolve pinned task version
+        id: task_version
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Assign FIRST, then echo. `echo "version=$(script)"` would swallow a
+          # non-zero exit from the script — `echo` itself succeeds, so `set -e`
+          # never fires — writing an empty `version=` and handing setup-task a
+          # blank `version:` to float on. That is the very defect this step
+          # exists to close, one layer down. An assignment propagates it.
+          version="$(.github/scripts/task-version.sh)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Install Task
+        uses: arduino/setup-task@c0bc642852239c2689f73f4ea6459c29405f3c52 # v3.0.0
+        with:
+          version: ${{ steps.task_version.outputs.version }}
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build coverage-instrumented binary
+        run: task build-cli-cover
+
+      - name: Stage coverage binary
+        run: cp projects/golem/artifacts/gol-cov artifacts/projects/golem/gol-cov
+
+      - name: Upload CLI artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: golem
+          path: artifacts/projects/golem
+
+      - name: Upload coverage binary artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: gol-cov
+          path: artifacts/projects/golem/gol-cov
+
+      - name: Upload version artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: version-info
+          path: version.env
+
+      - name: Install Syft
+        if: inputs.publish
+        uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        with:
+          # Pin the syft binary (not just the installer action) to match the
+          # orion-actions security/syft composite so build-time and PR-time
+          # SBOMs cannot drift.
+          syft-version: v1.57.0
+
+      - name: Verify syft version
+        if: inputs.publish
+        shell: bash
+        # Reads the expected version from the toolchain manifest rather
+        # than restating it. The `expected="1.46.0"` literal this replaces was
+        # a check that a pin agreed with itself: it could catch PATH shadowing,
+        # but never a manifest that disagreed — and the manifest did disagree,
+        # by 28 minor versions, for as long as the check existed.
+        run: .github/scripts/assert-security-tool-versions.sh --tool syft
+
+      - name: Generate repo SBOM
+        if: inputs.publish
+        run: ./artifacts/projects/golem/gol build sbom --repo
+
+      - name: Upload SBOM artifact
+        if: inputs.publish
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: sbom-repo
+          path: artifacts/sboms/

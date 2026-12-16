@@ -1,0 +1,9 @@
+# golem:keep — golem init will not overwrite this file
+# removed-vocabulary:allow-file — frozen legacy keep-marker prose, kept as fixture input
+name: kept
+on: [push]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4

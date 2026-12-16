@@ -1,0 +1,4 @@
+bin/
+golem-cluster
+golem-plugin-*.tar.gz
+test-results/

@@ -1,0 +1,253 @@
+# golem:keep — golem will not overwrite this file
+name: publish
+on:
+  workflow_call:
+
+jobs:
+  create_release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      # id-token + attestations let the attest step below sign build provenance
+      # for the release binaries with this workflow's OIDC identity.
+      id-token: write
+      attestations: write
+
+    steps:
+      # TWO INDEPENDENT PUBLISH GUARDS — defence in depth, deliberately NOT reusing the
+      # gate job's `publish` output from ci.yaml. They guard opposite failure directions:
+      #
+      #   (1) wrong REF   — refuse to publish from anything but refs/heads/master;
+      #   (2) wrong SHAPE — refuse to publish a prerelease-shaped version.yaml (a `name:`
+      #                     field) from that release path.
+      #
+      # This reusable workflow is `on: workflow_call`, so on its own it has no ref guard:
+      # whatever calls it can publish. `version.yaml`'s shape is NOT constant across branches
+      # — the integration branch can carry a prerelease shape during preparation while
+      # `master` must be GA-shaped (no `name:`). Until these guards existed, the single
+      # `if: needs.gate.outputs.publish == 'true'` in ci.yaml was the ONLY thing between a push
+      # and a published release — a fail-open pattern: one edit to that expression, or
+      # one new caller of this workflow, and a release ships.
+      #
+      # Guard (1) reads `github.ref` directly. During a `workflow_call`, github.ref is the ref
+      # of the caller's triggering event, so a push to any other branch is rejected even
+      # if the gate were changed to let it through. Publishing now requires two unrelated checks — the gate's branch+event
+      # condition AND this guard — to independently agree.
+      - name: Refuse to publish from a non-release ref
+        shell: bash
+        env:
+          PUBLISH_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          if [ "$PUBLISH_REF" != "refs/heads/master" ]; then
+            echo "::error::publish_release invoked for '$PUBLISH_REF'; releases are only permitted from refs/heads/master. Refusing."
+            exit 1
+          fi
+          echo "Release ref '$PUBLISH_REF' accepted."
+
+      # ORDERING CONSTRAINT: Checkout must run before all artifact downloads.
+      # actions/checkout defaults to clean: true, which wipes the entire workspace.
+      # Any artifacts downloaded before this step would be silently destroyed.
+      # We therefore check out first, download all artifacts afterwards, and invoke
+      # release-action with checkout: "false" so it does not run a second cleaning checkout.
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      # Guard (2): the version-shape assertion. `is_release` derives solely from the ABSENCE
+      # of a `name:` field in version.yaml; a `name:` present makes every publish a prerelease
+      # (`1.0.0-<name>.<height>.h<sha>`), so GA `1.0.0` would never ship. Exactly this happened, and went
+      # undetected for over a week: `name: dev` reached master and it published only prereleases
+      # while CI stayed green — the failure presents as success. A human-remembered "delete the
+      # line at the cut" step already failed once, so CI refuses instead. We read version.yaml
+      # structurally (independent of how the build computes is_release), and this runs only on
+      # the master publish path (guard (1) above already rejected every other ref).
+      - name: Refuse to publish a prerelease-shaped version.yaml from master
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f version.yaml ]; then
+            echo "::error file=version.yaml::version.yaml is missing on the release path; refusing to publish without it rather than assuming GA-shaped."
+            exit 1
+          fi
+          if grep -Eq '^[[:space:]]*name:[[:space:]]*[^[:space:]]' version.yaml; then
+            offending="$(grep -En '^[[:space:]]*name:' version.yaml | head -1)"
+            echo "::error::version.yaml carries a name: field ($offending) on the release path; master must be GA-shaped (no name:) or every publish is a prerelease and GA never ships. Refusing."
+            exit 1
+          fi
+          echo "version.yaml is GA-shaped (no name:); release may proceed."
+
+      - name: Download version artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: version-info
+
+      - name: Load version info
+        run: cat version.env >> $GITHUB_ENV
+
+      # Guard (3): reconcile the two answers to "is this a release". Guards (1) and
+      # (2) establish the POLICY answer — master, GA-shaped version.yaml — without looking at
+      # the build. IS_RELEASE is mintaka's answer, carried here in version.env. On this path
+      # they must agree; if they do not, one of them is wrong and publishing either way picks
+      # a stream silently. Refuse instead, naming both answers.
+      #
+      # This is deliberately not a third definition: it derives nothing, it only fails loudly
+      # when the existing two disagree. It also rejects a non-boolean IS_RELEASE rather than
+      # letting `== 'true'` read an empty or `null` value as "prerelease".
+      - name: Refuse when the build's is_release disagrees with the release path
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "${IS_RELEASE-<unset>}" in
+            true) ;;
+            false)
+              echo "::error::version.yaml is GA-shaped and the ref is master, but the build computed is_release=false (VERSION_TAG='${VERSION_TAG-}'). mintaka and the release policy disagree; refusing to publish a GA cut to the prerelease stream."
+              exit 1
+              ;;
+            *)
+              echo "::error::IS_RELEASE from version.env is '${IS_RELEASE-<unset>}', not a boolean. Refusing to let a missing or null value decide the publish stream."
+              exit 1
+              ;;
+          esac
+          if ! [[ "${VERSION_TAG-}" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::is_release=true but VERSION_TAG='${VERSION_TAG-}' is not a plain MAJOR.MINOR.PATCH release tag. mintaka's answer and its own tag disagree; refusing."
+            exit 1
+          fi
+          echo "Release path, version.yaml shape and is_release agree: publishing $VERSION_TAG as a release."
+
+      - name: Download repo SBOM
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: sbom-repo
+          path: ./artifacts/sboms/repo/
+          merge-multiple: true
+        continue-on-error: true
+
+      - name: Download image SBOMs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: sbom-images
+          path: ./artifacts/sboms/images/
+          merge-multiple: true
+        continue-on-error: true
+
+      # The binaries are downloaded here rather than by release-action
+      # (artifact_pattern is empty below) so that the bytes attested are exactly
+      # the bytes uploaded — a second download would attest one copy and
+      # publish another.
+      - name: Download CLI binaries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: golem
+          path: ./artifacts
+
+      # First-party plugins ship prebuilt on the core release, so
+      # `gol plugin install <name>` resolves to this release and installs
+      # without Go or task. Downloaded here for the same reason as the
+      # binaries: the bytes attested are the bytes uploaded. It is required,
+      # not best-effort: ci.yaml's build_<name> jobs produce them, and a release
+      # without one would leave `gol plugin install <name>` broken for that
+      # version. linux/amd64 only, matching the published `gol` binary.
+      - name: Download first-party plugin package (cluster)
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: build-golem-cluster
+          path: ./artifacts/plugins
+
+      - name: Download first-party plugin package (plugin-manager)
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: build-golem-plugin-manager
+          path: ./artifacts/plugins
+
+      - name: Download first-party plugin package (repo-health)
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: build-golem-repo-health
+          path: ./artifacts/plugins
+
+      - name: Download first-party plugin package (report)
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: build-golem-report
+          path: ./artifacts/plugins
+
+      - name: Download first-party plugin package (setup-dev)
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: build-golem-setup-dev
+          path: ./artifacts/plugins
+
+      - name: Download first-party plugin package (tools)
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: build-golem-tools
+          path: ./artifacts/plugins
+
+      - name: Download first-party plugin package (update-branches)
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: build-golem-update-branches
+          path: ./artifacts/plugins
+
+      # PROVENANCE: `gol update` refuses to install a binary unless
+      # `gh attestation verify` finds an attestation for its digest signed by
+      # THIS workflow file on refs/heads/master
+      # (internal/updater/verify.go: attestationSignerWorkflow and
+      # attestationSourceRef). Renaming or moving this file, or attesting from
+      # a different workflow, makes every published release uninstallable by
+      # `gol update` — change both sides together. The client also requires
+      # the attested build commit to be the commit the release tag points at
+      # (release-action tags github.sha, the commit this run attests), the
+      # subject name to be the asset file name, and the binary's own
+      # `gol version` to equal the release tag. This runs before the release
+      # exists, so a failed attestation fails the publish instead of shipping
+      # a release no client will accept. The first-party plugin packages are
+      # attested in the same step, with the same identity, so their
+      # provenance can be checked the same way.
+      - name: Attest build provenance of the release binaries
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            ./artifacts/gol
+            ./artifacts/gol.exe
+            ./artifacts/plugins/golem-plugin-cluster-linux-amd64.tar.gz
+            ./artifacts/plugins/golem-plugin-plugin-manager-linux-amd64.tar.gz
+            ./artifacts/plugins/golem-plugin-repo-health-linux-amd64.tar.gz
+            ./artifacts/plugins/golem-plugin-report-linux-amd64.tar.gz
+            ./artifacts/plugins/golem-plugin-setup-dev-linux-amd64.tar.gz
+            ./artifacts/plugins/golem-plugin-tools-linux-amd64.tar.gz
+            ./artifacts/plugins/golem-plugin-update-branches-linux-amd64.tar.gz
+
+      - name: Publish release
+        id: publish
+        uses: duplicateguid/orion-actions/actions/release-action@8d67930e76691439cd8913d820749981cde3d181 # 2.7.4
+        with:
+          version_tag: ${{ env.VERSION_TAG }}
+          is_release: ${{ env.IS_RELEASE }}
+          token: ${{ github.token }}
+          checkout: "false"
+          artifact_pattern: ""
+          files: |
+            ./artifacts/gol
+            ./artifacts/gol.exe
+            ./artifacts/plugins/golem-plugin-cluster-linux-amd64.tar.gz
+            ./artifacts/plugins/golem-plugin-plugin-manager-linux-amd64.tar.gz
+            ./artifacts/plugins/golem-plugin-repo-health-linux-amd64.tar.gz
+            ./artifacts/plugins/golem-plugin-report-linux-amd64.tar.gz
+            ./artifacts/plugins/golem-plugin-setup-dev-linux-amd64.tar.gz
+            ./artifacts/plugins/golem-plugin-tools-linux-amd64.tar.gz
+            ./artifacts/plugins/golem-plugin-update-branches-linux-amd64.tar.gz
+            ./artifacts/sboms/repo/*
+            ./artifacts/sboms/images/*
+
+      - name: Update floating major-version tag
+        if: env.IS_RELEASE == 'true' && steps.publish.outputs.skipped != 'true'
+        shell: bash
+        run: |
+          MAJOR="v$(echo "$VERSION_TAG" | sed 's/^v//' | cut -d. -f1)"
+          git tag -f "$MAJOR"
+          git push origin "refs/tags/$MAJOR:refs/tags/$MAJOR" --force
+          echo "::notice::Updated floating tag $MAJOR → $VERSION_TAG"

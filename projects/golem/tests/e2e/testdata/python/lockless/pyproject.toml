@@ -1,0 +1,6 @@
+[project]
+name = "demo"
+version = "0.1.0"
+description = "Lockless PEP 621 project (negative fixture: no uv.lock/poetry.lock)."
+requires-python = ">=3.10"
+dependencies = []

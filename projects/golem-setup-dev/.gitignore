@@ -1,0 +1,2 @@
+# No build artifacts to ignore — the bin/ wrapper script is checked in
+golem-plugin-*.tar.gz

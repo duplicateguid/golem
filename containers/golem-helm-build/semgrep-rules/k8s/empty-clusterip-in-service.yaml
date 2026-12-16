@@ -1,0 +1,25 @@
+rules:
+  - id: empty-clusterip-in-service
+    metadata:
+      technology:
+        - kubernetes
+      category:
+        - Golem Conventions
+    languages:
+      - yaml
+    message: "If specifying 'spec.clusterIP' in a Service, it must not be empty. Remove this key unless you need a static IP."
+    patterns:
+      - pattern: |
+          kind: Service
+          ...
+          spec:
+            ...
+            clusterIP: ""
+            ...
+    severity: ERROR
+    paths:
+      include:
+        - "**/*.yaml"
+        
+      exclude:
+        - "**/templates/NOTES.txt"

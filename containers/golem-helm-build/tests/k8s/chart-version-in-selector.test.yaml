@@ -1,0 +1,44 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: test-deployment
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    chart/name: my-chart
+    chart/version: {{ .Chart.Version }}
+spec:
+  # ruleid: chart-version-in-selector
+  selector:
+    matchLabels:
+      chart/name: my-chart
+      chart/version: {{ .Chart.Version }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: test-statefulset
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    chart/name: my-chart
+    chart/version: {{ .Chart.Version }}
+spec:
+  # ok: chart-version-in-selector
+  selector:
+    matchLabels:
+      chart/name: my-chart
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: test-deployment
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    chart/name: my-chart
+    chart/version: {{ .Chart.Version }}
+spec:
+  revisionHistoryLimit: 1
+  # ok: chart-version-in-selector
+  selector:
+    matchLabels:
+      chart/name: my-chart

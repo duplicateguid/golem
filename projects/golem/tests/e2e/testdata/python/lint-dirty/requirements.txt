@@ -1,0 +1,2 @@
+# The demo package has no third-party runtime dependencies; this file exists so
+# the build is detected and exercised through the pip/requirements mechanism.

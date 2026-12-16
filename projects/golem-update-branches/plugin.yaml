@@ -1,0 +1,27 @@
+apiVersion: golem.udit.ca/v2
+name: update-branches
+version: 1.0.0
+shortDescription: "Update all local git branches from remote"
+longDescription: |
+    Fetches the latest changes from the remote and fast-forwards all
+    local tracking branches that can be cleanly updated. Branches
+    that have diverged are skipped with a warning.
+
+    Usage:
+      gol update-branches [--remote origin] [--prune] [--dry-run]
+
+    Flags:
+      --remote    Remote name to fetch from (default: origin)
+      --prune     Prune remote-tracking branches that no longer exist
+      --dry-run   Show what would be updated without making changes
+author: golem-team
+homepage: https://github.com/duplicateguid/golem
+golemMajor: 1
+examples:
+    - "gol update-branches"
+    - "gol update-branches --remote origin"
+    - "gol update-branches --prune --dry-run"
+command: ./bin/golem-update-branches
+hooks:
+    install: task build
+    update: task build

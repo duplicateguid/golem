@@ -1,0 +1,14 @@
+apiVersion: golem.udit.ca/v2
+name: prov
+version: 1.0.0
+shortDescription: lifecycle probe
+command: ./bin/b
+golemMajor: 1
+examples:
+    - gol prov
+source:
+    type: release
+    url: https://github.com/org/repo
+    asset-name: golem-plugin-prov-linux-amd64.tar.gz
+    asset-url: {{ASSET_HOST}}/org/repo/releases/download/plugins/prov/1.0.0/golem-plugin-prov-linux-amd64.tar.gz
+    sha256: 76ed07c52d712118828c5354d6bd89cedcc47d4acc7581b2b59eebaaacc1690f

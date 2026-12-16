@@ -1,0 +1,1 @@
+# Coexisting with pyproject.toml; the image must reject this combination.

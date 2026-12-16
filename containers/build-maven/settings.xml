@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Global Maven settings of build-maven. No mirror is configured, so artifacts
+  come from Maven Central and from the repositories a project's POM declares.
+-->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.2.0 https://maven.apache.org/xsd/settings-1.2.0.xsd">
+  <!-- Mount point for the host's Maven cache. -->
+  <localRepository>/app/.m2/repository</localRepository>
+</settings>

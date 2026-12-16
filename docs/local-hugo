@@ -1,0 +1,6 @@
+#!/bin/bash
+
+set -e
+
+echo "Starting local Hugo server on: http://localhost:1313 "
+hugo serve --disableFastRender

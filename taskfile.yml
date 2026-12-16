@@ -1,0 +1,625 @@
+version: "3"
+# Environment detection
+env:
+  SEMVER:
+    sh: |
+      # Priority: VERSION_TAG env var (CI) → mintaka repo-version (local)
+      if [ -n "$VERSION_TAG" ]; then
+        echo "$VERSION_TAG"
+      elif command -v mintaka >/dev/null 2>&1; then
+        mintaka repo-version 2>/dev/null || echo "dev"
+      else
+        echo "dev"
+      fi
+vars:
+  PROJECT_NAME: "golem"
+  PROJECT_DIR: "projects/{{.PROJECT_NAME}}"
+  # The CLI binary is not named after its project directory, so every build of
+  # it names the output explicitly.
+  CLI_BINARY_NAME: "gol"
+  ARTIFACTS_DIR: "artifacts"
+  # ─── Bootstrap compiler ──────────────────────────────
+  # The CLI builds itself, so something has to compile it. That something used
+  # to be PATH's `gol` — a name shared by every worktree on the machine and
+  # overwritten by `replace-cli`, which made the bootstrap "whichever build
+  # installed last" and let it change between two commands of one verification.
+  #
+  # It is now an explicitly designated path that no build task writes. Locally
+  # `task bootstrap` installs it there: the pinned release when one is
+  # published, otherwise a build from this checkout's source with the
+  # mise-pinned Go. In CI the `setup-golem` action exports GOLEM_BOOTSTRAP
+  # pointing at the golem artifact built earlier in the same run.
+  # .github/scripts/assert-bootstrap-compiler.sh refuses to build with anything
+  # undesignated, in either environment.
+  # Deliberately NO PATH fallback: a missing bootstrap must fail loudly, not
+  # silently resolve to whatever a neighbouring session left behind.
+  #
+  # The default lives under $XDG_DATA_HOME, apart from Golem's config directory.
+  #
+  # BOOTSTRAP_VERSION is the release `task bootstrap` downloads. 1.0.0 is the
+  # first release; until it is published the download answers 404 and the
+  # bootstrap builds from source.
+  BOOTSTRAP_VERSION: "1.0.0"
+  BOOTSTRAP_REPO: "duplicateguid/golem"
+  GOLEM_BOOTSTRAP:
+    sh: echo "${GOLEM_BOOTSTRAP:-${XDG_DATA_HOME:-$HOME/.local/share}/golem/bootstrap/{{.CLI_BINARY_NAME}}}"
+  # ─── Go build image ─────────────────────────────────
+  # The one pin for every Go container this repo builds or tests in: the go:*
+  # tasks and the integration:* tiers (build-cli builds with --local, on the
+  # host). It is read from
+  # .github/go-build-image/Dockerfile, where Renovate tracks it, rather than
+  # restated here. Override with `task <name> GO_BUILD_IMAGE=<ref>`.
+  # A locally built copy (localhost/build-go:<tag>, from
+  # `gol build images build-go`) is used in place of the pin when present,
+  # so the repo validates before the image is published.
+  GO_BUILD_IMAGE:
+    sh: .github/scripts/go-build-image.sh --prefer-local
+  # Pull policy for GO_BUILD_IMAGE: `always`, except `missing` for a
+  # localhost/ image, which no registry serves. Mirrors
+  # builder.EffectivePullPolicy; an image on a real registry is always pulled.
+  GO_BUILD_PULL: '{{if hasPrefix "localhost/" .GO_BUILD_IMAGE}}missing{{else}}always{{end}}'
+  # Environment detection
+  IS_CI:
+    sh: if [ -z "$GITHUB_ACTIONS" ]; then echo false; else echo true; fi
+  IS_LINUX:
+    sh: if [ "$(uname)" = "Linux" ]; then echo true; else echo false; fi
+  SUDO:
+    sh: if [ -z "$GITHUB_ACTIONS" ] && [ "$(uname)" = "Linux" ]; then echo sudo; else echo ""; fi
+  # Skip validation during builds (pass SKIP_VALIDATION=true to skip)
+  SKIP_VALIDATION: '{{.SKIP_VALIDATION | default "false"}}'
+  # Git metadata for build info injection
+  GIT_COMMIT:
+    sh: if sha=$(git rev-parse HEAD 2>/dev/null); then echo "$sha" | cut -c1-8; else echo "unknown"; fi
+  BUILD_DATE:
+    sh: date -u +"%Y-%m-%dT%H:%M:%SZ"
+  # Required by golem for versioning.
+  SEMVER:
+    sh: mintaka repo-version 2>/dev/null || echo "dev"
+  # Required by golem for build control (drop-in CLI args).
+  SKIP_VALIDATION_ARG: '{{if eq .SKIP_VALIDATION "true"}}--skip-validation{{else}}{{.SKIP_VALIDATION_ARG | default ""}}{{end}}'
+  # Required by golem.
+  VERBOSE_ARG: '{{.VERBOSE_ARG | default ""}}'
+includes:
+  go: tasks/go.yml
+  integration: tasks/integration.yml
+tasks:
+  default:
+    # golem:generated default 1 sha256:7870d9b94587@1.0.0
+    cmds:
+      - task: build-projects
+    # golem:generated-end default
+
+  build-projects:
+    aliases:
+      - build
+    desc: Builds the Golem CLI and stages artifacts
+    deps:
+      - build-cli
+      # - build-golem-cluster
+      # - build-golem-plugin-manager
+      # - build-golem-update-branches
+      # - build-golem-repo-health
+      # - build-golem-setup-dev
+      # - build-golem-report
+      # - build-golem-tools
+    cmds:
+      - task: stage-artifacts
+      - task: go:install
+        vars:
+          GO_BINARY_NAME: "{{.CLI_BINARY_NAME}}"
+          GO_ARTIFACT_DIR: "./artifacts/projects/golem"
+          GO_INSTALL_NAME: "{{.CLI_BINARY_NAME}}-dev"
+
+  bootstrap:
+    desc: Installs the Golem CLI that builds this repo (pinned release, else built from source)
+    cmds:
+      - cmd: |
+          set -e
+          DEST="{{.GOLEM_BOOTSTRAP}}"
+
+          if [ -x "$DEST" ]; then
+            echo "Bootstrap already pinned at $DEST ($("$DEST" version))"
+            exit 0
+          fi
+
+          mkdir -p "$(dirname "$DEST")"
+          TMP="$(mktemp "$(dirname "$DEST")/golem.XXXXXX")"
+          trap 'rm -f "$TMP"' EXIT
+
+          # Anonymous HTTPS, so a clean clone needs no gh login and no token.
+          # INACTIVE until a release exists in {{.BOOTSTRAP_REPO}}: none does
+          # yet, so every bootstrap currently gets a 404 and builds from source.
+          # Only a 404 means "no release"; any other failure stops here rather
+          # than silently swapping in a source build.
+          URL="https://github.com/{{.BOOTSTRAP_REPO}}/releases/download/{{.BOOTSTRAP_VERSION}}/{{.CLI_BINARY_NAME}}"
+          echo "Downloading golem {{.BOOTSTRAP_VERSION}}..."
+          RC=0
+          HTTP_CODE="$(curl -fsSL --retry 2 -o "$TMP" -w '%{http_code}' "$URL")" || RC=$?
+          if [ "$RC" -eq 0 ]; then
+            echo "Using released golem {{.BOOTSTRAP_VERSION}}"
+          elif [ "$HTTP_CODE" != "404" ]; then
+            echo "bootstrap: download failed (curl exit $RC, HTTP $HTTP_CODE): $URL" >&2
+            exit 1
+          else
+            # No published release (ADR "Golem Builds Itself"): build
+            # this checkout with the mise-pinned Go. It is stamped with the
+            # bare version.yaml release number, which is what the --released
+            # check accepts; the commit stays visible in `version --json`. That
+            # stamp names a commit, so the source being built must match it.
+            DIRTY="$(git status --porcelain -- {{.PROJECT_DIR}})"
+            [ -z "$DIRTY" ] || {
+              echo "bootstrap: not building from source: {{.PROJECT_DIR}} has uncommitted changes:" >&2
+              echo "$DIRTY" >&2
+              echo "Commit them (or set them aside), then run \`task bootstrap\` again." >&2
+              exit 1
+            }
+            GO_VERSION="$(awk -F'"' '$1 ~ /^go *= */ { print $2 }' mise.toml)"
+            VERSION="$(awk '/^major:/ {M=$2} /^minor:/ {m=$2} /^patch:/ {p=$2} END {print M"."m"."p}' version.yaml)"
+            MODULE="$(awk '$1 == "module" { print $2 }' {{.PROJECT_DIR}}/go.mod)"
+            [ -n "$GO_VERSION" ] && [ -n "$VERSION" ] && [ -n "$MODULE" ] || {
+              echo "bootstrap: cannot read the Go pin (mise.toml), version.yaml or go.mod" >&2
+              exit 1
+            }
+            if command -v mise >/dev/null 2>&1; then
+              set -- mise exec "go@$GO_VERSION" -- go
+            else
+              export GOTOOLCHAIN="go$GO_VERSION"
+              set -- go
+            fi
+            echo "No release {{.BOOTSTRAP_VERSION}} in {{.BOOTSTRAP_REPO}}; building golem $VERSION from source with Go $GO_VERSION..."
+            (cd {{.PROJECT_DIR}} && CGO_ENABLED=0 "$@" build \
+              -ldflags "-X $MODULE/cmd.Version=$VERSION -X $MODULE/cmd.GitCommit={{.GIT_COMMIT}} -X $MODULE/cmd.BuildDate={{.BUILD_DATE}}" \
+              -o "$TMP" .)
+          fi
+
+          chmod +x "$TMP"
+          "$TMP" version >/dev/null || {
+            echo "bootstrap: the new binary does not run; $DEST is left as it was" >&2
+            exit 1
+          }
+          # ANSWERS: every reader of $DEST sees either the old binary or the
+          # new one, never a partial or unverified one, even with six worktrees
+          # bootstrapping at once. rename(2) swaps the directory entry and
+          # leaves the old inode alone, so a build already executing the old
+          # compiler keeps the file it opened.
+          # DOES NOT ANSWER: which of several concurrent installs wins.
+          #
+          # This must stay a rename. Anything that truncates $DEST in place
+          # (cp, install, a download straight to "$DEST", a > redirect)
+          # fails with ETXTBSY while another worktree is mid-build, which is the
+          # "Text file busy" collision. Guarded by
+          # TestBootstrapInstallsByAtomicRename, not by this comment.
+          mv -f "$TMP" "$DEST"
+          trap - EXIT
+          echo "Bootstrap installed: $DEST ($("$DEST" version))"
+        silent: true
+
+  # ─── Bootstrap compiler checks ──────────────────────────────
+  # Two properties, deliberately split. See
+  # .github/scripts/assert-bootstrap-compiler.sh for the full reasoning.
+  #
+  #   A. designated — the compiler is an explicitly named path, never a name
+  #      resolved through PATH. This is the ambient-compiler hazard and it holds everywhere.
+  #
+  #   B. released — the compiler is a bare X.Y.Z. Only meaningful for a
+  #      SELF-HOSTING build, where instrument and specimen are the same code.
+  #
+  # Wiring B to a non-self-hosting task is what broke CI on the first attempt:
+  # the plugin jobs are handed the golem built from the commit under test
+  # (on purpose — ADR "Golem Builds Itself"), so demanding a release
+  # there rejected the correct compiler. The split is by TASK KIND, not by
+  # environment; nothing here keys off CI.
+
+  assert-bootstrap-designated:
+    internal: true
+    desc: Fails the build unless the compiler is an explicitly designated binary
+    cmds:
+      - cmd: .github/scripts/assert-bootstrap-compiler.sh --designated "{{.GOLEM_BOOTSTRAP}}"
+
+  assert-bootstrap-released:
+    internal: true
+    desc: Fails a self-hosting build unless the compiler is a released binary
+    cmds:
+      - cmd: .github/scripts/assert-bootstrap-compiler.sh --released "{{.GOLEM_BOOTSTRAP}}"
+
+  verify-taskfile-fingerprints:
+    internal: true
+    desc: Fails the build when a task that must always run has become skippable
+    cmds:
+      - cmd: .github/scripts/assert-task-always-runs.sh taskfile.yml build-cli
+
+  verify-taskfile-bootstrap:
+    internal: true
+    desc: Fails the build when a task compiles the CLI with a PATH-resolved golem
+    cmds:
+      - cmd: .github/scripts/assert-bootstrap-not-from-path.sh taskfile.yml
+
+  build-cli:
+    desc: Builds the Golem CLI with the pinned bootstrap compiler
+    # method: none — never skip. This task once declared `generates:`
+    # with no `sources:`, and go-task fingerprints a task only when BOTH are
+    # present: it rebuilt unconditionally BY ACCIDENT, which is the only reason
+    # any "is this binary current?" check meant anything. Adding `sources:`
+    # would read as completing the declaration and would silently permit a
+    # stale artifact to be validated, changing no output at all.
+    # `method: none` disables the up-to-date check regardless of
+    # `sources:`/`generates:`, so a later `sources:` addition is inert rather
+    # than fatal — and unlike an absence, this key is greppable and removing it
+    # is a visible diff line.
+    # Enforced by .github/scripts/assert-task-always-runs.sh.
+    #
+    # WHAT THIS ANSWERS: freshness — artifacts/projects/golem was produced by
+    # this invocation and not carried over from an earlier one.
+    # WHAT THIS DOES NOT ANSWER: whether that artifact is correct, or which
+    # compiler produced it. Those are the bootstrap assertion below and
+    # `task verify-artifact` respectively.
+    method: none
+    deps:
+      - verify-taskfile-fingerprints
+      - verify-taskfile-bootstrap
+      # SELF-HOSTING: golem compiles golem here, so the compiler must also be
+      # a release (property B), not merely designated.
+      - assert-bootstrap-released
+    generates:
+      - artifacts/projects/golem
+    cmds:
+      # --artifact-dir is passed explicitly, never left to the compiler's
+      # default. `generates:` above NAMES this path but does not CONTROL it: the
+      # compiler decides where the binary actually goes, and that default is a
+      # property of whichever binary bootstraps the build, so it can differ
+      # between versions of the compiler.
+      #
+      # A bootstrap whose default disagrees with `generates:` yields a build
+      # that EXITS 0 while writing the binary where integration:local does not
+      # read — and `method: none` is exactly what stops that being noticed. The
+      # failure then surfaces one step later as "no such file" from the test
+      # run, pointing at the wrong culprit. An interaction defect between two
+      # individually correct controls.
+      #
+      # This repo pins BOOTSTRAP_VERSION, but the download is not checksum
+      # verified and the source fallback builds whatever is checked out. The
+      # flag is passed so no compiler's default matters: a version bump is a
+      # one-line change that would silently move the artifact.
+      # Pinning makes the location DETERMINED; the flag makes it EXPLICIT, and
+      # only the explicit form fails loudly when the two stop matching.
+      #
+      # WHAT THIS ANSWERS: where the artifact is written, under any bootstrap.
+      # WHAT THIS DOES NOT ANSWER: nothing about its content — it makes the
+      # location deterministic, not the build correct.
+      #
+      # Enforced by TestSelfHostingBuildPinsItsArtifactDir, which also checks
+      # this path against `generates:` above so the two cannot drift apart.
+      - cmd: |
+          BOOTSTRAP="{{.GOLEM_BOOTSTRAP}}"
+          # --build-image names the pinned image, but this build passes --local,
+          # which ignores it: the host Go toolchain compiles the CLI.
+          set -- --binary-name "{{.CLI_BINARY_NAME}}" --artifact-dir ./artifacts/projects/golem --build-image "{{.GO_BUILD_IMAGE}}"
+          if [ "{{.SKIP_VALIDATION}}" = "true" ]; then
+            set -- "$@" --skip-validation
+          fi
+          echo "Running: $BOOTSTRAP build go golem $*"
+          "$BOOTSTRAP" build go golem "$@" --local --skip-validation
+        silent: true
+
+  verify-artifact:
+    desc: Proves the built CLI came from this commit on a clean tree (run before any "validated at <sha>" claim)
+    # No claim that a commit was validated may be made without this. `task
+    # build-cli` and `task integration:local` both exiting 0 says only that two
+    # commands succeeded; it does not say which binary they succeeded against.
+    # This is the step that supplies the missing subject of that sentence.
+    #
+    # Reads `version --json` with jq and checks the ldflags-injected `commit`.
+    # Every compiler that can bootstrap this repo targets cmd.GitCommit. This
+    # works for stable releases as well as prereleases;
+    # mintaka's .h<sha> suffix is neither required nor used as a fallback.
+    # The builder emits eight hex characters; the guard requires at least
+    # eight and matches the whole reported prefix against full HEAD.
+    #
+    # WHAT THIS ANSWERS: correspondence — the artifact reports this HEAD's
+    # commit and the current tree is clean. This is self-reported metadata,
+    # not an attestation of the tree's state when the binary was built.
+    # WHAT THIS DOES NOT ANSWER: whether the tests that ran were adequate, and
+    # nothing at all about a binary built elsewhere. It is a claim-time gate,
+    # not a build-time one — deliberately not a dep of build-cli, since a build
+    # is a legitimate thing to do on a dirty tree.
+    vars:
+      HEAD_SHA:
+        sh: git rev-parse HEAD
+      TREE_DIRTY:
+        sh: |
+          STATUS=$(git status --porcelain) || exit 1
+          if [ -n "$STATUS" ]; then echo true; else echo false; fi
+    cmds:
+      - cmd: |
+          .github/scripts/assert-artifact-provenance.sh \
+            --binary "{{.ARTIFACTS_DIR}}/{{.PROJECT_DIR}}/{{.CLI_BINARY_NAME}}" \
+            --head-sha "{{.HEAD_SHA}}" \
+            --dirty "{{.TREE_DIRTY}}"
+        silent: true
+
+  replace-cli:
+    desc: Installs the already-built Golem CLI as "gol", replacing your current PATH version
+    # NOT part of the validation procedure, deliberately. This is the only
+    # writer of the global `gol`, and that global is shared by every worktree
+    # on the machine — so running this makes your branch the next person's
+    # compiler, and can replace the binary underneath a build already in
+    # progress elsewhere.
+    #
+    # It is retained as a convenience install for anyone who wants their build
+    # on PATH. Nothing in the validation path reads it any more: build-cli
+    # compiles with {{.GOLEM_BOOTSTRAP}}, and integration:local runs the
+    # artifact at ./artifacts/projects/golem. Validation therefore writes no
+    # machine-wide state at all, which is what makes concurrent sessions safe —
+    # not this task's absence from any one person's habits.
+    cmds:
+      - task: go:install
+        vars:
+          GO_BINARY_NAME: "{{.CLI_BINARY_NAME}}"
+          GO_ARTIFACT_DIR: "./artifacts/projects/golem"
+          GO_INSTALL_NAME: "{{.CLI_BINARY_NAME}}"
+
+  build-cli-cover:
+    desc: Builds a coverage-instrumented Golem CLI binary for integration test coverage
+    cmds:
+      - task: go:build-cover
+        vars:
+          GO_PROJECT_DIR: "projects/golem"
+          GO_BINARY_NAME: "{{.CLI_BINARY_NAME}}"
+
+  stage-artifacts:
+    desc: Stages the built CLI binary and the toolchain manifest into the golem-runner build context
+    vars:
+      # Single source of truth for the aqua-baked toolchain: the toolchain
+      # manifest in projects/golem-tools/manifest (core does not embed it).
+      # Staged (not committed) next to the CLI so the golem-runner
+      # Dockerfile can `aqua install` from them.
+      TOOLCHAIN_MANIFEST_DIR: "projects/golem-tools/manifest"
+      AQUA_MANIFEST: "{{.TOOLCHAIN_MANIFEST_DIR}}/aqua.yaml"
+      AQUA_REGISTRY: "{{.TOOLCHAIN_MANIFEST_DIR}}/registry.yaml"
+      AQUA_POLICY: "{{.TOOLCHAIN_MANIFEST_DIR}}/aqua-policy.yaml"
+    cmds:
+      # No sudo: the sources are readable by the invoking user and the
+      # destination directory is in the working tree, so the copies stay owned
+      # by that user. -f replaces a root-owned copy left by an earlier sudo run.
+      - "cp -f {{.ARTIFACTS_DIR}}/projects/golem/{{.CLI_BINARY_NAME}} containers/golem-runner/"
+      - "cp -f {{.AQUA_MANIFEST}} containers/golem-runner/aqua.yaml"
+      - "cp -f {{.AQUA_REGISTRY}} containers/golem-runner/registry.yaml"
+      - "cp -f {{.AQUA_POLICY}} containers/golem-runner/aqua-policy.yaml"
+      - task: stage-build-images
+
+  # ─── Build images (containers/build-<lang>) ─────────────────
+  # Every build image shares containers/_shared/entrypoint.sh. It is staged
+  # (not committed) into each context; `gol build images <name>` runs the
+  # matching stage-artifacts-<name> task first. Add one line per new image.
+  stage-build-images:
+    desc: Stages the shared entrypoint into every build image context
+    cmds:
+      - task: stage-artifacts-build-go
+      - task: stage-artifacts-build-maven
+      - task: stage-artifacts-build-dotnet
+      - task: stage-artifacts-build-python
+
+  stage-artifacts-build-go:
+    desc: Stages the shared entrypoint into the build-go image context
+    cmds:
+      - task: stage-shared-entrypoint
+        vars: { IMAGE_DIR: containers/build-go }
+
+  stage-artifacts-build-maven:
+    desc: Stages the shared entrypoint into the build-maven image context
+    cmds:
+      - task: stage-shared-entrypoint
+        vars: { IMAGE_DIR: containers/build-maven }
+
+  stage-artifacts-build-dotnet:
+    desc: Stages the shared entrypoint into the build-dotnet image context
+    cmds:
+      - task: stage-shared-entrypoint
+        vars: { IMAGE_DIR: containers/build-dotnet }
+
+  stage-artifacts-build-python:
+    desc: Stages the shared entrypoint into the build-python image context
+    cmds:
+      - task: stage-shared-entrypoint
+        vars: { IMAGE_DIR: containers/build-python }
+
+  # golem runs build-pnpm with `--entrypoint sh`, so its context is
+  # self-contained. The task must still exist, like the helm-build one.
+  stage-artifacts-build-pnpm:
+    desc: "Stage artifacts for build-pnpm (no-op: self-contained context)"
+    cmds:
+      - cmd: 'true'
+
+  stage-shared-entrypoint:
+    internal: true
+    requires:
+      vars: [IMAGE_DIR]
+    cmds:
+      - cp containers/_shared/entrypoint.sh "{{.IMAGE_DIR}}/entrypoint.sh"
+      - chmod 755 "{{.IMAGE_DIR}}/entrypoint.sh"
+
+  ve:
+    desc: View all generated variables
+    cmds:
+      - cmd: |
+          echo "=== Version ==="
+          echo "SEMVER: ${SEMVER}"
+          echo "GIT_COMMIT: {{.GIT_COMMIT}}"
+          echo "BUILD_DATE: {{.BUILD_DATE}}"
+          echo "=== Environment ==="
+          echo "IS_CI: {{.IS_CI}}"
+          echo "IS_LINUX: {{.IS_LINUX}}"
+          echo "SUDO: {{.SUDO}}"
+          echo "=== Project ==="
+          echo "PROJECT_NAME: {{.PROJECT_NAME}}"
+          echo "PROJECT_DIR: {{.PROJECT_DIR}}"
+          echo "ARTIFACTS_DIR: {{.ARTIFACTS_DIR}}"
+
+  helm-equivalence:
+    desc: Verifies Helm merges Golem's layered -f arguments as documented (needs helm + docker)
+    cmds:
+      - cmd: .github/scripts/run-helm-equivalence.sh
+
+  dev:
+    desc: Builds and installs Golem CLI as "gol", replacing your current PATH version after the build
+    cmds:
+      - task: build-cli
+      - task: replace-cli
+      # The unit suite cannot run this tier: helm is absent from the hardened
+      # Go image, so the merge-equivalence tests skipped there — and a skip is
+      # reported as a non-failure. `task dev` could therefore report success
+      # while the only executable check of Helm's merge semantics had never
+      # run. Advisory mode keeps that from being *silent* without
+      # breaking contributors who lack helm; see the script's header.
+      - cmd: .github/scripts/run-helm-equivalence.sh advisory
+    silent: true
+
+  # ─── Golem Generate Merge ─────────────────────────────────
+  # Added tasks:   build-golem, clean-project, clean-projects
+  # Kept as-is:    default, build-projects
+  # Review tasks marked with TODO(golem) comments below.
+  # ─── Build Tasks ────────────────────────────────────────────
+  # ADDED by golem — review and customize as needed
+  build-golem:
+    # Copy all required build outputs to artifacts/projects/golem/
+    desc: "Build golem project"
+    cmds:
+      - task: clean-project
+        vars:
+          PROJECT_NAME: golem
+      - cmd: |-
+          echo "TODO: implement build for golem"
+          echo "You must copy all required build outputs to artifacts/projects/golem/"
+
+  # ADDED by golem — review and customize as needed
+  clean-project:
+    # golem:generated clean-project 1 sha256:ea43d00d0375@1.0.0
+    # Managed by golem — safe to customize if needed.
+    desc: Clean artifacts for a specific project
+    requires:
+      vars: [PROJECT_NAME]
+    cmds:
+      - cmd: |
+          rm -rf artifacts/projects/{{.PROJECT_NAME}}
+          mkdir -p artifacts/projects/{{.PROJECT_NAME}}
+        silent: true
+    # golem:generated-end clean-project
+
+  # ADDED by golem — review and customize as needed
+  clean-projects:
+    # Managed by golem — safe to customize if needed.
+    desc: Clean all project artifacts
+    cmds:
+      - cmd: sudo rm -rf artifacts/projects
+        silent: true
+
+  # ADDED by golem — review and customize as needed
+  build-golem-update-branches:
+    desc: "Build golem-update-branches plugin"
+    deps:
+      # NOT self-hosting: golem compiles a plugin, so only property A applies.
+      - assert-bootstrap-designated
+    cmds:
+      - task: clean-project
+        vars:
+          PROJECT_NAME: golem-update-branches
+      - cmd: |-
+          "{{.GOLEM_BOOTSTRAP}}" build plugin update-branches {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}}
+
+  build-golem-plugin-manager:
+    desc: "Build golem-plugin-manager plugin"
+    deps:
+      # NOT self-hosting: golem compiles a plugin, so only property A applies.
+      - assert-bootstrap-designated
+    cmds:
+      - task: clean-project
+        vars:
+          PROJECT_NAME: golem-plugin-manager
+      - cmd: |-
+          "{{.GOLEM_BOOTSTRAP}}" build plugin plugin-manager {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}}
+
+  build-golem-report:
+    desc: "Build golem-report plugin"
+    deps:
+      # NOT self-hosting: golem compiles a plugin, so only property A applies.
+      - assert-bootstrap-designated
+    cmds:
+      - task: clean-project
+        vars:
+          PROJECT_NAME: golem-report
+      - cmd: |-
+          "{{.GOLEM_BOOTSTRAP}}" build plugin report {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}}
+
+  build-golem-tools:
+    desc: "Build golem-tools plugin (opt-in toolchain installer)"
+    deps:
+      # NOT self-hosting: golem compiles a plugin, so only property A applies.
+      - assert-bootstrap-designated
+    cmds:
+      - task: clean-project
+        vars:
+          PROJECT_NAME: golem-tools
+      - cmd: |-
+          "{{.GOLEM_BOOTSTRAP}}" build plugin tools {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}}
+
+  build-golem-cluster:
+    desc: "Build golem-cluster plugin (kube-context switcher)"
+    deps:
+      # NOT self-hosting: golem compiles a plugin, so only property A applies.
+      - assert-bootstrap-designated
+    cmds:
+      - task: clean-project
+        vars:
+          PROJECT_NAME: golem-cluster
+      - cmd: |-
+          "{{.GOLEM_BOOTSTRAP}}" build plugin cluster {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}}
+
+  # ─── Stage Tasks ────────────────────────────────────────────
+  # `gol build images <name>` runs stage-artifacts-<name> INSTEAD of the
+  # generic stage-artifacts (cmd/build/images.go), so every container needs its
+  # own entry here or building it by name stages the wrong files — or nothing.
+  stage-artifacts-golem-runner:
+    desc: "Stage artifacts for golem-runner container"
+    cmds:
+      - task: stage-artifacts
+
+  # The golem-helm-build context is self-contained (`COPY . $WORKDIR/`) and
+  # consumes no build artifacts, so staging is intentionally a no-op. The task
+  # must still exist: without it `gol build images golem-helm-build` aborts
+  # with "Task 'stage-artifacts-golem-helm-build' not found".
+  stage-artifacts-golem-helm-build:
+    desc: "Stage artifacts for golem-helm-build container (no-op: self-contained context)"
+    cmds:
+      - cmd: 'true'
+
+  # ADDED by golem — review and customize as needed
+  build-golem-repo-health:
+    desc: "Build golem-repo-health plugin"
+    deps:
+      # NOT self-hosting: golem compiles a plugin, so only property A applies.
+      - assert-bootstrap-designated
+    cmds:
+      - task: clean-project
+        vars:
+          PROJECT_NAME: golem-repo-health
+      - cmd: |-
+          "{{.GOLEM_BOOTSTRAP}}" build plugin repo-health {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}}
+
+  # ADDED by golem — review and customize as needed
+  build-golem-setup-dev:
+    desc: "Build golem-setup-dev plugin"
+    deps:
+      # NOT self-hosting: golem compiles a plugin, so only property A applies.
+      - assert-bootstrap-designated
+    cmds:
+      - task: clean-project
+        vars:
+          PROJECT_NAME: golem-setup-dev
+      - cmd: |-
+          "{{.GOLEM_BOOTSTRAP}}" build plugin setup-dev {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}}
+
+  # ─── Agentic Workflows ─────────────────────────────────────
+  aw-compile:
+    desc: Compile agentic workflows
+    cmds:
+      - cmd: gh aw compile --approve

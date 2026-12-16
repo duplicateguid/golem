@@ -1,0 +1,34 @@
+# htmltest configuration for the docs link checker.
+#
+# htmltest runs against the BUILT Hugo output (docs/public), not raw markdown.
+# This is deliberate: anchor fragments like `deploy/#golem-deploy-images-name`
+# are generated from headings by Hugo's slugifier. Checking raw markdown would
+# mean reimplementing that slug logic — a second oracle that drifts from Hugo's.
+# Checking the rendered HTML validates each `#fragment` against the `id` Hugo
+# actually emitted, so the check and the site can never disagree.
+#
+# Build the site first (`hugo --gc --minify`), then run `htmltest` from `docs/`.
+
+DirectoryPath: "public"
+
+# Internal links, including anchor fragments — this is the whole point.
+# CheckInternalHash makes a link to `../deploy/#foo` fail when `#foo` is not a
+# heading id in the target page, which plain file-existence checking misses.
+CheckInternal: true
+CheckInternalHash: true
+
+# External links are NOT checked. Rationale (external-link policy):
+# checking them makes every docs PR depend on third-party host availability, a
+# flakiness source that produces red builds for reasons unrelated to the change.
+# Internal-only is the defensible default. If external checking is ever enabled,
+# it needs retry + an allowlist for known-flaky/auth-gated hosts; do not turn it
+# on without that, or the gate becomes noise and gets ignored or disabled.
+CheckExternal: false
+
+# mailto:/tel: links carry no target to resolve; skip them rather than warn.
+CheckMailto: false
+CheckTel: false
+
+# Hugo emits pretty URLs (directory/index.html) without a trailing slash in some
+# in-page links; treat `foo` and `foo/` as equivalent rather than flagging them.
+IgnoreDirectoryMissingTrailingSlash: true

@@ -1,0 +1,434 @@
+version: "3"
+
+# Go build module - generic Go project build, test, and install operations
+# Handles both local development and CI containerized builds
+#
+# Required vars (pass when calling tasks):
+#   GO_PROJECT_DIR  - Path to Go project directory
+#   GO_BINARY_NAME  - Output binary name
+#
+# Optional vars:
+#   GO_ARTIFACT_DIR  - Artifact output directory (default: {{GO_PROJECT_DIR}}/artifacts)
+#   GO_BUILD_IMAGE   - Docker image for CI builds (defined in the root taskfile.yml,
+#                      read from the pin in .github/go-build-image/Dockerfile)
+#   GO_INSTALL_DIR   - Local install directory
+#   GO_INSTALL_NAME  - Installed binary name (default: GO_BINARY_NAME, e.g. "gol-dev" to avoid conflicts)
+#   GO_MODULE_NAME   - Module name for ldflags (auto-detected from go.mod)
+
+vars:
+  # Install directory for local installs (default: /usr/local/bin on Linux, ~/bin elsewhere).
+  # Can be overridden per-task by passing GO_INSTALL_DIR.
+  GO_INSTALL_DIR:
+    sh: |
+      if [ -n "{{.GO_INSTALL_DIR}}" ]; then
+        echo "{{.GO_INSTALL_DIR}}"
+      elif [ "$(uname)" = "Linux" ]; then
+        echo "/usr/local/bin"
+      else
+        echo "$HOME/bin"
+      fi
+
+tasks:
+  ci:
+    internal: true
+    desc: CI pipeline - clean, deps, build, test
+    requires:
+      vars: [GO_PROJECT_DIR, GO_BINARY_NAME]
+    vars:
+      GO_ARTIFACT_DIR: '{{.GO_ARTIFACT_DIR | default (printf "%s/artifacts" .GO_PROJECT_DIR)}}'
+    cmds:
+      - task: clean
+        vars:
+          GO_PROJECT_DIR: "{{.GO_PROJECT_DIR}}"
+          GO_BINARY_NAME: "{{.GO_BINARY_NAME}}"
+          GO_ARTIFACT_DIR: "{{.GO_ARTIFACT_DIR}}"
+      - task: deps
+        vars:
+          GO_PROJECT_DIR: "{{.GO_PROJECT_DIR}}"
+          GO_BINARY_NAME: "{{.GO_BINARY_NAME}}"
+          GO_ARTIFACT_DIR: "{{.GO_ARTIFACT_DIR}}"
+      - task: build
+        vars:
+          GO_PROJECT_DIR: "{{.GO_PROJECT_DIR}}"
+          GO_BINARY_NAME: "{{.GO_BINARY_NAME}}"
+          GO_ARTIFACT_DIR: "{{.GO_ARTIFACT_DIR}}"
+
+  build:
+    internal: true
+    desc: Build the Go binary (includes test by default)
+    requires:
+      vars: [GO_PROJECT_DIR, GO_BINARY_NAME]
+    vars:
+      GO_ARTIFACT_DIR: '{{.GO_ARTIFACT_DIR | default (printf "%s/artifacts" .GO_PROJECT_DIR)}}'
+    dir: "{{.GO_PROJECT_DIR}}"
+    deps:
+      - task: build-linux-amd64
+        vars:
+          GO_PROJECT_DIR: "{{.GO_PROJECT_DIR}}"
+          GO_BINARY_NAME: "{{.GO_BINARY_NAME}}"
+          GO_ARTIFACT_DIR: "{{.GO_ARTIFACT_DIR}}"
+      - task: build-windows-amd64
+        vars:
+          GO_PROJECT_DIR: "{{.GO_PROJECT_DIR}}"
+          GO_BINARY_NAME: "{{.GO_BINARY_NAME}}"
+          GO_ARTIFACT_DIR: "{{.GO_ARTIFACT_DIR}}"
+    cmds:
+      - task: test
+        vars:
+          GO_PROJECT_DIR: "{{.GO_PROJECT_DIR}}"
+          GO_BINARY_NAME: "{{.GO_BINARY_NAME}}"
+
+  build-linux-amd64:
+    internal: true
+    desc: Build static Linux AMD64 binary (supports local and containerized builds)
+    requires:
+      vars: [GO_PROJECT_DIR, GO_BINARY_NAME]
+    dir: "{{.GO_PROJECT_DIR}}"
+    vars:
+      GO_ARTIFACT_DIR: '{{.GO_ARTIFACT_DIR | default (printf "%s/artifacts" .GO_PROJECT_DIR)}}'
+      GO_MODULE_NAME:
+        sh: |
+          if [ -f "{{.GO_PROJECT_DIR}}/go.mod" ]; then
+            head -1 "{{.GO_PROJECT_DIR}}/go.mod" | awk '{print $2}'
+          else
+            echo "{{.GO_BINARY_NAME}}"
+          fi
+      GO_LDFLAGS: "-X {{.GO_MODULE_NAME}}/cmd.Version={{.SEMVER}} -X {{.GO_MODULE_NAME}}/cmd.GitCommit={{.GIT_COMMIT}} -X {{.GO_MODULE_NAME}}/cmd.BuildDate={{.BUILD_DATE}}"
+      COMMAND:
+        sh: |
+          if [ "{{.SKIP_TESTS}}" = "true" ]; then
+            echo "build"
+          else
+            echo "test"
+          fi
+    cmds:
+      - cmd: |
+          set -e
+          echo "Building {{.GO_BINARY_NAME}} for Linux AMD64 (static binary)..."
+          if [ "{{.IS_CI}}" = "true" ]; then
+            docker run --rm --pull {{.GO_BUILD_PULL}} \
+              --mount "type=bind,src=$(pwd),dst=/app" \
+              {{.GO_BUILD_IMAGE}} -ldflags "{{.GO_LDFLAGS}}" {{.COMMAND}}
+          else
+            CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags "{{.GO_LDFLAGS}}" -o artifacts/{{.GO_BINARY_NAME}}
+          fi
+          echo "Build complete: {{.GO_PROJECT_DIR}}/artifacts/{{.GO_BINARY_NAME}}"
+        silent: true
+
+  build-windows-amd64:
+    internal: true
+    desc: Build static Windows AMD64 binary (cross-compiled from Linux)
+    requires:
+      vars: [GO_PROJECT_DIR, GO_BINARY_NAME]
+    dir: "{{.GO_PROJECT_DIR}}"
+    vars:
+      GO_ARTIFACT_DIR: '{{.GO_ARTIFACT_DIR | default (printf "%s/artifacts" .GO_PROJECT_DIR)}}'
+      GO_MODULE_NAME:
+        sh: |
+          if [ -f "{{.GO_PROJECT_DIR}}/go.mod" ]; then
+            head -1 "{{.GO_PROJECT_DIR}}/go.mod" | awk '{print $2}'
+          else
+            echo "{{.GO_BINARY_NAME}}"
+          fi
+      GO_LDFLAGS: "-X {{.GO_MODULE_NAME}}/cmd.Version={{.SEMVER}} -X {{.GO_MODULE_NAME}}/cmd.GitCommit={{.GIT_COMMIT}} -X {{.GO_MODULE_NAME}}/cmd.BuildDate={{.BUILD_DATE}}"
+    cmds:
+      - cmd: |
+          set -e
+          echo "Building {{.GO_BINARY_NAME}}.exe for Windows AMD64 (cross-compiled)..."
+          if [ "{{.IS_CI}}" = "true" ]; then
+            docker run --rm --pull {{.GO_BUILD_PULL}} \
+              -e GOOS=windows -e GOARCH=amd64 -e CGO_ENABLED=0 \
+              --mount "type=bind,src=$(pwd),dst=/app" \
+              {{.GO_BUILD_IMAGE}} -ldflags "{{.GO_LDFLAGS}}" build
+          else
+            CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags "{{.GO_LDFLAGS}}" -o artifacts/{{.GO_BINARY_NAME}}.exe
+          fi
+          echo "Build complete: {{.GO_PROJECT_DIR}}/artifacts/{{.GO_BINARY_NAME}}.exe"
+        silent: true
+
+  build-cover:
+    desc: Build coverage-instrumented Linux AMD64 binary (for integration test coverage)
+    requires:
+      vars: [GO_PROJECT_DIR, GO_BINARY_NAME]
+    dir: "{{.GO_PROJECT_DIR}}"
+    # Stamped with the same ldflags as `build`: CI's integration tests run this
+    # binary, and an unstamped one reports "dev", which no release can print
+    # and which `gol update` refuses to update from — so the tests that pin
+    # `gol version` and the update refusals would test nothing real.
+    vars:
+      GO_MODULE_NAME:
+        sh: |
+          if [ -f "{{.GO_PROJECT_DIR}}/go.mod" ]; then
+            head -1 "{{.GO_PROJECT_DIR}}/go.mod" | awk '{print $2}'
+          else
+            echo "{{.GO_BINARY_NAME}}"
+          fi
+      GO_LDFLAGS: "-X {{.GO_MODULE_NAME}}/cmd.Version={{.SEMVER}} -X {{.GO_MODULE_NAME}}/cmd.GitCommit={{.GIT_COMMIT}} -X {{.GO_MODULE_NAME}}/cmd.BuildDate={{.BUILD_DATE}}"
+    cmds:
+      - cmd: |
+          set -e
+          echo "Building coverage-instrumented {{.GO_BINARY_NAME}} for Linux AMD64..."
+          if [ "{{.IS_CI}}" = "true" ]; then
+            docker run --rm --pull {{.GO_BUILD_PULL}} \
+              --user $(id -u):$(id -g) \
+              -e HOME=/tmp \
+              --mount "type=bind,src=$(pwd),dst=/app" \
+              --entrypoint go \
+              {{.GO_BUILD_IMAGE}} \
+              build -cover -covermode=atomic -ldflags "{{.GO_LDFLAGS}}" -o artifacts/{{.GO_BINARY_NAME}}-cov ./
+          else
+            CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
+              -cover -covermode=atomic -ldflags "{{.GO_LDFLAGS}}" \
+              -o artifacts/{{.GO_BINARY_NAME}}-cov ./
+          fi
+          echo "Build complete: {{.GO_PROJECT_DIR}}/artifacts/{{.GO_BINARY_NAME}}-cov"
+        silent: true
+
+  test:
+    internal: true
+    desc: Run Go tests
+    requires:
+      vars: [GO_PROJECT_DIR]
+    dir: "{{.GO_PROJECT_DIR}}"
+    cmds:
+      - cmd: |
+          if [ "{{.IS_CI}}" = "true" ] || [ "{{.SKIP_TESTS}}" = "true" ]; then
+            echo "Skipping tests (IS_CI={{.IS_CI}}, SKIP_TESTS={{.SKIP_TESTS}})"
+            exit 0
+          fi
+          echo "Running tests..."
+          go test -v ./...
+        silent: true
+
+  clean:
+    internal: true
+    desc: Clean build artifacts
+    requires:
+      vars: [GO_PROJECT_DIR]
+    vars:
+      GO_ARTIFACT_DIR: '{{.GO_ARTIFACT_DIR | default (printf "%s/artifacts" .GO_PROJECT_DIR)}}'
+    cmds:
+      - cmd: |
+          echo "Cleaning build artifacts..."
+          {{.SUDO}} rm -rf {{.GO_PROJECT_DIR}}/artifacts/test-results
+          mkdir -p {{.GO_PROJECT_DIR}}/artifacts/test-results
+          {{.SUDO}} chmod -R 777 {{.GO_PROJECT_DIR}}/artifacts 2>/dev/null || true
+          echo "Clean complete"
+        silent: true
+
+  deps:
+    internal: true
+    desc: Download and tidy dependencies
+    requires:
+      vars: [GO_PROJECT_DIR]
+    deps:
+      - task: fmt
+        vars:
+          GO_PROJECT_DIR: "{{.GO_PROJECT_DIR}}"
+      - task: vet
+        vars:
+          GO_PROJECT_DIR: "{{.GO_PROJECT_DIR}}"
+    dir: "{{.GO_PROJECT_DIR}}"
+    cmds:
+      - cmd: |
+          if [ "{{.IS_CI}}" = "true" ]; then
+            echo "Skipping dependency download in CI environment"
+            exit 0
+          fi
+          echo "Downloading dependencies..."
+          go mod download
+          go mod tidy
+        silent: true
+
+  fmt:
+    internal: true
+    desc: Format code with go fmt
+    requires:
+      vars: [GO_PROJECT_DIR]
+    dir: "{{.GO_PROJECT_DIR}}"
+    cmds:
+      - cmd: |
+          if [ "{{.IS_CI}}" = "true" ]; then
+            echo "Skipping code formatting in CI environment"
+            exit 0
+          fi
+          echo "Formatting code..."
+          go fmt ./...
+        silent: true
+
+  vet:
+    internal: true
+    desc: Run go vet for static analysis
+    requires:
+      vars: [GO_PROJECT_DIR]
+    dir: "{{.GO_PROJECT_DIR}}"
+    cmds:
+      - cmd: |
+          if [ "{{.IS_CI}}" = "true" ]; then
+            echo "Skipping go vet in CI environment"
+            exit 0
+          fi
+          echo "Running go vet..."
+          go vet ./...
+        silent: true
+
+  install:
+    internal: true
+    desc: Install binary to local system with shell completion
+    requires:
+      vars: [GO_BINARY_NAME, GO_ARTIFACT_DIR]
+    vars:
+      GO_INSTALL_NAME: "{{.GO_INSTALL_NAME | default .GO_BINARY_NAME}}"
+      BASHRC_FILE: "~/.bashrc"
+      # Detect where the binary is currently installed so that `task dev`
+      # and `gol update` always target the same directory.
+      _RESOLVED_INSTALL_DIR:
+        sh: |
+          EXISTING="$(command -v "{{.GO_INSTALL_NAME | default .GO_BINARY_NAME}}" 2>/dev/null || true)"
+          if [ -n "$EXISTING" ] && [ -e "$EXISTING" ] && printf '%s\n' "$EXISTING" | grep -q '/'; then
+            RESOLVED="$(readlink -f "$EXISTING" 2>/dev/null || echo "$EXISTING")"
+            dirname "$RESOLVED"
+          else
+            echo "{{.GO_INSTALL_DIR}}"
+          fi
+    cmds:
+      - cmd: |
+          if [ "{{.IS_CI}}" = "true" ]; then
+            echo "Skipping installation in CI environment"
+            exit 0
+          fi
+
+          INSTALL_DIR="{{._RESOLVED_INSTALL_DIR}}"
+
+          # Use sudo for system directories on Linux
+          INSTALL_SUDO=""
+          case "$INSTALL_DIR" in
+            /usr/*|/opt/*) [ "$(uname)" = "Linux" ] && INSTALL_SUDO="sudo";;
+          esac
+
+          echo "Installing {{.GO_BINARY_NAME}} as {{.GO_INSTALL_NAME}} to $INSTALL_DIR..."
+          $INSTALL_SUDO mkdir -p "$INSTALL_DIR"
+          $INSTALL_SUDO cp "{{.GO_ARTIFACT_DIR}}/{{.GO_BINARY_NAME}}" "$INSTALL_DIR/{{.GO_INSTALL_NAME}}"
+          $INSTALL_SUDO chmod +x "$INSTALL_DIR/{{.GO_INSTALL_NAME}}"
+          echo "Binary installed to $INSTALL_DIR/{{.GO_INSTALL_NAME}}"
+
+          # The binary says where its completion file belongs (the
+          # completion-file setting). It is asked and run as the invoking user,
+          # whose configuration that is.
+          BIN="$INSTALL_DIR/{{.GO_INSTALL_NAME}}"
+          if COMPLETION_FILE="$("$BIN" completion bash --print-path)" && [ -n "$COMPLETION_FILE" ]; then
+            # An install under another name (gol-dev) gets a sibling file
+            # rather than overwriting the released one.
+            if [ "{{.GO_INSTALL_NAME}}" != "{{.GO_BINARY_NAME}}" ]; then
+              COMPLETION_FILE="$(dirname "$COMPLETION_FILE")/{{.GO_INSTALL_NAME}}.completion"
+            fi
+            echo "Generating bash completion file..."
+            if mkdir -p "$(dirname "$COMPLETION_FILE")" && "$BIN" completion bash > "$COMPLETION_FILE"; then
+              echo "Completion file generated at $COMPLETION_FILE"
+
+              # Add or update sourcing in .bashrc
+              if [ -f {{.BASHRC_FILE}} ]; then
+                # The line may name the file through ~ or $HOME.
+                SHORT="${COMPLETION_FILE#"$HOME"/}"
+                if grep -qF -e "$COMPLETION_FILE" {{.BASHRC_FILE}} ||
+                  { [ "$SHORT" != "$COMPLETION_FILE" ] &&
+                    grep -qF -e "~/$SHORT" -e "\$HOME/$SHORT" -e "\${HOME}/$SHORT" {{.BASHRC_FILE}}; }; then
+                  echo "Completion already sourced in {{.BASHRC_FILE}}"
+                else
+                  # Drop lines naming another location before adding this one.
+                  sed -i '/{{.GO_INSTALL_NAME}}\.completion/d' {{.BASHRC_FILE}}
+                  sed -i '/# Source {{.GO_INSTALL_NAME}} bash completion/d' {{.BASHRC_FILE}}
+                  echo "" >> {{.BASHRC_FILE}}
+                  echo "# Source {{.GO_INSTALL_NAME}} bash completion" >> {{.BASHRC_FILE}}
+                  echo "[ -f \"$COMPLETION_FILE\" ] && source \"$COMPLETION_FILE\"" >> {{.BASHRC_FILE}}
+                  echo "Added completion sourcing to {{.BASHRC_FILE}}"
+                fi
+              fi
+            else
+              echo "warning: could not write $COMPLETION_FILE; shell completion was not updated" >&2
+            fi
+          else
+            echo "Binary does not report a completion file, skipping..."
+          fi
+
+          echo "Installation complete! Run 'source {{.BASHRC_FILE}}' or restart your shell."
+        silent: true
+
+  uninstall:
+    internal: true
+    desc: Uninstall binary and shell completion from local system
+    requires:
+      vars: [GO_BINARY_NAME]
+    vars:
+      GO_INSTALL_NAME: "{{.GO_INSTALL_NAME | default .GO_BINARY_NAME}}"
+      BASHRC_FILE: "~/.bashrc"
+      _RESOLVED_INSTALL_DIR:
+        sh: |
+          EXISTING="$(command -v "{{.GO_INSTALL_NAME | default .GO_BINARY_NAME}}" 2>/dev/null || true)"
+          if [ -n "$EXISTING" ] && [ -e "$EXISTING" ] && printf '%s\n' "$EXISTING" | grep -q '/'; then
+            RESOLVED="$(readlink -f "$EXISTING" 2>/dev/null || echo "$EXISTING")"
+            dirname "$RESOLVED"
+          else
+            echo "{{.GO_INSTALL_DIR}}"
+          fi
+    cmds:
+      - cmd: |
+          if [ "{{.IS_CI}}" = "true" ]; then
+            echo "Skipping uninstallation in CI environment"
+            exit 0
+          fi
+
+          INSTALL_DIR="{{._RESOLVED_INSTALL_DIR}}"
+
+          # Use sudo for system directories on Linux
+          INSTALL_SUDO=""
+          case "$INSTALL_DIR" in
+            /usr/*|/opt/*) [ "$(uname)" = "Linux" ] && INSTALL_SUDO="sudo";;
+          esac
+
+          # Ask where the completion file is while the binary is still there.
+          CONFIGURED="$("$INSTALL_DIR/{{.GO_INSTALL_NAME}}" completion bash --print-path 2>/dev/null)" || CONFIGURED=""
+          if [ -n "$CONFIGURED" ] && [ "{{.GO_INSTALL_NAME}}" != "{{.GO_BINARY_NAME}}" ]; then
+            CONFIGURED="$(dirname "$CONFIGURED")/{{.GO_INSTALL_NAME}}.completion"
+          fi
+
+          echo "Removing {{.GO_INSTALL_NAME}} from $INSTALL_DIR..."
+          $INSTALL_SUDO rm -f "$INSTALL_DIR/{{.GO_INSTALL_NAME}}"
+          echo "Binary removed"
+
+          # Remove the generated completion file. A file that is not this
+          # program's completion script is left alone.
+          if [ -n "$CONFIGURED" ] && [ -f "$CONFIGURED" ] && grep -qE "^# bash completion V2 for {{.GO_BINARY_NAME}}( |\$)" "$CONFIGURED"; then
+            rm -f "$CONFIGURED"
+            echo "Removed completion file $CONFIGURED"
+          fi
+
+          # Remove sourcing from .bashrc
+          if [ -f {{.BASHRC_FILE}} ]; then
+            if grep -q "{{.GO_INSTALL_NAME}}.completion" {{.BASHRC_FILE}}; then
+              sed -i '/# Source {{.GO_INSTALL_NAME}} bash completion/d' {{.BASHRC_FILE}}
+              sed -i '/{{.GO_INSTALL_NAME}}.completion/d' {{.BASHRC_FILE}}
+              echo "Removed completion sourcing from {{.BASHRC_FILE}}"
+            fi
+            # A configured file may be named anything; drop the lines that
+            # name it, through ~ or $HOME too.
+            if [ -n "$CONFIGURED" ]; then
+              SHORT="${CONFIGURED#"$HOME"/}"
+              set -- -e "$CONFIGURED"
+              if [ "$SHORT" != "$CONFIGURED" ]; then
+                set -- "$@" -e "~/$SHORT" -e "\$HOME/$SHORT" -e "\${HOME}/$SHORT"
+              fi
+              if grep -qF "$@" {{.BASHRC_FILE}}; then
+                sed -i '/# Source {{.GO_INSTALL_NAME}} bash completion/d' {{.BASHRC_FILE}}
+                REST="$(mktemp)"
+                # Status 1 means no line is left, which is not a failure.
+                grep -vF "$@" {{.BASHRC_FILE}} > "$REST" || [ $? -eq 1 ]
+                cat "$REST" > {{.BASHRC_FILE}}
+                rm -f "$REST"
+                echo "Removed completion sourcing from {{.BASHRC_FILE}}"
+              fi
+            fi
+          fi
+
+          echo "Uninstallation complete"
+        silent: true

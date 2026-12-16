@@ -1,0 +1,48 @@
+---
+name: fake-chart3
+version: 1.0.0
+apiVersion: v2
+appVersion: 1.0.0
+maintainers:
+- name: Some Team
+  email: someteam@example.com
+description: Does nothing
+# ruleid: missing-common-dependency-in-helm-v3-chart
+dependencies:
+- name: some-other-dependency
+  version: 1.2.3
+  repository: https://some-helm-repo/helm/
+---
+name: fake-ok-chart
+version: 1.0.0
+apiVersion: v2
+appVersion: 1.0.0
+maintainers:
+  - name: Some Team
+    email: someteam@example.com
+description: Does nothing
+# ok: missing-common-dependency-in-helm-v3-chart
+dependencies:
+  - name: some-other-dependency
+    version: 1.2.3
+    repository: https://some-helm-repo/helm/
+  - name: helm-common
+    version: 2.0.3
+    repository: https://some-helm-repo/helm/
+  - name: some-other-dependency2
+    version: 2.3.4
+    repository: https://some-helm-repo/helm/
+---
+name: fake-ok-chart2
+version: 1.0.0
+apiVersion: v2
+appVersion: 1.0.0
+maintainers:
+- name: Some team
+  email: team@example.com
+description: yolo
+# ok: missing-common-dependency-in-helm-v3-chart
+dependencies:
+- name: helm-common
+  repository: https://some-helm-repo/helm
+  version: 2.0.3

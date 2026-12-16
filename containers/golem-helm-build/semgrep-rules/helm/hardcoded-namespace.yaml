@@ -1,0 +1,25 @@
+rules:
+  - id: hardcoded-namespace
+    languages:
+      - generic
+    severity: ERROR
+    message: |
+      Avoid hardcoding namespace values. Either use `{{ .Values.global.namespace }}`, 
+      or if targeting a different specific namespace, declare a variable in your values.yaml and use that instead.
+      e.g. `{{ .Values.namespace }}`
+    patterns:
+      - pattern-regex: '^\s*namespace:\s*[^\{][^\}]*$'
+      - pattern-not-regex: 'namespace: \{\{\s*\$?\.Values\..+\}\}'
+    metadata:
+      technology:
+        - helm
+      category:
+        - Golem Conventions
+    paths:
+      include:
+        - "**/*.yaml"
+        - "**/*.tpl"
+      exclude:
+        - "**/templates/NOTES.txt"
+        - "**/values*.yaml"
+        - "**/Chart.yaml"

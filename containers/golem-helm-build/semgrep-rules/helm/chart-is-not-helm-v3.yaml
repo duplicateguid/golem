@@ -1,0 +1,22 @@
+rules:
+  - id: chart-is-not-helm-v3
+    metadata:
+      technology:
+        - helm
+      category:
+        - Golem Conventions
+        - Helm Best Practices
+    languages:
+      - yaml
+    message: |
+      This chart is not using the Helm v3 specification. Helm v2 has been deprecated. Helm v3 is the supported specification 
+      and it is highly recommended to migrate your charts to Helm v3.
+    patterns:
+      - pattern: |
+          apiVersion: v1
+      - pattern-not: |
+          apiVersion: v2
+    severity: WARNING
+    paths:
+      include:
+        - "**/Chart.yaml"

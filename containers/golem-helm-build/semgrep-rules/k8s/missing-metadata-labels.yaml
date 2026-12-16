@@ -1,0 +1,36 @@
+rules:
+  - id: missing-metadata-labels
+    metadata:
+      technology:
+        - kubernetes
+      category:
+        - Golem Conventions
+    languages:
+      - yaml
+    message: "Missing required 'labels' section in metadata. All resources must have metadata labels."
+    patterns:
+      - pattern: |
+          kind: $KIND
+          ...
+          metadata:
+            ...
+      - pattern-not: |
+          kind: $KIND
+          ...
+          metadata:
+            ...
+            labels:
+              ...
+      - pattern-not: |
+          kind: CustomResourceDefinition
+          ...
+      - pattern-not: |
+          kind: "CustomResourceDefinition"
+          ...
+    severity: ERROR
+    paths:
+      include:
+        - "**/*.yaml"
+        
+      exclude:
+        - "**/templates/NOTES.txt"

@@ -1,0 +1,99 @@
+{{- /*
+  $publishNeedsDocker is assigned from INSIDE the {{if .HasContainers}} block
+  that emits build_docker, and must never be re-derived from .HasContainers at
+  the publish_release site. That indirection is the point: the `needs:`
+  entry cannot be emitted unless the block that emits the job itself ran, so the
+  two can never disagree. Naming a job that was not emitted makes GitHub reject
+  the whole workflow; omitting it reintroduces the SBOM race.
+*/ -}}
+{{$publishNeedsDocker := "" -}}
+# golem:keep ci-schema=1 ci-ejected — you own this file; golem will not overwrite or migrate it
+name: ci (golem)
+on:
+  push:
+    branches:
+      - master
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+  pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+
+permissions:
+  contents: read
+
+jobs:
+  set_version:
+    runs-on: ubuntu-latest
+    container:
+      image: {{.RunnerImage}}:{{.MajorVersion}}-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          fetch-depth: 0
+
+      - name: Mark workspace as safe directory
+        shell: bash
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Get Version
+        uses: duplicateguid/orion-actions/actions/golem-version@{{.ReusableActionsVersion}}
+{{if .HasProjects}}
+  build_projects:
+    needs: set_version
+    uses: duplicateguid/orion-workflows/.github/workflows/golem-build-projects.yaml@{{.ReusableWorkflowsVersion}}
+    secrets: inherit
+    permissions:
+      actions: write
+      contents: read
+{{end}}{{if .HasContainers}}
+  build_docker:
+    needs:{{if .DockerNeedsProjects}} [{{if .HasProjects}}build_projects{{else}}set_version{{end}}]{{else}} set_version{{end}}
+    uses: duplicateguid/orion-workflows/.github/workflows/golem-build-docker.yaml@{{.ReusableWorkflowsVersion}}
+{{- if or .OverridePrereleaseRegistry .OverrideReleaseRegistry}}
+    with:
+{{- if .OverridePrereleaseRegistry}}
+      prerelease-registry: "{{.PrereleaseRegistry}}"
+{{- end}}
+{{- if .OverrideReleaseRegistry}}
+      release-registry: "{{.ReleaseRegistry}}"
+{{- end}}
+{{- end}}
+    secrets: inherit
+    permissions:
+      actions: write
+      contents: read
+{{$publishNeedsDocker = ", build_docker"}}{{end}}{{if .HasCharts}}
+  build_helm:
+    needs: [set_version{{if .HasProjects}}, build_projects{{end}}]
+    uses: duplicateguid/orion-workflows/.github/workflows/golem-build-helm.yaml@{{.ReusableWorkflowsVersion}}
+    secrets: inherit
+    permissions:
+      actions: write
+      contents: read
+
+  publish_helm:
+    needs: build_helm
+    if: (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop') && github.event_name == 'push'
+    uses: duplicateguid/orion-workflows/.github/workflows/golem-publish-helm.yaml@{{.ReusableWorkflowsVersion}}
+    secrets: inherit
+    permissions:
+      actions: read
+      contents: read
+{{end}}
+  publish_release:
+    # build_docker is a REQUIRED dependency, not an ordering nicety: it is the
+    # sole producer of the `sbom-images` artifact this job downloads to attach
+    # to the release. Without it the two jobs start together and the download
+    # can only race the upload.
+    needs: [{{if .HasProjects}}build_projects{{else}}set_version{{end}}{{$publishNeedsDocker}}]
+    if: github.ref == 'refs/heads/master' && github.event_name == 'push'
+    uses: duplicateguid/orion-workflows/.github/workflows/golem-publish-release.yaml@{{.ReusableWorkflowsVersion}}
+    secrets: inherit
+    permissions:
+      actions: read
+      contents: write

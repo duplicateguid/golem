@@ -1,0 +1,37 @@
+apiVersion: golem.udit.ca/v2
+name: repo-health
+version: 0.0.1
+shortDescription: "Run repository hygiene and health checks"
+longDescription: |
+    Runs a suite of repository health checks to catch common issues
+    before they reach CI. All checks are shell-based via Taskfile.
+author: golem-team
+homepage: https://github.com/duplicateguid/golem
+golemMajor: 1
+parent: validate
+examples:
+    - "gol validate repo-health"
+    - "gol validate repo-health secrets"
+    - "gol validate repo-health yaml"
+    - "gol validate repo-health large-files"
+command: ./bin/golem-repo-health
+subcommands:
+    - name: all
+      description: "Run every check with a summary"
+      default: true
+    - name: secrets
+      description: "Scan for hardcoded secrets, credentials, and private keys"
+    - name: yaml
+      description: "Validate all YAML files (via yq)"
+    - name: large-files
+      description: "Find tracked files exceeding size threshold"
+    - name: todos
+      description: "Report TODO/FIXME/HACK comments in source code"
+    - name: gitignore
+      description: "Check for common missing .gitignore patterns"
+    - name: go
+      description: "Run go vet across all modules"
+    - name: mod-tidy
+      description: "Check if go.mod files need tidying"
+    - name: docker
+      description: "Lint Dockerfiles for common issues"

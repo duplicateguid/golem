@@ -1,0 +1,23 @@
+rules:
+  - id: invalid-imagepullpolicy-template
+    metadata:
+      technology:
+        - helm
+      category:
+        - Golem Conventions
+    languages:
+      - generic
+    message: "The imagePullPolicy should use the golem.imagepullpolicy template pattern or reference a value like `.Values.images.<image>.pullPolicy`"
+    patterns:
+      - pattern-regex: 'imagePullPolicy:\s*.'
+      - pattern-not-regex: 'imagePullPolicy:\s*\{\{\s*(template\s+\"golem\.imagepullpolicy\.v1\"\s+\$|\.Values\.images\.[^}]+\.pullPolicy)\s*\}\}'
+      - pattern-not-regex: 'imagePullPolicy:\s*\{\{\s*include\s+"golem\.imagepullpolicy\.v2"\s+\(list\s+\$\s+\$\.Values\.images\.[^\)]+\)\s*\}\}'
+    severity: WARNING
+    paths:
+      include:
+        - "**/*.yaml"
+        - "**/*.tpl"
+      exclude:
+        - "**/templates/NOTES.txt"
+        - "**/values*.yaml"
+        - "**/Chart.yaml"

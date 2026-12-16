@@ -1,0 +1,5 @@
+apiVersion: v2
+name: smoke-lib
+description: Offline library chart consumed through a file:// dependency by the smoke-test fixture
+type: library
+version: 0.1.0

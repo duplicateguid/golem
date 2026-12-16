@@ -1,0 +1,5 @@
+apiVersion: v2
+name: my-chart
+version: 1.0.0
+description: A test Helm chart
+type: application

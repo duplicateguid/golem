@@ -1,0 +1,29 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: test-deployment
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    chart/name: my-chart
+    chart/version: {{ .Chart.Version }}
+spec:
+  # ruleid: missing-chart-name-in-selector
+  selector:
+    matchLabels:
+      app: my-app
+---
+# ok: missing-chart-name-in-selector
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: test-deployment
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    chart/name: my-chart
+    chart/version: {{ .Chart.Version }}
+spec:
+  revisionHistoryLimit: 1
+  selector:
+    matchLabels:
+      chart/name: my-chart

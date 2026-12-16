@@ -1,0 +1,14 @@
+version: "3"
+tasks:
+  # ─── Utility Tasks ──────────────────────────────────────────
+  # ADDED by golem — review and customize as needed
+  clean-project:
+    # Managed by golem — safe to customize if needed.
+    desc: Clean artifacts for a specific project
+    requires:
+      vars: [PROJECT_NAME]
+    cmds:
+      - cmd: |
+          rm -rf artifacts/projects/{{.PROJECT_NAME}}
+          mkdir -p artifacts/projects/{{.PROJECT_NAME}}
+        silent: true

@@ -1,0 +1,20 @@
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test-pod2
+  # ruleid: hardcoded-default-namespace
+  namespace: default
+  labels:
+    chart/name: my-chart
+    chart/version: {{ .Chart.Version }}
+---
+apiVersion: v1
+kind: Pod
+# ok: hardcoded-default-namespace
+metadata:
+  name: test-pod4
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    chart/name: my-chart
+    chart/version: {{ .Chart.Version }}

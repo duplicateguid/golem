@@ -1,0 +1,51 @@
+# Embedded severity manifest for golem-managed workspace artifacts.
+#
+# This file is compiled into the golem binary (see severity_manifest.go) and
+# classifies each managed-section change as `mandatory` or `suggested`. It is the
+# single source of truth consumed by the F5 update split:
+#
+#   * mandatory  -> silently applied verbatim by `gol update`
+#   * suggested  -> offered in the accept/decline diff TUI by `gol update`
+#
+# HOW TO ADD A CHANGE (golem developer workflow):
+#   1. Edit the template under internal/generators/templates/.
+#   2. Bump the `golem:generated <name> <version>` marker version in that template.
+#   3. Add a change entry below with a unique `id`, its `severity`, the `since`
+#      version (the release the change first shipped in), a human `reason`, and
+#      the `sections` and/or `kinds` it affects.
+#   4. Bump version.yaml for the release.
+#
+# See docs/content/docs/adrs/convention-based-workspace-generation.md and
+# docs/content/docs/development/severity-manifest.md for the full authoring guide.
+
+# schema is the manifest schema version; the loader rejects versions it does not
+# understand.
+schema: 1
+
+# default_severity is the policy for a drifting managed section that has no
+# matching change entry (see severity_manifest.go). It is `suggested` so that
+# unclassified drift is surfaced for review in the accept/decline TUI rather than
+# silently overwritten.
+default_severity: suggested
+
+# changes lists every classified template change. Each entry applies to the
+# managed sections named in `sections` and/or the RenderedFile kinds named in
+# `kinds`, for any file stamped at a version older than `since`.
+changes:
+  - id: set-version-image-bump
+    severity: mandatory
+    since: 1.0.0
+    reason: "Fix: the invocation image reference must track the registry layout; stale references break `gol build`."
+    sections:
+      - set-version
+    kinds:
+      - workflow
+
+  - id: ci-timeout-minutes
+    severity: suggested
+    since: 1.0.0
+    reason: "Best practice: add timeout-minutes to CI jobs to prevent runaway builds."
+    sections:
+      - ci.yaml
+    kinds:
+      - workflow

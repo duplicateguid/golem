@@ -1,0 +1,24 @@
+rules:
+  - id: missing-dependencies-in-helm-v3-chart
+    metadata:
+      technology:
+        - helm
+      category:
+        - Golem Conventions
+    languages:
+      - yaml
+    message: |
+      Helm v3 (apiVersion: v2) charts should include a dependencies attribute in Chart.yaml.
+    patterns:
+      - pattern: |
+          apiVersion: v2
+          ...
+      - pattern-not: |
+          apiVersion: v2
+          ...
+          dependencies:
+            ...
+    severity: INFO
+    paths:
+      include:
+        - "**/Chart.yaml"

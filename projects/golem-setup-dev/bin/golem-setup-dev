@@ -1,0 +1,88 @@
+#!/bin/sh
+# golem-setup-dev — thin wrapper that delegates to Taskfile.
+set -e
+
+PLUGIN_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+TASKFILE="${PLUGIN_DIR}/Taskfile.yml"
+
+# Exit-code contract
+# ------------------
+#   0  every step succeeded
+#   1  a step failed
+#   2  usage error: a flag this plugin does not understand
+#   3  unknown subcommand: no such step
+#
+# These four states have to be distinguishable, because a caller that cannot
+# tell "your workstation needs work" from "you typed the command wrong" cannot
+# act on either. go-task does not preserve that distinction on its own: it
+# collapses *every* failing command to 201, discarding the command's own
+# status, and reserves 200 for "task not found". This is why `golem-setup-dev
+# doctor`'s `exit 1` on a missing required tool has never actually surfaced
+# as 1 -- go-task rewrote it to 201 on the way out.
+#
+# The 201 -> 1 and 200 -> 3 translations, and the measurement of go-task
+# behind them, come from the plugins-checks session.
+# The 2 for a bad flag is chosen to collide with neither reserved code.
+EXIT_STEP_FAILED=1
+EXIT_BAD_FLAG=2
+EXIT_UNKNOWN_SUBCOMMAND=3
+TASK_COMMAND_FAILED=201
+TASK_NOT_FOUND=200
+
+if ! command -v task >/dev/null 2>&1; then
+  echo "Error: 'task' (go-task) is required but not found on PATH." >&2
+  echo "Run: gol preflight" >&2
+  exit 1
+fi
+
+# Reject flags this plugin does not understand.
+#
+# The golem host cannot do this for us: the plugin manifest declares
+# subcommands but has no flag schema of any kind, so the host has no way to
+# know which flags any plugin accepts, and runs every plugin subcommand with
+# flag parsing disabled. Flag validation is therefore *delegated* to each
+# plugin, and this plugin did not implement it -- it forwarded extra arguments
+# to `task`, which discards them, so a typo'd flag produced a successful-looking
+# run in which the flag did nothing.
+#
+# This plugin accepts no flags of its own, so any flag is unknown. `--help` is
+# handled by the host before it reaches this script and is never seen here.
+reject_flag() {
+  echo "Error: unknown flag: $1" >&2
+  echo "gol setup-dev takes no flags. Run 'gol help setup-dev' for the available steps." >&2
+  exit "${EXIT_BAD_FLAG}"
+}
+
+# The first argument is the step to run. A flag in that position is not a step
+# name: invoked directly as `golem-setup-dev --bogus`, the flag was previously
+# consumed as the step name and handed to `task`, which exited 0 without
+# running anything. Reaching this script through golem cannot produce that
+# shape -- the host prepends the default subcommand -- but running the wrapper
+# directly can, and it is a silent success that does nothing asked for.
+CHECK="all"
+if [ $# -gt 0 ]; then
+  case "$1" in
+    --) shift ;;
+    -*) reject_flag "$1" ;;
+    *)  CHECK="$1"; shift ;;
+  esac
+fi
+
+# Any remaining flag is equally unknown.
+for arg in "$@"; do
+  case "$arg" in
+    --) break ;;
+    -*) reject_flag "$arg" ;;
+  esac
+done
+
+# Deliberately not `exec`: the exit status has to be inspected and translated,
+# which requires this shell to outlive `task`.
+status=0
+task -t "${TASKFILE}" --dir "$(pwd)" "${CHECK}" -- "$@" || status=$?
+
+case "${status}" in
+  "${TASK_COMMAND_FAILED}") exit "${EXIT_STEP_FAILED}" ;;
+  "${TASK_NOT_FOUND}")      exit "${EXIT_UNKNOWN_SUBCOMMAND}" ;;
+  *)                        exit "${status}" ;;
+esac

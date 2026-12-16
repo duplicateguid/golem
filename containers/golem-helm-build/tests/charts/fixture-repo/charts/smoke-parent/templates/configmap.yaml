@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: smoke-parent
+  labels:
+    {{- include "smoke-lib.labels" . | nindent 4 }}
+data:
+  message: {{ .Values.message | quote }}

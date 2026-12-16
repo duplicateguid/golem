@@ -1,0 +1,990 @@
+{
+  "config": {
+    "title": "Deployment Configuration",
+    "description": "Logging level and polling interval to be used for deployments.",
+    "type": "object",
+    "required": [
+      "loggerLevel",
+      "pollingInterval"
+    ],
+    "properties": {
+      "loggerLevel": {
+        "title": "Logging Level",
+        "description": "Level of logging to be used by the logging implementation on this deployment.",
+        "type": "string",
+        "enum": [
+          "info",
+          "warn",
+          "error"
+        ]
+      },
+      "browserLoggerLevel": {
+        "title": "Logging Level for Apps LoggerService",
+        "description": "Level of logging to be used by LoggerService for Apps.",
+        "type": "string",
+        "enum": [
+          "none",
+          "debug",
+          "info",
+          "warn",
+          "error"
+        ]
+      },
+      "iLoggerLoggerLevel": {
+        "title": "Logging Level for ASP.NET Core Logging",
+        "description": "Level of logging to be used by the ASP.NET Core logging implementation.",
+        "type": "string",
+        "enum": [
+          "trace",
+          "debug",
+          "information",
+          "warning",
+          "error",
+          "critical"
+        ]
+      },
+      "serilogLoggerLevel": {
+        "title": "Logging Level for dotnet/serilog",
+        "description": "Level of logging to be used by the logging implementation.",
+        "type": "string",
+        "enum": [
+          "Verbose",
+          "Debug",
+          "Information",
+          "Warning",
+          "Error",
+          "Fatal"
+        ]
+      },
+      "nlogLoggerLevel": {
+        "title": "Logger Level for dotnet/nlog",
+        "description": "Level of logging to be used by the logging implementation.",
+        "type": "string",
+        "enum": [
+          "TRACE",
+          "DEBUG",
+          "INFO",
+          "WARN",
+          "ERROR",
+          "FATAL"
+        ]
+      },
+      "pythonLoggerLevel": {
+        "title": "Logger Level for Python",
+        "description": "Level of logging to be used by the logging implementation.",
+        "type": "string",
+        "enum": [
+          "DEBUG",
+          "INFO",
+          "WARN",
+          "ERROR",
+          "CRITICAL"
+        ]
+      },
+      "signalRLoggerLevel": {
+        "title": "Logger Level for SignalR",
+        "description": "Level of logging to be used by the SignalR event hub",
+        "type": "string",
+        "enum": [
+          "trace",
+          "debug",
+          "information",
+          "warning",
+          "error",
+          "critical",
+          "none"
+        ]
+      },
+      "pollingInterval": {
+        "title": "Check every (x) seconds that pods are ready",
+        "description": "The interval to wait (in seconds) before polling this deployment.",
+        "type": "number",
+        "minimum": 1,
+        "examples": [
+          "15",
+          "30"
+        ]
+      }
+    }
+  },
+  "app": {
+    "webapps": {
+      "type": "object",
+      "required": [
+        "route",
+        "title",
+        "icon",
+        "claims",
+        "actions"
+      ],
+      "properties": {
+        "route": {
+          "type": "string"
+        },
+        "title": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "icon": {
+          "type": "string"
+        },
+        "claims": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "endpoint",
+              "claims"
+            ],
+            "properties": {
+              "name": {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "endpoint": {
+                "type": "string"
+              },
+              "claims": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "frontend": {
+      "type": "object",
+      "required": [
+        "replicas",
+        "resources",
+        "probeConfig",
+        "service",
+        "logger",
+        "config"
+      ],
+      "properties": {
+        "replicas": {
+          "$ref": "#/definitions/replicas"
+        },
+        "resources": {
+          "$ref": "#/definitions/resources"
+        },
+        "probeConfig": {
+          "$ref": "#/definitions/probeConfig"
+        },
+        "service": {},
+        "logger": {
+          "type": "object",
+          "required": [
+            "clientLevel",
+            "remoteLevel"
+          ],
+          "properties": {
+            "clientLevel": {
+              "title": "Logging Level for Apps LoggerService - Client",
+              "description": "Level of logging to be used by LoggerService for Apps. This is the level that will be logged to the browser console.",
+              "$ref": "#/definitions/config/properties/browserLoggerLevel"
+            },
+            "remoteLevel": {
+              "title": "Logging Level for Apps LoggerService - Remote",
+              "description": "Level of logging to be used by LoggerService for Apps. This is the level that will be sent to the logging container of the Apps API.",
+              "$ref": "#/definitions/config/properties/browserLoggerLevel"
+            },
+            "url": {
+              "$ref": "#/definitions/url"
+            }
+          }
+        },
+        "borderlessDialog": {
+          "type": "boolean"
+        },
+        "config": {
+          "type": "object"
+        },
+        "e2e": {
+          "type": "object",
+          "required": [
+            "storageClass",
+            "testType",
+            "enableAccessibilityChecks",
+            "username",
+            "password"
+          ],
+          "properties": {
+            "storageClass": {
+              "$ref": "#/definitions/sharedStorageClass"
+            },
+            "testType": {
+              "title": "E2E tests type",
+              "description": "Select E2E tests type",
+              "type": "string",
+              "enum": [
+                "none",
+                "workflow",
+                "helm"
+              ]
+            },
+            "enableAccessibilityChecks": {
+              "title": "Enable accessibility checks",
+              "description": "Run A11y accessibility checks",
+              "type": "boolean"
+            },
+            "username": {
+              "type": "string"
+            },
+            "password": {
+              "type": "string"
+            }
+          }
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "clientId": {
+          "type": "string"
+        },
+        "eventConfig": {
+          "type": "object",
+          "required": [
+            "eventsApiTopic",
+            "eventsApiLogLevel"
+          ],
+          "properties": {
+            "eventsApiTopic": {
+              "title": "Events API Topic",
+              "description": "The Kafka topic to which events are published",
+              "type": "string"
+            },
+            "eventsApiLogLevel": {
+              "title": "Event hub Log Level",
+              "description": "The log level for the event hub",
+              "$ref": "#/definitions/config/properties/signalRLoggerLevel"
+            }
+          }
+        },
+        "eventConfigs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/app/frontend/properties/eventConfig"
+          }
+        },
+        "interAppEvents": {
+          "type": "object",
+          "properties": {
+            "topics": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/kafkaTopic/properties/name"
+              }
+            },
+            "retryDelay": {
+              "type": "integer",
+              "title": "Retry delay",
+              "description": "Retry delay for events api connection in ms",
+              "minimum": 1
+            },
+            "logLevel": {
+              "$ref": "#/definitions/app/frontend/properties/eventConfig/properties/eventsApiLogLevel"
+            }
+          }
+        },
+        "events": {
+          "oneOf": [
+            {
+              "$ref": "#/definitions/app/frontend/properties/eventConfig"
+            },
+            {
+              "$ref": "#/definitions/app/frontend/properties/eventConfigs"
+            },
+            {
+              "$ref": "#/definitions/app/frontend/properties/interAppEvents"
+            }
+          ]
+        }
+      }
+    },
+    "backend": {
+      "type": "object",
+      "properties": {
+        "replicas": {
+          "$ref": "#/definitions/replicas"
+        },
+        "resources": {
+          "$ref": "#/definitions/resources"
+        },
+        "service": {
+          "type": "object",
+          "required": [
+            "port",
+            "containerPort"
+          ],
+          "properties": {
+            "port": {
+              "$ref": "#/definitions/portNumber"
+            },
+            "containerPort": {
+              "$ref": "#/definitions/portNumber"
+            }
+          }
+        },
+        "probeConfig": {
+          "$ref": "#/definitions/probeConfig"
+        },
+        "paths": {
+          "type": "object",
+          "required": [
+            "config"
+          ],
+          "properties": {
+            "config": {
+              "type": "string"
+            }
+          }
+        },
+        "generalLogLevel": {
+          "title": "General Log Level",
+          "description": "Logging level for general logs",
+          "deprecated": true,
+          "$ref": "#/definitions/config/properties/nlogLoggerLevel"
+        },
+        "requestLogLevel": {
+          "title": "Request Log Level",
+          "description": "Logging level for request logs",
+          "$ref": "#/definitions/config/properties/nlogLoggerLevel"
+        },
+        "allLogLevel": {
+          "title": "All Log Level",
+          "description": "Logging level for all logs",
+          "$ref": "#/definitions/config/properties/nlogLoggerLevel"
+        },
+        "golemLogLevel": {
+          "title": "Golem Log Level",
+          "description": "Logging level for logs from Golem components",
+          "$ref": "#/definitions/config/properties/nlogLoggerLevel"
+        }
+      }
+    },
+    "global": {
+      "type": "object",
+      "required": [
+        "externalDomain",
+        "namespace"
+      ],
+      "properties": {
+        "externalDomain": {
+          "type": "string"
+        },
+        "namespace": {
+          "type": "string"
+        }
+      }
+    },
+    "siteExports": {
+      "type": "object",
+      "required": [
+        "oidc"
+      ],
+      "properties": {
+        "oidc": {
+          "type": "object",
+          "required": [
+            "clients"
+          ],
+          "properties": {
+            "clients": {
+              "type": "object",
+              "required": [
+                "4sapp"
+              ],
+              "properties": {
+                "4sapp": {
+                  "type": "object",
+                  "required": [
+                    "redirectUris",
+                    "logoutRedirectUris",
+                    "scopes"
+                  ],
+                  "properties": {
+                    "redirectUris": {
+                      "type": "object"
+                    },
+                    "logoutRedirectUris": {
+                      "type": "object"
+                    },
+                    "scopes": {
+                      "type": "array"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "replicas": {
+    "title": "Number of running instances of this component",
+    "description": "Number of running instances of this component",
+    "type": "number",
+    "minimum": 0
+  },
+  "resources": {
+    "title": "Cluster Resource Configuration",
+    "description": "Resource requests and limits to be used for scheduling pods on the cluster",
+    "type": "object",
+    "required": [
+      "requests"
+    ],
+    "properties": {
+      "limits": {
+        "title": "Resource Limits",
+        "description": "Maximum resources allowed to be consumed",
+        "type": "object",
+        "properties": {
+          "cpu": {
+            "title": "CPU Maximum Limit",
+            "description": "Maximum allocatable CPU for the pod",
+            "type": "number",
+            "minimum": 0.001,
+            "examples": [
+              "0.001",
+              "2"
+            ]
+          },
+          "memory": {
+            "title": "Memory Maximum Limit",
+            "description": "Maximum allocatable memory for the pod",
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d+)?[T|G|M|K]i?$",
+            "examples": [
+              "1G",
+              "256M"
+            ]
+          }
+        }
+      },
+      "requests": {
+        "title": "Resource Requests",
+        "description": "Minimum amount of resources required to schedule the pod",
+        "type": "object",
+        "required": [
+          "cpu",
+          "memory"
+        ],
+        "properties": {
+          "cpu": {
+            "title": "CPU Minimum Limit",
+            "description": "Minimum CPU required to schedule the pod",
+            "type": "number",
+            "minimum": 0.001,
+            "examples": [
+              "0.001",
+              "2"
+            ]
+          },
+          "memory": {
+            "title": "Memory Minimum Limit",
+            "description": "Minimum Memory required to schedule the pod",
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d+)?[T|G|M|K]i?$",
+            "examples": [
+              "1G",
+              "256M"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "jvm": {
+    "title": "Common JVM parameters",
+    "description": "Common JVM parameters used when Java process gets created. maxHeapSize+maxMetaspaceSize+reservedCodeCacheSize+compressedClassSpaceSize must be less then Values.resources.limits.memory",
+    "type": "object",
+    "required": [
+      "maxHeapSize"
+    ],
+    "properties": {
+      "initialHeapSize": {
+        "title": "Initial heap size",
+        "description": "Initial heap size. This value must be either 0, or a multiple of 1024",
+        "type": "string",
+        "pattern": "^\\d+(?:k|m|g)$"
+      },
+      "maxHeapSize": {
+        "title": "Maximum heap size",
+        "description": "Maximum heap size. This value must be either 0, or a multiple of 1024. Unlimited if not specified",
+        "type": "string",
+        "pattern": "^\\d+(?:k|m|g)$"
+      },
+      "maxMetaspaceSize": {
+        "title": "Maximum Metaspace size",
+        "description": "Maximum Metaspace size. Unlimited if not specified",
+        "type": "string",
+        "pattern": "^\\d+(?:k|m|g)$"
+      },
+      "reservedCodeCacheSize": {
+        "title": "Maximum Code Cache size",
+        "description": "Maximum Code Cache size. Default is 240M",
+        "type": "string",
+        "pattern": "^\\d+(?:k|m|g)$"
+      },
+      "compressedClassSpaceSize": {
+        "title": "Maximum Compressed Class Cache size",
+        "description": "Maximum Compressed Class Cache size. Default is 1G",
+        "type": "string",
+        "pattern": "^\\d+(?:k|m|g)$"
+      }
+    }
+  },
+  "cassandra": {
+    "title": "Cassandra Consistency Configuration",
+    "description": "Cassandra read, write, and serial write consistency settings",
+    "type": "object",
+    "required": [
+      "readConsistencyLevel",
+      "writeConsistencyLevel",
+      "serialWriteConsistencyLevel"
+    ],
+    "properties": {
+      "readConsistencyLevel": {
+        "title": "Read Consistency Level",
+        "description": "Cassandra consistency level for reading",
+        "type": "string",
+        "enum": [
+          "ALL",
+          "EACH_QUORUM",
+          "QUORUM",
+          "LOCAL_QUORUM",
+          "ONE",
+          "TWO",
+          "THREE",
+          "LOCAL_ONE",
+          "ANY"
+        ]
+      },
+      "writeConsistencyLevel": {
+        "title": "Write Consistency Level",
+        "description": "Cassandra consistency level for writing",
+        "type": "string",
+        "enum": [
+          "ALL",
+          "EACH_QUORUM",
+          "QUORUM",
+          "LOCAL_QUORUM",
+          "ONE",
+          "TWO",
+          "THREE",
+          "LOCAL_ONE",
+          "ANY"
+        ]
+      },
+      "serialWriteConsistencyLevel": {
+        "title": "Serial Write Consistency Level",
+        "description": "Cassandra consistency level for serial writes",
+        "type": "string",
+        "enum": [
+          "SERIAL",
+          "LOCAL_SERIAL"
+        ]
+      }
+    }
+  },
+  "portNumber": {
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 65535
+  },
+  "url": {
+    "type": "string",
+    "pattern": "\\w+:(\\/?\\/?)[^\\s]+"
+  },
+  "ipV4": {
+    "type": "string",
+    "pattern": "^(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$"
+  },
+  "sharedStorageClass": {
+    "title": "Shared storage classes",
+    "description": "Allowed types of shared storage for Kubernetes components",
+    "type": "string",
+    "enum": [
+      "default",
+      "high",
+      "low",
+      "golem-default",
+      "golem-high",
+      "golem-low",
+      "Volatile",
+      "local"
+    ]
+  },
+  "volumeCapacity": {
+    "title": "Volume capacity",
+    "description": "Valid formatting for volume capacity",
+    "type": "string",
+    "pattern": "\\d+[T|t|G|g|M|m|K|k]i?$",
+    "examples": [
+      "1Gi",
+      "256Mi"
+    ]
+  },
+  "probeConfig": {
+    "title": "Liveness and readiness probe configuration",
+    "description": "Default liveness and readiness probe settings",
+    "type": "object",
+    "properties": {
+      "initialDelaySeconds": {
+        "title": "Initial Delay Seconds",
+        "description": "Number of seconds after the container has started before liveness or readiness probes are initiated.",
+        "type": "integer"
+      },
+      "periodSeconds": {
+        "title": "Period Seconds",
+        "description": "How often (in seconds) to perform the probe.",
+        "type": "integer",
+        "minimum": 1
+      },
+      "timeoutSeconds": {
+        "title": "Timeout Seconds",
+        "description": "Number of seconds after which the probe times out",
+        "type": "integer",
+        "minimum": 1
+      },
+      "successThreshold": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "failureThreshold": {
+        "title": "Failure Threshold",
+        "description": "When a Pod starts and the probe fails, Kubernetes will try failureThreshold times before giving up. Giving up in case of liveness probe means restarting the Pod. In case of readiness probe the Pod will be marked Unready.",
+        "type": "integer",
+        "minimum": 1
+      }
+    }
+  },
+  "health": {
+    "title": "Liveness and readiness probe port",
+    "description": "Ports needed for tcp liveness and readiness probes",
+    "type": "object",
+    "properties": {
+      "internalPort": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 65535
+      },
+      "externalPort": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 65535
+      }
+    }
+  },
+  "global": {
+    "type": "object",
+    "required": [
+      "registry",
+      "namespace",
+      "ucmapi",
+      "oidc"
+    ],
+    "properties": {
+      "registry": {
+        "type": "string"
+      },
+      "namespace": {
+        "title": "Kubernetes Namespace",
+        "description": "Kubernetes Namespace",
+        "type": "string"
+      },
+      "ucmapi": {
+        "type": "object",
+        "required": [
+          "hostname"
+        ],
+        "properties": {
+          "hostname": {
+            "title": "UCM Hostname",
+            "description": "The UCM Endpoint URI",
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "hidden": {
+    "global": {
+      "type": "object",
+      "properties": {
+        "namespace": {
+          "title": "Kubernetes Namespace",
+          "description": "Kubernetes Namespace",
+          "type": "string"
+        },
+        "ucmapi": {
+          "type": "object",
+          "required": [
+            "hostname"
+          ],
+          "properties": {
+            "hostname": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "probeConfig": {
+      "type": "object",
+      "properties": {
+        "initialDelaySeconds": {
+          "type": "integer"
+        },
+        "periodSeconds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "timeoutSeconds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "successThreshold": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "failureThreshold": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "resources": {
+      "type": "object",
+      "required": [
+        "requests"
+      ],
+      "properties": {
+        "limits": {
+          "type": "object",
+          "properties": {
+            "cpu": {
+              "type": "number",
+              "minimum": 0.001
+            },
+            "memory": {
+              "type": "string",
+              "pattern": "^\\d+(\\.\\d+)?[T|G|M|K]i?$"
+            }
+          }
+        },
+        "requests": {
+          "type": "object",
+          "required": [
+            "cpu",
+            "memory"
+          ],
+          "properties": {
+            "cpu": {
+              "type": "number",
+              "minimum": 0.001
+            },
+            "memory": {
+              "type": "string",
+              "pattern": "^\\d+(\\.\\d+)?[T|G|M|K]i?$"
+            }
+          }
+        }
+      }
+    },
+    "replicas": {
+      "type": "number",
+      "minimum": 0
+    }
+  },
+  "permissionsList": {
+    "type": "object",
+    "additionalProperties": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "permissionsActions": {
+    "type": "object",
+    "properties": {
+      "View": {
+        "$ref": "#/definitions/permissionsList"
+      },
+      "Edit": {
+        "$ref": "#/definitions/permissionsList"
+      }
+    }
+  },
+  "permissionsObjectTypes": {
+    "type": "object",
+    "properties": {
+      "Case": {
+        "$ref": "#/definitions/permissionsActions"
+      },
+      "Target": {
+        "$ref": "#/definitions/permissionsActions"
+      },
+      "Line": {
+        "$ref": "#/definitions/permissionsActions"
+      },
+      "AliasInput": {
+        "$ref": "#/definitions/permissionsActions"
+      }
+    }
+  },
+  "kafkaTopic": {
+    "type": "object",
+    "required": [
+      "retentionMs"
+    ],
+    "properties": {
+      "name": {
+        "description": "The name of the kafka topic",
+        "type": "string",
+        "pattern": "^[a-zA-Z0-9\\-\\.]+$"
+      },
+      "retentionMs": {
+        "title": "Retention milliseconds",
+        "description": "The length of time kafka will retain a log before it will discard old log segments to free up space if we are using a 'delete' retention policy",
+        "type": "integer",
+        "minimum": 1
+      },
+      "partitions": {
+        "title": "Partitions",
+        "description": "The number of partitions",
+        "type": "integer",
+        "minimum": 1
+      },
+      "cleanup": {
+        "title": "Cleanup Policy",
+        "description": "This string designates the retention policy to use on old log segments. The default policy ('delete') will discard old segments when their retention time or size limit has been reached. The 'compact' setting will enable log compaction on the topic. The 'compact,delete' setting will do both.",
+        "type": "string",
+        "enum": [
+          "compact",
+          "delete",
+          "compact,delete"
+        ]
+      },
+      "options": {
+        "title": "Options",
+        "description": "Additional kafka topic configuration options",
+        "type": "object",
+        "properties": {
+          "min.cleanable.dirty.ratio": {
+            "title": "min.cleanable.dirty.ratio",
+            "description": "This configuration controls how frequently the log compactor will attempt to clean the log. A higher ratio will mean fewer, more efficient cleanings but will mean more wasted space in the log. This ratio bounds the maximum space wasted in the log by duplicates (at 0.5 at most 50% of the log could be duplicates). Default is 0.5.",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "delete.retention.ms": {
+            "title": "delete.retention.ms",
+            "description": "The amount of time to retain delete tombstone markers for log compacted topics.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "retention.bytes": {
+            "title": "retention.bytes",
+            "description": "This configuration controls the maximum size a partition (which consists of log segments) can grow to before we will discard old log segments to free up space if we are using the \"delete\" retention policy. By default there is no size limit only a time limit. Since this limit is enforced at the partition level, multiply it by the number of partitions to compute the topic retention in bytes. Default is -1.",
+            "type": "integer"
+          },
+          "segment.ms": {
+            "title": "segment.ms",
+            "description": "This configuration controls the period of time after which Kafka will force the log to roll even if the segment file isn't full to ensure that retention can delete or compact old data.",
+            "type": "integer",
+            "minimum": 1
+          },
+          "segment.bytes": {
+            "title": "segment.bytes",
+            "description": "This configuration controls the segment file size for the log. Retention and cleaning is always done a file at a time so a larger segment size means fewer files but less granular control over retention.",
+            "type": "integer",
+            "minimum": 14
+          }
+        }
+      }
+    }
+  },
+  "images": {
+    "type": "object",
+    "minProperties": 1,
+    "additionalProperties": {
+      "type": "object",
+      "required": [
+        "image"
+      ],
+      "properties": {
+        "image": {
+          "type": "string"
+        },
+        "pullPolicy": {
+          "type": "string",
+          "enum": [
+            "IfNotPresent",
+            "Always"
+          ]
+        },
+        "registry": {
+          "type": "string"
+        },
+        "tag": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "ingressConfig": {
+    "type": "object",
+    "pathType": {
+      "type": "string",
+      "enum": [
+        "Exact",
+        "Prefix",
+        "ImplementationSpecific"
+      ]
+    }
+  }
+}

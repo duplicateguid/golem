@@ -1,0 +1,10 @@
+testCategories:
+  - UnitTest
+  - SmokeTest
+publish:
+  - project: App/App.csproj
+    extraArgs: '--self-contained false "/p:Description=two words"'
+pack:
+  - project: Lib/Lib.csproj
+extraCommands:
+  - mkdir -p artifacts && printf '%s\n' "$VERSION" > artifacts/version.txt

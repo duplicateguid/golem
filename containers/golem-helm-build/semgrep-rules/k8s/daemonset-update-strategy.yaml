@@ -1,0 +1,31 @@
+rules:
+  - id: daemonset-update-strategy
+    metadata:
+      technology:
+        - kubernetes
+      category:
+        - Kubernetes Best Practices
+    languages:
+      - yaml
+    message: "DaemonSets must have updateStrategy.type set to 'RollingUpdate'"
+    patterns:
+      - pattern-inside: |
+          kind: DaemonSet
+          ...
+          spec:
+            ...
+      - pattern-not-inside: |
+          kind: DaemonSet
+          ...
+          spec:
+            ...
+            updateStrategy:
+              type: RollingUpdate
+              ...
+    severity: ERROR
+    paths:
+      include:
+        - "**/*.yaml"
+
+      exclude:
+        - "**/templates/NOTES.txt"

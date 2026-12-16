@@ -1,0 +1,26 @@
+source 'https://rubygems.org'
+
+ruby '~>2.5'
+# ruleid: gemfile-containertools-version
+gem 'ContainerTools', '~>14.0'
+
+# ruleid: gemfile-containertools-version
+gem 'ContainerTools', '~>14.1.2'
+  
+# ruleid: gemfile-containertools-version
+gem 'ContainerTools', '15.0'
+
+# ruleid: gemfile-containertools-version
+gem 'ContainerTools', '~>15.0.2'
+  
+# ok: gemfile-containertools-version
+gem 'ContainerTools', '~>15.0'
+  
+# ok: gemfile-containertools-version
+gem 'ContainerTools', '~>16.0'
+  
+# ok: gemfile-containertools-version
+gem 'ContainerTools', '~>22.1'
+  
+# ok: gemfile-containertools-version
+gem 'ContainerTools', '~>15.2'

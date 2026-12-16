@@ -1,0 +1,37 @@
+rules:
+  - id: deployment-revision-history-limit
+    metadata:
+      technology:
+        - kubernetes
+      category:
+        - Kubernetes Best Practices
+    languages:
+      - yaml
+    message: "Deployments must have revisionHistoryLimit set to 0 or 1"
+    patterns:
+      - pattern-inside: |
+          kind: Deployment
+          ...
+          spec:
+            ...
+      - pattern-not-inside: |
+          kind: Deployment
+          ...
+          spec:
+            ...
+            revisionHistoryLimit: 0
+            ...
+      - pattern-not-inside: |
+          kind: Deployment
+          ...
+          spec:
+            ...
+            revisionHistoryLimit: 1
+            ...
+    severity: ERROR
+    paths:
+      include:
+        - "**/*.yaml"
+        
+      exclude:
+        - "**/templates/NOTES.txt"

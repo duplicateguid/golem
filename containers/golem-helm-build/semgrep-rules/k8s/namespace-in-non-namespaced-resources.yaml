@@ -1,0 +1,33 @@
+rules:
+  - id: namespace-in-non-namespaced-resources
+    metadata:
+      technology:
+        - kubernetes
+      category:
+        - Kubernetes Best Practices
+    languages:
+      - yaml
+    message: "'namespace' must NOT be specified in non-namespaced resources."
+    patterns:
+      - pattern-inside: |
+          kind: $KIND
+          ...
+          metadata:
+            ...
+      - metavariable-regex:
+          metavariable: $KIND
+          regex: ^(MutatingWebhookConfiguration|ValidatingWebhookConfiguration|CustomResourceDefinition|APIService|Node|PersistentVolume|ClusterRole|ClusterRoleBinding|PriorityClass|PodSecurityPolicy|StorageClass|VolumeAttachment|CSIDriver|CSINode|RuntimeClass|BGPPeer|GlobalBGPConfig|GlobalFelixConfig|GlobalNetworkPolicy|IPPool)$
+      - pattern-inside: |
+          kind: $KIND
+          ...
+          metadata:
+            ...
+            namespace: $ANY
+            
+    severity: ERROR
+    paths:
+      include:
+        - "**/*.yaml"
+        
+      exclude:
+        - "**/templates/NOTES.txt"

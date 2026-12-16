@@ -1,0 +1,40 @@
+rules:
+  - id: missing-chart-name-label
+    metadata:
+      technology:
+        - kubernetes
+      category:
+        - Golem Conventions
+    languages:
+      - yaml
+    message: "Missing required 'chart/name' label in metadata.labels. All resources must have this label."
+    patterns:
+      - pattern: |
+          kind: $KIND
+          ...
+          metadata:
+            ...
+            labels:
+              ...
+      - pattern-not: |
+          kind: $KIND
+          ...
+          metadata:
+            ...
+            labels:
+              ...
+              chart/name: $ANY
+              ...
+      - pattern-not: |
+          kind: CustomResourceDefinition
+          ...
+      - pattern-not: |
+          kind: "CustomResourceDefinition"
+          ...
+    severity: ERROR
+    paths:
+      include:
+        - "**/*.yaml"
+        
+      exclude:
+        - "**/templates/NOTES.txt"

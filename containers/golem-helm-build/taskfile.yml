@@ -1,0 +1,266 @@
+version: 3
+
+# Set up common environment variables that can be used in the build process
+env:
+  # Set the workspace to the mounted git repo
+  WORKSPACE: "repo"
+  CHARTS:
+    sh: for dir in $(ls -d {{.WORKSPACE}}/charts/*/); do basename ${dir%/}; done
+  # Set the VERBOSE_FLAG to `--verbose` if the VERBOSE environment variable is set, otherwise leave it empty
+  VERBOSE_FLAG: "{{if .VERBOSE}}--verbose{{else}}{{end}}"
+
+vars:
+  CHARTS_DIR: "{{.WORKSPACE}}/charts"
+  CHART_ARTIFACTS_DIR: "{{.WORKSPACE}}/artifacts/charts"
+  BUILD_DIR: "{{.CHART_ARTIFACTS_DIR}}/templated"
+  VALIDATION_RESULTS: "{{.CHART_ARTIFACTS_DIR}}/validation-results.json"
+  SEMGREP_ARTIFACTS_DIR: "{{.WORKSPACE}}/artifacts/semgrep"
+  SEMGREP_HELM_VALIDATION_RESULTS: "{{.SEMGREP_ARTIFACTS_DIR}}/semgrep-helm-results.json"
+  SEMGREP_HELM_SARIF_RESULTS: "{{.SEMGREP_ARTIFACTS_DIR}}/semgrep-helm.sarif"
+  SEMGREP_K8S_VALIDATION_RESULTS: "{{.SEMGREP_ARTIFACTS_DIR}}/semgrep-k8s-results.json"
+  SEMGREP_K8S_SARIF_RESULTS: "{{.SEMGREP_ARTIFACTS_DIR}}/semgrep-k8s.sarif"
+  SEMGREP_GENERAL_VALIDATION_RESULTS: "{{.SEMGREP_ARTIFACTS_DIR}}/semgrep-general-results.json"
+  SEMGREP_GENERAL_SARIF_RESULTS: "{{.SEMGREP_ARTIFACTS_DIR}}/semgrep-general.sarif"
+
+tasks:
+  default:
+    - task: preflight
+    - task: build
+
+  package:
+    desc: Alias to run preflight and build tasks
+    cmds:
+      - task: preflight
+      - task: build
+
+  semgrep-scan:
+    label: "semgrep-scan-{{.CONFIG}}"
+    desc: Run a semgrep scan with configurable options
+    requires:
+      vars: [CONFIG, TARGET]
+    vars:
+      SEVERITIES: []
+      SARIF_OUTPUT: ""
+      JSON_OUTPUT: ""
+      EXTRA_FLAGS: ""
+    cmds:
+      - cmd: >
+          semgrep scan --force-color --metrics=off --disable-version-check {{.VERBOSE_FLAG}} {{.EXTRA_FLAGS}} --config ./semgrep-rules/{{.CONFIG}}
+          {{range .SEVERITIES}}--severity={{.}} {{end}}
+          {{if .SARIF_OUTPUT}}--sarif-output={{.SARIF_OUTPUT}}{{end}}
+          {{if .JSON_OUTPUT}}--json-output={{.JSON_OUTPUT}}{{end}}
+          {{.TARGET}}
+
+  preflight:
+    desc: Validate all helm charts in the repo
+    aliases:
+      - validate
+    run: when_changed
+    preconditions:
+      - rm -rf {{.CHART_ARTIFACTS_DIR}}
+      - rm -rf {{.SEMGREP_ARTIFACTS_DIR}}
+    cmds:
+      - cmd: |
+          echo "Using semgrep version: $(semgrep --version)"
+        silent: true
+        ignore_error: true
+
+      # Copy the `.semgrepignore` file from the workspace to the current directory if it exists
+      # This is because the taskfile runs in /app and the repo is mounted to /app/repo
+      - cmd: |
+          if [ -f {{.WORKSPACE}}/.semgrepignore ]; then
+            cp {{.WORKSPACE}}/.semgrepignore .
+          fi
+        silent: true
+        ignore_error: true
+
+        # Run the static analysis for non-error severity rules and do NOT fail if there are any issues
+      - task: semgrep-scan
+        vars:
+          CONFIG: helm
+          TARGET: "{{.CHARTS_DIR}}"
+          SEVERITIES: ["INFO", "WARNING"]
+
+        # Run the static analysis for severity level of ERROR and fail if there are any errors
+      - task: semgrep-scan
+        vars:
+          CONFIG: helm
+          TARGET: "{{.CHARTS_DIR}}"
+          EXTRA_FLAGS: "--error"
+          SEVERITIES: ["ERROR"]
+          SARIF_OUTPUT: "{{.SEMGREP_HELM_SARIF_RESULTS}}"
+          JSON_OUTPUT: "{{.SEMGREP_HELM_VALIDATION_RESULTS}}"
+
+      - task: semgrep-scan
+        vars:
+          CONFIG: general
+          TARGET: "{{.WORKSPACE}}"
+          EXTRA_FLAGS: "--error"
+          SARIF_OUTPUT: "{{.SEMGREP_GENERAL_VALIDATION_RESULTS}}"
+          JSON_OUTPUT: "{{.SEMGREP_GENERAL_SARIF_RESULTS}}"
+
+      - for: { var: CHARTS, as: ITEM }
+        task: process_chart_schemas
+        vars:
+          CHART_NAME: "{{.ITEM}}"
+
+      - for: { var: CHARTS, as: ITEM }
+        task: validate_chart
+        vars:
+          CHART_NAME: "{{.ITEM}}"
+
+      # Run the static analysis on templated k8s resources for non-error severity rules and do NOT fail if there are any issues
+      - task: semgrep-scan
+        vars:
+          CONFIG: k8s
+          TARGET: "{{.BUILD_DIR}}"
+          EXTRA_FLAGS: "--no-git-ignore"
+          SEVERITIES: ["INFO", "WARNING"]
+
+        # Run the static analysis on templated k8s resources for severity level of ERROR and fail if there are any errors
+      - task: semgrep-scan
+        vars:
+          CONFIG: k8s
+          TARGET: "{{.BUILD_DIR}}"
+          EXTRA_FLAGS: "--no-git-ignore --error"
+          SEVERITIES: ["ERROR"]
+          SARIF_OUTPUT: "{{.SEMGREP_K8S_SARIF_RESULTS}}"
+          JSON_OUTPUT: "{{.SEMGREP_K8S_VALIDATION_RESULTS}}"
+
+      - defer: { task: post_process_results }
+
+      - cmd: "kubeconform --strict --exit-on-error --ignore-missing-schemas --output json --summary {{.BUILD_DIR}} > {{.VALIDATION_RESULTS}}"
+
+  post_process_results:
+    desc: Post-process the validation result files to ensure that the paths in the files make sense to the end user
+    vars:
+      OUTPUT_FILES:
+        [
+          "{{.VALIDATION_RESULTS}}",
+          "{{.SEMGREP_HELM_VALIDATION_RESULTS}}",
+          "{{.SEMGREP_HELM_SARIF_RESULTS}}",
+          "{{.SEMGREP_K8S_VALIDATION_RESULTS}}",
+          "{{.SEMGREP_K8S_SARIF_RESULTS}}",
+          "{{.SEMGREP_GENERAL_VALIDATION_RESULTS}}",
+          "{{.SEMGREP_GENERAL_SARIF_RESULTS}}",
+        ]
+    cmds:
+      - cmd: echo '{{if .EXIT_CODE}}Chart Validation failed! See details (artifacts/charts/validation-results.json):{{else}}Chart validation successful{{end}}'
+      - for:
+          var: OUTPUT_FILES
+        cmd: |
+          if [ -f {{.ITEM}} ]; then
+            sed -i 's|{{.BUILD_DIR}}|charts|g' {{.ITEM}}
+            sed -i 's|repo/||g' {{.ITEM}}
+          fi
+        silent: true
+        ignore_error: true
+      - cmd: cat {{.VALIDATION_RESULTS}}
+      - cmd: rm -rf {{.BUILD_DIR}}
+
+  process_json_values_schema:
+    desc: Generate the values.schema.json file for a given chart by converting existing values.schema.yaml, if both it and a values.yaml file exists
+    label: "process-json-values-schema-{{.CHART_PATH}}"
+    requires:
+      vars: [CHART_PATH]
+    cmds:
+      - cmd: |
+          # Schema preparation only if both values.yaml and values.schema.yaml exist
+          if [ -f "{{.CHARTS_DIR}}/{{.CHART_PATH}}/values.yaml" ] && [ -f "{{.CHARTS_DIR}}/{{.CHART_PATH}}/values.schema.yaml" ]; then
+            echo "Preparing schema for {{.CHART_PATH}}..."
+            # Remove stale schema file that may have been left by a previous run
+            rm -f {{.CHARTS_DIR}}/{{.CHART_PATH}}/values.schema.json
+            # Convert the yaml into json
+            yq -o=json eval {{.CHARTS_DIR}}/{{.CHART_PATH}}/values.schema.yaml > {{.CHARTS_DIR}}/{{.CHART_PATH}}/values.schema.json
+            # Add definitions to values.schema.json
+            jq --slurpfile defs definitions.json '.definitions = $defs[0]' {{.CHARTS_DIR}}/{{.CHART_PATH}}/values.schema.json > {{.CHARTS_DIR}}/{{.CHART_PATH}}/temp.json
+            mv {{.CHARTS_DIR}}/{{.CHART_PATH}}/temp.json {{.CHARTS_DIR}}/{{.CHART_PATH}}/values.schema.json
+            # Replace the base schema $ref in values.schema.json
+            sed -i 's|base_schema-1.0.json#/definitions|#/definitions|g' {{.CHARTS_DIR}}/{{.CHART_PATH}}/values.schema.json
+          else
+            echo "Skipping schema preparation for {{.CHART_PATH}} (missing values.yaml or values.schema.yaml)"
+          fi
+        silent: true
+
+  process_chart_schemas:
+    desc: Generate values.schema.json for a chart and all of its embedded subcharts
+    label: "process-chart-schemas-{{.CHART_NAME}}"
+    requires:
+      vars: [CHART_NAME]
+    cmds:
+      # main chart json values schema processing
+      - task: process_json_values_schema
+        vars:
+          CHART_PATH: "{{.CHART_NAME}}"
+
+      # subchart json values schema processing
+      - cmd: |
+          if [ -d "{{.CHARTS_DIR}}/{{.CHART_NAME}}/charts" ]; then
+            find {{.CHARTS_DIR}}/{{.CHART_NAME}}/charts -mindepth 1 -maxdepth 1 -type d -not -name 'tmpcharts*' 2>/dev/null | while read subchart_dir; do
+              subchart_path="{{.CHART_NAME}}/charts/$(basename "$subchart_dir")"
+              task process_json_values_schema CHART_PATH="$subchart_path"
+            done
+          fi
+
+  prepare_dependencies:
+    desc: Remove stale helm leftovers and download the dependencies of a chart and its embedded subcharts
+    label: "prepare-dependencies-{{.CHART_NAME}}"
+    requires:
+      vars: [CHART_NAME]
+    cmds:
+      - cmd: bash deps.sh {{.CHARTS_DIR}}/{{.CHART_NAME}}
+
+  validate_chart:
+    label: "validate-{{.CHART_NAME}}"
+    requires:
+      vars: [CHART_NAME]
+    cmds:
+      - task: prepare_dependencies
+        vars:
+          CHART_NAME: "{{.CHART_NAME}}"
+
+      - cmd: bash lint.sh {{.CHARTS_DIR}}/{{.CHART_NAME}}
+
+      - cmd: helm template --include-crds {{.CHARTS_DIR}}/{{.CHART_NAME}} --output-dir {{.BUILD_DIR}}
+        silent: true
+
+  package_chart:
+    desc: Prepare (values schemas, dependencies) and package a single helm chart, without requiring `validate` to have run
+    label: "package-{{.CHART_NAME}}"
+    requires:
+      vars: [CHART_NAME, SEMVER]
+    cmds:
+      - task: process_chart_schemas
+        vars:
+          CHART_NAME: "{{.CHART_NAME}}"
+
+      - task: prepare_dependencies
+        vars:
+          CHART_NAME: "{{.CHART_NAME}}"
+
+      # Stamps the embedded subcharts with SEMVER and restores their Chart.yaml files even when packaging fails
+      - cmd: bash package.sh {{.CHARTS_DIR}}/{{.CHART_NAME}} {{.SEMVER}} {{.CHART_ARTIFACTS_DIR}}
+
+  build:
+    desc: Package all helm charts in the repo (self-sufficient, does not require `validate` to have run)
+    run: when_changed
+    cmds:
+      - for: { var: CHARTS, as: ITEM }
+        task: package_chart
+        vars:
+          CHART_NAME: "{{.ITEM}}"
+
+  test:
+    desc: Invoke tests for all helm charts in the repo
+    cmds:
+      - for: { var: CHARTS, as: ITEM }
+        cmd: helm test {{.ITEM}} --logs
+
+  publish:
+    cmd: |
+      echo "n/a: There are no publish actions"
+
+  postflight:
+    desc: Runs any post publish actions
+    cmd: |
+      echo "n/a: There are no post-publish actions"

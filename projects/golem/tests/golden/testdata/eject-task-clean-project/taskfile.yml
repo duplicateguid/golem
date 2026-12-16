@@ -1,0 +1,52 @@
+version: "3"
+vars:
+  # Required by golem for versioning.
+  SEMVER:
+    sh: mintaka repo-version
+  # Required by golem for build control (drop-in CLI args).
+  SKIP_VALIDATION_ARG: '{{.SKIP_VALIDATION_ARG | default ""}}'
+  # Required by golem.
+  VERBOSE_ARG: '{{.VERBOSE_ARG | default ""}}'
+includes:
+  golem-tasks: {taskfile: golem-tasks.yaml, flatten: true}
+tasks:
+  # ─── Golem Generate Merge ─────────────────────────────────
+  # Added tasks:   default, build-api, build-projects, clean-project, clean-projects
+  # Review tasks marked with TODO(golem) comments below.
+  # ADDED by golem — review and customize as needed
+  default:
+    # golem:generated default VERSION sha256:7870d9b94587@VERSION
+    cmds:
+      - task: build-projects
+    # golem:generated-end default
+  
+  # ─── Build Tasks ────────────────────────────────────────────
+  # ADDED by golem — review and customize as needed
+  build-api:
+    # golem:generated build-api VERSION sha256:180b428601b4@VERSION
+    # Managed by golem — builds with `gol build go`. Customize if needed.
+    desc: "Build api project"
+    cmds:
+      - task: clean-project
+        vars:
+          PROJECT_NAME: api
+      - cmd: gol build go api {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}}
+    # golem:generated-end build-api
+  
+  # ADDED by golem — review and customize as needed
+  build-projects:
+    # golem:generated build-projects VERSION sha256:c06ac0fd3802@VERSION
+    desc: Build all projects
+    deps:
+      - build-api
+    # golem:generated-end build-projects
+  
+  # ADDED by golem — review and customize as needed
+  clean-projects:
+    # golem:generated clean-projects VERSION sha256:06eb04853f19@VERSION
+    # Managed by golem — safe to customize if needed.
+    desc: Clean all project artifacts
+    cmds:
+      - cmd: rm -rf artifacts/projects
+        silent: true
+    # golem:generated-end clean-projects
