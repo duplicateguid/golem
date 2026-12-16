@@ -3,7 +3,7 @@ name: ci (golem)
 on:
   push:
     branches:
-      - master
+      - main
     paths-ignore:
       - 'docs/**'
       - '*.md'
@@ -17,13 +17,11 @@ on:
     # The cost of keeping it: none of these check *names* may be added to a ruleset as a
     # REQUIRED status check. GitHub treats a required check that never posts as permanently
     # `expected`/pending, so a docs-only PR would be blocked with no red X and
-    # nothing to click. `sonar_gate_guard` cannot rescue this case — it lives in this same
-    # workflow, so it does not run either. Only a separate, unfiltered workflow could
-    # (see `sonar-gate-watchdog.yml`, which covers the `SonarQube Code Analysis` name only).
+    # nothing to click. Only a separate, unfiltered workflow could rescue this case.
     # If a check here must become requirable, drop `paths-ignore` first so it always reports.
     #
     # This docs-only set is mirrored by the docs-only exemption of the version.yaml check in
-    # reusable-static-checks.yml (step `docs-only`); change both together. It is also
+    # static-checks.yml (step `docs-only`); change both together. It is also
     # mirrored by docs-link-check.yml's `paths`, which runs the doc guards on exactly the
     # PRs this workflow skips (enforced by TestDocsOnlyWorkflowRunsTheDocAgreementGuards).
     paths-ignore:
@@ -43,8 +41,8 @@ concurrency:
 jobs:
   # Compute the publish gate once and expose it as a job output so the
   # branch/event condition is not duplicated across the reusable workflows.
-  # Publishing runs on pushes to the release branch (master) only, plus a
-  # manual workflow_dispatch on master (the manual-release path).
+  # Publishing runs on pushes to the release branch (main) only, plus a
+  # manual workflow_dispatch on main (the manual-release path).
   gate:
     runs-on: ubuntu-latest
     outputs:
@@ -52,46 +50,49 @@ jobs:
     steps:
       - id: g
         shell: bash
+        env:
+          GATE_REF: ${{ github.ref }}
+          GATE_EVENT: ${{ github.event_name }}
         run: |
-          if [ "${{ github.ref }}" = "refs/heads/master" ] && \
-             { [ "${{ github.event_name }}" = "push" ] || \
-               [ "${{ github.event_name }}" = "workflow_dispatch" ]; }; then
+          if [ "$GATE_REF" = "refs/heads/main" ] && \
+             { [ "$GATE_EVENT" = "push" ] || \
+               [ "$GATE_EVENT" = "workflow_dispatch" ]; }; then
             echo "publish=true" >> "$GITHUB_OUTPUT"
           else
             echo "publish=false" >> "$GITHUB_OUTPUT"
           fi
 
   # PR-TIME companion to publish_release.yml's version-shape guard. That guard
-  # refuses a prerelease-shaped version.yaml (a `name:` field) at *publish* time on master;
+  # refuses a prerelease-shaped version.yaml (a `name:` field) at *publish* time on main;
   # this one refuses it at *PR* time, before the merge that would carry it there. Same
   # assertion at two points in the lifecycle, and they read better together: the publish
   # guard is the last line, this is the first. It catches a hand-made or accidental PR that
-  # would carry a prerelease `name:` onto master; merging one would publish prereleases
+  # would carry a prerelease `name:` onto main; merging one would publish prereleases
   # forever with no visible failure.
   #
-  # Only PRs whose BASE is master are checked. On pull_request the default checkout is the
-  # merge ref (refs/pull/N/merge), so it asserts the version.yaml that WOULD land on master,
+  # Only PRs whose BASE is main are checked. On pull_request the default checkout is the
+  # merge ref (refs/pull/N/merge), so it asserts the version.yaml that WOULD land on main,
   # not merely the head branch's copy.
-  assert_master_pr_is_ga_shaped:
-    name: Assert master-bound PR is GA-shaped
-    if: github.event_name == 'pull_request' && github.base_ref == 'master'
+  assert_main_pr_is_ga_shaped:
+    name: Assert main-bound PR is GA-shaped
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Refuse a prerelease-shaped version.yaml on a master-bound PR
+      - name: Refuse a prerelease-shaped version.yaml on a main-bound PR
         shell: bash
         run: |
           set -euo pipefail
           if [ ! -f version.yaml ]; then
-            echo "::error file=version.yaml::version.yaml is missing from the merge result; refusing to certify a master-bound PR as GA-shaped without it."
+            echo "::error file=version.yaml::version.yaml is missing from the merge result; refusing to certify a main-bound PR as GA-shaped without it."
             exit 1
           fi
           if grep -Eq '^[[:space:]]*name:[[:space:]]*[^[:space:]]' version.yaml; then
             offending="$(grep -En '^[[:space:]]*name:' version.yaml | head -1)"
-            echo "::error file=version.yaml::This PR would merge a prerelease-shaped version.yaml ($offending) onto master. master must be GA-shaped (no name:) or every publish is a prerelease and GA never ships. Strip name: before merging."
+            echo "::error file=version.yaml::This PR would merge a prerelease-shaped version.yaml ($offending) onto main. main must be GA-shaped (no name:) or every publish is a prerelease and GA never ships. Strip name: before merging."
             exit 1
           fi
-          echo "version.yaml is GA-shaped (no name:); safe to merge into master."
+          echo "version.yaml is GA-shaped (no name:); safe to merge into main."
 
   build_golem:
     needs: gate
@@ -150,8 +151,7 @@ jobs:
   # The opt-in `tools` plugin. build_plugin.yaml uploads its
   # `gol plugin build` output as the `build-golem-tools` artifact
   # (golem-plugin-tools-<os>-<arch>.tar.gz with bin/golem-tools), which the
-  # release attaches; publish_release must therefore (transitively, via sonar)
-  # need this job.
+  # release attaches; publish_release must therefore need this job.
   build_tools:
     needs: build_golem
     uses: ./.github/workflows/build_plugin.yaml
@@ -159,9 +159,10 @@ jobs:
       plugin-name: tools
     secrets: inherit
 
-  sonar:
+  build_docker:
     needs:
       [
+        gate,
         integration_tests,
         build_cluster,
         build_plugin_manager,
@@ -171,156 +172,47 @@ jobs:
         build_report,
         build_tools,
       ]
-    uses: ./.github/workflows/sonar.yml
-    secrets: inherit
-    permissions:
-      contents: read
-
-  # Corrected 2026-09-01: the original comment here claimed `SonarQube Code
-  # Analysis` was "the sole required status check on the gated branches". That is
-  # FALSE as measured today, and the falsehood mattered — it made this guard look
-  # like it was backstopping a hard requirement when nothing enforces one:
-  #
-  #   $ gh api repos/duplicateguid/golem/rules/branches/master --jq '[.[].type]'
-  #   [... "pull_request","copilot_code_review","workflows" ...]   # no required_status_checks
-  #   $ gh api repos/duplicateguid/golem/branches/master/protection
-  #   404 Branch not protected
-  #
-  # No ruleset rule and no classic protection requires `SonarQube Code Analysis` on
-  # master (or any other branch). The check is posted by the SonarQube GitHub App —
-  # never by Actions — and only when an analysis actually reaches the SonarQube
-  # server. It is therefore ADVISORY today, not required.
-  #
-  # What this guard still does: if any of the eight jobs above fails, the `sonar` job
-  # is skipped, no analysis is submitted, and no verdict is ever posted. This guard
-  # converts that silent absence into a visible, actionable failing check on the
-  # commit, so a reviewer sees "the quality gate was not measured" instead of
-  # nothing. It never posts a successful conclusion — running the analysis on
-  # partial coverage artifacts to "get a verdict" would risk a green check that
-  # measured nothing, which is strictly worse than the bug.
-  #
-  # NOTE: the guard's original premise — "a never-posted *required* check reads as
-  # permanently pending and blocks the PR" — only holds once a `required_status_checks`
-  # rule actually names this check. Making that true is a ruleset change for a human
-  # to make.
-  sonar_gate_guard:
-    name: Sonar Gate Guard
-    needs: [sonar]
-    # Runs even when `sonar` is skipped — that is the whole point. `!cancelled()`,
-    # never `always()`: this workflow cancels superseded PR runs, and an
-    # always() job keeps waiting for a runner after its run is cancelled, so the
-    # run never completes and wedges every later push to the same PR.
-    if: >-
-      !cancelled() &&
-      (github.event_name != 'pull_request' ||
-       github.event.pull_request.head.repo.full_name == github.repository)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - name: Describe the expected verdict
-        id: ctx
-        shell: bash
-        env:
-          SONAR_RESULT: ${{ needs.sonar.result }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PUSH_SHA: ${{ github.sha }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          DECORATION_WAIT_SECONDS: "300"
-        run: |
-          set -euo pipefail
-
-          # A ruleset evaluates the PR head commit, not the synthetic merge commit that
-          # `github.sha` points at during a pull_request event.
-          head_sha="${PR_HEAD_SHA:-$PUSH_SHA}"
-
-          if [ "$SONAR_RESULT" = "success" ]; then
-            # The scan submitted an analysis, so a genuine verdict may still be in flight.
-            wait_seconds="${DECORATION_WAIT_SECONDS}"
-            title="Analysis ran but no verdict was published"
-            summary=$(
-              echo "The \`sonar\` job succeeded, but no \`SonarQube Code Analysis\` verdict was"
-              echo "published for this commit within ${DECORATION_WAIT_SECONDS}s."
-              echo
-              echo "The required check was expected and was not produced, so this failing verdict"
-              echo "was posted in its place. A required check that is never posted is treated by"
-              echo "GitHub as permanently pending, which blocks the PR with nothing to click."
-              echo
-              echo "**How to clear it:** re-run the \`sonar\` job. A genuine verdict from the"
-              echo "SonarQube app supersedes this one."
-            )
-          else
-            # Nothing was submitted, so nothing can arrive: post immediately, do not wait.
-            wait_seconds=0
-            title="Analysis never ran (upstream job failed)"
-            summary=$(
-              echo "No SonarQube analysis was submitted for this commit, so the SonarQube app had"
-              echo "nothing to publish."
-              echo
-              echo "The \`sonar\` job ended as \`${SONAR_RESULT}\` because a job it depends on failed"
-              echo "or was skipped. Without this guard the required \`SonarQube Code Analysis\` check"
-              echo "would simply never appear, and GitHub treats a never-posted required check as"
-              echo "permanently pending rather than failed - the PR stays blocked with no visible"
-              echo "error at all."
-              echo
-              echo "**How to clear it:** fix or re-run the failed upstream job. A successful run"
-              echo "submits a real analysis and the resulting verdict supersedes this one."
-            )
-          fi
-
-          {
-            echo "head_sha=${head_sha}"
-            echo "wait_seconds=${wait_seconds}"
-            echo "title=${title}"
-            echo "summary<<GUARD_EOF"
-            echo "${summary}"
-            echo
-            echo "Run: ${RUN_URL}"
-            echo "GUARD_EOF"
-          } >>"$GITHUB_OUTPUT"
-
-      - name: Guard the required Sonar check
-        id: guard
-        # `!cancelled()` rather than plain success: if an earlier step died, the guard must
-        # still run. A skipped guard is silence, which is the bug being fixed.
-        if: ${{ !cancelled() }}
-        uses: ./.github/actions/sonar-gate-guard
-        with:
-          app-id: ${{ secrets.SONAR_APP_ID }}
-          private-key: ${{ secrets.SONAR_APP_PRIVATE_KEY }}
-          head-sha: ${{ steps.ctx.outputs.head_sha }}
-          title: ${{ steps.ctx.outputs.title }}
-          summary: ${{ steps.ctx.outputs.summary }}
-          wait-seconds: ${{ steps.ctx.outputs.wait_seconds }}
-
-      - name: Fail when the quality gate could not be measured
-        if: steps.guard.outputs.posted == 'true'
-        shell: bash
-        run: |
-          echo "::error::The SonarQube quality gate was not measured for this commit; a failing verdict was posted in its place."
-          exit 1
-
-  build_docker:
-    needs: [sonar, gate]
     uses: ./.github/workflows/build_docker.yml
     with:
       publish: ${{ needs.gate.outputs.publish == 'true' }}
     secrets: inherit
+    # packages: write lets the run's GITHUB_TOKEN push the images to
+    # ghcr.io/duplicateguid/golem; a called workflow cannot hold permissions
+    # its caller did not grant.
+    permissions:
+      contents: read
+      packages: write
+
+  # Publishes charts/golem-common as an OCI chart, under the same publish gate
+  # as the images. publish_chart.yml has its own ref guard.
+  publish_chart:
+    needs: [gate, build_docker]
+    if: needs.gate.outputs.publish == 'true'
+    uses: ./.github/workflows/publish_chart.yml
+    permissions:
+      contents: read
+      packages: write
 
   publish_release:
     # build_docker is a REQUIRED dependency, not an ordering nicety: it is the
     # sole producer of the `sbom-images` artifact that create_release downloads.
-    # With `needs: [sonar, gate]` the two jobs started at the same instant and
+    # Without it the two jobs started at the same instant and
     # publish_release finished ~4 minutes before build_docker uploaded the SBOMs,
     # so the download could only ever miss. gate stays in the list because the
     # `if` below reads its output.
-    needs: [sonar, gate, build_docker]
+    needs:
+      [
+        gate,
+        integration_tests,
+        build_cluster,
+        build_plugin_manager,
+        build_update_branches,
+        build_repo_health,
+        build_setup_dev,
+        build_report,
+        build_tools,
+        build_docker,
+      ]
     if: needs.gate.outputs.publish == 'true'
     uses: ./.github/workflows/publish_release.yml
     secrets: inherit

@@ -223,35 +223,31 @@ func TestPluginBuildsAssertDesignationNotRelease(t *testing.T) {
 }
 
 // TestSetupGolemPinIsImmutable is what makes property A enforced in CI rather
-// than exempted there, now that setup-golem lives in duplicateguid/orion-actions
-// instead of this repository.
+// than exempted there. The taskfile has no PATH fallback by design, so a CI job
+// that merely puts golem on PATH has no compiler as far as the build is
+// concerned, and every plugin job goes red.
 //
-// The guarantee itself is unchanged: the taskfile has no PATH fallback by
-// design, so a CI job that merely puts golem on PATH has no compiler as far as
-// the build is concerned, and every plugin job goes red. What changed is where
-// the guarantee is kept. It used to be a local file this test could read; it is
-// now a remote action this test cannot read, because the unit tier has no
-// network and must not acquire one to answer a question about a pin.
+// setup-golem lives in this repository, so the guarantee is checked here, in
+// three parts:
 //
-// So the property under test moves with it. Previously: "the local action
-// exports GOLEM_BOOTSTRAP". Now: "every workflow that consumes setup-golem
-// pins it to an immutable 40-hex commit, so the exporting behaviour cannot
-// change underneath us without a visible diff to that pin". A tag or branch ref
-// would let upstream silently drop the export — which is exactly what upstream
-// HAD done before it was restored (orion-actions carried no GOLEM_BOOTSTRAP at
-// all until the fix landed), so this is a demonstrated failure mode, not a
-// hypothetical one.
-//
-// The behavioural half of the guarantee is enforced upstream by
-// orion-actions' e2e-setup-golem workflow. Bumping the pin below therefore
-// means re-verifying that the new revision still exports GOLEM_BOOTSTRAP; the
-// pin is the seam between the two tests, and this comment is the handoff.
+//   - the action exports GOLEM_BOOTSTRAP in every source mode: its install
+//     step runs unconditionally, and running that step's script in each mode
+//     writes the designation;
+//   - Golem's own workflows call it as ./.github/actions/setup-golem, the copy
+//     at the commit under test, so a change to the action is exercised by the
+//     same run that changes it;
+//   - the consumer workflows (golem-*.yaml) call it at the published
+//     duplicateguid/golem/.github/actions/setup-golem@v1, because a `./` path
+//     inside a called workflow resolves against the caller's repository. With
+//     no consumer workflow present this part checks nothing, and that is not a
+//     failure.
 func TestSetupGolemPinIsImmutable(t *testing.T) {
 	const (
-		actionRef = "duplicateguid/orion-actions/actions/setup-golem@"
-		shaLen    = 40
+		localRef    = "./.github/actions/setup-golem"
+		consumerRef = "duplicateguid/golem/.github/actions/setup-golem@v1"
 	)
-	isHex := regexp.MustCompile(`\A[0-9a-f]+\z`)
+
+	requireSetupGolemDesignatesInEveryMode(t)
 
 	dir := filepath.Join(repoRootForGuards(t), ".github", "workflows")
 	entries, err := os.ReadDir(dir)
@@ -259,41 +255,84 @@ func TestSetupGolemPinIsImmutable(t *testing.T) {
 		t.Fatalf("cannot read %s: %v", dir, err)
 	}
 
-	checked := 0
+	local := 0
 	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
 		name := entry.Name()
-		if !strings.HasSuffix(name, ".yml") && !strings.HasSuffix(name, ".yaml") {
+		if entry.IsDir() || !isYAML(name) {
 			continue
 		}
-		path := filepath.Join(dir, name)
-		raw, err := os.ReadFile(path) //nolint:gosec // path is a repository-relative workflow
-		if err != nil {
-			t.Fatalf("cannot read %s: %v", path, err)
+		want := localRef
+		if strings.HasPrefix(name, "golem-") {
+			want = consumerRef
 		}
-		for _, line := range strings.Split(string(raw), "\n") {
-			idx := strings.Index(line, actionRef)
-			if idx < 0 {
-				continue
+		for _, uses := range setupGolemUses(t, filepath.Join(dir, name)) {
+			if uses != want {
+				t.Errorf("%s calls setup-golem as %q, want %q", name, uses, want)
 			}
-			checked++
-			ref := strings.TrimSpace(line[idx+len(actionRef):])
-			if cut, _, found := strings.Cut(ref, " "); found {
-				ref = cut
-			}
-			if len(ref) != shaLen || !isHex.MatchString(ref) {
-				t.Errorf("%s pins setup-golem at %q, which is not an immutable 40-hex commit. "+
-					"A tag or branch lets upstream drop the GOLEM_BOOTSTRAP export without a diff "+
-					"here, and every plugin job then fails with no designated compiler.", name, ref)
+			if want == localRef {
+				local++
 			}
 		}
 	}
 
-	if checked == 0 {
-		t.Fatal("no workflow references orion-actions setup-golem; either the search is wrong " +
+	if local == 0 {
+		t.Fatal("no Golem workflow calls " + localRef + "; either the search is wrong " +
 			"or CI no longer designates a bootstrap compiler at all")
+	}
+}
+
+// setupGolemUses returns every `uses:` value in a workflow that names setup-golem.
+func setupGolemUses(t *testing.T, path string) []string {
+	t.Helper()
+	raw, err := os.ReadFile(path) //nolint:gosec // path is a repository-relative workflow
+	if err != nil {
+		t.Fatalf("cannot read %s: %v", path, err)
+	}
+	var doc workflowDoc
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("cannot parse %s: %v", path, err)
+	}
+	var uses []string
+	for _, job := range doc.Jobs {
+		for _, step := range job.Steps {
+			if strings.Contains(step.Uses, "setup-golem") {
+				uses = append(uses, step.Uses)
+			}
+		}
+	}
+	return uses
+}
+
+// requireSetupGolemDesignatesInEveryMode checks the action's install step runs
+// unconditionally and that its script writes GOLEM_BOOTSTRAP in both modes.
+func requireSetupGolemDesignatesInEveryMode(t *testing.T) {
+	t.Helper()
+	action := readCompositeAction(t, "setup-golem")
+	install := -1
+	for i, s := range action.Runs.Steps {
+		if s.ID == "install" {
+			install = i
+		}
+	}
+	if install < 0 {
+		t.Fatal("setup-golem has no step with id install")
+	}
+	step := action.Runs.Steps[install]
+	if step.If != "" || step.continuesOnError() {
+		t.Errorf("setup-golem install step runs `if: %s` / continue-on-error %v; it must always run and fail the job",
+			step.If, step.ContinueOnError)
+	}
+	if !strings.Contains(step.Run, "setup-golem.sh\" install") {
+		t.Errorf("setup-golem install step runs %q, want the script's install command", step.Run)
+	}
+	for _, mode := range []string{sourceArtifact, sourceRelease} {
+		run := runSetupGolemInstall(t, mode)
+		if run.err != nil {
+			t.Fatalf("setup-golem install in %s mode failed: %v\n%s", mode, run.err, run.out)
+		}
+		if !strings.Contains(run.env, "GOLEM_BOOTSTRAP=/") {
+			t.Errorf("setup-golem in %s mode does not export an absolute GOLEM_BOOTSTRAP; GITHUB_ENV:\n%s", mode, run.env)
+		}
 	}
 }
 
@@ -311,10 +350,9 @@ type workflowDoc struct {
 //
 // The setup-golem branch is a claim about another file, so on its own this
 // would be a control that trusts what it should check. It is paired with
-// TestSetupGolemPinIsImmutable, which verifies that every consumer pins the
-// action to an immutable commit, and with orion-actions' own e2e-setup-golem
-// workflow, which verifies that the pinned revision really does export
-// GOLEM_BOOTSTRAP. No one of the three is sufficient alone.
+// TestSetupGolemPinIsImmutable, which verifies that the action exports
+// GOLEM_BOOTSTRAP in every mode and that every workflow calls the copy it
+// verified.
 func jobDesignatesCompiler(steps []struct {
 	Uses string `yaml:"uses"`
 	Run  string `yaml:"run"`
@@ -400,7 +438,7 @@ func assertWorkflowDesignates(t *testing.T, path string) int {
 		}
 		t.Errorf("%s: job %q runs `gol build projects` without designating a compiler. "+
 			"That shells into the build-golem-* tasks, which refuse to run without one. "+
-			"Use duplicateguid/orion-actions/actions/setup-golem, or export GOLEM_BOOTSTRAP explicitly.",
+			"Use the setup-golem action, or export GOLEM_BOOTSTRAP explicitly.",
 			filepath.Base(path), jobName)
 	}
 	return checked

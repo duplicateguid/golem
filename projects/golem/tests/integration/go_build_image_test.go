@@ -199,7 +199,7 @@ func TestGoBuildImageWorkflowsResolveThePinBeforeUse(t *testing.T) {
 		// consumers are steps that must run their Go container in the pin.
 		consumers []string
 	}{
-		{"build_golem.yml", "build", []string{"Build bootstrap golem from source", "Compute version and build"}},
+		{"build_golem.yml", "build", []string{"Build bootstrap golem from source", "Build golem"}},
 		{"integration_tests.yml", "integration", []string{"Run integration tests", "Run golden file tests"}},
 	}
 	for _, tc := range cases {

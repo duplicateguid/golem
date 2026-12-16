@@ -5,7 +5,9 @@ rules:
     severity: INFO
     message: >
       Helm v3 charts should include the golem-common library chart dependency,
-      since its golem.* templates render the versions/tags in a consistent manner
+      since its golem.* templates render the versions/tags in a consistent manner.
+      It is published as an OCI chart: add a dependency with name golem-common
+      and repository oci://ghcr.io/duplicateguid/golem/charts
     patterns:
       - pattern-inside: |
           dependencies:

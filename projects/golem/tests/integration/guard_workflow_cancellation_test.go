@@ -19,8 +19,8 @@ import (
 // new PR number — a new group — escapes.
 //
 // The guard is structural and covers every workflow in the repository, not a
-// list: the wedge came back in ci.yaml's sonar_gate_guard after the first fix
-// named only the two ruleset workflows. No job that can be cancelled may use
+// list: the wedge came back in a ci.yaml job after the first fix named only
+// the two ruleset workflows. No job that can be cancelled may use
 // always(); a job that must still report after a needed job fails uses
 // !cancelled(), which is false once the run is cancelled.
 
@@ -118,7 +118,7 @@ func TestNoCancellableJobUsesAlways(t *testing.T) {
 
 	// Sentinels: the sweep must see these as cancellable, or a clean verdict
 	// could mean the classifier stopped recognising the shapes they use.
-	for _, name := range []string{"ci.yaml", "reusable-static-checks.yml", "reusable-security-scanning.yml", "build_docker.yml"} {
+	for _, name := range []string{"ci.yaml", staticChecksWorkflow, securityWorkflow, "build_docker.yml"} {
 		if !cancellable[name] {
 			t.Errorf("%s is not classified as cancellable; revisit this guard's premise or its classifier", name)
 		}
@@ -165,18 +165,17 @@ func TestCancellableClassifier(t *testing.T) {
 	}
 }
 
-// The two ruleset workflows are resolved from master by an org ruleset (static
-// checks) or run natively on every Golem PR (security scanning), so a
-// regression there wedges pull requests across the org rather than failing a
-// build. Their summary jobs must still report after a needed job fails, so
-// they keep an explicit status function.
-func TestRulesetWorkflowsDoNotHoldTheirConcurrencyGroupWhenCancelled(t *testing.T) {
+// The two check workflows run on every pull request, so a regression there
+// wedges pull requests rather than failing a build. Their summary jobs must
+// still report after a needed job fails, so they keep an explicit status
+// function.
+func TestCheckWorkflowsDoNotHoldTheirConcurrencyGroupWhenCancelled(t *testing.T) {
 	tests := []struct {
 		workflow string
 		job      string
 	}{
-		{workflow: "reusable-security-scanning.yml", job: "summary"},
-		{workflow: "reusable-static-checks.yml", job: "summary"},
+		{workflow: securityWorkflow, job: summaryJob},
+		{workflow: staticChecksWorkflow, job: summaryJob},
 	}
 
 	for _, tt := range tests {
@@ -193,18 +192,5 @@ func TestRulesetWorkflowsDoNotHoldTheirConcurrencyGroupWhenCancelled(t *testing.
 				t.Errorf("%s: job %q condition is %q, want !cancelled() so it still reports when a needed job fails", tt.workflow, tt.job, strings.TrimSpace(job.If))
 			}
 		})
-	}
-}
-
-// ci.yaml's sonar_gate_guard exists to report when sonar was skipped, so it
-// needs a status function; it must be !cancelled(), for the reason above.
-func TestSonarGateGuardReportsWithoutWedging(t *testing.T) {
-	doc := parseCancellableWorkflow(t, filepath.Join(repoRootForGuards(t), ".github", "workflows", "ci.yaml"))
-	job, ok := doc.Jobs["sonar_gate_guard"]
-	if !ok {
-		t.Fatal("ci.yaml has no sonar_gate_guard job")
-	}
-	if !strings.Contains(job.If, "!cancelled()") {
-		t.Errorf("sonar_gate_guard condition is %q, want !cancelled() so it runs when sonar is skipped", strings.TrimSpace(job.If))
 	}
 }

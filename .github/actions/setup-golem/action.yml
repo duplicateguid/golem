@@ -1,0 +1,100 @@
+name: Setup golem
+description: >-
+  Put the golem CLI (`gol`) on PATH, designate it as the bootstrap compiler
+  (GOLEM_BOOTSTRAP), and optionally install plugins and the golem toolchain.
+
+inputs:
+  source:
+    description: >-
+      Where `gol` comes from. `release`: a release of duplicateguid/golem
+      selected by `version`. `artifact`: the artifact named `artifact-name`
+      uploaded earlier in this run.
+    required: false
+    default: release
+  version:
+    description: >-
+      Release mode only. '<major>-latest' (e.g. 1-latest), '<major>.<minor>-latest'
+      (e.g. 1.2-latest) or an exact 'X.Y.Z'; a leading 'v' is accepted. A `gol`
+      already on PATH is used as-is.
+    required: false
+    default: 1-latest
+  artifact-name:
+    description: Artifact mode only. The artifact holding `gol`.
+    required: false
+    default: golem
+  plugins:
+    description: >-
+      Whitespace-separated plugin names installed with `gol plugin install <name>`
+      once `gol` is on PATH. Empty installs none.
+    required: false
+    default: semver
+  toolchain:
+    description: >-
+      `tools`: install the tools plugin and run `gol tools install` (aqua is
+      installed first when absent). `none`: the caller provides the toolchain.
+    required: false
+    default: none
+  github-token:
+    description: Token for release and plugin downloads, exported as GH_TOKEN.
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  golem-path:
+    description: Absolute path of the designated `gol`.
+    value: ${{ steps.install.outputs.golem-path }}
+  golem-version:
+    description: The `.version` reported by `gol version --json`.
+    value: ${{ steps.install.outputs.golem-version }}
+
+runs:
+  using: composite
+  steps:
+    - name: Download the golem artifact
+      if: inputs.source == 'artifact'
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ github.workspace }}/.bin
+
+    # PATH makes `gol` runnable; GOLEM_BOOTSTRAP designates it as the compiler.
+    # The taskfile has no PATH fallback, so both are needed in every mode.
+    - name: Put gol on PATH and designate it as GOLEM_BOOTSTRAP
+      id: install
+      shell: bash
+      env:
+        SOURCE: ${{ inputs.source }}
+        VERSION: ${{ inputs.version }}
+        ARTIFACT_DIR: ${{ github.workspace }}/.bin
+        INSTALL_DIR: ${{ runner.temp }}/golem/bin
+        GOLEM_REPO: duplicateguid/golem
+        GH_TOKEN: ${{ inputs.github-token }}
+      run: bash "$GITHUB_ACTION_PATH/setup-golem.sh" install
+
+    - name: Check for aqua
+      id: aqua
+      if: inputs.toolchain == 'tools'
+      shell: bash
+      run: |
+        if command -v aqua >/dev/null; then
+          echo "present=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "present=false" >> "$GITHUB_OUTPUT"
+        fi
+
+    # The aqua version is the toolchain manifest's pin
+    # (projects/golem-tools/manifest/aqua-version.txt); a guard test keeps them equal.
+    - name: Install aqua
+      if: inputs.toolchain == 'tools' && steps.aqua.outputs.present != 'true'
+      uses: aquaproj/aqua-installer@5e54e5cee8a95ee2ce7c04cb993da6dfad13e59c # v3.1.2
+      with:
+        aqua_version: v2.66.1
+        enable_aqua_install: "false"
+
+    - name: Install golem plugins and toolchain
+      shell: bash
+      env:
+        PLUGINS: ${{ inputs.plugins }}
+        TOOLCHAIN: ${{ inputs.toolchain }}
+        GH_TOKEN: ${{ inputs.github-token }}
+      run: bash "$GITHUB_ACTION_PATH/setup-golem.sh" plugins

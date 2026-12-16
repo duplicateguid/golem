@@ -16,8 +16,28 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+      # Image publishing pushes to ghcr.io/duplicateguid/golem with the run's
+      # GITHUB_TOKEN. The caller (ci.yaml) must grant it too.
+      packages: write
 
     steps:
+      # Independent of the inputs.publish gate, in the style of
+      # publish_release.yml: during a workflow_call github.ref is the caller's
+      # ref, so a new caller or an edited gate still cannot publish images from
+      # anything but main.
+      - name: Refuse to publish from a non-release ref
+        if: inputs.publish
+        shell: bash
+        env:
+          PUBLISH_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          if [ "$PUBLISH_REF" != "refs/heads/main" ]; then
+            echo "::error::build_docker asked to publish for '$PUBLISH_REF'; images are only published from refs/heads/main. Refusing."
+            exit 1
+          fi
+          echo "Publish ref '$PUBLISH_REF' accepted."
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -56,27 +76,21 @@ jobs:
 
       - name: Load version info
         run: |
-          cat version.env >> $GITHUB_ENV
+          cat version.env >> "$GITHUB_ENV"
 
+      # The golem built earlier in this run, plus the semver plugin that the
+      # mandatory-tool preflight of `gol build images` and `gol build sbom
+      # --images` resolves the version through.
       - name: Setup golem
-        uses: duplicateguid/orion-actions/actions/setup-golem@8d67930e76691439cd8913d820749981cde3d181 # 2.7.4
+        uses: ./.github/actions/setup-golem
+        with:
+          source: artifact
+          plugins: semver
+          toolchain: none
+          github-token: ${{ secrets.GOLEM_TOKEN || github.token }}
 
-      # ── mintaka provisioning ─────────────────────────────────────────────
-      # `gol build images` and `gol build sbom --images` below are gated
-      # by the mandatory-tool preflight, which hard-fails in CI when a mandatory
-      # tool is missing (runtime install is deliberately disabled there). The
-      # runner pod image ships the rest of the mandatory tier but
-      # not mintaka, so without these steps this job dies with
-      # "1 required tool missing in CI: • mintaka (supported: >=1.2.0)".
-      #
-      # This job is NOT in the set that was observed failing, because
-      # `needs: [sonar, gate]` means it has never been reached — sonar is
-      # skipped while any upstream job is red. It is unreached, not passing.
-      #
-      # aqua must be installed FIRST: provision-mintaka deliberately does not
-      # install it, so it cannot override the caller's pin. The pin is read out
-      # of projects/golem-tools/manifest/aqua-version.txt rather than
-      # hardcoded — see build_golem.yml for the full rationale on both steps.
+      # aqua is installed from the toolchain manifest's pin (see build_golem.yml
+      # for the rationale).
       - name: Resolve pinned aqua version
         id: aqua_version
         shell: bash
@@ -91,14 +105,11 @@ jobs:
           aqua_version: ${{ steps.aqua_version.outputs.version }}
           enable_aqua_install: "false"
 
-      # Token for the PRIVATE duplicateguid/mintaka. It serves BOTH the
-      # provisioning step below (which mints its own when not given one) and —
-      # crucially — the `aqua_github_token` BuildKit secret that bakes mintaka
-      # INTO the golem-runner image.
+      # Token for the PRIVATE duplicateguid/mintaka, used as the
+      # `aqua_github_token` BuildKit secret that bakes mintaka INTO the
+      # golem-runner image. Kept until the runner image drops mintaka.
       #
-      # It is minted here rather than left to provision-mintaka because that
-      # action does not, and should not, emit a credential as a step output.
-      # No new org secret: the same ADMIN_TASK App this job already uses, scoped
+      # No new secret: the same ADMIN_TASK App this job already uses, scoped
       # by least privilege to `contents: read` on mintaka alone.
       #
       # Without this, `gol build images` ran with no AQUA_GITHUB_TOKEN, the
@@ -114,18 +125,6 @@ jobs:
           owner: duplicateguid
           repositories: mintaka
           permission-contents: read
-
-      # INTERIM and self-obsoleting. The three aqua path inputs are passed
-      # explicitly: the composite's defaults still name the old embedded
-      # layout under projects/golem/internal/preflight/, which no longer
-      # exists. Pinned by full SHA, not `@v2`.
-      - name: Provision mintaka
-        uses: duplicateguid/orion-actions/actions/provision-mintaka@8d67930e76691439cd8913d820749981cde3d181 # v2
-        with:
-          github-token: ${{ steps.mintaka_token.outputs.token }}
-          aqua-manifest: projects/golem-tools/manifest/aqua.yaml
-          aqua-registry: projects/golem-tools/manifest/registry.yaml
-          aqua-policy: projects/golem-tools/manifest/aqua-policy.yaml
 
       - name: Stage golem binary for container build
         run: |
@@ -183,11 +182,17 @@ jobs:
           docker run --rm --network=none --user 65532:65532 --entrypoint golem-runner-smoke "$image" \
             --require-mintaka --require-offline
 
+      # gol logs in with `docker login <registry> --password-stdin` (the token
+      # never reaches argv) before pushing the exact version plus
+      # <major>-latest and <major>.<minor>-latest. docker stores the login
+      # under the registry's host (ghcr.io), so the repository-prefixed
+      # registry below authenticates every push. The run's GITHUB_TOKEN is
+      # scoped to this step only.
       - name: Publish Docker images
         if: inputs.publish
         env:
-          CI_ARTIFACTORY_USR: ${{ vars.REGISTRY_USR }}
-          CI_ARTIFACTORY_PAT: ${{ secrets.REGISTRY_PAT }}
+          CI_ARTIFACTORY_USR: ${{ github.actor }}
+          CI_ARTIFACTORY_PAT: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gol publish images --registry "ghcr.io/duplicateguid/golem"
 
@@ -195,9 +200,8 @@ jobs:
         if: inputs.publish
         uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
         with:
-          # Pin the syft binary (not just the installer action) to match the
-          # orion-actions security/syft composite so build-time and PR-time
-          # SBOMs cannot drift.
+          # Pin the syft binary (not just the installer action) to the
+          # toolchain manifest's version; the next step verifies they agree.
           syft-version: v1.57.0
 
       - name: Verify syft version

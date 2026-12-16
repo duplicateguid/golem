@@ -48,16 +48,12 @@ jobs:
           version: ${{ steps.task_version.outputs.version }}
           repo-token: ${{ secrets.GITHUB_TOKEN }}
 
-      # ── mintaka provisioning ─────────────────────────────────────────────
+      # ── golem and the semver plugin ──────────────────────────────────────
       # `gol build projects` is gated by the mandatory-tool preflight, which
       # hard-fails in CI when a mandatory tool is missing (runtime install is
-      # deliberately disabled there). The runner pod image ships the
-      # rest of the mandatory tier but not mintaka, so without these steps every
-      # plugin build dies with
-      # "1 required tool missing in CI: • mintaka (supported: >=1.2.0)".
-      #
-      # This is environment PROVISIONING, not a preflight bypass: the gate still
-      # runs and still fails the job if these steps did not do their work.
+      # deliberately disabled there) and resolves the version through the
+      # semver plugin. setup-golem installs that plugin with the golem built
+      # earlier in this run. aqua comes first, from the toolchain manifest's pin.
 
       # aqua's own version is read out of
       # projects/golem-tools/manifest/aqua-version.txt, so this workflow
@@ -74,41 +70,27 @@ jobs:
           .github/scripts/check-aqua-version-drift.sh
           echo "version=$(.github/scripts/aqua-version.sh)" >> "$GITHUB_OUTPUT"
 
-      # provision-mintaka deliberately does NOT install aqua, so it cannot
-      # override this pin. It must therefore be on PATH before that step.
       - name: Install aqua
         uses: aquaproj/aqua-installer@5e54e5cee8a95ee2ce7c04cb993da6dfad13e59c # v3.1.2
         with:
           aqua_version: ${{ steps.aqua_version.outputs.version }}
           # Install the aqua binary only. The action's default `aqua i` would
           # run with no config in scope (this repo has no root aqua.yaml) and
-          # fail; provision-mintaka does the install explicitly with `-c`.
+          # fail.
           enable_aqua_install: "false"
 
-      # INTERIM and self-obsoleting: mintaka lives in the PRIVATE
-      # duplicateguid/mintaka, which secrets.GITHUB_TOKEN cannot read, so the
-      # composite mints a short-lived token for it from the ADMIN_TASK App and
-      # installs the pin from the Golem toolchain manifest/registry/policy in
-      # projects/golem-tools/manifest — passed explicitly, because the
-      # composite's defaults still name the old embedded layout. It
-      # provisions nothing when the runner image already ships the pinned
-      # mintaka, and reports itself removable when that day comes. Pinned by
-      # full SHA, not `@v2`: a moving ref would make every push to orion-actions
-      # a production deploy here.
-      - name: Provision mintaka
-        uses: duplicateguid/orion-actions/actions/provision-mintaka@8d67930e76691439cd8913d820749981cde3d181 # v2
-        with:
-          app-id: ${{ secrets.ADMIN_TASK_APP_ID }}
-          private-key: ${{ secrets.ADMIN_TASK_APP_PRIVATE_KEY }}
-          aqua-manifest: projects/golem-tools/manifest/aqua.yaml
-          aqua-registry: projects/golem-tools/manifest/registry.yaml
-          aqua-policy: projects/golem-tools/manifest/aqua-policy.yaml
-
       - name: Setup golem
-        uses: duplicateguid/orion-actions/actions/setup-golem@8d67930e76691439cd8913d820749981cde3d181 # 2.7.4
+        uses: ./.github/actions/setup-golem
+        with:
+          source: artifact
+          plugins: semver
+          toolchain: none
+          github-token: ${{ secrets.GOLEM_TOKEN || github.token }}
 
       - name: Build plugin
-        run: gol build projects golem-${{ inputs.plugin-name }}
+        env:
+          PLUGIN_NAME: ${{ inputs.plugin-name }}
+        run: gol build projects "golem-$PLUGIN_NAME"
 
       - name: Upload plugin artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

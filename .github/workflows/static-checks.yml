@@ -1,0 +1,221 @@
+# golem:keep — golem will not overwrite this file
+#
+# Static checks run on every pull request to this repository: the version.yaml
+# bump and the conventional PR title. Both block.
+# The version.yaml check is skipped (outcome `skipped`, which neither
+# `Fail if any check failed` nor the summary treats as failure) when every
+# changed path matches `docs/**` or a root-level `*.md`, the same set ci.yaml's
+# `paths-ignore` uses. It fails closed: any doubt runs the check. See the
+# `docs-only` step. No other check is exempted.
+#
+# The shell behind the steps lives in .github/scripts and is covered by
+# projects/golem/tests/integration/static_security_checks_test.go.
+name: Static Checks
+
+on:
+  pull_request:
+    # `edited` so that fixing the title re-runs the check: a re-run of an older
+    # run still sees the old title.
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: static-checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  static-checks:
+    runs-on: ubuntu-latest
+    name: Static Checks
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      version_failed: ${{ steps.version-check.outcome == 'failure' }}
+      pr_title_failed: ${{ steps.pr-title-check.outcome == 'failure' }}
+      # The last check has concluded, so none was cut short. A check skipped for
+      # a docs-only PR does not affect this.
+      checks_completed: ${{ steps.pr-title-check.outcome == 'success' || steps.pr-title-check.outcome == 'failure' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /version.yaml
+            /.github/scripts/
+          sparse-checkout-cone-mode: false
+
+      # DOCS-ONLY EXEMPTION for the version.yaml check (and only that check).
+      # A PR is docs-only when it changes at least one file and EVERY path —
+      # each `filename` and, for renames, each `previous_filename` — matches
+      # `docs/**` or a ROOT-LEVEL `*.md`. This mirrors the `paths-ignore` of
+      # Golem's ci.yaml exactly; keep the two in sync. Like GitHub's path
+      # filters, `*.md` does not cross `/`: projects/foo/README.md is NOT docs.
+      # Including `previous_filename` means moving src/x to docs/x still runs
+      # the check.
+      #
+      # The integration test
+      # projects/golem/tests/integration/static_checks_docs_only_test.go runs
+      # this very `run:` block against a stubbed `gh`.
+      #
+      # FAIL CLOSED: an API error, an empty list, an unparseable line, a path
+      # containing a control character (a newline could forge extra `F`/`P`
+      # records, so jq errors on it and the call fails), a missing
+      # PR number, or a listing whose count disagrees with the event's
+      # `changed_files` (e.g. the API's 3000-file cap) all yield
+      # docs_only=false, so the check runs. continue-on-error means even an
+      # unexpected crash here only leaves docs_only unset, which also runs it.
+      - name: Classify docs-only PR
+        id: docs-only
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+        run: |
+          set -uo pipefail
+          docs_only=false
+          reason=""
+          classify() {
+            if ! [[ "${PR_NUMBER:-}" =~ ^[0-9]+$ && "${CHANGED_FILES:-}" =~ ^[0-9]+$ ]]; then
+              reason="PR number or changed-file count missing from the event payload"
+              return
+            fi
+            local listing
+            if ! listing=$(gh api --paginate "repos/${REPOSITORY}/pulls/${PR_NUMBER}/files" \
+                --jq '.[] | [.filename, (.previous_filename // empty)]
+                  | if any(.[]; test("[[:cntrl:]]")) then error("control character in a changed path")
+                    else ("F\t" + .[0]), (.[1:][] | "P\t" + .) end'); then
+              reason="could not list the PR's changed files"
+              return
+            fi
+            if [ -z "$listing" ]; then
+              reason="the PR's changed-file list is empty"
+              return
+            fi
+            local count=0 line path
+            while IFS= read -r line; do
+              case "$line" in
+                $'F\t'?*) count=$((count + 1)); path=${line#*$'\t'} ;;
+                $'P\t'?*) path=${line#*$'\t'} ;;
+                *) reason="unparseable changed-file listing"; return ;;
+              esac
+              case "$path" in
+                docs/?*) ;;
+                */*) reason="${path} is not documentation"; return ;;
+                *.md) ;;
+                *) reason="${path} is not documentation"; return ;;
+              esac
+            done <<< "$listing"
+            if [ "$count" -ne "$CHANGED_FILES" ]; then
+              reason="listed ${count} files but the PR reports ${CHANGED_FILES}"
+              return
+            fi
+            docs_only=true
+            reason="all ${count} changed files match docs/** or a root-level *.md"
+          }
+          classify
+          echo "docs_only=${docs_only}" >> "$GITHUB_OUTPUT"
+          if [ "$docs_only" = true ]; then
+            echo "::notice title=version.yaml check skipped::Docs-only PR: ${reason}."
+          else
+            echo "version.yaml check will run: ${reason}."
+          fi
+
+      - name: Enforce version.yaml update
+        id: version-check
+        if: steps.docs-only.outputs.docs_only != 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          set -euo pipefail
+          base_file="${RUNNER_TEMP}/base-version.yaml"
+          bash .github/scripts/version-yaml-fetch-base.sh "$base_file"
+          bash .github/scripts/version-yaml-enforce.sh version.yaml "$base_file"
+
+      - name: Enforce conventional PR title
+        id: pr-title-check
+        continue-on-error: true
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: bash .github/scripts/check-pr-title.sh
+
+      - name: Fail if any check failed
+        if: |
+          steps.version-check.outcome == 'failure' ||
+          steps.pr-title-check.outcome == 'failure'
+        run: exit 1
+
+  summary:
+    needs: [static-checks]
+    # !cancelled(), never always(). cancel-in-progress cancels a
+    # superseded run, but an always() job still runs after cancellation — and
+    # still waits for a runner. The cancelled run therefore never completes, it
+    # keeps holding this PR's concurrency group, and every later push to the PR
+    # sits in `pending` behind it with zero jobs. !cancelled() lets a cancelled
+    # run finish at once, while still reporting when a needed job failed.
+    if: ${{ !cancelled() }}
+    permissions:
+      contents: read
+      pull-requests: write
+    runs-on: ubuntu-latest
+    name: Static Checks Summary
+    timeout-minutes: 5
+    env:
+      ERR_VERSION_YAML: "#### ❌ Version yaml check failed or did not complete: version.yaml was not raised above the base branch, or could not be compared with it."
+      ERR_PR_TITLE: "#### ❌ PR title check failed or did not complete: PR title does not follow Conventional Commits specification."
+      STICKY_COMMENT_HEADER: "Static Checks Summary"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: /.github/scripts/
+          sparse-checkout-cone-mode: false
+
+      - name: Build static checks summary
+        id: summary
+        env:
+          # The job also fails when one check does, so its result only counts
+          # against both checks when they did not run to the end.
+          VERSION_FAILED: ${{ needs.static-checks.outputs.version_failed == 'true' || needs.static-checks.result != 'success' && needs.static-checks.outputs.checks_completed != 'true' }}
+          PR_TITLE_FAILED: ${{ needs.static-checks.outputs.pr_title_failed == 'true' || needs.static-checks.result != 'success' && needs.static-checks.outputs.checks_completed != 'true' }}
+          NEEDS_FAILED: ${{ needs.static-checks.result != 'success' }}
+        run: |
+          bash .github/scripts/write-check-summary.sh \
+            "$VERSION_FAILED" "$ERR_VERSION_YAML" \
+            "$PR_TITLE_FAILED" "$ERR_PR_TITLE"
+
+      # A fork PR's GITHUB_TOKEN cannot write comments; the script has already
+      # put the summary on the run's summary page.
+      - name: Add static checks summary as PR comment
+        if: |
+          steps.summary.outputs.failed == 'true' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+        with:
+          header: ${{ env.STICKY_COMMENT_HEADER }}
+          recreate: true
+          message: ${{ steps.summary.outputs.summary }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Remove static checks summary comment if all pass
+        if: |
+          steps.summary.outputs.failed == 'false' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+        with:
+          header: ${{ env.STICKY_COMMENT_HEADER }}
+          delete: true
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

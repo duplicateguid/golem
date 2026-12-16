@@ -15,7 +15,7 @@
 #
 # Reading the pin out of the manifest means this workflow provably installs the
 # same helm the image bakes rather than merely being expected to. It is
-# the same move `provision-mintaka` makes, and the reason
+# the reason
 # check-aqua-version-drift.sh exists: sites that were "kept in step" by a
 # comment drifted anyway.
 #

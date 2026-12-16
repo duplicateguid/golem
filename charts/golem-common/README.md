@@ -8,11 +8,11 @@ A Helm library chart with the `golem.*` named templates that the [golem-helm-bui
 # Chart.yaml
 dependencies:
   - name: golem-common
-    version: <Golem release version>
-    repository: <the OCI registry golem-common is published to>
+    version: 0.1.0
+    repository: oci://ghcr.io/duplicateguid/golem/charts
 ```
 
-Depend on the version of the Golem release you use. The build stamps that version on every chart it packages, so the `0.1.0` in this repo's `Chart.yaml` is never published.
+The chart is published from `main` to `oci://ghcr.io/duplicateguid/golem/charts/golem-common` at the `version:` in this directory's `Chart.yaml`; nothing stamps it from the Golem release. A version is published once and never overwritten, so a change to the chart must bump `version:` in `Chart.yaml` to reach consumers.
 
 Values shape:
 

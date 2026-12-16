@@ -108,7 +108,7 @@ The container uses organized Semgrep rules categorized by scope:
   - Chart metadata validation, including a missing `dependencies` list (library charts are exempt)
   - Hardcoded namespace detection
   - Invalid image/version templates: images must use `golem.image.v1`, pull policies `golem.imagepullpolicy.v1`/`v2` or `.Values.images.<name>.pullPolicy`. The image rule checks `image:` keys at the start of a line (optionally as a list item) or in a flow mapping (after `{` or `,`), with the value on the same line or indented on the next one, so comments and keys such as `example.com/image` are not flagged. A next line starting with `{{-` is not treated as the value
-  - Missing `golem-common` dependency: these `golem.*` templates come from the `golem-common` library chart in [`charts/golem-common`](../../charts/golem-common/README.md)
+  - Missing `golem-common` dependency: these `golem.*` templates come from the `golem-common` library chart in [`charts/golem-common`](../../charts/golem-common/README.md), published as an OCI chart (`repository: oci://ghcr.io/duplicateguid/golem/charts`)
 
 - **`k8s/` rules**: Kubernetes resource validations
   - Resource metadata requirements

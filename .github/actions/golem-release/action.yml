@@ -1,0 +1,120 @@
+name: Golem release
+description: >-
+  Create a GitHub release for `version_tag` with notes generated from git
+  history, attach `files`, refuse an empty release, skip a tag that already
+  exists, and remove superseded prereleases. Does no checkout and no artifact
+  download: the caller checks out (with history) and stages the files first.
+  That checkout must be able to read origin: the tag check fails closed.
+
+inputs:
+  version_tag:
+    description: Tag name for the release (e.g. 1.2.0 or 1.2.0-alpha.3.h1a2b3c4).
+    required: true
+  is_release:
+    description: "'true' for a full release (version_tag must then be X.Y.Z or vX.Y.Z), anything else for a prerelease."
+    required: false
+    default: "false"
+  files:
+    description: Newline-separated globs of files to attach.
+    required: false
+    default: ""
+  fail_on_no_assets:
+    description: "Fail when `files` is non-empty but matched nothing. Any value but 'true' only warns."
+    required: false
+    default: "true"
+  token:
+    description: Token with contents:write (typically github.token).
+    required: true
+  draft:
+    description: Create the release as a draft.
+    required: false
+    default: "false"
+  replace_prerelease:
+    description: >-
+      Delete the other prereleases of the same base version before creating
+      this release, so only the newest prerelease (or the release) remains.
+    required: false
+    default: "true"
+
+outputs:
+  release_url:
+    description: URL of the created release (empty when skipped).
+    value: ${{ steps.summary.outputs.release_url }}
+  skipped:
+    description: "'true' when the tag already existed and no release was created."
+    value: ${{ steps.check_tag.outputs.exists }}
+  asset_count:
+    description: Number of files the `files` patterns matched (empty when skipped).
+    value: ${{ steps.verify_assets.outputs.asset_count }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check if the tag already exists
+      id: check_tag
+      shell: bash
+      env:
+        VERSION_TAG: ${{ inputs.version_tag }}
+        # Compared here, like the release step's `prerelease`: expressions ignore
+        # case, so 'True' is a full release and must reach the script as 'true'.
+        IS_RELEASE: ${{ inputs.is_release == 'true' }}
+      run: bash "$GITHUB_ACTION_PATH/golem-release.sh" check-tag
+
+    # Runs BEFORE the prerelease cleanup: that step deletes releases and tags,
+    # so failing after it would leave the old prerelease gone and no new one.
+    # The uploader runs with fail_on_unmatched_files: false so a partly
+    # matching set still uploads, which is why this guard exists at all.
+    - name: Verify release assets
+      id: verify_assets
+      if: steps.check_tag.outputs.exists == 'false'
+      shell: bash
+      env:
+        FILES: ${{ inputs.files }}
+        FAIL_ON_NO_ASSETS: ${{ inputs.fail_on_no_assets }}
+      run: bash "$GITHUB_ACTION_PATH/verify-release-assets.sh"
+
+    - name: Remove superseded prereleases
+      if: inputs.replace_prerelease == 'true' && steps.check_tag.outputs.exists == 'false'
+      shell: bash
+      env:
+        VERSION_TAG: ${{ inputs.version_tag }}
+        GH_TOKEN: ${{ inputs.token }}
+      run: bash "$GITHUB_ACTION_PATH/golem-release.sh" prune
+
+    - name: Generate release notes
+      if: steps.check_tag.outputs.exists == 'false'
+      shell: bash
+      env:
+        VERSION_TAG: ${{ inputs.version_tag }}
+        GH_TOKEN: ${{ inputs.token }}
+        NOTES_FILE: ${{ runner.temp }}/golem-release-notes.md
+      run: bash "$GITHUB_ACTION_PATH/golem-release.sh" notes
+
+    # BUMPING THIS PIN CARRIES AN OBLIGATION. verify-release-assets.sh decides
+    # whether this uploader will attach anything, so its parser is transcribed
+    # from this SHA's src/util.ts (smartSplit, parseInputFiles,
+    # expandHomePattern, paths) and its glob dependency. Review the upstream
+    # diff of those functions and update the script with the pin, or the guard
+    # can report assets for a release that attaches none.
+    - name: Create the GitHub release
+      if: steps.check_tag.outputs.exists == 'false'
+      uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+      with:
+        tag_name: ${{ inputs.version_tag }}
+        name: ${{ inputs.version_tag }}
+        body_path: ${{ runner.temp }}/golem-release-notes.md
+        draft: ${{ inputs.draft == 'true' }}
+        prerelease: ${{ inputs.is_release != 'true' }}
+        token: ${{ inputs.token }}
+        generate_release_notes: false
+        fail_on_unmatched_files: false
+        files: ${{ inputs.files }}
+        target_commitish: ${{ github.sha }}
+
+    - name: Release summary
+      id: summary
+      shell: bash
+      env:
+        VERSION_TAG: ${{ inputs.version_tag }}
+        TAG_EXISTS: ${{ steps.check_tag.outputs.exists }}
+      run: bash "$GITHUB_ACTION_PATH/golem-release.sh" summary

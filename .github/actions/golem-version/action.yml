@@ -1,0 +1,43 @@
+name: Golem version
+description: >-
+  Compute the repository version with `gol repo-version --json` and hand it on
+  as version.env, environment variables, step outputs and an artifact.
+  Requires `gol` on PATH (run setup-golem first).
+
+inputs:
+  prerelease-name:
+    description: Passed to `gol repo-version` as `--prerelease-name`.
+    required: false
+    default: ""
+  artifact-name:
+    description: Name of the uploaded artifact holding version.env. Empty skips the upload.
+    required: false
+    default: version-info
+
+outputs:
+  version_tag:
+    description: The computed version tag.
+    value: ${{ steps.version.outputs.version_tag }}
+  base_version:
+    description: The version without prerelease or build metadata.
+    value: ${{ steps.version.outputs.base_version }}
+  is_release:
+    description: Whether this build is a release, as `gol repo-version --json` reports it.
+    value: ${{ steps.version.outputs.is_release }}
+
+runs:
+  using: composite
+  steps:
+    - name: Compute the repository version
+      id: version
+      shell: bash
+      env:
+        PRERELEASE_NAME: ${{ inputs.prerelease-name }}
+      run: bash "$GITHUB_ACTION_PATH/golem-version.sh"
+
+    - name: Upload version.env
+      if: inputs.artifact-name != ''
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: version.env

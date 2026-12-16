@@ -1,0 +1,148 @@
+# golem:keep — golem will not overwrite this file
+#
+# Security scanning for every pull request to this repository: a Semgrep SAST
+# scan and a Trivy filesystem scan, plus a summary job that reports the result.
+# It is the only workflow here that provides SAST and dependency CVE scanning.
+# Both scans are advisory: a finding is reported in the pull request comment and
+# the job log, and does not fail the run. No SARIF is uploaded (code scanning is
+# not available on a private personal repository).
+#
+# The scanners are pinned below: the Semgrep image by digest, the Trivy release
+# by version and the sha256 of its Linux archive. Raise each pair together.
+name: Security Scanning
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-scanning-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  semgrep:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    name: Semgrep Scan
+    timeout-minutes: 15
+    outputs:
+      scan_failed: ${{ steps.scan.outcome == 'failure' }}
+    env:
+      # semgrep/semgrep:1.189.0
+      SEMGREP_IMAGE: semgrep/semgrep@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40
+    steps:
+      # The workspace is mounted into the scanner, so leave no token in .git.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run Semgrep
+        id: scan
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp \
+            -v "${GITHUB_WORKSPACE}:/src:ro" \
+            -w /src \
+            "$SEMGREP_IMAGE" \
+            semgrep scan --error --metrics=off --disable-version-check \
+              --config p/default --config p/golang --config p/github-actions
+
+  trivy-fs:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    name: Trivy FS Scan
+    timeout-minutes: 15
+    outputs:
+      scan_failed: ${{ steps.scan.outcome == 'failure' }}
+    env:
+      TRIVY_VERSION: "0.77.0"
+      # trivy_0.77.0_Linux-64bit.tar.gz, from the release's checksums file.
+      TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Not advisory: a download that does not match the pinned sha256 must be
+      # seen. Installed outside the workspace so that it is not scanned.
+      - name: Install Trivy
+        run: bash .github/scripts/install-trivy.sh "${RUNNER_TEMP}/trivy-bin"
+
+      - name: Run Trivy
+        id: scan
+        continue-on-error: true
+        run: |
+          "${RUNNER_TEMP}/trivy-bin/trivy" fs --exit-code 1 --severity HIGH,CRITICAL --no-progress .
+
+  summary:
+    needs: [semgrep, trivy-fs]
+    # !cancelled(), never always(). cancel-in-progress cancels a
+    # superseded run, but an always() job still runs after cancellation — and
+    # still waits for a runner. The cancelled run therefore never completes, it
+    # keeps holding this PR's concurrency group, and every later push to the PR
+    # sits in `pending` behind it with zero jobs. !cancelled() lets a cancelled
+    # run finish at once, while still reporting when a needed job failed.
+    if: ${{ !cancelled() }}
+    permissions:
+      contents: read
+      pull-requests: write
+    runs-on: ubuntu-latest
+    name: Security Scanning Summary
+    timeout-minutes: 5
+    env:
+      ERR_SEMGREP: "#### ❌ Semgrep Static Analysis failed or did not complete"
+      ERR_TRIVYFS: "#### ❌ Trivy-fs Vulnerability Scan failed or did not complete"
+      STICKY_COMMENT_HEADER: "Security Scanning Summary"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: /.github/scripts/
+          sparse-checkout-cone-mode: false
+
+      - name: Build security scanning summary
+        id: summary
+        env:
+          # A job that crashed or timed out (result `failure` or `cancelled`)
+          # never reports scan_failed, so its result counts as well.
+          SEMGREP_FAILED: ${{ needs.semgrep.result != 'success' || needs.semgrep.outputs.scan_failed == 'true' }}
+          TRIVY_FAILED: ${{ needs.trivy-fs.result != 'success' || needs.trivy-fs.outputs.scan_failed == 'true' }}
+          NEEDS_FAILED: ${{ needs.semgrep.result != 'success' || needs.trivy-fs.result != 'success' }}
+        run: |
+          bash .github/scripts/write-check-summary.sh \
+            "$SEMGREP_FAILED" "$ERR_SEMGREP" \
+            "$TRIVY_FAILED" "$ERR_TRIVYFS"
+
+      # A fork PR's GITHUB_TOKEN cannot write comments; the script has already
+      # put the summary on the run's summary page.
+      - name: Add security summary as PR comment
+        if: |
+          steps.summary.outputs.failed == 'true' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+        with:
+          header: ${{ env.STICKY_COMMENT_HEADER }}
+          recreate: true
+          message: ${{ steps.summary.outputs.summary }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Remove security summary comment if all pass
+        if: |
+          steps.summary.outputs.failed == 'false' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+        with:
+          header: ${{ env.STICKY_COMMENT_HEADER }}
+          delete: true
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

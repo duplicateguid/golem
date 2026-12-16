@@ -43,11 +43,9 @@
 # NOT consumers, deliberately: the org-wide reusable surfaces. Those are
 # consumed by OTHER repositories, where `actions/checkout` checks out the
 # CALLER's repo — this manifest is not present there, so they cannot derive from
-# it and keep their own pin. Those surfaces used to live here as
-# .github/workflows/golem-*.yaml and .github/actions/security/*; they now live
-# in duplicateguid/orion-workflows and duplicateguid/orion-actions respectively, which
-# does not change the reasoning: still not consumers, and still for the same
-# reason.
+# it and keep their own pin. Those surfaces are .github/workflows/golem-*.yaml
+# and .github/actions/*: they live here but run in the caller's checkout, so
+# they are not consumers of this script.
 #
 # Nor is containers/golem-runner/Dockerfile: it bakes this very manifest to
 # /opt/aqua/config/aqua.yaml and points AQUA_GLOBAL_CONFIG at it, so that

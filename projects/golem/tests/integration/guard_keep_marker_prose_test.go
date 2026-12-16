@@ -36,9 +36,8 @@ import (
 // reported, each carrying "golem init will not overwrite this file".
 
 // wantKeepMarkerWorkflows is the number of workflow files known to carry a
-// line-1 keep marker. There were 18; the seven review-*.yaml workflows
-// were since retired in favour of the central Rigel bot, and the
-// weekly-blog-post workflow was removed, leaving 11.
+// line-1 keep marker: build_docker, build_plugin, ci, docs-link-check,
+// documentation, publish_release, security-scanning and static-checks.
 //
 // This count is asserted as a FLOOR, and it is the instrument check for this
 // whole file. A sweep that globs nothing and a sweep that finds nothing stale
@@ -47,7 +46,7 @@ import (
 // if the directory moves, or if the repository root resolves somewhere without
 // workflows, the count collapses and the test fails loudly instead of passing
 // vacuously.
-const wantKeepMarkerWorkflows = 11
+const wantKeepMarkerWorkflows = 8
 
 // TestWorkflowKeepMarkersNameACurrentCommand asserts that every checked-in
 // workflow carrying a keep marker states the CURRENT generator prose verbatim.

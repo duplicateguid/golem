@@ -74,8 +74,8 @@ func TestReleaseVersionShapeGuards(t *testing.T) {
 		job  string
 		step string
 	}{
-		{"ci.yaml", "assert_master_pr_is_ga_shaped", "Refuse a prerelease-shaped version.yaml on a master-bound PR"},
-		{"publish_release.yml", "create_release", "Refuse to publish a prerelease-shaped version.yaml from master"},
+		{"ci.yaml", "assert_main_pr_is_ga_shaped", "Refuse a prerelease-shaped version.yaml on a main-bound PR"},
+		{"publish_release.yml", "create_release", "Refuse to publish a prerelease-shaped version.yaml from main"},
 	}
 	cases := []struct {
 		name    string
@@ -129,7 +129,8 @@ func TestReleaseRefGuard(t *testing.T) {
 		ref  string
 		pass bool
 	}{
-		{"refs/heads/master", true},
+		{"refs/heads/main", true},
+		{"refs/heads/master", false},
 		{"refs/heads/v5", false},
 		{"refs/heads/feature/v5", false},
 		{"refs/heads/yannick-robert-golem-v5-release", false},
@@ -177,7 +178,7 @@ func TestFloatingMajorPublicationUsesExplicitTagRef(t *testing.T) {
 
 const (
 	attestAction  = "actions/attest-build-provenance@"
-	releaseAction = "duplicateguid/orion-actions/actions/release-action@"
+	releaseAction = "./.github/actions/golem-release"
 	// releaseArtifactDir is where create_release downloads the binaries, and so
 	// the directory every attested subject and every released file lives in.
 	releaseArtifactDir = "./artifacts"
@@ -221,7 +222,7 @@ func uploadsArtifact(name string) func(jobStep) bool {
 
 // TestReleaseBinariesAreAttested pins the producer half of `gol update`'s
 // integrity check. The client accepts only an attestation whose signer
-// is exactly duplicateguid/golem/.github/workflows/publish_release.yml@refs/heads/master
+// is exactly duplicateguid/golem/.github/workflows/publish_release.yml@refs/heads/main
 // (internal/updater/verify.go), so the attestation must be produced by that
 // file, for every binary the release ships, before the release is created, and
 // with the permissions to sign. Any one of these drifting makes every future
@@ -249,9 +250,7 @@ func TestReleaseBinariesAreAttested(t *testing.T) {
 	if p := download.step.With["path"]; p != releaseArtifactDir {
 		t.Errorf("CLI binaries are downloaded to %q, want %q, where the attest subjects and release files point", p, releaseArtifactDir)
 	}
-	if p := publish.step.With["artifact_pattern"]; p != "" {
-		t.Errorf("release-action re-downloads artifacts (artifact_pattern=%q); the uploaded bytes would not be the attested ones", p)
-	}
+	requireReleaseActionDownloadsNothing(t)
 
 	// The client requires the attested subject name to be the asset's file
 	// name, which is the action's default; an override would rename every
@@ -310,7 +309,7 @@ var releaseStreamVars = []string{"IS_RELEASE", "VERSION_TAG"}
 // reconciliation guard sits, not just what its script does. The script
 // test below proves the guard refuses a bad IS_RELEASE or VERSION_TAG; that
 // proves nothing about the release unless the guard reads the values from
-// version.env, runs before release-action, and release-action publishes those
+// version.env, runs before golem-release, and golem-release publishes those
 // same values. A guard moved after the release, or an `env:` or $GITHUB_ENV
 // write that rebinds either variable, would leave the script test green while
 // the release publishes something the guard never saw.
@@ -336,7 +335,7 @@ func TestReleasePublishesTheValuesItsGuardVetted(t *testing.T) {
 
 	// Exactly this command: the step is exempt from the $GITHUB_ENV check
 	// below, so anything else it ran could rebind the values unseen.
-	if got, want := load.step.commands(), []string{"cat version.env >> $GITHUB_ENV"}; !slices.Equal(got, want) {
+	if got, want := load.step.commands(), []string{`cat version.env >> "$GITHUB_ENV"`}; !slices.Equal(got, want) {
 		t.Errorf("%s: %q runs %q, want exactly %q", where, load.step.label(), got, want)
 	}
 	for input, want := range map[string]string{
@@ -344,23 +343,23 @@ func TestReleasePublishesTheValuesItsGuardVetted(t *testing.T) {
 		"is_release":  "${{ env.IS_RELEASE }}",
 	} {
 		if got := publish.step.With[input]; got != want {
-			t.Errorf("%s: release-action %s = %q, want %q, the value the guard vetted", where, input, got, want)
+			t.Errorf("%s: golem-release %s = %q, want %q, the value the guard vetted", where, input, got, want)
 		}
 	}
 
 	// First-party plugin packages are published by that same step, so
 	// under the vetted tag. A second channel (`gh release upload`, another
 	// release action) could publish them under a tag the guard never saw;
-	// findJobStep above already refuses a second release-action step.
+	// findJobStep above already refuses a second golem-release step.
 	released := strings.Fields(publish.step.With["files"])
 	for _, name := range plugin.FirstPartyPlugins() {
 		if pkg := releasePluginPackage(name); !slices.Contains(released, pkg) {
-			t.Errorf("%s: release-action does not publish %s under the vetted tag", where, pkg)
+			t.Errorf("%s: golem-release does not publish %s under the vetted tag", where, pkg)
 		}
 	}
 	for _, s := range job.Steps {
 		if commandsMention(s.commands(), "gh release") {
-			t.Errorf("%s: step %q runs `gh release`; release assets must be published only by release-action, "+
+			t.Errorf("%s: step %q runs `gh release`; release assets must be published only by golem-release, "+
 				"under the tag the guard vetted", where, s.label())
 		}
 	}
@@ -390,12 +389,15 @@ func requireNoStreamOverride(t *testing.T, where string, env map[string]string) 
 // of every release: the binary's own `gol version` must equal the release
 // tag exactly (internal/updater/verify.go, checkReportedVersion). The producer
 // keeps that true by construction, not by a check: build_golem computes
-// VERSION_TAG and builds the binary in one step, from one checkout, both from
-// mintaka's version_tag; the job ships them as the version-info and golem
-// artifacts; and release-action tags the release with that VERSION_TAG (pinned
-// by TestReleasePublishesTheValuesItsGuardVetted). Splitting the two across
-// steps or jobs would let the tag and the stamped version come from different
-// computations.
+// VERSION_TAG with the golem-version action and builds the binary in the very
+// next step, from one checkout, both from `gol repo-version --json`'s
+// version_tag; the job ships them as the version-info and golem artifacts; and
+// golem-release tags the release with that VERSION_TAG (pinned by
+// TestReleasePublishesTheValuesItsGuardVetted). Splitting the two across jobs,
+// or putting a step between them that could move HEAD, would let the tag and
+// the stamped version come from different computations. That the action
+// writes version.env from version_tag is pinned by its behaviour tests
+// (golem_version_action_test.go).
 //
 // This is also why the is_release guard accepts an optional leading "v": the
 // tag and the version are the same string, so a prefix is on both and the
@@ -405,31 +407,48 @@ func TestReleaseTagIsTheBinarysVersion(t *testing.T) {
 	where := file + " " + jobName
 	job := readWorkflowJob(t, file, jobName)
 
-	build := findJobStep(t, job, "the step writing version.env", func(s jobStep) bool {
-		return commandsMention(s.commands(), "> version.env")
+	version := findJobStep(t, job, "the golem-version step", stepUses(golemVersionAction))
+	requireUnconditional(t, where, version)
+	if name, set := version.step.With["artifact-name"]; set && name != "version-info" {
+		t.Errorf("%s: golem-version uploads version.env as %q, want the version-info artifact", where, name)
+	}
+	build := findJobStep(t, job, "the build of the released binary", func(s jobStep) bool {
+		return slices.Contains(s.commands(), `gol build go golem --binary-name gol --build-image "$GO_BUILD_IMAGE"`)
 	})
 	requireUnconditional(t, where, build)
-	cmds := build.step.commands()
-	written := slices.IndexFunc(cmds, func(c string) bool { return c == "} > version.env" })
-	tag := slices.IndexFunc(cmds, func(c string) bool {
-		return strings.Contains(c, `VERSION_TAG=$(echo "$VERSION_JSON" | jq -r '.version_tag')`)
-	})
-	built := slices.Index(cmds, `gol build go golem --binary-name gol --build-image "$GO_BUILD_IMAGE"`)
-	if tag < 0 || built < 0 {
-		t.Fatalf("%s: %q must derive VERSION_TAG from mintaka's version_tag and build the released binary "+
-			"in the same step (tag at %d, build at %d):\n%s", where, build.step.label(), tag, built, build.step.Run)
-	}
-	if written < 0 || written > built {
-		t.Errorf("%s: %q must write version.env with `} > version.env` before building the binary "+
-			"(write at %d, build at %d)", where, build.step.label(), written, built)
+	if build.index != version.index+1 {
+		t.Errorf("%s: %q (index %d) must run immediately after %q (index %d), so the tag and the stamped "+
+			"version come from one computation", where, build.step.label(), build.index, version.step.label(), version.index)
 	}
 
-	for artifact, path := range map[string]string{"version-info": "version.env", releaseBinariesArtifact: "artifacts/projects/golem"} {
-		upload := findJobStep(t, job, "the upload of "+artifact, uploadsArtifact(artifact))
-		requireUnconditional(t, where, upload)
-		requireBefore(t, where, build, upload)
-		if got := upload.step.With["path"]; got != path {
-			t.Errorf("%s: artifact %s uploads %q, want %q", where, artifact, got, path)
+	upload := findJobStep(t, job, "the upload of "+releaseBinariesArtifact, uploadsArtifact(releaseBinariesArtifact))
+	requireUnconditional(t, where, upload)
+	requireBefore(t, where, build, upload)
+	if got, want := upload.step.With["path"], "artifacts/projects/golem"; got != want {
+		t.Errorf("%s: artifact %s uploads %q, want %q", where, releaseBinariesArtifact, got, want)
+	}
+	if n := len(slices.DeleteFunc(slices.Clone(job.Steps), func(s jobStep) bool { return !uploadsArtifact("version-info")(s) })); n != 0 {
+		t.Errorf("%s: %d step(s) upload version-info besides golem-version; the artifact name would collide", where, n)
+	}
+}
+
+// golemVersionAction is how Golem's own workflows call the version action.
+const golemVersionAction = "./.github/actions/golem-version"
+
+// requireReleaseActionDownloadsNothing pins that golem-release publishes the
+// bytes publish_release downloaded and attested: it may neither download
+// artifacts of its own nor check out (which wipes pre-staged files).
+func requireReleaseActionDownloadsNothing(t *testing.T) {
+	t.Helper()
+	action := readCompositeAction(t, "golem-release")
+	for _, input := range []string{"checkout", "artifact_pattern", "artifact_path"} {
+		if _, ok := action.Inputs[input]; ok {
+			t.Errorf("golem-release declares input %q; it must not fetch or check out anything", input)
+		}
+	}
+	for _, s := range action.Runs.Steps {
+		if strings.HasPrefix(s.Uses, "actions/download-artifact@") || strings.HasPrefix(s.Uses, "actions/checkout@") {
+			t.Errorf("golem-release step %q uses %s; the uploaded bytes would not be the attested ones", s.label(), s.Uses)
 		}
 	}
 }
@@ -445,8 +464,8 @@ func assertCanAttest(t *testing.T, where string, perms map[string]string) {
 	}
 }
 
-// The release path's policy answer (guards 1 and 2: master, GA-shaped
-// version.yaml) and mintaka's answer (IS_RELEASE in version.env) must agree
+// The release path's policy answer (guards 1 and 2: main, GA-shaped
+// version.yaml) and the build's answer (IS_RELEASE in version.env) must agree
 // before publishing, and a non-boolean IS_RELEASE must never be read as
 // "prerelease".
 //
@@ -462,7 +481,7 @@ func TestReleaseIsReleaseReconciliationGuard(t *testing.T) {
 	}{
 		{name: "release with plain tag", isRelease: strPtr("true"), tag: "5.0.0", pass: true},
 		{name: "release with v-prefixed tag", isRelease: strPtr("true"), tag: "v5.1.2", pass: true},
-		{name: "mintaka says prerelease", isRelease: strPtr("false"), tag: "5.0.0"},
+		{name: "the build says prerelease", isRelease: strPtr("false"), tag: "5.0.0"},
 		{name: "jq null", isRelease: strPtr("null"), tag: "5.0.0"},
 		{name: "empty", isRelease: strPtr(""), tag: "5.0.0"},
 		{name: "unset", tag: "5.0.0"},

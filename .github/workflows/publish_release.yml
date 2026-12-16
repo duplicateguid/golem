@@ -18,14 +18,14 @@ jobs:
       # TWO INDEPENDENT PUBLISH GUARDS — defence in depth, deliberately NOT reusing the
       # gate job's `publish` output from ci.yaml. They guard opposite failure directions:
       #
-      #   (1) wrong REF   — refuse to publish from anything but refs/heads/master;
+      #   (1) wrong REF   — refuse to publish from anything but refs/heads/main;
       #   (2) wrong SHAPE — refuse to publish a prerelease-shaped version.yaml (a `name:`
       #                     field) from that release path.
       #
       # This reusable workflow is `on: workflow_call`, so on its own it has no ref guard:
       # whatever calls it can publish. `version.yaml`'s shape is NOT constant across branches
       # — the integration branch can carry a prerelease shape during preparation while
-      # `master` must be GA-shaped (no `name:`). Until these guards existed, the single
+      # `main` must be GA-shaped (no `name:`). Until these guards existed, the single
       # `if: needs.gate.outputs.publish == 'true'` in ci.yaml was the ONLY thing between a push
       # and a published release — a fail-open pattern: one edit to that expression, or
       # one new caller of this workflow, and a release ships.
@@ -40,8 +40,8 @@ jobs:
           PUBLISH_REF: ${{ github.ref }}
         run: |
           set -euo pipefail
-          if [ "$PUBLISH_REF" != "refs/heads/master" ]; then
-            echo "::error::publish_release invoked for '$PUBLISH_REF'; releases are only permitted from refs/heads/master. Refusing."
+          if [ "$PUBLISH_REF" != "refs/heads/main" ]; then
+            echo "::error::publish_release invoked for '$PUBLISH_REF'; releases are only permitted from refs/heads/main. Refusing."
             exit 1
           fi
           echo "Release ref '$PUBLISH_REF' accepted."
@@ -49,8 +49,8 @@ jobs:
       # ORDERING CONSTRAINT: Checkout must run before all artifact downloads.
       # actions/checkout defaults to clean: true, which wipes the entire workspace.
       # Any artifacts downloaded before this step would be silently destroyed.
-      # We therefore check out first, download all artifacts afterwards, and invoke
-      # release-action with checkout: "false" so it does not run a second cleaning checkout.
+      # We therefore check out first and download all artifacts afterwards; the
+      # golem-release action does no checkout and no download of its own.
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -59,12 +59,12 @@ jobs:
       # Guard (2): the version-shape assertion. `is_release` derives solely from the ABSENCE
       # of a `name:` field in version.yaml; a `name:` present makes every publish a prerelease
       # (`1.0.0-<name>.<height>.h<sha>`), so GA `1.0.0` would never ship. Exactly this happened, and went
-      # undetected for over a week: `name: dev` reached master and it published only prereleases
+      # undetected for over a week: `name: dev` reached main and it published only prereleases
       # while CI stayed green — the failure presents as success. A human-remembered "delete the
       # line at the cut" step already failed once, so CI refuses instead. We read version.yaml
       # structurally (independent of how the build computes is_release), and this runs only on
-      # the master publish path (guard (1) above already rejected every other ref).
-      - name: Refuse to publish a prerelease-shaped version.yaml from master
+      # the main publish path (guard (1) above already rejected every other ref).
+      - name: Refuse to publish a prerelease-shaped version.yaml from main
         shell: bash
         run: |
           set -euo pipefail
@@ -74,7 +74,7 @@ jobs:
           fi
           if grep -Eq '^[[:space:]]*name:[[:space:]]*[^[:space:]]' version.yaml; then
             offending="$(grep -En '^[[:space:]]*name:' version.yaml | head -1)"
-            echo "::error::version.yaml carries a name: field ($offending) on the release path; master must be GA-shaped (no name:) or every publish is a prerelease and GA never ships. Refusing."
+            echo "::error::version.yaml carries a name: field ($offending) on the release path; main must be GA-shaped (no name:) or every publish is a prerelease and GA never ships. Refusing."
             exit 1
           fi
           echo "version.yaml is GA-shaped (no name:); release may proceed."
@@ -85,11 +85,11 @@ jobs:
           name: version-info
 
       - name: Load version info
-        run: cat version.env >> $GITHUB_ENV
+        run: cat version.env >> "$GITHUB_ENV"
 
       # Guard (3): reconcile the two answers to "is this a release". Guards (1) and
-      # (2) establish the POLICY answer — master, GA-shaped version.yaml — without looking at
-      # the build. IS_RELEASE is mintaka's answer, carried here in version.env. On this path
+      # (2) establish the POLICY answer — main, GA-shaped version.yaml — without looking at
+      # the build. IS_RELEASE is the build's answer, carried here in version.env. On this path
       # they must agree; if they do not, one of them is wrong and publishing either way picks
       # a stream silently. Refuse instead, naming both answers.
       #
@@ -103,7 +103,7 @@ jobs:
           case "${IS_RELEASE-<unset>}" in
             true) ;;
             false)
-              echo "::error::version.yaml is GA-shaped and the ref is master, but the build computed is_release=false (VERSION_TAG='${VERSION_TAG-}'). mintaka and the release policy disagree; refusing to publish a GA cut to the prerelease stream."
+              echo "::error::version.yaml is GA-shaped and the ref is main, but the build computed is_release=false (VERSION_TAG='${VERSION_TAG-}'). The build and the release policy disagree; refusing to publish a GA cut to the prerelease stream."
               exit 1
               ;;
             *)
@@ -112,7 +112,7 @@ jobs:
               ;;
           esac
           if ! [[ "${VERSION_TAG-}" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::is_release=true but VERSION_TAG='${VERSION_TAG-}' is not a plain MAJOR.MINOR.PATCH release tag. mintaka's answer and its own tag disagree; refusing."
+            echo "::error::is_release=true but VERSION_TAG='${VERSION_TAG-}' is not a plain MAJOR.MINOR.PATCH release tag. the build's answer and its own tag disagree; refusing."
             exit 1
           fi
           echo "Release path, version.yaml shape and is_release agree: publishing $VERSION_TAG as a release."
@@ -133,9 +133,8 @@ jobs:
           merge-multiple: true
         continue-on-error: true
 
-      # The binaries are downloaded here rather than by release-action
-      # (artifact_pattern is empty below) so that the bytes attested are exactly
-      # the bytes uploaded — a second download would attest one copy and
+      # The binaries are downloaded here (golem-release downloads nothing) so
+      # that the bytes attested are exactly the bytes uploaded — a second download would attest one copy and
       # publish another.
       - name: Download CLI binaries
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
@@ -194,13 +193,13 @@ jobs:
 
       # PROVENANCE: `gol update` refuses to install a binary unless
       # `gh attestation verify` finds an attestation for its digest signed by
-      # THIS workflow file on refs/heads/master
+      # THIS workflow file on refs/heads/main
       # (internal/updater/verify.go: attestationSignerWorkflow and
       # attestationSourceRef). Renaming or moving this file, or attesting from
       # a different workflow, makes every published release uninstallable by
       # `gol update` — change both sides together. The client also requires
       # the attested build commit to be the commit the release tag points at
-      # (release-action tags github.sha, the commit this run attests), the
+      # (golem-release tags github.sha, the commit this run attests), the
       # subject name to be the asset file name, and the binary's own
       # `gol version` to equal the release tag. This runs before the release
       # exists, so a failed attestation fails the publish instead of shipping
@@ -223,13 +222,11 @@ jobs:
 
       - name: Publish release
         id: publish
-        uses: duplicateguid/orion-actions/actions/release-action@8d67930e76691439cd8913d820749981cde3d181 # 2.7.4
+        uses: ./.github/actions/golem-release
         with:
           version_tag: ${{ env.VERSION_TAG }}
           is_release: ${{ env.IS_RELEASE }}
           token: ${{ github.token }}
-          checkout: "false"
-          artifact_pattern: ""
           files: |
             ./artifacts/gol
             ./artifacts/gol.exe

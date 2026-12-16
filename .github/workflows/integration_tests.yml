@@ -27,8 +27,13 @@ jobs:
           image="$(.github/scripts/go-build-image.sh)"
           echo "GO_BUILD_IMAGE=$image" >> "$GITHUB_ENV"
 
+      # No plugins: this job never needed the semver plugin before either.
       - name: Setup golem
-        uses: duplicateguid/orion-actions/actions/setup-golem@8d67930e76691439cd8913d820749981cde3d181 # 2.7.4
+        uses: ./.github/actions/setup-golem
+        with:
+          source: artifact
+          plugins: ""
+          toolchain: none
 
       - name: Download coverage binary
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
@@ -83,7 +88,7 @@ jobs:
           # resolution via the image's own PATH entries is preserved).
           TASK_BIN="$(command -v task)"
           docker run --rm --pull always \
-            --user $(id -u):$(id -g) \
+            --user "$(id -u):$(id -g)" \
             -e HOME=/tmp \
             -e GOLEM_CI=true \
             -e GOTOOLCHAIN=auto \
@@ -96,7 +101,7 @@ jobs:
             --mount type=bind,src=${{ github.workspace }}/.bin/gol-cov,dst=/app/.bin/gol,readonly \
             --mount type=bind,src=${{ github.workspace }}/covdata-integration,dst=/app/.covdata \
             --mount type=bind,src=${{ github.workspace }},dst=/app/.repo,readonly \
-            --mount type=bind,src=${TASK_BIN},dst=/usr/local/bin/task,readonly \
+            --mount "type=bind,src=${TASK_BIN},dst=/usr/local/bin/task,readonly" \
             --mount "type=bind,src=$JQ_DIR/jq,dst=/usr/local/bin/jq,readonly" \
             --entrypoint /bin/sh \
             "$GO_BUILD_IMAGE" \
@@ -114,7 +119,7 @@ jobs:
       - name: Convert integration coverage data
         run: |
           docker run --rm \
-            --user $(id -u):$(id -g) \
+            --user "$(id -u):$(id -g)" \
             -e HOME=/tmp \
             --mount type=bind,src=${{ github.workspace }}/covdata-integration,dst=/covdata,readonly \
             --mount type=bind,src=${{ github.workspace }}/coverage-integration,dst=/output \
@@ -126,7 +131,7 @@ jobs:
         run: |
           mkdir -p covdata-golden coverage-golden test-results-golden
           docker run --rm --pull always \
-            --user $(id -u):$(id -g) \
+            --user "$(id -u):$(id -g)" \
             -e HOME=/tmp \
             -e GOLEM_CI=true \
             -e GOTOOLCHAIN=auto \
@@ -142,7 +147,7 @@ jobs:
       - name: Convert golden coverage data
         run: |
           docker run --rm \
-            --user $(id -u):$(id -g) \
+            --user "$(id -u):$(id -g)" \
             -e HOME=/tmp \
             --mount type=bind,src=${{ github.workspace }}/covdata-golden,dst=/covdata,readonly \
             --mount type=bind,src=${{ github.workspace }}/coverage-golden,dst=/output \
@@ -232,45 +237,6 @@ jobs:
       - name: Pull hardened python image
         run: docker pull "$E2E_IMAGE"
 
-      # ── mintaka provisioning ─────────────────────────────────────────────
-      # The e2e suite drives the real golem binary, so it hits the same
-      # mandatory-tool preflight as any other golem invocation. That gate
-      # hard-fails in CI when a tool is missing (core never installs tools)
-      # and the runner pod image ships every
-      # mandatory tool except mintaka, so without these steps the suite dies
-      # with "1 required tool missing in CI: • mintaka (supported: >=1.2.0)".
-      #
-      # aqua must be installed FIRST: provision-mintaka deliberately does not
-      # install it, so it cannot override the caller's pin. The pin is read out
-      # of projects/golem-tools/manifest/aqua-version.txt rather than
-      # hardcoded — see build_golem.yml for the full rationale on both steps.
-      - name: Resolve pinned aqua version
-        id: aqua_version
-        shell: bash
-        run: |
-          set -euo pipefail
-          .github/scripts/check-aqua-version-drift.sh
-          echo "version=$(.github/scripts/aqua-version.sh)" >> "$GITHUB_OUTPUT"
-
-      - name: Install aqua
-        uses: aquaproj/aqua-installer@5e54e5cee8a95ee2ce7c04cb993da6dfad13e59c # v3.1.2
-        with:
-          aqua_version: ${{ steps.aqua_version.outputs.version }}
-          enable_aqua_install: "false"
-
-      # INTERIM and self-obsoleting. The three aqua path inputs are passed
-      # explicitly: the composite's defaults still name the old embedded
-      # layout under projects/golem/internal/preflight/, which no longer
-      # exists. Pinned by full SHA, not `@v2`.
-      - name: Provision mintaka
-        uses: duplicateguid/orion-actions/actions/provision-mintaka@8d67930e76691439cd8913d820749981cde3d181 # v2
-        with:
-          app-id: ${{ secrets.ADMIN_TASK_APP_ID }}
-          private-key: ${{ secrets.ADMIN_TASK_APP_PRIVATE_KEY }}
-          aqua-manifest: projects/golem-tools/manifest/aqua.yaml
-          aqua-registry: projects/golem-tools/manifest/registry.yaml
-          aqua-policy: projects/golem-tools/manifest/aqua-policy.yaml
-
       - name: Build golem from source
         working-directory: projects/golem
         run: go build -o "$RUNNER_TEMP/golem-bin" ./
@@ -339,39 +305,6 @@ jobs:
       # locally-absent image.
       - name: Pull hardened pnpm image
         run: docker pull "$E2E_IMAGE"
-
-      # ── mintaka provisioning ─────────────────────────────────────────────
-      # Same gate, same reason as python_e2e above: the suite drives the real
-      # golem binary, the mandatory-tool preflight hard-fails in CI, and the
-      # pod image ships every mandatory tool except mintaka. aqua must be
-      # installed first because provision-mintaka deliberately does not install
-      # it. See build_golem.yml for the full rationale on both steps.
-      - name: Resolve pinned aqua version
-        id: aqua_version
-        shell: bash
-        run: |
-          set -euo pipefail
-          .github/scripts/check-aqua-version-drift.sh
-          echo "version=$(.github/scripts/aqua-version.sh)" >> "$GITHUB_OUTPUT"
-
-      - name: Install aqua
-        uses: aquaproj/aqua-installer@5e54e5cee8a95ee2ce7c04cb993da6dfad13e59c # v3.1.2
-        with:
-          aqua_version: ${{ steps.aqua_version.outputs.version }}
-          enable_aqua_install: "false"
-
-      # INTERIM and self-obsoleting. The three aqua path inputs are passed
-      # explicitly: the composite's defaults still name the old embedded
-      # layout under projects/golem/internal/preflight/, which no longer
-      # exists. Pinned by full SHA, not `@v2`.
-      - name: Provision mintaka
-        uses: duplicateguid/orion-actions/actions/provision-mintaka@8d67930e76691439cd8913d820749981cde3d181 # v2
-        with:
-          app-id: ${{ secrets.ADMIN_TASK_APP_ID }}
-          private-key: ${{ secrets.ADMIN_TASK_APP_PRIVATE_KEY }}
-          aqua-manifest: projects/golem-tools/manifest/aqua.yaml
-          aqua-registry: projects/golem-tools/manifest/registry.yaml
-          aqua-policy: projects/golem-tools/manifest/aqua-policy.yaml
 
       - name: Build golem from source
         working-directory: projects/golem

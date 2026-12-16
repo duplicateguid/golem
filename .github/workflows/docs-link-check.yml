@@ -6,7 +6,7 @@
 # fails this check instead of shipping as a dead link in published docs.
 #
 # Why this exists: docs changes previously got NO build validation on PRs. The
-# only Hugo build is `documentation.yaml`, which runs on push to master, so an
+# only Hugo build is `documentation.yaml`, which runs on push to main, so an
 # anchor break (or a missing shortcode) merged on a feature branch stays invisible
 # until the site is deployed. This job closes that gap at PR time.
 #
@@ -47,13 +47,10 @@ jobs:
     timeout-minutes: 15
     env:
       # Keep in step with the hugo-version default of the reusable docs workflow
-      # this repo deploys with — duplicateguid/orion-workflows
-      # .github/workflows/golem-docs.yaml, called from documentation.yaml — so
-      # this check builds the site the same way the deploy does. That default is
-      # now in another repository and nothing enforces the match, so a Renovate
-      # bump of the pin in documentation.yaml can move it without touching this
-      # file. On any such bump, re-check the upstream default against the value
-      # below; if they diverge, pass an explicit hugo-version from
+      # this repo deploys with (golem-docs.yaml, called from
+      # documentation.yaml), so this check builds the site the same way the
+      # deploy does. Nothing enforces the match: when either value changes,
+      # re-check the other; if they diverge, pass an explicit hugo-version from
       # documentation.yaml rather than editing only this line.
       HUGO_VERSION: "0.163.0"
       HTMLTEST_VERSION: "v0.17.0"

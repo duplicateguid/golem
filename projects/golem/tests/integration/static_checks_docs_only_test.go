@@ -12,13 +12,12 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// reusable-static-checks.yml runs in other repositories, whose checkout is
-// their own tree, so its docs-only
-// classifier cannot live in .github/scripts. These tests therefore execute the
-// workflow's own `run:` block, extracted from the YAML, against a stubbed `gh`.
+// static-checks.yml keeps its docs-only classifier inline, so these tests
+// execute the workflow's own `run:` block, extracted from the YAML, against a
+// stubbed `gh`.
 
 const (
-	staticChecksWorkflow = "reusable-static-checks.yml"
+	staticChecksWorkflow = "static-checks.yml"
 	docsOnlyStepID       = "docs-only"
 )
 

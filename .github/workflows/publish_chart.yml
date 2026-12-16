@@ -1,0 +1,67 @@
+# golem:keep — golem will not overwrite this file
+name: publish chart
+
+# Publishes charts/golem-common as an OCI chart to
+# oci://ghcr.io/duplicateguid/golem/charts (chart name golem-common). The
+# version is the chart's own Chart.yaml `version:`; a version already in the
+# registry is skipped, and anything but a clear "not found" fails the job
+# (.github/scripts/publish-chart.sh).
+#
+# Called from ci.yaml under the same publish gate as build_docker.yml.
+on:
+  workflow_call:
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      # Independent of ci.yaml's gate, in the style of publish_release.yml:
+      # during a workflow_call github.ref is the caller's ref, so a new caller
+      # or an edited gate still cannot publish from another ref.
+      - name: Refuse to publish from a non-release ref
+        shell: bash
+        env:
+          PUBLISH_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          if [ "$PUBLISH_REF" != "refs/heads/main" ]; then
+            echo "::error::publish_chart invoked for '$PUBLISH_REF'; charts are only published from refs/heads/main. Refusing."
+            exit 1
+          fi
+          echo "Publish ref '$PUBLISH_REF' accepted."
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # aqua and helm come from the toolchain manifest's pins, as in
+      # build_golem.yml.
+      - name: Resolve pinned aqua version
+        id: aqua_version
+        shell: bash
+        run: |
+          set -euo pipefail
+          .github/scripts/check-aqua-version-drift.sh
+          version="$(.github/scripts/aqua-version.sh)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Install aqua
+        uses: aquaproj/aqua-installer@5e54e5cee8a95ee2ce7c04cb993da6dfad13e59c # v3.1.2
+        with:
+          aqua_version: ${{ steps.aqua_version.outputs.version }}
+          enable_aqua_install: "false"
+
+      - name: Provision helm from the toolchain manifest
+        run: .github/scripts/provision-helm.sh
+
+      # The run's own GITHUB_TOKEN, scoped to this step only.
+      - name: Publish golem-common chart
+        shell: bash
+        env:
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: .github/scripts/publish-chart.sh charts/golem-common oci://ghcr.io/duplicateguid/golem/charts
