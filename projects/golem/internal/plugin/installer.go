@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
@@ -21,6 +22,7 @@ import (
 	"github.com/charmbracelet/log"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
 	"github.com/duplicateguid/golem/projects/golem/internal/toolexec"
 )
 
@@ -34,6 +36,8 @@ var (
 	osStat       = os.Stat
 	osMkdirTemp  = os.MkdirTemp
 	osRename     = os.Rename
+	copyDirFn    = copyDir
+	moveDirFn    = moveDir
 )
 
 // Shared error format strings extracted to avoid duplicate string literals
@@ -293,26 +297,81 @@ func installFromLocal(source, pluginDir string, opts InstallOpts) (manifest *Plu
 		return nil, fmt.Errorf("reading local manifest: %w", err)
 	}
 
-	destDir, err := pluginDestDir(pluginDir, manifest.Name)
-	if err != nil {
+	if _, err := pluginDestDir(pluginDir, manifest.Name); err != nil {
 		return nil, err
 	}
-	dest, err := prepareDestination(destDir, opts.Force)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { dest.finish(err) }()
-
-	if err = copyDir(absSource, destDir); err != nil {
-		return nil, fmt.Errorf("copying plugin from %s: %w", absSource, err)
-	}
-
 	// A local path is the user's own directory: its hook runs unasked (§5.2).
 	if err = checkHookConsent(hookRun{manifest: manifest, kind: HookInstall, local: true}); err != nil {
 		return nil, err
 	}
-	manifest.Source = &SourceInfo{Type: "local", LocalPath: absSource}
-	return finalizeInstall(manifest, destDir)
+	return placeInstall(pluginDir, manifest, stagedFrom{dir: absSource, copy: true}, opts.Force,
+		&SourceInfo{Type: "local", LocalPath: absSource})
+}
+
+// stagedFrom is the tree an install puts into the store: copied, or moved
+// when it is a scratch directory of the install's own.
+type stagedFrom struct {
+	dir  string
+	copy bool
+}
+
+// placeInstall installs the plugin in from as a new version in the store,
+// active once its install hook has run in the staging directory (§7.2).
+// force replaces an installed plugin; without it one is refused.
+func placeInstall(pluginDir string, manifest *PluginManifest, from stagedFrom, force bool, source *SourceInfo) (*PluginManifest, error) {
+	if err := store.ValidateVersion(manifest.Version); err != nil {
+		return nil, fmt.Errorf("refusing to install the plugin: %w", err)
+	}
+	pl, err := beginPlacement(pluginDir, manifest.Name, force)
+	if err != nil {
+		return nil, err
+	}
+	defer pl.close()
+	if err := pl.fill(from.dir, from.copy); err != nil {
+		if from.copy {
+			return nil, fmt.Errorf("copying plugin from %s: %w", from.dir, err)
+		}
+		return nil, fmt.Errorf("moving plugin to %s: %w", pl.staging, err)
+	}
+	if err := requirePrebuiltCommand(manifest, pl.staging); err != nil {
+		return nil, err
+	}
+	if err := runInstallHook(manifest, pl.staging); err != nil {
+		return nil, err
+	}
+	if _, err := manifest.ResolveCommand(pl.staging); err != nil {
+		log.Warn("plugin command not found after install", "plugin", manifest.Name, "err", err)
+	}
+	if err := pl.install(manifest.Version, source); err != nil {
+		return nil, err
+	}
+	manifest.Source = source
+	enabled := true
+	if st, err := pl.s.State(); err == nil && st.Plugin(manifest.Name) != nil {
+		enabled = st.Plugin(manifest.Name).Enabled
+	}
+	manifest.Enabled = &enabled
+	return manifest, nil
+}
+
+// storeVersionDir is where version of plugin name is, or will be, in the
+// store of pluginDir: the directory a hook prompt names (§5.3).
+func storeVersionDir(pluginDir, name, version string) string {
+	s, err := store.Open(StoreDirFor(pluginDir))
+	if err != nil {
+		return ""
+	}
+	return s.VersionDir(name, version)
+}
+
+// activeDir is the directory of the active version of name, "" when it is
+// not installed.
+func activeDir(pluginDir, name string) string {
+	l, err := LocateIn(pluginDir, name)
+	if errors.Is(err, ErrNotInstalled) {
+		return ""
+	}
+	return l.Dir
 }
 
 // installFromSource clones a repo and installs a plugin from its projects/ subdir.
@@ -345,29 +404,19 @@ func installFromSource(pluginName, pluginDir string, opts InstallOpts) (manifest
 		return nil, fmt.Errorf("invalid plugin manifest in projects/golem-%s/: %w", pluginName, err)
 	}
 
-	destDir, err := pluginDestDir(pluginDir, manifest.Name)
-	if err != nil {
+	if _, err := pluginDestDir(pluginDir, manifest.Name); err != nil {
 		return nil, err
 	}
 	// --from-source names both the plugin and the repo.
 	if err := refuseReservedName(manifest.Name, url, pluginName); err != nil {
 		return nil, err
 	}
+	destDir := storeVersionDir(pluginDir, manifest.Name, manifest.Version)
 	if err := checkInstallHook(manifest, ConsentRepo(url), destDir, opts); err != nil {
 		return nil, err
 	}
-	dest, err := prepareDestination(destDir, opts.Force)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { dest.finish(err) }()
-
-	if err = copyDir(projectDir, destDir); err != nil {
-		return nil, fmt.Errorf("copying plugin from source: %w", err)
-	}
-
-	manifest.Source = &SourceInfo{Type: "git", URL: url, Ref: opts.Branch}
-	return finalizeInstall(manifest, destDir)
+	return placeInstall(pluginDir, manifest, stagedFrom{dir: projectDir, copy: true}, opts.Force,
+		&SourceInfo{Type: "git", URL: url, Ref: opts.Branch})
 }
 
 // installFromRelease downloads a GitHub release tarball, falling back to git clone.
@@ -417,8 +466,7 @@ func downloadAndInstallRelease(asset releaseAsset, url, ref, pluginDir string, o
 		return InstallResult{}, err
 	}
 
-	destDir, err := pluginDestDir(pluginDir, manifest.Name)
-	if err != nil {
+	if _, err := pluginDestDir(pluginDir, manifest.Name); err != nil {
 		return InstallResult{}, err
 	}
 	// An indexed install holds the name it was resolved for; a direct one
@@ -427,25 +475,17 @@ func downloadAndInstallRelease(asset releaseAsset, url, ref, pluginDir string, o
 		return InstallResult{}, err
 	}
 	if want != nil && !opts.Force {
-		if kept, done, keepErr := keepIndexedInstall(want, destDir, manifest, asset, sha, opts.Checksum); done || keepErr != nil {
+		installed := activeDir(pluginDir, manifest.Name)
+		if kept, done, keepErr := keepIndexedInstall(want, installed, manifest, asset, sha, opts.Checksum); done || keepErr != nil {
 			return kept, keepErr
 		}
 	}
+	destDir := storeVersionDir(pluginDir, manifest.Name, manifest.Version)
 	if err := checkInstallHook(manifest, asset.Repo, destDir, opts); err != nil {
 		return InstallResult{}, err
 	}
-	dest, err := prepareDestination(destDir, opts.Force)
-	if err != nil {
-		return InstallResult{}, err
-	}
-	defer func() { dest.finish(err) }()
-
-	if err = moveDir(extractDir, destDir); err != nil {
-		return InstallResult{}, fmt.Errorf("moving plugin to %s: %w", destDir, err)
-	}
-
-	manifest.Source = releaseSource(url, ref, asset, sha)
-	return newInstallResult(finalizeInstall(manifest, destDir))
+	return newInstallResult(placeInstall(pluginDir, manifest, stagedFrom{dir: extractDir}, opts.Force,
+		releaseSource(url, ref, asset, sha)))
 }
 
 // unpackReleaseAsset downloads asset into tmpDir, verifies it, and extracts
@@ -497,28 +537,20 @@ func installFromGitLegacy(url, ref, pluginDir string, opts InstallOpts) (manifes
 		return nil, fmt.Errorf("reading cloned manifest: %w", err)
 	}
 
-	destDir, err := pluginDestDir(pluginDir, manifest.Name)
-	if err != nil {
+	if _, err := pluginDestDir(pluginDir, manifest.Name); err != nil {
 		return nil, err
 	}
 	if err := refuseReservedName(manifest.Name, url, ""); err != nil {
 		return nil, err
 	}
+	destDir := storeVersionDir(pluginDir, manifest.Name, manifest.Version)
 	if err := checkInstallHook(manifest, ConsentRepo(url), destDir, opts); err != nil {
 		return nil, err
 	}
-	dest, err := prepareDestination(destDir, opts.Force)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { dest.finish(err) }()
-
-	if err = moveDir(tmpDir, destDir); err != nil {
-		return nil, fmt.Errorf("moving plugin to %s: %w", destDir, err)
-	}
-
-	manifest.Source = &SourceInfo{Type: "git", URL: url, Ref: ref}
-	return finalizeInstall(manifest, destDir)
+	// The clone's tracked plugin.yaml is left as committed: the install record
+	// lives in the state file only (§5.9 ruling 4).
+	return placeInstall(pluginDir, manifest, stagedFrom{dir: tmpDir}, opts.Force,
+		&SourceInfo{Type: "git", URL: url, Ref: ref})
 }
 
 // Update checks for and applies updates based on the plugin's source type.
@@ -528,14 +560,21 @@ func Update(name, pluginDir string) (*UpdateResult, error) {
 
 // UpdateWithOpts is Update with explicit options.
 func UpdateWithOpts(name, pluginDir string, opts UpdateOpts) (*UpdateResult, error) {
-	pluginPath, err := ChildDir(pluginDir, name)
-	if err != nil {
+	if _, err := ChildDir(pluginDir, name); err != nil {
 		return nil, err
 	}
 	// An update of every plugin comes here with the names on disk.
 	if err := ValidateRunnableName(pluginDir, name); err != nil {
 		return nil, err
 	}
+	if err := refuseUnfinished(pluginDir); err != nil {
+		return nil, err
+	}
+	loc, err := LocateIn(pluginDir, name)
+	if errors.Is(err, ErrNotInstalled) {
+		return nil, fmt.Errorf("reading manifest for %s: %w (%w)", name, err, fs.ErrNotExist)
+	}
+	pluginPath := loc.Dir
 	manifest, err := ParseManifest(filepath.Join(pluginPath, ManifestFileName))
 	if err != nil {
 		return nil, fmt.Errorf("reading manifest for %s: %w", name, err)
@@ -554,7 +593,8 @@ func UpdateWithOpts(name, pluginDir string, opts UpdateOpts) (*UpdateResult, err
 
 	switch manifest.Source.Type {
 	case "git":
-		return updateFromGit(name, pluginPath, manifest, result, opts.Hooks)
+		return updateFromGit(gitUpdate{name: name, pluginDir: pluginDir, installed: pluginPath},
+			manifest, result, opts.Hooks)
 	case sourceTypeRelease:
 		return updateFromRelease(name, pluginDir, manifest, result, opts)
 	case "local":
@@ -575,8 +615,9 @@ func gitOrigin(name, pluginPath string) (string, error) {
 		return "", fmt.Errorf("cannot update %s: %s is not a git checkout of its own; "+
 			"reinstall it with `gol plugin install --force`", name, pluginPath)
 	}
-	// A clone with no origin has no known repo, which needs consent.
-	origin, _ := runGitFn("-C", pluginPath, "config", "--get", "remote.origin.url")
+	// A clone with no origin has no known repo, which needs consent. get-url
+	// applies url.<base>.insteadOf, so the key is the URL git fetches from.
+	origin, _ := runGitFn("-C", pluginPath, "remote", "get-url", "origin")
 	origin = strings.TrimSpace(origin)
 	if _, err := githubSource(origin); err != nil {
 		return "", fmt.Errorf("cannot update %s: %w", name, err)
@@ -589,69 +630,115 @@ func sameSource(a, b *SourceInfo) bool {
 	return a != nil && b != nil && *a == *b
 }
 
+// gitUpdate is the clone a git update starts from.
+type gitUpdate struct {
+	name      string
+	pluginDir string
+	installed string // the active version's directory, never changed
+}
+
 // updateFromGit fetches and pulls the latest changes for a git-cloned plugin.
-func updateFromGit(name, pluginPath string, manifest *PluginManifest, result *UpdateResult, hooks HookPolicy) (*UpdateResult, error) {
-	repo, err := gitOrigin(name, pluginPath)
+// The pull happens in a copy of the active version staged in the store, so a
+// refused or failed update leaves the installed version exactly as it was;
+// the copy becomes a version of its own only once its hook has run (§7.2).
+func updateFromGit(g gitUpdate, manifest *PluginManifest, result *UpdateResult, hooks HookPolicy) (*UpdateResult, error) {
+	name := g.name
+	repo, err := gitOrigin(name, g.installed)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := runGitFn("-C", pluginPath, "fetch", "--tags", "origin"); err != nil {
-		return nil, fmt.Errorf("fetching updates for %s: %w", name, err)
-	}
-
-	// The pull happens in place, so the commit before it is what a refused
-	// update goes back to.
-	head, err := runGitFn("-C", pluginPath, "rev-parse", "--verify", "-q", "HEAD")
+	pl, err := beginPlacement(g.pluginDir, name, true)
 	if err != nil {
-		return nil, fmt.Errorf("reading the current commit of %s: %w", name, err)
+		return nil, err
 	}
-	if _, err := runGitFn("-C", pluginPath, "pull", "--ff-only"); err != nil {
-		return nil, fmt.Errorf("pulling updates for %s: %w", name, err)
+	defer pl.close()
+	if err := copyDir(g.installed, pl.staging); err != nil {
+		return nil, fmt.Errorf("copying %s to update it: %w", name, err)
 	}
-
-	updated, err := ParseManifest(filepath.Join(pluginPath, ManifestFileName))
+	if err := pullStaged(name, pl.staging); err != nil {
+		return nil, err
+	}
+	updated, err := parseManifestFile(filepath.Join(pl.staging, ManifestFileName))
 	if err != nil {
 		return nil, fmt.Errorf("reading updated manifest for %s: %w", name, err)
+	}
+	if err := checkUpdatedName(name, updated, "new commit"); err != nil {
+		return nil, err
 	}
 
 	result.NewVersion = updated.Version
 	result.UpToDate = result.OldVersion == result.NewVersion
 
 	// The record of where a plugin came from is golem's, not upstream's.
-	if !sameSource(manifest.Source, updated.Source) {
-		restoreGitHead(pluginPath, head)
+	if was, err := parseManifestFile(filepath.Join(g.installed, ManifestFileName)); err == nil &&
+		!sameSource(was.Source, updated.Source) && (was.Source != nil || updated.Source != nil) {
 		return nil, fmt.Errorf("updating %s: the new commit changes the install source in plugin.yaml; "+
 			"the update is refused", name)
 	}
-	// The pull happened in place, so this can only report the breakage.
-	if err := requirePrebuiltCommand(updated, pluginPath); err != nil {
+	if err := requirePrebuiltCommand(updated, pl.staging); err != nil {
 		return nil, fmt.Errorf("updating %s: %w", name, err)
 	}
-	run := hookRun{manifest: updated, kind: HookUpdate, repo: repo, dir: pluginPath, policy: hooks}
+	dir := pl.versionDir(updated.Version)
+	run := hookRun{manifest: updated, kind: HookUpdate, repo: repo, dir: dir, policy: hooks}
 	if err := checkHookConsent(run); err != nil {
-		restoreGitHead(pluginPath, head)
 		return nil, err
 	}
-	if err := runUpdateHook(updated, pluginPath); err != nil {
+	if err := runUpdateHook(updated, pl.staging); err != nil {
 		return nil, fmt.Errorf("running update hook for %s: %w", name, err)
 	}
-
+	if err := pl.install(updated.Version, manifest.Source); err != nil {
+		return nil, err
+	}
 	return result, nil
 }
 
-// restoreGitHead moves a plugin pulled in place back to head, the commit it
-// was at, when the update is refused. --keep refuses to touch a file changed
-// locally, so nothing of the user's is lost; a failure leaves the pulled tree,
-// whose hook did not run, and says so.
-func restoreGitHead(pluginPath, head string) {
-	head = strings.TrimSpace(head)
-	if head == "" {
-		return
+// pullStaged fetches and fast-forwards the staged copy of a clone at dir.
+// The installed clone is never pulled, so a refused update has nothing to
+// return to.
+func pullStaged(name, dir string) error {
+	if _, err := runGitFn("-C", dir, "fetch", "--tags", "origin"); err != nil {
+		return fmt.Errorf("fetching updates for %s: %w", name, err)
 	}
-	if _, err := runGitFn("-C", pluginPath, "reset", "--keep", head); err != nil {
-		log.Warn("could not return the plugin to the commit it was at; its update hook did not run",
-			"dir", pluginPath, "commit", head, "err", err)
+	if _, err := runGitFn("-C", dir, "pull", "--ff-only"); err != nil {
+		return fmt.Errorf("pulling updates for %s: %w", name, err)
 	}
+	return nil
+}
+
+// UpdateNameError is an update refused because the new package is another
+// plugin, or one whose name no install accepts (§4.9 ruling 7). Nothing was
+// replaced.
+type UpdateNameError struct {
+	code string
+	msg  string
+}
+
+func (e *UpdateNameError) Error() string { return e.msg }
+
+// Code is the error code a --json result reports: name-mismatch or
+// invalid-name.
+func (e *UpdateNameError) Code() string { return e.code }
+
+// Error codes of an [UpdateNameError].
+const (
+	CodeNameMismatch = "name-mismatch"
+	CodeInvalidName  = "invalid-name"
+)
+
+// checkUpdatedName refuses an update of name to a package that names another
+// plugin. what says which package, for the message.
+func checkUpdatedName(name string, updated *PluginManifest, what string) error {
+	if err := ValidateName(updated.Name); err != nil {
+		return &UpdateNameError{code: CodeInvalidName, msg: fmt.Sprintf(
+			"updating %s: the %s names plugin %q, which is not a valid plugin name; %s was not changed",
+			name, what, Printable(updated.Name), name)}
+	}
+	if updated.Name != name {
+		return &UpdateNameError{code: CodeNameMismatch, msg: fmt.Sprintf(
+			"updating %s: the %s holds plugin %q, not %q; %s was not changed",
+			name, what, updated.Name, name, name)}
+	}
+	return nil
 }
 
 // checkInstallHook decides whether the install hook of manifest, from the
@@ -697,15 +784,14 @@ func updateFromRelease(name, pluginDir string, manifest *PluginManifest, result 
 		return nil, fmt.Errorf("extracting release: %w", err)
 	}
 
-	updated, err := ParseManifest(filepath.Join(extractDir, ManifestFileName))
+	updated, err := parseManifestFile(filepath.Join(extractDir, ManifestFileName))
 	if err != nil {
 		return nil, fmt.Errorf("reading new release manifest: %w", err)
 	}
 	// The asset was selected for this plugin; an asset holding another one
 	// would be installed, and recorded, under this plugin's name.
-	if updated.Name != name {
-		return nil, fmt.Errorf("release asset %q holds plugin %q, not %q; refusing to update to it",
-			asset.Name, updated.Name, name)
+	if err := checkUpdatedName(name, updated, fmt.Sprintf("release asset %q", asset.Name)); err != nil {
+		return nil, err
 	}
 
 	result.NewVersion = updated.Version
@@ -735,16 +821,16 @@ func updateFromRelease(name, pluginDir string, manifest *PluginManifest, result 
 	if target.indexed != nil && target.indexed.moved() {
 		_, _ = fmt.Fprintf(indexStderr, "%s: %s is now %s\n", name, target.indexed.recorded, target.indexed.entry.Repo)
 	}
-	return applyReleaseUpdate(name, pluginDir, manifest, updated, extractDir, source, result)
+	return applyReleaseUpdate(name, pluginDir, updated, extractDir, source, result)
 }
 
 // checkUpdateHook decides whether the update hook of updated, a release from
-// repo it was fetched from, may run in its plugin directory (§5.2).
+// repo it was fetched from, may run in the directory of its new version (§5.2).
 func checkUpdateHook(updated *PluginManifest, repo, pluginDir string, opts UpdateOpts) error {
-	dir, err := ChildDir(pluginDir, updated.Name)
-	if err != nil {
+	if _, err := ChildDir(pluginDir, updated.Name); err != nil {
 		return err
 	}
+	dir := storeVersionDir(pluginDir, updated.Name, updated.Version)
 	return checkHookConsent(hookRun{
 		manifest: updated, kind: HookUpdate, repo: repo, dir: dir, policy: opts.Hooks,
 	})
@@ -850,33 +936,33 @@ func releaseSource(repoURL, ref string, asset releaseAsset, sha string) *SourceI
 	}
 }
 
-// applyReleaseUpdate replaces the existing plugin directory with a new release.
-func applyReleaseUpdate(name, pluginDir string, manifest, updated *PluginManifest, extractDir string, source *SourceInfo, result *UpdateResult) (*UpdateResult, error) {
+// applyReleaseUpdate installs a new release as a version of its own, active
+// once its update hook has run (§7.2).
+func applyReleaseUpdate(name, pluginDir string, updated *PluginManifest, extractDir string, source *SourceInfo, result *UpdateResult) (*UpdateResult, error) {
 	if err := requirePrebuiltCommand(updated, extractDir); err != nil {
 		return nil, err
 	}
-	destDir, err := ChildDir(pluginDir, name)
-	if err != nil {
+	if err := placeUpdate(name, pluginDir, updated, stagedFrom{dir: extractDir}, source); err != nil {
 		return nil, err
 	}
-	if err := osRemoveAll(destDir); err != nil {
-		return nil, fmt.Errorf("removing old plugin: %w", err)
-	}
-	if err := moveDir(extractDir, destDir); err != nil {
-		return nil, fmt.Errorf("installing update: %w", err)
-	}
-
-	updated.Source = source
-	carryUserState(manifest, updated)
-	if err := WriteManifest(filepath.Join(destDir, ManifestFileName), updated); err != nil {
-		return nil, fmt.Errorf("writing manifest: %w", err)
-	}
-
-	if err := runUpdateHook(updated, destDir); err != nil {
-		return nil, fmt.Errorf("running update hook: %w", err)
-	}
-
 	return result, nil
+}
+
+// placeUpdate stages the tree in from, runs updated's update hook in it, and
+// makes it the active version of name.
+func placeUpdate(name, pluginDir string, updated *PluginManifest, from stagedFrom, source *SourceInfo) error {
+	pl, err := beginPlacement(pluginDir, name, true)
+	if err != nil {
+		return err
+	}
+	defer pl.close()
+	if err := pl.fill(from.dir, from.copy); err != nil {
+		return fmt.Errorf("installing update: %w", err)
+	}
+	if err := runUpdateHook(updated, pl.staging); err != nil {
+		return fmt.Errorf("running update hook: %w", err)
+	}
+	return pl.install(updated.Version, source)
 }
 
 // updateFromLocal compares versions and re-copies from the local source if the source version is newer.
@@ -893,9 +979,12 @@ func updateFromLocal(name, pluginDir string, manifest *PluginManifest, result *U
 		return result, nil
 	}
 
-	sourceManifest, err := ParseManifest(filepath.Join(sourcePath, ManifestFileName))
+	sourceManifest, err := parseManifestFile(filepath.Join(sourcePath, ManifestFileName))
 	if err != nil {
 		return nil, fmt.Errorf("reading source manifest: %w", err)
+	}
+	if err := checkUpdatedName(name, sourceManifest, "plugin at "+sourcePath); err != nil {
+		return nil, err
 	}
 
 	result.NewVersion = sourceManifest.Version
@@ -907,47 +996,51 @@ func updateFromLocal(name, pluginDir string, manifest *PluginManifest, result *U
 		return nil, err
 	}
 
-	destDir, err := ChildDir(pluginDir, name)
-	if err != nil {
-		return nil, err
-	}
 	// A local path is the user's own directory: its hook runs unasked (§5.2).
 	if err := checkHookConsent(hookRun{manifest: sourceManifest, kind: HookUpdate, local: true}); err != nil {
 		return nil, err
 	}
-	if err := osRemoveAll(destDir); err != nil {
-		return nil, fmt.Errorf("removing old plugin: %w", err)
+	source := &SourceInfo{Type: "local", LocalPath: sourcePath}
+	if err := placeUpdate(name, pluginDir, sourceManifest, stagedFrom{dir: sourcePath, copy: true}, source); err != nil {
+		return nil, err
 	}
-	if err := copyDir(sourcePath, destDir); err != nil {
-		return nil, fmt.Errorf("copying updated plugin: %w", err)
-	}
-
-	sourceManifest.Source = &SourceInfo{Type: "local", LocalPath: sourcePath}
-	carryUserState(manifest, sourceManifest)
-	if err := WriteManifest(filepath.Join(destDir, ManifestFileName), sourceManifest); err != nil {
-		return nil, fmt.Errorf("writing manifest: %w", err)
-	}
-
-	if err := runUpdateHook(sourceManifest, destDir); err != nil {
-		return nil, fmt.Errorf("running update hook: %w", err)
-	}
-
 	return result, nil
 }
 
-// Remove deletes a plugin directory.
+// Remove deletes every installed version of a plugin and its record. A
+// plugin whose migration failed is left to `gol plugin migrate`.
 func Remove(name, pluginDir string) error {
-	path, err := ChildDir(pluginDir, name)
+	if _, err := ChildDir(pluginDir, name); err != nil {
+		return err
+	}
+	s, err := writableStore(pluginDir)
 	if err != nil {
 		return err
 	}
-	if _, err := osStat(path); err != nil {
-		return fmt.Errorf("plugin %q not found: %w", name, err)
+	if dir := failedLegacyDir(s, name); dir != "" {
+		return fmt.Errorf("plugin %q was not migrated to the plugin store, so there is nothing of it to "+
+			"remove there; to discard it, delete %s yourself and run `gol plugin migrate`", name, dir)
 	}
-	if err := osRemoveAll(path); err != nil {
+	if err := s.RemovePlugin(name); err != nil {
+		if errors.Is(err, store.ErrNotInStore) {
+			return fmt.Errorf("plugin %q not found: %w", name, fs.ErrNotExist)
+		}
 		return fmt.Errorf("removing plugin %q: %w", name, err)
 	}
 	return nil
+}
+
+// failedLegacyDir is the old directory of name when the migration could not
+// bring it into the store, "" otherwise.
+func failedLegacyDir(s *store.Store, name string) string {
+	st, err := s.State()
+	if err != nil || st.Plugin(name) != nil || st.MigratedFrom == nil {
+		return ""
+	}
+	if _, failed := st.MigratedFrom.Failed[name]; !failed {
+		return ""
+	}
+	return filepath.Join(st.MigratedFrom.Dir, name)
 }
 
 // parseSource extracts a git URL and optional ref from various source formats.
@@ -1019,19 +1112,6 @@ func cloneRepo(url, ref, dest string) error {
 		return fmt.Errorf("cloning %s: %w", url, err)
 	}
 	return nil
-}
-
-// carryUserState copies the fields of an installed manifest that record a user
-// decision rather than upstream content, so an update replaces a plugin's code
-// without silently reversing a choice the user made about it.
-//
-// Today that is enablement. `internal/preflight/plugin.go` promises the user in
-// as many words that a disabled plugin "is not re-enabled automatically", and
-// updateFromLocal and applyReleaseUpdate both destroy the installed manifest
-// before writing the upstream one — which carries no enabled key at all, and a
-// nil Enabled means enabled.
-func carryUserState(installed, replacement *PluginManifest) {
-	replacement.Enabled = installed.Enabled
 }
 
 // displayRef renders a git ref for a log line, naming the implicit default.
@@ -1130,24 +1210,6 @@ func rejectSymlinkedPath(root, target string) error {
 	return nil
 }
 
-// finalizeInstall writes the updated manifest, runs the install hook, and
-// warns if the plugin command is not resolvable. Shared by all install paths.
-func finalizeInstall(manifest *PluginManifest, destDir string) (*PluginManifest, error) {
-	if err := WriteManifest(filepath.Join(destDir, ManifestFileName), manifest); err != nil {
-		return nil, fmt.Errorf("writing updated manifest: %w", err)
-	}
-	if err := requirePrebuiltCommand(manifest, destDir); err != nil {
-		return nil, err
-	}
-	if err := runInstallHook(manifest, destDir); err != nil {
-		return nil, err
-	}
-	if _, err := manifest.ResolveCommand(destDir); err != nil {
-		log.Warn("plugin command not found after install", "plugin", manifest.Name, "err", err)
-	}
-	return manifest, nil
-}
-
 func runHook(pluginPath, hook string) error {
 	log.Info("running hook", "dir", pluginPath, "cmd", Printable(hook))
 	return runShellFn(pluginPath, hook)
@@ -1219,7 +1281,9 @@ func runShell(dir, command string) error {
 		return err
 	}
 	cmd.Dir = dir
-	cmd.Env = env
+	// The hook runs in a staging directory that becomes the version's own once
+	// it succeeds; GOLEM_PLUGIN_DIR names where it runs (§7.2).
+	cmd.Env = append(env, EnvPluginDir+"="+dir)
 	cmd.Stdout = hookStdout
 	cmd.Stderr = os.Stderr
 	return cmd.Run()

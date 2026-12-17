@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
 )
 
 // allowHooks is --allow-hooks, for tests whose subject is not consent.
@@ -75,7 +76,7 @@ func approvedText(rec *consentRecord, kind string) (string, bool) {
 
 func seedRecord(t *testing.T, rec *consentRecord) {
 	t.Helper()
-	if err := (consentFile{testRepo: rec}).save(); err != nil {
+	if err := updateConsent(func(f consentFile) { f[testRepo] = rec }); err != nil {
 		t.Fatalf("seeding consent: %v", err)
 	}
 }
@@ -417,9 +418,14 @@ func TestRepoHooksCommand(t *testing.T) {
 	if err := SetRepoHooks(testRepo, "sometimes"); err == nil {
 		t.Error("an unknown decision was stored")
 	}
-	info, err := os.Stat(filepath.Join(dir, ConsentFileName))
+	// The decisions are kept in the store's state, as private as the consent
+	// file they replace.
+	info, err := os.Stat(filepath.Join(dir, "plugin-store", store.StateFileName))
 	if err != nil || info.Mode().Perm()&0o077 != 0 {
-		t.Errorf("consent file: %v, %v", info, err)
+		t.Errorf("state file: %v, %v", info, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ConsentFileName)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("consent file was written: %v", err)
 	}
 }
 

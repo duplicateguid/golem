@@ -1,7 +1,6 @@
 package plugin
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -56,8 +55,8 @@ func TestInstallJSON(t *testing.T) {
 	if got.Status != resultFailed || got.Name != notesPlugin || got.From != "0.3.0" {
 		t.Errorf("result = %+v, want notes failed from 0.3.0", got)
 	}
-	if _, err := os.Stat(filepath.Join(e.dir, "plugins", notesPlugin)); err != nil {
-		t.Errorf("plugin not installed: %v", err)
+	if installedDirOf(filepath.Join(e.dir, "plugins"), notesPlugin) == "" {
+		t.Error("plugin not installed")
 	}
 }
 

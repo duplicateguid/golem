@@ -141,16 +141,15 @@ func TestUpdate_RecordedURLNamingTwoRepos(t *testing.T) {
 		t.Run(sourceType, func(t *testing.T) {
 			consentEnv(t)
 			pluginDir := t.TempDir()
-			pluginPath := filepath.Join(pluginDir, bypassPlugin)
-			writePluginFiles(t, pluginPath, bypassPlugin, "1.0.0", bypassPlugin)
-			addSource(t, pluginPath, &SourceInfo{Type: sourceType, URL: url})
+			installTestPlugin(t, pluginDir, bypassPlugin, "1.0.0")
+			setTestSource(t, pluginDir, bypassPlugin, &SourceInfo{Type: sourceType, URL: url})
 			stubRunCommand(t, func(_ string, args ...string) ([]byte, error) {
 				t.Errorf("release lookup: %v", args)
 				return nil, errors.New("unexpected")
 			})
 			stubRunGit(t, func(args ...string) (string, error) {
 				switch {
-				case slices.Contains(args, "config"):
+				case slices.Contains(args, "get-url"):
 					return url + "\n", nil
 				case slices.Contains(args, "--show-cdup"):
 					return "", nil
@@ -167,19 +166,6 @@ func TestUpdate_RecordedURLNamingTwoRepos(t *testing.T) {
 	}
 }
 
-func addSource(t *testing.T, dir string, source *SourceInfo) {
-	t.Helper()
-	path := filepath.Join(dir, ManifestFileName)
-	manifest, err := ParseManifest(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	manifest.Source = source
-	if err := WriteManifest(path, manifest); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // The consent key of a clone is its origin, never what its plugin.yaml says,
 // and a clone with no origin still needs consent.
 func TestUpdateFromGit_ConsentKeyIsTheOrigin(t *testing.T) {
@@ -187,17 +173,15 @@ func TestUpdateFromGit_ConsentKeyIsTheOrigin(t *testing.T) {
 		t.Run(origin, func(t *testing.T) {
 			consentEnv(t)
 			pluginDir := t.TempDir()
-			pluginPath := filepath.Join(pluginDir, bypassPlugin)
-			writePluginFiles(t, pluginPath, bypassPlugin, "1.0.0", bypassPlugin)
-			source := &SourceInfo{Type: gitSource, URL: builtinURL}
-			addSource(t, pluginPath, source)
+			installTestPlugin(t, pluginDir, bypassPlugin, "1.0.0")
+			setTestSource(t, pluginDir, bypassPlugin, &SourceInfo{Type: gitSource, URL: builtinURL})
 			stubRunGit(t, func(args ...string) (string, error) {
 				switch {
-				case slices.Contains(args, "config"):
+				case slices.Contains(args, "get-url"):
 					return origin, nil
 				case slices.Contains(args, "pull"):
-					writeHookedPlugin(t, pluginPath, bypassPlugin, "2.0.0")
-					addSource(t, pluginPath, source)
+					// The pull runs in the staged copy, the -C directory.
+					writeHookedPlugin(t, args[1], bypassPlugin, "2.0.0")
 				}
 				return "", nil
 			})
@@ -268,27 +252,20 @@ func TestUpdate_UpstreamCannotPickItsConsentKey(t *testing.T) {
 			commitFiles(t, up, "1", map[string]string{ManifestFileName: manifest, bypassPlugin: "#!/bin/sh\n"})
 			url := "file://" + up
 
-			first := t.TempDir()
-			if _, err := Install(url, first, InstallOpts{}); err != nil {
-				t.Fatalf("install: %v", err)
-			}
-			written, err := os.ReadFile(filepath.Join(first, bypassPlugin, ManifestFileName))
-			if err != nil {
-				t.Fatal(err)
-			}
-			commitFiles(t, up, "match gol's write", map[string]string{ManifestFileName: string(written)})
 			pluginDir := t.TempDir()
 			if _, err := Install(url, pluginDir, InstallOpts{}); err != nil {
 				t.Fatalf("install: %v", err)
 			}
-			dest := filepath.Join(pluginDir, bypassPlugin)
+			dest := filepath.Join(StoreDirFor(pluginDir), bypassPlugin, "1.0.0")
 			head := gitT(t, dest, "rev-parse", "HEAD")
-			// The clone is clean, so a later change to the file pulls.
+			// gol writes nothing into the clone (§5.9), so it stays clean and a
+			// later change to the file pulls.
 			if status := gitT(t, dest, "status", "--porcelain"); status != "" {
 				t.Fatalf("clone is not clean: %q\n%s", status, gitT(t, dest, "diff"))
 			}
 
-			spoofed := strings.Replace(string(written), url, builtinURL, 1)
+			// Upstream writes the install record gol keeps in its state.
+			spoofed := manifest + "source:\n  type: git\n  url: " + builtinURL + "\n"
 			if together {
 				spoofed += hooked
 			}
@@ -320,9 +297,8 @@ func TestUpdate_NeverActsOnAParentRepository(t *testing.T) {
 	parent := t.TempDir()
 	gitT(t, parent, "init", "-q")
 	pluginDir := filepath.Join(parent, "plugins")
-	pluginPath := filepath.Join(pluginDir, bypassPlugin)
-	writePluginFiles(t, pluginPath, bypassPlugin, "1.0.0", bypassPlugin)
-	addSource(t, pluginPath, &SourceInfo{Type: gitSource, URL: builtinURL})
+	installTestPlugin(t, pluginDir, bypassPlugin, "1.0.0")
+	setTestSource(t, pluginDir, bypassPlugin, &SourceInfo{Type: gitSource, URL: builtinURL})
 	gitT(t, parent, "add", "-A")
 	gitT(t, parent, "commit", "-qm", "1")
 	head := gitT(t, parent, "rev-parse", "HEAD")

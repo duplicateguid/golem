@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
 )
 
 // execCommandFn is a package-level function variable for testability.
@@ -44,6 +46,7 @@ func Execute(p *DiscoveredPlugin, args []string, env ExecutionEnv) error {
 
 	err := execCommandFn(p.BinaryPath, args, fullEnv)
 	if err == nil {
+		markVerified(p.Dir)
 		return nil
 	}
 
@@ -58,6 +61,21 @@ func Execute(p *DiscoveredPlugin, args []string, env ExecutionEnv) error {
 	return fmt.Errorf("executing plugin %q: %w", p.Manifest.Name, err)
 }
 
+// markVerified records that the store version in dir ran and exited 0
+// (§7.4): pruning then keeps it as the last version known to work. It never
+// waits for the store's lock, and a version outside the store has no record.
+func markVerified(dir string) {
+	name, version, p, ok := storeRecord(dir)
+	if !ok || p.Versions[version].Verified {
+		return
+	}
+	s, err := store.Open(filepath.Dir(filepath.Dir(dir)))
+	if err != nil {
+		return
+	}
+	_ = s.SetVerified(name, version)
+}
+
 // buildEnvVars constructs the GOLEM_* environment variables passed to a plugin.
 func buildEnvVars(p *DiscoveredPlugin, env ExecutionEnv) []string {
 	vars := []string{
@@ -66,10 +84,14 @@ func buildEnvVars(p *DiscoveredPlugin, env ExecutionEnv) []string {
 		"GOLEM_ACTIVE_CLUSTER=" + env.ActiveCluster,
 		"GOLEM_VERBOSE=" + strconv.FormatBool(env.Verbose),
 		"GOLEM_PLUGIN_NAME=" + p.Manifest.Name,
-		"GOLEM_PLUGIN_DIR=" + p.Dir,
+		EnvPluginDir + "=" + p.Dir,
 	}
 	return appendGolemBin(vars)
 }
+
+// EnvPluginDir names the directory of the plugin version that runs, for the
+// plugin itself and for its install and update hooks.
+const EnvPluginDir = "GOLEM_PLUGIN_DIR"
 
 // appendGolemBin adds GOLEM_BIN to vars when the running binary can be
 // located, and adds nothing when it cannot.

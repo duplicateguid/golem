@@ -13,7 +13,7 @@
        "hooks": {"install": "", "update": "make build && ./bin/notes migrate --all"},
        "approved": {"update": "make build && ./bin/notes migrate"},
        "workingDir": "/home/u/.config/golem/plugin-store/notes/0.3.0",
-       "retry": ["plugin", "update", "notes", "--allow-hook-sha256", "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae", "--remember", "--json"]
+       "retry": ["plugin", "update", "notes", "--allow-hook-sha256", "6272638386742345995adac7a4c6c020b6280d7f8ca86bacb8e0a82ebc2be89f", "--remember", "--json"]
      }},
     {"name": "report", "status": "failed", "from": "1.0.0", "to": "", "repo": "duplicateguid/golem",
      "message": "release asset changed since it was installed", "error": {"code": "asset-changed", "message": "…"}}

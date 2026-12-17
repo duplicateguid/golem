@@ -106,8 +106,10 @@ func TestInstalledBadNameCanBeShownDisabledAndRemoved(t *testing.T) {
 				}
 				assertContains(t, stdout, badTool)
 			}
-			if _, err := os.Stat(filepath.Join(config.PluginDir(), badTool)); !errors.Is(err, fs.ErrNotExist) {
-				t.Errorf("the plugin is still there: %v", err)
+			// The migrated copy goes; the legacy directory is left for
+			// `gol plugin migrate --remove-legacy` (§7.6).
+			if dir := installedDirOf(config.PluginDir(), badTool); dir != "" {
+				t.Errorf("the plugin is still there: %s", dir)
 			}
 		})
 	}

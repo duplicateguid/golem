@@ -155,7 +155,7 @@ func installProv(t *testing.T, r *releaseServer) string {
 // recordedSource reads the installed install record of provPlugin.
 func recordedSource(t *testing.T, pluginDir string) pluginpkg.SourceInfo {
 	t.Helper()
-	m, err := pluginpkg.ParseManifest(filepath.Join(pluginDir, provPlugin, "plugin.yaml"))
+	m, err := pluginpkg.ParseManifest(filepath.Join(installedDirOf(pluginDir, provPlugin), "plugin.yaml"))
 	if err != nil {
 		t.Fatalf("reading installed manifest: %v", err)
 	}

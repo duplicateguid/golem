@@ -174,9 +174,13 @@ func TestInstall_NamedPluginManagerIsNotBuiltIn(t *testing.T) {
 	if _, err := Install(squatRepo+":"+pluginManagerName, pluginDir, InstallOpts{}); err != nil {
 		t.Fatalf("Install: %v", err)
 	}
-	writeConfigFile(t, filepath.Join(pluginDir, pluginManagerName, index.ManagerFileName), addedRepo)
+	loc, err := LocateIn(pluginDir, pluginManagerName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeConfigFile(t, filepath.Join(loc.Dir, index.ManagerFileName), addedRepo)
 
-	_, _, err := resolveIndexed(squatName, pluginDir)
+	_, _, err = resolveIndexed(squatName, pluginDir)
 
 	ix, _ := LoadIndex()
 	if ix.Trusted(squatRepo) || !errors.Is(err, index.ErrReservedName) {

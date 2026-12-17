@@ -124,10 +124,24 @@ func setupTestPlugin(t *testing.T, name string, enabled bool) string {
 // readTestManifest reads back the plugin manifest from the plugins directory.
 func readTestManifest(t *testing.T, pluginsDir, name string) *pluginpkg.PluginManifest {
 	t.Helper()
-	path := filepath.Join(pluginsDir, name, pluginpkg.ManifestFileName)
-	m, err := pluginpkg.ParseManifest(path)
+	dir := installedDirOf(pluginsDir, name)
+	if dir == "" {
+		t.Fatalf("%s is not installed in %s", name, pluginsDir)
+	}
+	m, err := pluginpkg.ParseManifest(filepath.Join(dir, pluginpkg.ManifestFileName))
 	if err != nil {
 		t.Fatalf("reading manifest: %v", err)
 	}
 	return m
+}
+
+// installedDirOf is the store directory of the active version of name, which
+// a legacy fixture is migrated into; "" when name is not installed. A copy
+// that cannot be loaded still has one.
+func installedDirOf(pluginsDir, name string) string {
+	l, _ := pluginpkg.LocateIn(pluginsDir, name)
+	if l.Version == "" {
+		return ""
+	}
+	return l.Dir
 }

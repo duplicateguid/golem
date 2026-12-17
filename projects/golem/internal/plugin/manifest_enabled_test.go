@@ -41,6 +41,10 @@ func manifestBody(name, enabledBlock string) string {
 		enabledBlock
 }
 
+// errNotMigrated is how SetEnabled refuses a legacy plugin the migration
+// could not take in.
+var errNotMigrated = []string{"not migrated", "cannot unmarshal"}
+
 // TestSetEnabled_ValueNodeShapes covers the reported shape and the neighbourhood of every
 // other shape the `enabled` key can take. The reported bug is that SetEnabled
 // forces Tag = "!!bool" onto whatever node follows the key without checking its
@@ -80,43 +84,43 @@ func TestSetEnabled_ValueNodeShapes(t *testing.T) {
 			setTo:        false,
 		},
 		{
-			// A hand-written `enabled: "false"` makes the plugin
-			// vanish from `plugin list`, because a string will not unmarshal
-			// into *bool. Rewriting the key is the one moment Golem can repair
-			// that, so this must be repaired rather than rejected — and the
-			// double quotes must not survive, or the "fix" writes `"false"`
-			// and the plugin stays broken.
-			name:         "quoted_string_is_repaired",
-			enabledBlock: "enabled: \"false\"\n",
-			setTo:        true,
+			name:         "null_is_repaired",
+			enabledBlock: "enabled:\n",
+			setTo:        false,
+		},
+		// A legacy manifest whose `enabled` does not parse was unloadable
+		// before the store, so the migration leaves it where it is (§7.6
+		// step 2a): SetEnabled names that, and edits nothing.
+		{
+			name:            "quoted_string_is_rejected_without_writing",
+			enabledBlock:    "enabled: \"false\"\n",
+			setTo:           true,
+			wantErrContains: errNotMigrated,
 		},
 		{
-			name:         "unquoted_yes_is_repaired",
+			// yaml.v3 reads a bare yes into a bool, so this one migrates.
+			name:         "unquoted_yes_is_read",
 			enabledBlock: "enabled: yes\n",
 			setTo:        false,
 		},
 		{
-			name:         "integer_is_repaired",
-			enabledBlock: "enabled: 1\n",
-			setTo:        false,
-		},
-		{
-			name:         "null_is_repaired",
-			enabledBlock: "enabled:\n",
-			setTo:        false,
+			name:            "integer_is_rejected_without_writing",
+			enabledBlock:    "enabled: 1\n",
+			setTo:           false,
+			wantErrContains: errNotMigrated,
 		},
 		{
 			// The exact shape originally reported.
 			name:            "sequence_is_rejected_without_writing",
 			enabledBlock:    "enabled:\n  - not\n  - a\n  - bool\n",
 			setTo:           false,
-			wantErrContains: []string{"enabled", "sequence"},
+			wantErrContains: []string{"not migrated", "!!seq"},
 		},
 		{
 			name:            "mapping_is_rejected_without_writing",
 			enabledBlock:    "enabled:\n  nested: true\n",
 			setTo:           false,
-			wantErrContains: []string{"enabled", "mapping"},
+			wantErrContains: []string{"not migrated", "!!map"},
 		},
 	}
 
@@ -170,16 +174,18 @@ func assertRejectedWithoutWriting(t *testing.T, err error, want []string, before
 // assertManifestEnabled asserts that the manifest at path still parses and
 // reports the expected enabled state. Parsing is the property at stake:
 // the reported bug wrote a file that no longer parsed at all.
+//
+// path is the fixture, <pluginDir>/<name>/plugin.yaml; the plugin is read from
+// its store, where the enabled state now lives (§7.3).
 func assertManifestEnabled(t *testing.T, path string, want bool) {
 	t.Helper()
-	m, err := ParseManifest(path)
+	name := filepath.Base(filepath.Dir(path))
+	m, err := installedManifestOf(filepath.Dir(filepath.Dir(path)), name)
 	if err != nil {
-		raw, _ := os.ReadFile(path)
-		t.Fatalf("manifest no longer parses after SetEnabled: %v\n--- manifest ---\n%s", err, raw)
+		t.Fatalf("installed manifest no longer parses after SetEnabled: %v", err)
 	}
 	if got := m.IsEnabled(); got != want {
-		raw, _ := os.ReadFile(path)
-		t.Errorf("IsEnabled() = %v, want %v\n--- manifest ---\n%s", got, want, raw)
+		t.Errorf("IsEnabled() = %v, want %v", got, want)
 	}
 }
 

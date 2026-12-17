@@ -84,11 +84,11 @@ func takeSnapshot(t *testing.T, pluginDir string) snapshotInstall {
 	return snapshotInstall{source: *installedSource(t, pluginDir), files: installedFiles(t, pluginDir)}
 }
 
-// installedFiles lists the plugin directory's entries, so a refused update
-// that extracted anything is caught.
+// installedFiles lists the plugin's store directory, its versions, so a
+// refused update that placed anything is caught.
 func installedFiles(t *testing.T, pluginDir string) []string {
 	t.Helper()
-	entries, err := os.ReadDir(filepath.Join(pluginDir, provenanceName))
+	entries, err := os.ReadDir(filepath.Join(StoreDirFor(pluginDir), provenanceName))
 	if err != nil {
 		t.Fatalf("listing installed plugin: %v", err)
 	}
@@ -129,7 +129,7 @@ func provenanceTar(t *testing.T, version, extra string) []byte {
 // installedSource returns the source record of the installed plugin.
 func installedSource(t *testing.T, pluginDir string) *SourceInfo {
 	t.Helper()
-	m, err := ParseManifest(filepath.Join(pluginDir, provenanceName, ManifestFileName))
+	m, err := installedManifestOf(pluginDir, provenanceName)
 	if err != nil {
 		t.Fatalf("reading installed manifest: %v", err)
 	}
@@ -408,18 +408,12 @@ func installRecorded(t *testing.T, pluginDir string, dropRecord bool) *mutableAs
 	return asset
 }
 
-// rewriteRecord edits the installed plugin's source record in place.
+// rewriteRecord edits the installed plugin's source record in the state.
 func rewriteRecord(t *testing.T, pluginDir string, edit func(*SourceInfo)) {
 	t.Helper()
-	path := filepath.Join(pluginDir, provenanceName, ManifestFileName)
-	m, err := ParseManifest(path)
-	if err != nil {
-		t.Fatalf("reading installed manifest: %v", err)
-	}
-	edit(m.Source)
-	if err := WriteManifest(path, m); err != nil {
-		t.Fatalf("rewriting install record: %v", err)
-	}
+	src := installedSource(t, pluginDir)
+	edit(src)
+	setTestSource(t, pluginDir, provenanceName, src)
 }
 
 // assertSubstitutionOutcome asserts the update was refused as a changed asset,

@@ -72,9 +72,8 @@ func TestResolveIndexed_FollowsTheRecordedRepo(t *testing.T) {
 	writeConfigFile(t, filepath.Join(useIndexConfigDir(t), index.UserFileName),
 		"apiVersion: golem.udit.ca/v1\nkind: PluginIndex\nrepos:\n  - repo: "+fork+"\n")
 	pluginDir := t.TempDir()
-	dest := filepath.Join(pluginDir, ownName)
-	writePluginFiles(t, dest, ownName, "1.0.0", ownName)
-	fpRecordSource(t, dest, &SourceInfo{Type: sourceTypeRelease, URL: repoURL(fork)})
+	installTestPlugin(t, pluginDir, ownName, "1.0.0")
+	setTestSource(t, pluginDir, ownName, &SourceInfo{Type: sourceTypeRelease, URL: repoURL(fork)})
 
 	p, ok, err := resolveIndexed(ownName, pluginDir)
 
@@ -116,7 +115,7 @@ func TestInstall_OtherReposCopyIsNotAlreadyInstalled(t *testing.T) {
 	}
 	record := *first.Manifest.Source
 	record.URL = repoURL("acme/elsewhere")
-	fpRecordSource(t, filepath.Join(pluginDir, "tools"), &record)
+	setTestSource(t, pluginDir, "tools", &record)
 	before := fpSnapshot(t, root)
 
 	res, err := InstallDetailed("tools", pluginDir, opts)
@@ -162,7 +161,8 @@ func TestLoadIndexPassesTheManagerIndexPath(t *testing.T) {
 		}},
 		{"installed", func(t *testing.T) string {
 			useShippedIndex(t)
-			return filepath.Join(locatePluginDirFn(), pluginManagerName, index.ManagerFileName)
+			// The legacy copy is migrated into the store, and read there.
+			return filepath.Join(StoreDirFor(locatePluginDirFn()), pluginManagerName, "1.0.0", index.ManagerFileName)
 		}},
 		{"ships no index", func(t *testing.T) string {
 			dir := filepath.Join(usePluginDir(t), pluginManagerName)

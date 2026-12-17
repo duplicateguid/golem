@@ -6,144 +6,148 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"net/url"
 	"os"
-	"path/filepath"
 	"runtime"
 	"strings"
 
 	"github.com/charmbracelet/log"
+
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
 )
 
-// backupDirPattern names the scratch directory that holds an install displaced
-// by --force. It is created beside the plugin dir rather than inside it, so a
-// crash mid-install cannot leave something Discover would report as a broken
-// plugin.
-const backupDirPattern = ".golem-plugin-backup-*"
-
-// destination is a prepared install destination that can be undone.
+// placement puts one version of a plugin into the store (§7.2).
 //
-// Every install path populates the destination directory and then runs the
-// manifest's install hook. When anything after preparation fails, the
-// destination is removed and any install it displaced is put back, so
-// `gol plugin install` exiting non-zero means nothing was installed. Without
-// that, a failed install leaves a directory that `plugin list` cannot show and
-// `plugin install` refuses to overwrite.
-type destination struct {
-	// dir is the plugin directory being installed into.
-	dir string
-	// backupDir holds the previous install while a --force overwrite is in
-	// flight. It is empty when there was nothing to displace, or when the
-	// displaced copy could not be taken.
-	backupDir string
+// Every install and update fills a staging directory beside the plugin's
+// versions, runs the hook there, and only then renames it into place and
+// writes the state that makes it active. Until that write nothing a reader
+// sees has changed, so `gol plugin install` exiting non-zero means nothing
+// was installed, and a failed update leaves the installed version as it was.
+// The store's lock is held from staging to the state write.
+type placement struct {
+	s       *store.Store
+	name    string
+	staging string
+	commit  func(string) error
+	abort   func()
+	unlock  func()
 }
 
-// prepareDestination readies destDir for an install, returning a guard whose
-// finish method commits or unwinds the result.
-func prepareDestination(destDir string, force bool) (*destination, error) {
-	d := &destination{dir: destDir}
-
-	if _, err := osStat(destDir); err != nil {
-		if err := ensurePluginDir(filepath.Dir(destDir)); err != nil {
-			return nil, err
-		}
-		return d, nil
-	}
-
-	if !force {
-		name := filepath.Base(destDir)
-		return nil, fmt.Errorf(
-			"plugin already installed at %s — upgrade it with `gol plugin update %s`, "+
-				"overwrite it with `gol plugin install <source> --force`, or discard it with "+
-				"`gol plugin remove %s`",
-			destDir, name, name)
-	}
-
-	if err := d.displaceExisting(); err != nil {
+// beginPlacement takes the store's lock and stages a new version of name.
+// Unless replace is set, a plugin already in the store is refused, as an
+// install over an install always was.
+func beginPlacement(pluginDir, name string, replace bool) (*placement, error) {
+	// Nothing is created for a name that cannot be a directory of the store.
+	if _, err := ChildDir(pluginDir, name); err != nil {
 		return nil, err
 	}
-	return d, nil
+	if err := store.ValidateName(name); err != nil {
+		return nil, fmt.Errorf("%w %q: %w", ErrInvalidName, name, err)
+	}
+	s, err := writableStore(pluginDir)
+	if err != nil {
+		return nil, err
+	}
+	unlock, err := s.Lock()
+	if err != nil {
+		return nil, err
+	}
+	if !replace {
+		if err := refuseInstalled(s, name); err != nil {
+			unlock()
+			return nil, err
+		}
+	}
+	staging, commit, abort, err := s.Stage(name)
+	if err != nil {
+		unlock()
+		return nil, err
+	}
+	return &placement{s: s, name: name, staging: staging, commit: commit, abort: abort, unlock: unlock}, nil
 }
 
-// ensurePluginDir creates the plugin dir when it does not exist. A release or
-// git install moves its tree into place rather than copying it, and a rename
-// needs the parent to exist: on a machine where nothing was installed yet, the
-// plugin dir does not. Anything already at that path is left for the install
-// to report.
-func ensurePluginDir(dir string) error {
-	if _, err := osStat(dir); !errors.Is(err, fs.ErrNotExist) {
+// refuseInstalled refuses an install of name when it is installed.
+func refuseInstalled(s *store.Store, name string) error {
+	st, err := s.State()
+	if err != nil {
+		return err
+	}
+	p := st.Plugin(name)
+	if p == nil {
 		return nil
 	}
-	if err := osMkdirAll(dir, 0o755); err != nil {
-		return fmt.Errorf("creating plugin directory: %w", err)
-	}
-	return nil
+	return fmt.Errorf(
+		"plugin already installed at %s — upgrade it with `gol plugin update %s`, "+
+			"overwrite it with `gol plugin install <source> --force`, or discard it with "+
+			"`gol plugin remove %s`",
+		s.VersionDir(name, p.Active), name, name)
 }
 
-// displaceExisting moves the current install aside so a failed --force install
-// can put it back. If the copy cannot be taken the install still proceeds by
-// overwriting in place, as it always did — losing the ability to roll back is
-// not a reason to refuse an install the user asked for.
-func (d *destination) displaceExisting() error {
-	backup, err := osMkdirTemp(filepath.Dir(filepath.Dir(d.dir)), backupDirPattern)
-	if err == nil {
-		if osRename(d.dir, d.backupPath(backup)) == nil {
-			d.backupDir = backup
-			return nil
-		}
-		_ = osRemoveAll(backup)
+// fill moves (or copies, when keep is set) the tree at src into the staging
+// directory.
+func (pl *placement) fill(src string, keep bool) error {
+	if keep {
+		return copyDirFn(src, pl.staging)
 	}
-
-	log.Debug("could not set aside the existing plugin; a failed install will not be recoverable",
-		"dir", d.dir)
-	if rmErr := osRemoveAll(d.dir); rmErr != nil {
-		return fmt.Errorf("removing existing plugin: %w", rmErr)
+	if err := os.Remove(pl.staging); err != nil {
+		return err
 	}
-	return nil
+	return moveDirFn(src, pl.staging)
 }
 
-// backupPath is where the displaced install lives inside backup.
-func (d *destination) backupPath(backup string) string {
-	return filepath.Join(backup, filepath.Base(d.dir))
+// close releases the lock and removes the staging directory if it was not
+// committed. Every placement defers it.
+func (pl *placement) close() {
+	pl.abort()
+	pl.unlock()
 }
 
-// finish commits the install or unwinds it, according to how it ended. Every
-// install path defers it, so no path can return an error while leaving a
-// partial plugin on disk.
-func (d *destination) finish(err error) {
-	if d == nil {
-		return
+// versionDir is where version of the plugin will be, "" when the version
+// cannot name a directory.
+func (pl *placement) versionDir(version string) string {
+	return pl.s.VersionDir(pl.name, version)
+}
+
+// install renames the staged tree to version and makes it active, recording
+// src: a directory already holding that version is replaced. The version the
+// plugin ran before becomes previous; pruning then applies (§7.4).
+func (pl *placement) install(version string, src *SourceInfo) error {
+	if err := store.ValidateVersion(version); err != nil {
+		return fmt.Errorf("refusing to install %s: %w", pl.name, err)
 	}
+	restore, discard, err := pl.displace(version)
 	if err != nil {
-		d.rollback()
-		return
+		return err
 	}
-	d.commit()
+	if err := pl.commit(version); err != nil {
+		_ = restore()
+		return err
+	}
+	rec := &store.Version{InstalledAt: store.Now(), Describe: store.DescribeStatic, Source: toStoreSource(src)}
+	err = pl.s.Update(func(st *store.State) error {
+		st.Install(pl.name, version, stateRepo(src), rec)
+		return nil
+	})
+	if err != nil {
+		_ = osRemoveAll(pl.versionDir(version))
+		_ = restore()
+		return err
+	}
+	discard()
+	if err := pl.s.Prune(pl.name); err != nil {
+		log.Warn("could not prune old plugin versions", "plugin", pl.name, "err", err)
+	}
+	return nil
 }
 
-// rollback removes the partial destination and restores anything it displaced.
-func (d *destination) rollback() {
-	if rmErr := osRemoveAll(d.dir); rmErr != nil {
-		log.Warn("could not clean up after a failed install", "dir", d.dir, "err", rmErr)
+// displace sets aside a directory already holding version, so the staged one
+// can take its place.
+func (pl *placement) displace(version string) (restore func() error, discard func(), err error) {
+	noop := func() error { return nil }
+	if _, statErr := os.Lstat(pl.versionDir(version)); statErr != nil {
+		return noop, func() {}, nil
 	}
-	if d.backupDir == "" {
-		return
-	}
-	if err := osRename(d.backupPath(d.backupDir), d.dir); err != nil {
-		log.Warn("could not restore the plugin that --force displaced",
-			"dir", d.dir, "backup", d.backupDir, "err", err)
-		return
-	}
-	_ = osRemoveAll(d.backupDir)
-}
-
-// commit discards the displaced copy after a successful install.
-func (d *destination) commit() {
-	if d.backupDir == "" {
-		return
-	}
-	_ = osRemoveAll(d.backupDir)
+	return pl.s.Displace(pl.name, version)
 }
 
 // ---------------------------------------------------------------------------

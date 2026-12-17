@@ -13,6 +13,7 @@ import (
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
+	"github.com/duplicateguid/golem/projects/golem/internal/ejectcli"
 	"github.com/duplicateguid/golem/projects/golem/internal/passthrough"
 	pluginpkg "github.com/duplicateguid/golem/projects/golem/internal/plugin"
 	"github.com/duplicateguid/golem/projects/golem/internal/preflight"
@@ -147,7 +148,20 @@ func registerPlugins() {
 		}
 	})
 
+	// Registration runs before the flags are parsed, and a dry run must not
+	// migrate the plugin store.
+	pluginpkg.SetReadOnly(dryRunInArgs(os.Args[1:]))
 	pluginpkg.DiscoverAndRegister(rootCmd, config.PluginDir(), envFn)
+}
+
+// dryRunInArgs reports whether args ask for a dry run.
+func dryRunInArgs(args []string) bool {
+	for _, f := range scanFlags(args) {
+		if f.name == ejectcli.FlagDryRun {
+			return boolFlagValue(f.value, f.hasValue)
+		}
+	}
+	return false
 }
 
 // configDirFromArgs extracts the value of the --config flag directly from the

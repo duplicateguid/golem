@@ -835,7 +835,7 @@ func TestSetEnabled(t *testing.T) {
 			t.Fatalf("SetEnabled(false) failed: %v", err)
 		}
 
-		reloaded, err := ParseManifest(filepath.Join(pluginDir, ManifestFileName))
+		reloaded, err := installedManifestOf(dir, "test-plugin")
 		if err != nil {
 			t.Fatalf("ParseManifest after disable: %v", err)
 		}
@@ -873,7 +873,7 @@ func TestSetEnabled(t *testing.T) {
 			t.Fatalf("SetEnabled(true) failed: %v", err)
 		}
 
-		reloaded, err := ParseManifest(filepath.Join(pluginDir, ManifestFileName))
+		reloaded, err := installedManifestOf(dir, "test-plugin")
 		if err != nil {
 			t.Fatalf("ParseManifest after enable: %v", err)
 		}

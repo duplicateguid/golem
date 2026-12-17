@@ -15,9 +15,11 @@ func TestSetEnabled_ErrorPaths(t *testing.T) {
 		content string
 		wantSub string
 	}{
+		// The plugin is left behind by the migration (§7.6 step 2a), with the
+		// reason it gave.
 		{"invalid yaml", "name: [unterminated\n", "parsing manifest"},
-		{"empty document", "", "invalid manifest structure"},
-		{"non-mapping root", "- just\n- a\n- list\n", "manifest root is not a mapping"},
+		{"empty document", "", "missing required field: apiVersion"},
+		{"non-mapping root", "- just\n- a\n- list\n", "cannot unmarshal !!seq"},
 	}
 
 	for _, tc := range tests {

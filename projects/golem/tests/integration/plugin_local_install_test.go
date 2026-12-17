@@ -83,7 +83,12 @@ func TestGoPluginsInstallFromLocalPath(t *testing.T) {
 				t.Fatalf("plugin %q not listed as enabled:\n%s", tc.name, list)
 			}
 
-			bin := filepath.Join(cfg, "plugins", tc.name, "bin", tc.source)
+			// The one installed version in the versioned plugin store.
+			versions, _ := filepath.Glob(filepath.Join(cfg, "plugin-store", tc.name, "[0-9]*"))
+			if len(versions) != 1 {
+				t.Fatalf("installed versions of %s = %v, want one", tc.name, versions)
+			}
+			bin := filepath.Join(versions[0], "bin", tc.source)
 			if !tc.help {
 				if info, err := os.Stat(bin); err != nil || info.Mode()&0o111 == 0 {
 					t.Fatalf("built command %s missing or not executable: %v", bin, err)

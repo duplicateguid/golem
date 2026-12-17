@@ -68,7 +68,7 @@ func TestUnsafeNamesChangeNothing(t *testing.T) {
 		},
 		"applyReleaseUpdate": func(name, pluginDir string) error {
 			m := &PluginManifest{}
-			_, err := applyReleaseUpdate(name, pluginDir, m, m, t.TempDir(), nil, &UpdateResult{})
+			_, err := applyReleaseUpdate(name, pluginDir, m, t.TempDir(), nil, &UpdateResult{})
 			return err
 		},
 	}

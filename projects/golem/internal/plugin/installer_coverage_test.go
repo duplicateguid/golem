@@ -92,19 +92,18 @@ func TestInstallFromLocal_CopyDirError(t *testing.T) {
 	source := t.TempDir()
 	writePluginFiles(t, source, "loc", "1.0.0", "loc")
 
-	// pluginDir is a regular file; destDir nested under it forces ENOTDIR
-	// when copyDir tries to create the destination.
-	pluginFile := filepath.Join(t.TempDir(), "plugins-file")
-	if err := os.WriteFile(pluginFile, []byte("x"), 0644); err != nil {
-		t.Fatalf("writing plugin file: %v", err)
-	}
+	pluginDir := t.TempDir()
+	failFill(t)
 
-	_, err := Install(source, pluginFile, InstallOpts{})
+	_, err := Install(source, pluginDir, InstallOpts{})
 	if err == nil {
 		t.Fatal("expected copyDir error, got nil")
 	}
 	if !strings.Contains(err.Error(), "copying plugin") {
 		t.Errorf("error %q should contain 'copying plugin'", err.Error())
+	}
+	if v := activeVersionOf(t, pluginDir, "loc"); v != "" {
+		t.Errorf("a failed install is recorded as %s", v)
 	}
 }
 
@@ -162,10 +161,8 @@ func TestInstallFromSource_PrepareDestinationError(t *testing.T) {
 	stubGitCloneSource(t, "plug", "plug")
 
 	pluginDir := t.TempDir()
-	// Pre-existing destination without --force triggers the guard.
-	if err := os.MkdirAll(filepath.Join(pluginDir, "plug"), 0755); err != nil {
-		t.Fatalf("creating existing dest: %v", err)
-	}
+	// An installed plugin without --force triggers the guard.
+	installTestPlugin(t, pluginDir, "plug", "0.9.0")
 
 	_, err := Install("plug", pluginDir, InstallOpts{FromSource: "myorg/myrepo"})
 	if err == nil {
@@ -179,18 +176,15 @@ func TestInstallFromSource_PrepareDestinationError(t *testing.T) {
 func TestInstallFromSource_CopyDirError(t *testing.T) {
 	stubGitCloneSource(t, "plug", "plug")
 
-	// pluginDir is a regular file so copyDir into pluginFile/plug fails.
-	pluginFile := filepath.Join(t.TempDir(), "plugins-file")
-	if err := os.WriteFile(pluginFile, []byte("x"), 0644); err != nil {
-		t.Fatalf("writing plugin file: %v", err)
-	}
+	failFill(t)
 
-	_, err := Install("plug", pluginFile, InstallOpts{FromSource: "myorg/myrepo"})
+	_, err := Install("plug", t.TempDir(), InstallOpts{FromSource: "myorg/myrepo"})
 	if err == nil {
 		t.Fatal("expected copyDir error, got nil")
 	}
-	if !strings.Contains(err.Error(), "copying plugin from source") {
-		t.Errorf("error %q should contain 'copying plugin from source'", err.Error())
+	// The message names the clone the plugin is copied from.
+	if !strings.Contains(err.Error(), "copying plugin from ") {
+		t.Errorf("error %q should contain 'copying plugin from '", err.Error())
 	}
 }
 
@@ -235,9 +229,7 @@ func TestDownloadAndInstallRelease_PrepareDestinationError(t *testing.T) {
 	tarPath := filepath.Join(t.TempDir(), "asset.tar.gz")
 	createTestTarGz(t, tarPath, "rel", "1.0.0", "rel")
 
-	if err := os.MkdirAll(filepath.Join(pluginDir, "rel"), 0755); err != nil {
-		t.Fatalf("creating existing dest: %v", err)
-	}
+	installTestPlugin(t, pluginDir, "rel", "0.9.0")
 
 	stubGhReturnsAsset(t)
 	stubDownloadFile(t, copyFileDownloader(tarPath))
@@ -255,16 +247,11 @@ func TestDownloadAndInstallRelease_MoveDirError(t *testing.T) {
 	tarPath := filepath.Join(t.TempDir(), "asset.tar.gz")
 	createTestTarGz(t, tarPath, "rel", "1.0.0", "rel")
 
-	// pluginDir is a regular file so the final moveDir fails with ENOTDIR.
-	pluginFile := filepath.Join(t.TempDir(), "plugins-file")
-	if err := os.WriteFile(pluginFile, []byte("x"), 0644); err != nil {
-		t.Fatalf("writing plugin file: %v", err)
-	}
-
 	stubGhReturnsAsset(t)
 	stubDownloadFile(t, copyFileDownloader(tarPath))
+	failFill(t)
 
-	_, err := Install("myorg/myrepo", pluginFile, InstallOpts{})
+	_, err := Install("myorg/myrepo", t.TempDir(), InstallOpts{})
 	if err == nil {
 		t.Fatal("expected moveDir error, got nil")
 	}
@@ -286,12 +273,9 @@ func TestInstallFromGitLegacy_MoveDirError(t *testing.T) {
 		return "", nil
 	})
 
-	pluginFile := filepath.Join(t.TempDir(), "plugins-file")
-	if err := os.WriteFile(pluginFile, []byte("x"), 0644); err != nil {
-		t.Fatalf("writing plugin file: %v", err)
-	}
+	failFill(t)
 
-	_, err := Install("myorg/myrepo", pluginFile, InstallOpts{})
+	_, err := Install("myorg/myrepo", t.TempDir(), InstallOpts{})
 	if err == nil {
 		t.Fatal("expected moveDir error, got nil")
 	}
@@ -347,35 +331,30 @@ func TestUpdate_UnknownSourceType(t *testing.T) {
 
 func TestUpdateFromGit_InvalidUpdatedManifest(t *testing.T) {
 	pluginDir := t.TempDir()
-	pluginPath := filepath.Join(pluginDir, "gitbad")
-	writePluginFiles(t, pluginPath, "gitbad", "1.0.0", "gitbad")
-
-	manifest, err := ParseManifest(filepath.Join(pluginPath, ManifestFileName))
-	if err != nil {
-		t.Fatalf("parsing manifest: %v", err)
-	}
-	manifest.Source = &SourceInfo{Type: "git", URL: "https://github.com/myorg/gitbad.git"}
-	if err := WriteManifest(filepath.Join(pluginPath, ManifestFileName), manifest); err != nil {
-		t.Fatalf("writing manifest: %v", err)
-	}
+	installTestPlugin(t, pluginDir, "gitbad", "1.0.0")
+	setTestSource(t, pluginDir, "gitbad", &SourceInfo{Type: "git", URL: "https://github.com/myorg/gitbad.git"})
 
 	stubRunGit(t, func(args ...string) (string, error) {
 		if len(args) > 0 && args[len(args)-1] == "--ff-only" {
-			// Corrupt the on-disk manifest so the post-pull parse fails.
+			// Corrupt the pulled manifest, in the staged copy the pull runs
+			// in, so the post-pull parse fails.
 			bad := "apiVersion: golem.udit.ca/v2\nname: gitbad\n" // missing required fields
-			if writeErr := os.WriteFile(filepath.Join(pluginPath, ManifestFileName), []byte(bad), 0644); writeErr != nil {
+			if writeErr := os.WriteFile(filepath.Join(args[1], ManifestFileName), []byte(bad), 0644); writeErr != nil {
 				return "", writeErr
 			}
 		}
 		return "", nil
 	})
 
-	_, err = Update("gitbad", pluginDir)
+	_, err := Update("gitbad", pluginDir)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
 	if !strings.Contains(err.Error(), "updated manifest") {
 		t.Errorf("error %q should contain 'updated manifest'", err.Error())
+	}
+	if v := installedVersion(t, pluginDir, "gitbad"); v != "1.0.0" {
+		t.Errorf("installed version = %q, want 1.0.0 untouched", v)
 	}
 }
 
@@ -499,41 +478,21 @@ func installedLocalPlugin(t *testing.T, name, updateHook string) (pluginDir, sou
 	return pluginDir, sourceDir
 }
 
-func TestUpdateFromLocal_RemoveAllError(t *testing.T) {
-	pluginDir, _ := installedLocalPlugin(t, "locrm", "")
-	stubOsRemoveAll(t, func(string) error { return errors.New("cannot remove") })
-
-	_, err := Update("locrm", pluginDir)
-	if err == nil {
-		t.Fatal("expected removeAll error, got nil")
-	}
-	if !strings.Contains(err.Error(), "removing old plugin") {
-		t.Errorf("error %q should contain 'removing old plugin'", err.Error())
-	}
-}
-
+// An update is staged beside the installed version, which is never removed:
+// a copy that fails leaves it active and alone.
 func TestUpdateFromLocal_CopyDirError(t *testing.T) {
 	pluginDir, _ := installedLocalPlugin(t, "loccopy", "")
-	destDir := filepath.Join(pluginDir, "loccopy")
-
-	// Instead of removing the destination, drop a regular file at its path so
-	// the subsequent copyDir MkdirAll(destDir) fails with ENOTDIR.
-	stubOsRemoveAll(t, func(path string) error {
-		if err := os.RemoveAll(path); err != nil {
-			return err
-		}
-		if path == destDir {
-			return os.WriteFile(destDir, []byte("blocker"), 0644)
-		}
-		return nil
-	})
+	failFill(t)
 
 	_, err := Update("loccopy", pluginDir)
 	if err == nil {
 		t.Fatal("expected copyDir error, got nil")
 	}
-	if !strings.Contains(err.Error(), "copying updated plugin") {
-		t.Errorf("error %q should contain 'copying updated plugin'", err.Error())
+	if !strings.Contains(err.Error(), "installing update") {
+		t.Errorf("error %q should contain 'installing update'", err.Error())
+	}
+	if p := testState(t, pluginDir).Plugin("loccopy"); p.Active != "1.0.0" || len(p.Versions) != 1 {
+		t.Errorf("state = %+v, want 1.0.0 still active and alone", p)
 	}
 }
 
@@ -589,41 +548,43 @@ func stubOsMkdirTemp(t *testing.T, fn func(string, string) (string, error)) {
 	t.Cleanup(func() { osMkdirTemp = orig })
 }
 
-// When the displaced copy cannot be taken, --force overwrites in place as it
-// always did; only the ability to roll back is lost. This drives that fallback
-// and asserts the removal failure is still surfaced.
-func TestPrepareDestination_ForceRemoveAllError(t *testing.T) {
-	destDir := t.TempDir() // exists
-	stubOsMkdirTemp(t, func(string, string) (string, error) { return "", errors.New("no scratch space") })
-	stubOsRemoveAll(t, func(string) error { return errors.New("nope") })
-
-	_, err := prepareDestination(destDir, true)
-	if err == nil {
-		t.Fatal("expected removeAll error, got nil")
-	}
-	if !strings.Contains(err.Error(), "removing existing plugin") {
-		t.Errorf("error %q should contain 'removing existing plugin'", err.Error())
-	}
-}
-
-// TestPrepareDestination_ForceFallbackStillOverwrites asserts the fallback does
-// not refuse the install the user asked for.
-func TestPrepareDestination_ForceFallbackStillOverwrites(t *testing.T) {
-	destDir := filepath.Join(t.TempDir(), "existing")
-	if err := os.MkdirAll(destDir, 0o755); err != nil {
-		t.Fatalf("creating destination: %v", err)
-	}
-	stubOsMkdirTemp(t, func(string, string) (string, error) { return "", errors.New("no scratch space") })
-
-	dest, err := prepareDestination(destDir, true)
-	if err != nil {
-		t.Fatalf("prepareDestination() error = %v", err)
-	}
-	if dest.backupDir != "" {
-		t.Errorf("backupDir = %q, want empty when no copy could be taken", dest.backupDir)
-	}
-	if _, statErr := os.Stat(destDir); !os.IsNotExist(statErr) {
-		t.Error("the existing plugin was not removed, so the install would fail on a non-empty destination")
+// A --force install of the version already installed replaces it, and one
+// that fails puts the installed copy back: the store never holds a partial
+// version.
+func TestPlacement_ForceReplacesTheSameVersion(t *testing.T) {
+	for name, fail := range map[string]bool{"succeeds": false, "hook fails": true} {
+		t.Run(name, func(t *testing.T) {
+			pluginDir := filepath.Join(t.TempDir(), "plugins")
+			installTestPlugin(t, pluginDir, "existing", "1.0.0")
+			src := t.TempDir()
+			writePluginFiles(t, src, "existing", "1.0.0", "existing")
+			if err := os.WriteFile(filepath.Join(src, "marker"), []byte("new"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			stubRunShell(t, func(string, string) error {
+				if fail {
+					return errors.New("hook failed")
+				}
+				return nil
+			})
+			m, err := parseManifestFile(filepath.Join(src, ManifestFileName))
+			if err != nil {
+				t.Fatal(err)
+			}
+			m.Hooks = &Hooks{Install: "true"}
+			_, err = placeInstall(pluginDir, m, stagedFrom{dir: src, copy: true}, true, &SourceInfo{Type: "local", LocalPath: src})
+			if (err != nil) != fail {
+				t.Fatalf("placeInstall() error = %v, want failure %v", err, fail)
+			}
+			l, lerr := LocateIn(pluginDir, "existing")
+			if lerr != nil {
+				t.Fatalf("the plugin is gone after the install: %v", lerr)
+			}
+			_, statErr := os.Stat(filepath.Join(l.Dir, "marker"))
+			if replaced := statErr == nil; replaced == fail {
+				t.Errorf("replaced = %v after a install that failed = %v", replaced, fail)
+			}
+		})
 	}
 }
 

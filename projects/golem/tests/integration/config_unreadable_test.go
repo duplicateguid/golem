@@ -86,7 +86,8 @@ clusters:
 			for _, e := range entries {
 				names = append(names, e.Name())
 			}
-			if want := []string{"config.yaml", "plugins"}; !slices.Equal(names, want) {
+			// The semver stub is installed into the versioned plugin store.
+			if want := []string{"config.yaml", "plugin-store"}; !slices.Equal(names, want) {
 				t.Errorf("golem wrote to the config dir despite refusing to run: %v, want %v", names, want)
 			}
 		})

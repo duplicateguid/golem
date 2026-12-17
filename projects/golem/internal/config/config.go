@@ -283,6 +283,13 @@ func PluginDir() string {
 	return filepath.Join(base, "plugins")
 }
 
+// PluginStoreDir returns the versioned plugin store, $CONFIG/plugin-store
+// (plugin spec §7.1). PluginDir is kept for the legacy flat layout and its
+// migration only.
+func PluginStoreDir() string {
+	return filepath.Join(ConfigDir(), "plugin-store")
+}
+
 // ConfigDir returns the resolved config directory. If InitConfig has
 // been called, this returns the directory that was resolved (which may
 // have been overridden via --config). Otherwise it falls back to

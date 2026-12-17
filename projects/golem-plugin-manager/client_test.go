@@ -250,18 +250,22 @@ func TestConsentIsDecoded(t *testing.T) {
 	}
 }
 
-// The core's sample retry has the shape the screen accepts. Its hash is a
-// placeholder, so it is refused until it is the hash of the hook shown.
+// The core's sample retry has the shape the screen accepts, and its hash is
+// that of the hook shown. A hash of any other hook is refused.
 func TestContractRetry(t *testing.T) {
 	stubCommandResult(t, contract(t, "action-result.json"), "", 3)
 	doc, _, _ := RunAction([]string{cmdPlugin, verbUpdate})
 	c := *doc.Results[1].Consent
 	j := job{action: verbUpdate}
-	if args, err := retryArgs(c, j, false); err == nil {
-		t.Errorf("placeholder hash accepted: %v", args)
+	other := c
+	other.Retry = slices.Clone(c.Retry)
+	other.Retry[4] = hookHash(c.Hooks.Update + " --other")
+	if args, err := retryArgs(other, j, false); err == nil {
+		t.Errorf("hash of another hook accepted: %v", args)
 	}
-	c.Retry = slices.Clone(c.Retry)
-	c.Retry[4] = hookHash(c.Hooks.Update)
+	if c.Retry[4] != hookHash(c.Hooks.Update) {
+		t.Errorf("sample hash %s is not the hash of the hook shown", c.Retry[4])
+	}
 	args, err := retryArgs(c, j, false)
 	want := []string{cmdPlugin, verbUpdate, flagAllowHookSHA + "=" + c.Retry[4], argsEnd, "notes"}
 	if err != nil || !slices.Equal(args, want) {

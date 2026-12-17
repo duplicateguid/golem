@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -38,12 +39,13 @@ func newInfoCmd() *cobra.Command {
 // silence reached the one command a user runs to break it. Only a plugin that
 // is not installed at all is an error, because that is a different fact.
 func runInfo(cmd *cobra.Command, name string) error {
-	dir, err := pluginpkg.ChildDir(config.PluginDir(), name)
-	if err != nil {
+	if _, err := pluginpkg.ChildDir(config.PluginDir(), name); err != nil {
 		return err
 	}
-	if _, err := os.Stat(dir); err != nil {
-		return fmt.Errorf("plugin %q is not installed at %s: %w", name, dir, err)
+	located, err := pluginpkg.LocateIn(config.PluginDir(), name)
+	dir := located.Dir
+	if errors.Is(err, pluginpkg.ErrNotInstalled) || dir == "" {
+		return fmt.Errorf("plugin %q is not installed: %w (%w)", name, err, os.ErrNotExist)
 	}
 
 	w := cmd.OutOrStdout()

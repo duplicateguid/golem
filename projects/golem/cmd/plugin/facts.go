@@ -21,6 +21,8 @@ const (
 	healthBroken       = "broken"
 	healthInert        = "inert"
 	healthIncompatible = "incompatible"
+	// healthUnmigrated is a plugin still read from the old directory.
+	healthUnmigrated = "unmigrated"
 
 	compatOK      = "compatible"
 	compatNot     = "incompatible"
@@ -143,11 +145,29 @@ func (c catalog) facts(r pluginRow) pluginFacts {
 		f.Builtin = c.builtin(f.Repo)
 		f.Prebuilt = m.Prebuilt
 		f.ActiveVersion, f.InstalledVersions = m.Version, []string{m.Version}
+		setStoredVersions(&f, r.name)
 		f.Compatibility = compatibilityOf(m.GolemMajor)
 		c.setAvailable(&f, m)
 	}
 	f.Health, f.HealthDetail = healthOf(r, f.Compatibility)
+	if r.unmigrated != "" && f.Health == healthOK {
+		f.Health, f.HealthDetail = healthUnmigrated, cleanLine("not moved into the plugin store: "+r.unmigrated)
+	}
 	return f
+}
+
+// setStoredVersions records the versions of name the plugin store holds and
+// the previous one (§4.7); a plugin outside the store keeps the one it has.
+func setStoredVersions(f *pluginFacts, name string) {
+	versions, previous := pluginpkg.InstalledVersions(config.PluginDir(), name)
+	if len(versions) == 0 {
+		return
+	}
+	f.InstalledVersions = make([]string, 0, len(versions))
+	for _, v := range versions {
+		f.InstalledVersions = append(f.InstalledVersions, cleanLine(v.Version))
+	}
+	f.PreviousVersion = cleanLine(previous)
 }
 
 // setAvailable records what the cache knows of the plugin's next release.

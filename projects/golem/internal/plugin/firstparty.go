@@ -256,11 +256,12 @@ func resolveExplicit(name, repo, pluginDir string) (*indexedPlugin, bool, error)
 // name, "" when there is none: point 1 of §1.5 follows only installs whose
 // repo the index knows, so a direct install never redirects a name.
 func installedReleaseRepo(ix *index.Index, pluginDir, name string) string {
-	dir, err := ChildDir(pluginDir, name)
-	if err != nil {
+	// The record is read even when the copy cannot be loaded, as it always was.
+	l, _ := LocateIn(pluginDir, name)
+	if l.Dir == "" {
 		return ""
 	}
-	m, err := ParseManifest(filepath.Join(dir, ManifestFileName))
+	m, err := ParseManifest(filepath.Join(l.Dir, ManifestFileName))
 	if err != nil || m.Source == nil || m.Source.Type != sourceTypeRelease {
 		return ""
 	}

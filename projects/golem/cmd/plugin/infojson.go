@@ -144,11 +144,27 @@ func (d *installedDetail) addManifest(m *pluginpkg.PluginManifest, dir, repo str
 			Name: cleanLine(s.Name), Description: cleanLine(s.Description), Default: s.Default, Flags: []any{},
 		})
 	}
-	// Until versions are stored side by side there is one, the active one.
-	d.Versions = []versionDoc{{
-		Version: cleanLine(m.Version), Active: true, Verified: true, InstalledAt: modTime(dir),
-		Source: versionSource(m.Source, repo), LockedBy: []string{},
-	}}
+	d.Versions = storedVersions(m.Name, repo)
+	if len(d.Versions) == 0 {
+		// A plugin outside the store has one version, the one in dir.
+		d.Versions = []versionDoc{{
+			Version: cleanLine(m.Version), Active: true, Verified: true, InstalledAt: modTime(dir),
+			Source: versionSource(m.Source, repo), LockedBy: []string{},
+		}}
+	}
+}
+
+// storedVersions are the versions of name in the plugin store (§7.3).
+func storedVersions(name, repo string) []versionDoc {
+	versions, _ := pluginpkg.InstalledVersions(config.PluginDir(), name)
+	out := make([]versionDoc, 0, len(versions))
+	for _, v := range versions {
+		out = append(out, versionDoc{
+			Version: cleanLine(v.Version), Active: v.Active, Previous: v.Previous, Verified: v.Verified,
+			InstalledAt: cleanLine(v.InstalledAt), Source: versionSource(v.Source, repo), LockedBy: []string{},
+		})
+	}
+	return out
 }
 
 func versionSource(s *pluginpkg.SourceInfo, repo string) versionSourceDoc {

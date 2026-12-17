@@ -3,6 +3,7 @@ package plugin
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -296,6 +297,8 @@ func TestList_JSONReportsTheSameFacts(t *testing.T) {
 	setupReportFixtures(t)
 
 	root, out := rootWithList(t, "--json")
+	// The fixtures are a legacy layout, so stderr carries the migration note.
+	root.SetErr(io.Discard)
 	if err := root.Execute(); err != nil {
 		t.Fatalf("plugin list --json error = %v", err)
 	}

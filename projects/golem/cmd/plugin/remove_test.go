@@ -2,7 +2,6 @@ package plugin
 
 import (
 	"bytes"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -48,9 +47,8 @@ func TestRemoveCmd_Execute_WithYes(t *testing.T) {
 		t.Fatalf("cmd.Execute() error = %v", err)
 	}
 
-	pluginPath := filepath.Join(pluginDir, "cmd-rm")
-	if _, statErr := os.Stat(pluginPath); !os.IsNotExist(statErr) {
-		t.Error("plugin directory should not exist after remove command")
+	if dir := installedDirOf(pluginDir, "cmd-rm"); dir != "" {
+		t.Errorf("plugin still installed at %s after remove command", dir)
 	}
 }
 
@@ -75,9 +73,8 @@ func TestRunRemove_WithYes_Success(t *testing.T) {
 	}
 
 	// Verify plugin directory was deleted.
-	pluginPath := filepath.Join(pluginDir, "rm-plugin")
-	if _, err := os.Stat(pluginPath); !os.IsNotExist(err) {
-		t.Errorf("plugin directory should not exist after remove, stat err = %v", err)
+	if dir := installedDirOf(pluginDir, "rm-plugin"); dir != "" {
+		t.Errorf("plugin still installed at %s after remove", dir)
 	}
 }
 
@@ -118,9 +115,8 @@ func TestRunRemove_WithoutYes_Declined(t *testing.T) {
 	}
 
 	// Plugin should still exist.
-	pluginPath := filepath.Join(pluginDir, "keep-plugin")
-	if _, statErr := os.Stat(pluginPath); statErr != nil {
-		t.Errorf("plugin directory should still exist after decline, err = %v", statErr)
+	if installedDirOf(pluginDir, "keep-plugin") == "" {
+		t.Error("plugin should still be installed after decline")
 	}
 }
 
@@ -144,9 +140,8 @@ func TestRunRemove_WithoutYes_Confirmed(t *testing.T) {
 	}
 
 	// Verify plugin directory was deleted.
-	pluginPath := filepath.Join(pluginDir, "confirm-rm")
-	if _, statErr := os.Stat(pluginPath); !os.IsNotExist(statErr) {
-		t.Errorf("plugin directory should not exist after confirmed remove")
+	if dir := installedDirOf(pluginDir, "confirm-rm"); dir != "" {
+		t.Errorf("plugin still installed at %s after confirmed remove", dir)
 	}
 }
 

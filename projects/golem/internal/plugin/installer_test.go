@@ -80,12 +80,6 @@ examples:
 `, name, version, command, name)
 }
 
-// gitSourceYAML is the install record golem wrote into a clone's plugin.yaml,
-// which a pull leaves in place.
-func gitSourceYAML(name string) string {
-	return "source:\n  type: git\n  url: https://github.com/myorg/" + name + ".git\n"
-}
-
 // writePluginFiles creates a plugin.yaml and a dummy executable in dir.
 func writePluginFiles(t *testing.T, dir, name, version, command string) {
 	t.Helper()
@@ -226,8 +220,8 @@ func TestInstall(t *testing.T) {
 			t.Error("hook should not have been called for manifest without hooks")
 		}
 
-		// Verify plugin dir exists.
-		destDir := filepath.Join(pluginDir, "test-plugin")
+		// Verify the version directory exists.
+		destDir := filepath.Join(StoreDirFor(pluginDir), "test-plugin", manifest.Version)
 		if _, err := os.Stat(destDir); err != nil {
 			t.Errorf("plugin directory not created: %v", err)
 		}
@@ -461,9 +455,12 @@ func TestUpdate(t *testing.T) {
 		stubRunGit(t, func(args ...string) (string, error) {
 			gitCallCount++
 			// On pull, update the manifest version to simulate an update.
+			// The pull runs in the staged copy, the -C directory.
 			if args[len(args)-1] == "--ff-only" {
-				content := validManifestYAML("update-plugin", "1.1.0", "update-plugin") + gitSourceYAML("update-plugin")
-				if err := os.WriteFile(filepath.Join(pluginPath, ManifestFileName), []byte(content), 0644); err != nil {
+				// Upstream's plugin.yaml carries no install record: gol keeps
+				// that in its state (§5.9).
+				content := validManifestYAML("update-plugin", "1.1.0", "update-plugin")
+				if err := os.WriteFile(filepath.Join(args[1], ManifestFileName), []byte(content), 0644); err != nil {
 					return "", err
 				}
 			}
@@ -490,8 +487,11 @@ func TestUpdate(t *testing.T) {
 		if result.Skipped {
 			t.Error("expected Skipped = false")
 		}
-		if gitCallCount != 5 {
-			t.Errorf("expected 5 git calls (show-cdup, config, fetch, rev-parse, pull), got %d", gitCallCount)
+		if gitCallCount != 4 {
+			t.Errorf("expected 4 git calls (show-cdup, get-url, fetch, pull), got %d", gitCallCount)
+		}
+		if p := testState(t, pluginDir).Plugin("update-plugin"); p.Active != "1.1.0" || p.Previous != "1.0.0" {
+			t.Errorf("state = %+v, want 1.1.0 active over 1.0.0", p)
 		}
 	})
 
@@ -593,8 +593,9 @@ examples:
   - "golem hooked-update"
 hooks:
   update: make post-update
-` + gitSourceYAML("hooked-update")
-				if writeErr := os.WriteFile(filepath.Join(pluginPath, ManifestFileName), []byte(content), 0644); writeErr != nil {
+`
+				// The pull runs in the staged copy, the -C directory.
+				if writeErr := os.WriteFile(filepath.Join(args[1], ManifestFileName), []byte(content), 0644); writeErr != nil {
 					return "", writeErr
 				}
 			}
@@ -687,8 +688,8 @@ func TestRunInstallHook(t *testing.T) {
 func TestRemove(t *testing.T) {
 	t.Run("successful_remove", func(t *testing.T) {
 		pluginDir := t.TempDir()
-		pluginPath := filepath.Join(pluginDir, "removable")
-		writePluginFiles(t, pluginPath, "removable", "1.0.0", "removable")
+		installTestPlugin(t, pluginDir, "removable", "1.0.0")
+		pluginPath := filepath.Join(StoreDirFor(pluginDir), "removable")
 
 		err := Remove("removable", pluginDir)
 		if err != nil {
@@ -697,6 +698,9 @@ func TestRemove(t *testing.T) {
 
 		if _, err := os.Stat(pluginPath); !os.IsNotExist(err) {
 			t.Error("plugin directory should have been removed")
+		}
+		if activeVersionOf(t, pluginDir, "removable") != "" {
+			t.Error("the removed plugin is still in the state")
 		}
 	})
 
@@ -714,14 +718,13 @@ func TestRemove(t *testing.T) {
 
 	t.Run("os_remove_all_error", func(t *testing.T) {
 		pluginDir := t.TempDir()
-		pluginPath := filepath.Join(pluginDir, "fail-remove")
-		writePluginFiles(t, pluginPath, "fail-remove", "1.0.0", "fail-remove")
-
-		orig := osRemoveAll
-		osRemoveAll = func(path string) error {
-			return fmt.Errorf("simulated removal failure")
+		installTestPlugin(t, pluginDir, "fail-remove", "1.0.0")
+		// A store that cannot be written to cannot have the plugin taken out.
+		storeDir := StoreDirFor(pluginDir)
+		if err := os.Chmod(storeDir, 0o555); err != nil {
+			t.Fatal(err)
 		}
-		t.Cleanup(func() { osRemoveAll = orig })
+		t.Cleanup(func() { _ = os.Chmod(storeDir, 0o755) })
 
 		err := Remove("fail-remove", pluginDir)
 		if err == nil {
@@ -890,7 +893,7 @@ func TestInstallFromLocal(t *testing.T) {
 			t.Error("expected non-empty LocalPath")
 		}
 
-		destDir := filepath.Join(pluginDir, "local-plugin")
+		destDir := filepath.Join(StoreDirFor(pluginDir), "local-plugin", manifest.Version)
 		if _, err := os.Stat(destDir); err != nil {
 			t.Errorf("plugin directory not created: %v", err)
 		}
@@ -1830,8 +1833,9 @@ examples:
   - "golem hook-fail"
 hooks:
   update: make post-update
-` + gitSourceYAML("hook-fail")
-				if writeErr := os.WriteFile(filepath.Join(pluginPath, ManifestFileName), []byte(content), 0644); writeErr != nil {
+`
+				// The pull runs in the staged copy, the -C directory.
+				if writeErr := os.WriteFile(filepath.Join(args[1], ManifestFileName), []byte(content), 0644); writeErr != nil {
 					return "", writeErr
 				}
 			}
@@ -2355,7 +2359,17 @@ func createTestTarGz(t *testing.T, tarPath, name, version, command string) {
 // Additional coverage tests
 // ---------------------------------------------------------------------------
 
-func TestFinalizeInstall(t *testing.T) {
+// placeTest installs manifest from src with placeInstall into a fresh plugin
+// directory, which it returns.
+func placeTest(t *testing.T, manifest *PluginManifest, src string) (string, *PluginManifest, error) {
+	t.Helper()
+	pluginDir := filepath.Join(t.TempDir(), "plugins")
+	got, err := placeInstall(pluginDir, manifest, stagedFrom{dir: src, copy: true}, false,
+		&SourceInfo{Type: "local", LocalPath: src})
+	return pluginDir, got, err
+}
+
+func TestPlaceInstall(t *testing.T) {
 	t.Run("success_with_command_found", func(t *testing.T) {
 		destDir := t.TempDir()
 		writePluginFiles(t, destDir, "fin-ok", "1.0.0", "fin-ok")
@@ -2370,12 +2384,16 @@ func TestFinalizeInstall(t *testing.T) {
 		}
 		stubRunShell(t, func(string, string) error { return nil })
 
-		got, err := finalizeInstall(manifest, destDir)
+		pluginDir, got, err := placeTest(t, manifest, destDir)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if got.Name != "fin-ok" {
 			t.Errorf("name = %q, want %q", got.Name, "fin-ok")
+		}
+		p := testState(t, pluginDir).Plugin("fin-ok")
+		if p == nil || p.Active != "1.0.0" || !p.Enabled || p.ActiveVersion().Verified {
+			t.Errorf("state = %+v, want 1.0.0 active, enabled and not yet verified", p)
 		}
 	})
 
@@ -2393,7 +2411,7 @@ func TestFinalizeInstall(t *testing.T) {
 		stubRunShell(t, func(string, string) error { return nil })
 
 		// Should succeed (warning logged, not returned as error)
-		got, err := finalizeInstall(manifest, destDir)
+		_, got, err := placeTest(t, manifest, destDir)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -2402,8 +2420,8 @@ func TestFinalizeInstall(t *testing.T) {
 		}
 	})
 
-	t.Run("write_manifest_error", func(t *testing.T) {
-		// destDir does not exist → WriteManifest will fail
+	t.Run("copy_error", func(t *testing.T) {
+		// The source does not exist, so nothing can be staged.
 		destDir := filepath.Join(t.TempDir(), "no", "such", "dir")
 
 		manifest := &PluginManifest{
@@ -2415,12 +2433,15 @@ func TestFinalizeInstall(t *testing.T) {
 			Examples:         []string{"golem fin-wm"},
 		}
 
-		_, err := finalizeInstall(manifest, destDir)
+		pluginDir, _, err := placeTest(t, manifest, destDir)
 		if err == nil {
 			t.Fatal("expected error, got nil")
 		}
-		if !strings.Contains(err.Error(), "writing updated manifest") {
-			t.Errorf("error %q should contain 'writing updated manifest'", err.Error())
+		if !strings.Contains(err.Error(), "copying plugin from") {
+			t.Errorf("error %q should contain 'copying plugin from'", err.Error())
+		}
+		if testState(t, pluginDir).Plugin("fin-wm") != nil {
+			t.Error("a failed install is recorded")
 		}
 	})
 
@@ -2440,12 +2461,15 @@ func TestFinalizeInstall(t *testing.T) {
 			return fmt.Errorf("hook failed")
 		})
 
-		_, err := finalizeInstall(manifest, destDir)
+		pluginDir, _, err := placeTest(t, manifest, destDir)
 		if err == nil {
 			t.Fatal("expected error, got nil")
 		}
 		if !strings.Contains(err.Error(), "running install hook") {
 			t.Errorf("error %q should contain 'running install hook'", err.Error())
+		}
+		if entries, _ := os.ReadDir(filepath.Join(StoreDirFor(pluginDir), "fin-hook")); len(entries) != 0 {
+			t.Errorf("a failed install left %v in the store", entries)
 		}
 	})
 }
@@ -2454,17 +2478,15 @@ func TestApplyReleaseUpdate(t *testing.T) {
 	t.Run("success_without_hooks", func(t *testing.T) {
 		pluginDir := t.TempDir()
 		name := "apply-ok"
-		destDir := filepath.Join(pluginDir, name)
-		writePluginFiles(t, destDir, name, "1.0.0", name)
+		installTestPlugin(t, pluginDir, name, "1.0.0")
 
 		extractDir := filepath.Join(t.TempDir(), "extract")
 		writePluginFiles(t, extractDir, name, "2.0.0", name)
-
-		manifest := &PluginManifest{
-			Name:    name,
-			Version: "1.0.0",
-			Source:  &SourceInfo{Type: "release", URL: "https://example.com/repo"},
+		packaged, err := os.ReadFile(filepath.Join(extractDir, ManifestFileName))
+		if err != nil {
+			t.Fatal(err)
 		}
+
 		updated := &PluginManifest{
 			APIVersion:       SupportedAPIVersion,
 			Name:             name,
@@ -2475,38 +2497,37 @@ func TestApplyReleaseUpdate(t *testing.T) {
 		}
 		result := &UpdateResult{Name: name, OldVersion: "1.0.0", NewVersion: "2.0.0"}
 
-		got, err := applyReleaseUpdate(name, pluginDir, manifest, updated, extractDir, &SourceInfo{Type: "release", AssetName: "asset.tar.gz"}, result)
+		got, err := applyReleaseUpdate(name, pluginDir, updated, extractDir, &SourceInfo{Type: "release", AssetName: "asset.tar.gz"}, result)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if got.NewVersion != "2.0.0" {
 			t.Errorf("NewVersion = %q, want %q", got.NewVersion, "2.0.0")
 		}
+		p := testState(t, pluginDir).Plugin(name)
+		if p.Active != "2.0.0" || p.Previous != "1.0.0" || p.ActiveVersion().Source.AssetName != "asset.tar.gz" {
+			t.Errorf("state = %+v, want 2.0.0 active over 1.0.0, recording its asset", p)
+		}
+		// The package's plugin.yaml is kept as it was shipped.
+		kept, err := os.ReadFile(filepath.Join(StoreDirFor(pluginDir), name, "2.0.0", ManifestFileName))
+		if err != nil || string(kept) != string(packaged) {
+			t.Errorf("plugin.yaml = %q, %v; want it as packaged", kept, err)
+		}
 	})
 
-	t.Run("osRemoveAll_error", func(t *testing.T) {
-		pluginDir := t.TempDir()
+	t.Run("store_error", func(t *testing.T) {
+		pluginDir := filepath.Join(t.TempDir(), "plugins")
 		name := "apply-rm"
-
-		orig := osRemoveAll
-		osRemoveAll = func(string) error {
-			return fmt.Errorf("simulated remove failure")
+		if err := os.WriteFile(StoreDirFor(pluginDir), nil, 0o600); err != nil {
+			t.Fatal(err)
 		}
-		t.Cleanup(func() { osRemoveAll = orig })
 
-		manifest := &PluginManifest{
-			Name:   name,
-			Source: &SourceInfo{Type: "release", URL: "https://example.com"},
-		}
 		updated := &PluginManifest{Name: name, Version: "2.0.0"}
 		result := &UpdateResult{Name: name}
 
-		_, err := applyReleaseUpdate(name, pluginDir, manifest, updated, "/tmp/x", &SourceInfo{Type: "release", AssetName: "a.tar.gz"}, result)
+		_, err := applyReleaseUpdate(name, pluginDir, updated, t.TempDir(), &SourceInfo{Type: "release", AssetName: "a.tar.gz"}, result)
 		if err == nil {
 			t.Fatal("expected error, got nil")
-		}
-		if !strings.Contains(err.Error(), "removing old plugin") {
-			t.Errorf("error %q should contain 'removing old plugin'", err.Error())
 		}
 	})
 
@@ -2514,15 +2535,11 @@ func TestApplyReleaseUpdate(t *testing.T) {
 		pluginDir := t.TempDir()
 		name := "apply-mv"
 
-		manifest := &PluginManifest{
-			Name:   name,
-			Source: &SourceInfo{Type: "release", URL: "https://example.com"},
-		}
 		updated := &PluginManifest{Name: name, Version: "2.0.0"}
 		result := &UpdateResult{Name: name}
 
 		// extractDir does not exist → moveDir (os.Rename) will fail
-		_, err := applyReleaseUpdate(name, pluginDir, manifest, updated, "/nonexistent/extract", &SourceInfo{Type: "release", AssetName: "a.tar.gz"}, result)
+		_, err := applyReleaseUpdate(name, pluginDir, updated, "/nonexistent/extract", &SourceInfo{Type: "release", AssetName: "a.tar.gz"}, result)
 		if err == nil {
 			t.Fatal("expected error, got nil")
 		}
@@ -2531,55 +2548,14 @@ func TestApplyReleaseUpdate(t *testing.T) {
 		}
 	})
 
-	t.Run("writeManifest_error", func(t *testing.T) {
-		pluginDir := t.TempDir()
-		name := "apply-wm"
-
-		// Create extractDir with a *directory* named plugin.yaml instead of a file.
-		// After moveDir renames extractDir→destDir, WriteManifest's os.WriteFile
-		// will fail because plugin.yaml is a directory.
-		extractDir := filepath.Join(t.TempDir(), "extract")
-		if err := os.MkdirAll(extractDir, 0755); err != nil {
-			t.Fatalf("mkdir extractDir: %v", err)
-		}
-		if err := os.MkdirAll(filepath.Join(extractDir, ManifestFileName), 0755); err != nil {
-			t.Fatalf("mkdir fake manifest: %v", err)
-		}
-
-		manifest := &PluginManifest{
-			Name:   name,
-			Source: &SourceInfo{Type: "release", URL: "https://example.com"},
-		}
-		updated := &PluginManifest{
-			APIVersion:       SupportedAPIVersion,
-			Name:             name,
-			Version:          "2.0.0",
-			ShortDescription: "test",
-			Command:          name,
-			Examples:         []string{"gol " + name},
-		}
-		result := &UpdateResult{Name: name}
-
-		_, err := applyReleaseUpdate(name, pluginDir, manifest, updated, extractDir, &SourceInfo{Type: "release", AssetName: "asset.tar.gz"}, result)
-		if err == nil {
-			t.Fatal("expected error, got nil")
-		}
-		if !strings.Contains(err.Error(), "writing manifest") {
-			t.Errorf("error %q should contain 'writing manifest'", err.Error())
-		}
-	})
-
 	t.Run("update_hook_error", func(t *testing.T) {
 		pluginDir := t.TempDir()
 		name := "apply-hook"
+		installTestPlugin(t, pluginDir, name, "1.0.0")
 
 		extractDir := filepath.Join(t.TempDir(), "extract")
 		writePluginFiles(t, extractDir, name, "2.0.0", name)
 
-		manifest := &PluginManifest{
-			Name:   name,
-			Source: &SourceInfo{Type: "release", URL: "https://example.com"},
-		}
 		updated := &PluginManifest{
 			APIVersion:       SupportedAPIVersion,
 			Name:             name,
@@ -2595,12 +2571,15 @@ func TestApplyReleaseUpdate(t *testing.T) {
 			return fmt.Errorf("hook exploded")
 		})
 
-		_, err := applyReleaseUpdate(name, pluginDir, manifest, updated, extractDir, &SourceInfo{Type: "release", AssetName: "asset.tar.gz"}, result)
+		_, err := applyReleaseUpdate(name, pluginDir, updated, extractDir, &SourceInfo{Type: "release", AssetName: "asset.tar.gz"}, result)
 		if err == nil {
 			t.Fatal("expected error, got nil")
 		}
 		if !strings.Contains(err.Error(), "running update hook") {
 			t.Errorf("error %q should contain 'running update hook'", err.Error())
+		}
+		if p := testState(t, pluginDir).Plugin(name); p.Active != "1.0.0" || len(p.Versions) != 1 {
+			t.Errorf("state = %+v, want 1.0.0 still active and alone", p)
 		}
 	})
 }

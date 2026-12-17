@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode"
 
-	"gopkg.in/yaml.v3"
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
 )
 
 // The manager layer is the index the plugin manager ships, plus a newer copy
@@ -22,10 +22,9 @@ const (
 	// ManagerFileName is the index file the plugin manager ships.
 	ManagerFileName = "golem-plugin-index.yaml"
 
-	// installRecordName and gitDirName are read beside the shipped file to
-	// tell how the plugin manager was installed.
-	installRecordName = "plugin.yaml"
-	gitDirName        = ".git"
+	// gitDirName is looked for beside the shipped file: a clone tracks its
+	// own files, so it is never trusted.
+	gitDirName = ".git"
 
 	installRelease = "release"
 	installSource  = "git"
@@ -114,15 +113,6 @@ func (ix *Index) overlay(f *File) {
 	}
 }
 
-// installRecord is the part of an installed plugin's plugin.yaml that says
-// where it came from.
-type installRecord struct {
-	Source struct {
-		Type string `yaml:"type"`
-		URL  string `yaml:"url"`
-	} `yaml:"source"`
-}
-
 // untrustedInstall says why the plugin manager installed in dir does not make
 // its shipped index built in, nil when it does: it has to be a release or a
 // source install of a seed repo (§1.9 point 5). What cannot be established
@@ -133,21 +123,51 @@ func untrustedInstall(dir string, seed *File) error {
 	if _, err := os.Lstat(filepath.Join(dir, gitDirName)); !errors.Is(err, fs.ErrNotExist) {
 		return errGitCheckout
 	}
-	data, err := os.ReadFile(filepath.Join(dir, installRecordName))
+	src, err := installRecordOf(dir)
 	if err != nil {
 		return fmt.Errorf("its install record cannot be read: %w", err)
 	}
-	var rec installRecord
-	if err := yaml.Unmarshal(data, &rec); err != nil {
-		return fmt.Errorf("its install record cannot be read: %w", err)
-	}
-	if rec.Source.Type != installRelease && rec.Source.Type != installSource {
+	if src.Type != installRelease && src.Type != installSource {
 		return errNoSourceBuild
 	}
-	if !namesSeedRepo(rec.Source.URL, seed) {
+	if !namesSeedRepo(src.URL, seed) {
 		return errNotSeedRepo
 	}
 	return nil
+}
+
+// errNotActive: dir is not the active version of a plugin in a store.
+var errNotActive = errors.New("it is not the active version of a plugin in the plugin store")
+
+// installRecordOf is what the store's state records of the version in dir,
+// <store>/<name>/<version>: only the active version's own record counts. The
+// package's plugin.yaml is never read for it, so nothing the package ships can
+// vouch for where it came from (§7.3).
+func installRecordOf(dir string) (store.Source, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return store.Source{}, err
+	}
+	name, version := filepath.Base(filepath.Dir(abs)), filepath.Base(abs)
+	s, err := store.Open(filepath.Dir(filepath.Dir(abs)))
+	if err != nil {
+		return store.Source{}, err
+	}
+	if !s.HasState() {
+		return store.Source{}, errNotActive
+	}
+	st, err := s.State()
+	if err != nil {
+		return store.Source{}, err
+	}
+	p := st.Plugin(name)
+	if p == nil || p.Active != version || p.ActiveVersion() == nil {
+		return store.Source{}, errNotActive
+	}
+	if p.ActiveVersion().Source == nil {
+		return store.Source{}, errNoSourceBuild
+	}
+	return *p.ActiveVersion().Source, nil
 }
 
 // namesSeedRepo reports whether url is the URL of a seed repo, under its name

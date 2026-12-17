@@ -64,7 +64,7 @@ func TestPluginInstallHookInheritsFlagConfigDir(t *testing.T) {
 		t.Fatalf("plugin install --config failed: %v\n%s", err, out)
 	}
 
-	got, err := os.ReadFile(filepath.Join(cfg, "plugins", hookProbePlugin, hookProbeFile))
+	got, err := os.ReadFile(filepath.Join(cfg, "plugin-store", hookProbePlugin, "0.1.0", hookProbeFile))
 	if err != nil {
 		t.Fatalf("install hook did not record its config directory: %v", err)
 	}

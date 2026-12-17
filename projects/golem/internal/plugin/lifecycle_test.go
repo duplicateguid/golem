@@ -131,7 +131,7 @@ func captureLog(t *testing.T) func() string {
 // the plugin is absent or its manifest no longer parses.
 func installedVersion(t *testing.T, pluginDir, name string) string {
 	t.Helper()
-	m, err := ParseManifest(filepath.Join(pluginDir, name, ManifestFileName))
+	m, err := installedManifestOf(pluginDir, name)
 	if err != nil {
 		return ""
 	}
@@ -312,14 +312,14 @@ func installUpdatableFixture(t *testing.T, pluginDir, sourceType string) func() 
 // enabled state, failing loudly if it no longer parses.
 func assertEnabledOnDisk(t *testing.T, pluginDir, name string, want bool) {
 	t.Helper()
-	path := filepath.Join(pluginDir, name, ManifestFileName)
-	m, err := ParseManifest(path)
+	// The enabled state is the store's, read as every reader reads it.
+	m, err := installedManifestOf(pluginDir, name)
 	if err != nil {
 		t.Fatalf("installed manifest for %q does not parse: %v", name, err)
 	}
 	if got := m.IsEnabled(); got != want {
-		raw, _ := os.ReadFile(path)
-		t.Errorf("plugin %q IsEnabled() = %v, want %v\n--- installed manifest ---\n%s", name, got, want, raw)
+		t.Errorf("plugin %q IsEnabled() = %v, want %v\n--- state ---\n%+v", name, got, want,
+			testState(t, pluginDir).Plugin(name))
 	}
 }
 
@@ -390,11 +390,12 @@ func TestInstall_ForceFailureRestoresPreviousInstall(t *testing.T) {
 		t.Errorf("installed version = %q, want 1.0.0 — a failed --force install "+
 			"must leave the plugin dir exactly as it was", got)
 	}
-	if _, err := os.Stat(filepath.Join(pluginDir, "keep", "bin", "b")); err != nil {
+	keep := filepath.Join(StoreDirFor(pluginDir), "keep")
+	if _, err := os.Stat(filepath.Join(keep, "1.0.0", "bin", "b")); err != nil {
 		t.Errorf("previous install's binary is gone after a failed --force install: %v", err)
 	}
 
-	assertOnlyEntries(t, pluginDir, "keep")
+	assertOnlyEntries(t, keep, "1.0.0")
 }
 
 // TestInstall_AlreadyInstalledNamesRecoveryPaths covers the third
@@ -613,14 +614,15 @@ func TestInstallFromRelease_IntegrityVerification(t *testing.T) {
 // plugin directory reflects it. A rejected asset must never be left extracted.
 func assertIntegrityOutcome(t *testing.T, err error, wantErr []string, pluginDir, name string) {
 	t.Helper()
-	dest := filepath.Join(pluginDir, name)
+	// The plugin's directory in the store holds its versions.
+	dest := filepath.Join(StoreDirFor(pluginDir), name)
 
 	if len(wantErr) == 0 {
 		if err != nil {
 			t.Fatalf("Install() error = %v, want the verified asset to install", err)
 		}
-		if _, statErr := os.Stat(dest); statErr != nil {
-			t.Fatalf("verified asset did not install: %v", statErr)
+		if activeVersionOf(t, pluginDir, name) == "" {
+			t.Fatal("verified asset did not install")
 		}
 		return
 	}
@@ -633,8 +635,8 @@ func assertIntegrityOutcome(t *testing.T, err error, wantErr []string, pluginDir
 			t.Errorf("Install() error = %q, want it to name %q", err, w)
 		}
 	}
-	if _, statErr := os.Stat(dest); !os.IsNotExist(statErr) {
-		t.Errorf("a rejected asset was left extracted at %s", dest)
+	if entries, _ := os.ReadDir(dest); len(entries) != 0 || activeVersionOf(t, pluginDir, name) != "" {
+		t.Errorf("a rejected asset was left extracted at %s: %v", dest, entries)
 	}
 }
 

@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/charmbracelet/log"
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
 	"github.com/spf13/cobra"
 )
 
@@ -36,6 +38,9 @@ type DiscoveredPlugin struct {
 	Manifest   *PluginManifest
 	Dir        string // absolute path to plugin directory
 	BinaryPath string // resolved absolute path to executable
+	// Unmigrated says why the plugin is still read from the flat directory,
+	// "" for one in the store.
+	Unmigrated string
 }
 
 // Discover scans pluginDir for valid plugin subdirectories and returns them sorted by name.
@@ -52,35 +57,37 @@ func Discover(pluginDir string) ([]*DiscoveredPlugin, error) {
 // DiscoverAll scans pluginDir exactly as [Discover] does and additionally
 // returns the directories that failed, each with the reason it failed, so a
 // caller can account for every entry on disk.
+//
+// pluginDir is the flat plugin directory; what is installed is read from its
+// store (§7), which a flat directory is first migrated into. A legacy plugin
+// the migration could not take in is reported as unloadable, from where it
+// still is.
 func DiscoverAll(pluginDir string) ([]*DiscoveredPlugin, []UnloadablePlugin, error) {
 	if pluginDir == "" {
 		return nil, nil, nil
 	}
-
-	entries, err := os.ReadDir(pluginDir)
+	s, st, err := readStore(pluginDir)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil, nil
-		}
 		return nil, nil, fmt.Errorf("reading plugin directory: %w", err)
 	}
 
 	var plugins []*DiscoveredPlugin
 	var unloadable []UnloadablePlugin
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-
-		subdir := filepath.Join(pluginDir, entry.Name())
-		p, discoverErr := DiscoverOne(subdir)
+	for _, name := range st.Names() {
+		p := st.Plugins[name]
+		dir := s.VersionDir(name, p.Active)
+		found, discoverErr := discoverVersion(dir, name, p, p.Active)
 		if discoverErr != nil {
-			log.Debug("skipping plugin directory", "dir", entry.Name(), "reason", discoverErr)
-			unloadable = append(unloadable, newUnloadable(entry.Name(), subdir, discoverErr))
+			log.Debug("skipping plugin directory", "dir", name, "reason", discoverErr)
+			unloadable = append(unloadable, newUnloadable(name, dir, discoverErr))
 			continue
 		}
-
-		plugins = append(plugins, p)
+		plugins = append(plugins, found)
+	}
+	unloadable = append(unloadable, unmigrated(st)...)
+	if s.NeedsMigration(pluginDir) {
+		found, broken := discoverLegacy(s, pluginDir, st)
+		plugins, unloadable = append(plugins, found...), append(unloadable, broken...)
 	}
 
 	sort.Slice(plugins, func(i, j int) bool {
@@ -91,6 +98,24 @@ func DiscoverAll(pluginDir string) ([]*DiscoveredPlugin, []UnloadablePlugin, err
 	})
 
 	return plugins, unloadable, nil
+}
+
+// discoverLegacy loads, read-only, the plugins an unfinished migration has
+// left in the flat directory.
+func discoverLegacy(s *store.Store, pluginDir string, st *store.State) ([]*DiscoveredPlugin, []UnloadablePlugin) {
+	var plugins []*DiscoveredPlugin
+	var unloadable []UnloadablePlugin
+	pending := attemptOf(s)
+	for _, c := range legacyCopies(pluginDir, st) {
+		p, err := discoverDir(c.dir, c.name, nil, "")
+		if err != nil {
+			unloadable = append(unloadable, newUnloadable(c.name, c.dir, err))
+			continue
+		}
+		p.Unmigrated = pending.reasonFor(c.name)
+		plugins = append(plugins, p)
+	}
+	return plugins, unloadable
 }
 
 // newUnloadable records a directory that could not be loaded, resolving its
@@ -107,20 +132,62 @@ func newUnloadable(name, dir string, reason error) UnloadablePlugin {
 // DiscoveredPlugin. It is the single-directory entry point behind
 // [DiscoverAll], so `plugin info <name>` explains a directory in exactly the
 // words `plugin list` used to flag it.
+//
+// A version directory of the store is loaded with what the state records of
+// it, and must hold the plugin its parent directory names; any other
+// directory must hold the plugin it is named after.
 func DiscoverOne(dir string) (*DiscoveredPlugin, error) {
+	if name, version, p, ok := storeRecord(dir); ok {
+		return discoverVersion(dir, name, p, version)
+	}
+	return discoverDir(dir, filepath.Base(dir), nil, "")
+}
+
+// discoverVersion loads version of plugin p, named name, from dir.
+func discoverVersion(dir, name string, p *store.Plugin, version string) (*DiscoveredPlugin, error) {
+	if dir == "" {
+		return nil, fmt.Errorf("manifest not found: %w", os.ErrNotExist)
+	}
+	return discoverDir(dir, name, p, version)
+}
+
+// unmigrated are the legacy plugins the migration left where they were.
+func unmigrated(st *store.State) []UnloadablePlugin {
+	if st.MigratedFrom == nil {
+		return nil
+	}
+	var out []UnloadablePlugin
+	for name, reason := range st.MigratedFrom.Failed {
+		if st.Plugin(name) != nil {
+			continue
+		}
+		out = append(out, newUnloadable(name, filepath.Join(st.MigratedFrom.Dir, name), errors.New(reason)))
+	}
+	return out
+}
+
+// discoverDir loads the plugin in dir, which must be named name. A non-nil p
+// is its state, applied to the manifest.
+func discoverDir(dir, name string, p *store.Plugin, version string) (*DiscoveredPlugin, error) {
 	manifestPath := filepath.Join(dir, ManifestFileName)
 	if _, err := os.Stat(manifestPath); err != nil {
 		return nil, fmt.Errorf("manifest not found: %w", err)
 	}
 
-	manifest, err := ParseManifest(manifestPath)
+	manifest, err := parseManifestFile(manifestPath)
 	if err != nil {
-		return nil, fmt.Errorf("invalid manifest: %w", err)
+		hint := ""
+		if p == nil { // a legacy directory, which the migration reads
+			hint = repairHint(manifestPath)
+		}
+		return nil, invalidManifest(err, hint)
+	}
+	if p != nil {
+		applyState(manifest, p, version)
 	}
 
-	dirName := filepath.Base(dir)
-	if manifest.Name != dirName {
-		return nil, fmt.Errorf("manifest name %q does not match directory name %q", manifest.Name, dirName)
+	if manifest.Name != name {
+		return nil, fmt.Errorf("manifest name %q does not match directory name %q", manifest.Name, name)
 	}
 
 	binaryPath, err := manifest.ResolveCommand(dir)

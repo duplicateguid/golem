@@ -2,12 +2,15 @@ package plugin
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
 )
 
 const (
@@ -59,13 +62,15 @@ type Platform struct {
 	Command string `yaml:"command,omitempty"`
 }
 
-// SourceInfo records where a plugin was installed from.
+// SourceInfo records where a plugin was installed from. The state file holds
+// it (JSON, §7.3); the YAML tags read the record older installs wrote into
+// their plugin.yaml, for the migration.
 type SourceInfo struct {
-	Type      string `yaml:"type"`                 // "git", "release", "local"
-	URL       string `yaml:"url,omitempty"`        // git/release URL
-	Ref       string `yaml:"ref,omitempty"`        // git branch/tag
-	AssetName string `yaml:"asset-name,omitempty"` // release asset filename
-	LocalPath string `yaml:"local-path,omitempty"` // absolute path for local installs
+	Type      string `yaml:"type" json:"type"`                      // "git", "release", "local"
+	URL       string `yaml:"url,omitempty" json:"url"`              // git/release URL
+	Ref       string `yaml:"ref,omitempty" json:"ref"`              // git branch/tag
+	AssetName string `yaml:"asset-name,omitempty" json:"assetName"` // release asset filename
+	LocalPath string `yaml:"local-path,omitempty" json:"localPath"` // absolute path for local installs
 
 	// AssetURL and SHA256 record the release asset that was actually
 	// installed: the URL it was resolved to and the SHA-256 of the bytes that
@@ -74,8 +79,8 @@ type SourceInfo struct {
 	// identity after installation is detected instead of silently accepted.
 	// Both are empty for non-release sources and for installs that predate
 	// the record.
-	AssetURL string `yaml:"asset-url,omitempty"`
-	SHA256   string `yaml:"sha256,omitempty"`
+	AssetURL string `yaml:"asset-url,omitempty" json:"assetUrl"`
+	SHA256   string `yaml:"sha256,omitempty" json:"sha256"`
 
 	// ReleaseTag and Platform name the release slot the asset was installed
 	// from: the release's tag and the "<os>/<arch>" it was selected for. They
@@ -83,8 +88,8 @@ type SourceInfo struct {
 	// is caught even though its URL changed. Records written before they
 	// existed carry only AssetURL and SHA256; the tag is then read from the
 	// asset URL and the platform is taken to be this machine's.
-	ReleaseTag string `yaml:"release-tag,omitempty"`
-	Platform   string `yaml:"platform,omitempty"`
+	ReleaseTag string `yaml:"release-tag,omitempty" json:"releaseTag"`
+	Platform   string `yaml:"platform,omitempty" json:"platform"`
 }
 
 // Hooks defines optional shell commands to run on lifecycle events.
@@ -94,7 +99,23 @@ type Hooks struct {
 }
 
 // ParseManifest reads a plugin manifest from the given path and validates it.
+// The manifest of a version in the store reads with what the state records of
+// that version: whether the plugin is enabled, and where it came from.
 func ParseManifest(path string) (*PluginManifest, error) {
+	m, err := parseManifestFile(path)
+	if err != nil {
+		return nil, err
+	}
+	if filepath.Base(path) == ManifestFileName {
+		if _, version, p, ok := storeRecord(filepath.Dir(path)); ok {
+			applyState(m, p, version)
+		}
+	}
+	return m, nil
+}
+
+// parseManifestFile reads and validates the manifest at path as it is.
+func parseManifestFile(path string) (*PluginManifest, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("reading manifest %s: %w", path, err)
@@ -192,126 +213,37 @@ func (m *PluginManifest) IsEnabled() bool {
 	return m.Enabled == nil || *m.Enabled
 }
 
-// SetEnabled sets the plugin's enabled state and persists it to disk.
-// Uses yaml.Node round-trip to preserve comments and formatting.
-//
-// It fails without writing when the existing `enabled` key holds anything that
-// is not a scalar. A command that reports success must leave the plugin in the
-// state it claims, and forcing a boolean tag onto a sequence or a mapping
-// produces a manifest that no longer parses at all.
+// SetEnabled records the plugin's enabled state in the store's state file
+// (§7.3). The plugin's own plugin.yaml is never written: it is the package as
+// shipped, so a manifest that is broken for any reason can still be switched
+// off, and an update cannot reverse the choice.
 func SetEnabled(pluginDir, name string, enabled bool) error {
-	dir, err := ChildDir(pluginDir, name)
+	if err := store.ValidateName(name); err != nil {
+		return fmt.Errorf("%w %q: it does not name a directory inside the plugin directory", ErrInvalidName, name)
+	}
+	s, err := writableStore(pluginDir)
 	if err != nil {
 		return err
 	}
-	manifestPath := filepath.Join(dir, ManifestFileName)
-
-	data, err := os.ReadFile(manifestPath)
-	if err != nil {
-		return fmt.Errorf("reading plugin %q: %w", name, err)
-	}
-
-	var doc yaml.Node
-	if err := yaml.Unmarshal(data, &doc); err != nil {
-		return fmt.Errorf("parsing manifest for %q: %w", name, err)
-	}
-
-	if doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 {
-		return fmt.Errorf("invalid manifest structure for %q", name)
-	}
-
-	mapping := doc.Content[0]
-	if mapping.Kind != yaml.MappingNode {
-		return fmt.Errorf("manifest root is not a mapping for %q", name)
-	}
-
-	if err := setEnabledNode(mapping, name, manifestPath, enabled); err != nil {
-		return err
-	}
-
-	out, err := yaml.Marshal(&doc)
-	if err != nil {
-		return fmt.Errorf("marshaling manifest for %q: %w", name, err)
-	}
-
-	if err := checkManifestParses(out, name, manifestPath); err != nil {
-		return err
-	}
-
-	return os.WriteFile(manifestPath, out, manifestFileMode)
-}
-
-// setEnabledNode rewrites the manifest mapping's `enabled` value in place, or
-// appends the key when it is absent.
-func setEnabledNode(mapping *yaml.Node, name, path string, enabled bool) error {
-	value := "false"
-	if enabled {
-		value = "true"
-	}
-
-	for i := 0; i < len(mapping.Content)-1; i += 2 {
-		if mapping.Content[i].Value != "enabled" {
-			continue
+	return s.Update(func(st *store.State) error {
+		p := st.Plugin(name)
+		if p == nil && st.MigratedFrom != nil && st.MigratedFrom.Failed[name] != "" {
+			// A plugin the migration left behind is never edited where it is.
+			return fmt.Errorf("reading plugin %q: it was not migrated to the plugin store: %s: %w",
+				name, st.MigratedFrom.Failed[name], notInstalledError(name))
 		}
-		node := mapping.Content[i+1]
-		if node.Kind != yaml.ScalarNode {
-			return fmt.Errorf(
-				"cannot set enabled state for %q: manifest field %q is not a boolean "+
-					"(found a %s at %s line %d)",
-				name, "enabled", nodeKindName(node.Kind), path, node.Line)
+		if p == nil {
+			return fmt.Errorf("reading plugin %q: %w", name, notInstalledError(name))
 		}
-		node.Value = value
-		node.Tag = "!!bool"
-		// The style must be cleared as well as the tag. A hand-written
-		// `enabled: "false"` is a quoted scalar, and leaving the quoting in
-		// place emits `enabled: "true"` — a string, which will not unmarshal
-		// into *bool and makes the plugin vanish from discovery entirely.
-		node.Style = 0
+		p.Enabled = enabled
 		return nil
-	}
-
-	mapping.Content = append(mapping.Content,
-		&yaml.Node{Kind: yaml.ScalarNode, Value: "enabled", Tag: "!!str"},
-		&yaml.Node{Kind: yaml.ScalarNode, Value: value, Tag: "!!bool"},
-	)
-	return nil
+	})
 }
 
-// checkManifestParses refuses to persist a manifest that would no longer load.
-// The Kind guard above rejects the shape that is known to break; this catches
-// any other shape it does not anticipate, so no future value node can be
-// written behind a reported success.
-//
-// Only YAML type-correctness is checked, deliberately: a manifest that is
-// already invalid for an unrelated reason — a missing field, a stale
-// apiVersion — must still be disable-able, which is often exactly what a user
-// needs to do with it.
-func checkManifestParses(data []byte, name, path string) error {
-	var probe PluginManifest
-	if err := yaml.Unmarshal(data, &probe); err != nil {
-		return fmt.Errorf(
-			"refusing to write a manifest for %q that would no longer parse (%s): %w",
-			name, path, err)
-	}
-	return nil
-}
-
-// nodeKindName renders a yaml.Kind for an error message.
-func nodeKindName(k yaml.Kind) string {
-	switch k {
-	case yaml.DocumentNode:
-		return "document"
-	case yaml.SequenceNode:
-		return "sequence"
-	case yaml.MappingNode:
-		return "mapping"
-	case yaml.ScalarNode:
-		return "scalar"
-	case yaml.AliasNode:
-		return "alias"
-	default:
-		return "value"
-	}
+// notInstalledError says that name is not in the store; it is both
+// [ErrNotInstalled] and [fs.ErrNotExist].
+func notInstalledError(name string) error {
+	return fmt.Errorf("%s: %w (%w)", name, ErrNotInstalled, fs.ErrNotExist)
 }
 
 func validateRequiredFields(m *PluginManifest) error {

@@ -185,7 +185,9 @@ func TestDiscoverAll_PathsAreAbsolute(t *testing.T) {
 		if !filepath.IsAbs(u.Path) {
 			t.Errorf("unloadable %q Path = %q, want an absolute path", u.Dir, u.Path)
 		}
-		if filepath.Base(u.Path) != u.Dir {
+		// A plugin the migration left behind is reported where it is; one in
+		// the store, at its version directory, <name>/<version>.
+		if filepath.Base(u.Path) != u.Dir && filepath.Base(filepath.Dir(u.Path)) != u.Dir {
 			t.Errorf("unloadable %q Path = %q, want it to end in the directory name", u.Dir, u.Path)
 		}
 	}
@@ -456,7 +458,8 @@ func TestDiscoverOne_ReportsWhyADirectoryFailed(t *testing.T) {
 	}
 
 	for _, u := range sweepProblems {
-		_, oneErr := DiscoverOne(filepath.Join(pluginDir, u.Dir))
+		// `plugin info` explains the directory `plugin list` reported.
+		_, oneErr := DiscoverOne(u.Path)
 		if oneErr == nil {
 			t.Errorf("DiscoverOne(%q) = nil, but the sweep reported %v", u.Dir, u.Reason)
 			continue

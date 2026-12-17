@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin"
 )
 
 const stubVersion = "1.4.2"
@@ -106,7 +108,8 @@ func TestRepoVersion_Delegation(t *testing.T) {
 			if base := filepath.Base(cmd.Path); base != "golem-semver" {
 				t.Errorf("cmd.Path = %q, want the plugin binary", cmd.Path)
 			}
-			dirVar := "GOLEM_PLUGIN_DIR=" + filepath.Join(c.pluginDirFn(), PluginName)
+			// The stand-in is a legacy install, migrated into the store.
+			dirVar := "GOLEM_PLUGIN_DIR=" + filepath.Join(plugin.StoreDirFor(c.pluginDirFn()), PluginName, stubVersion)
 			if !slices.Contains(cmd.Env, dirVar) {
 				t.Errorf("cmd.Env does not hold %q", dirVar)
 			}

@@ -13,12 +13,24 @@ const locateName = "locme"
 func installForLocate(t *testing.T, src *SourceInfo) string {
 	t.Helper()
 	pluginDir := t.TempDir()
-	dir := filepath.Join(pluginDir, locateName)
-	writePluginFiles(t, dir, locateName, "1.2.3", locateName)
+	installTestPlugin(t, pluginDir, locateName, "1.2.3")
 	if src != nil {
-		fpRecordSource(t, dir, src)
+		setTestSource(t, pluginDir, locateName, src)
 	}
 	return pluginDir
+}
+
+// writeBrokenPlugin leaves a flat-layout plugin directory whose manifest does
+// not parse, which the migration leaves behind as unloadable.
+func writeBrokenPlugin(t *testing.T, pluginDir, name string) {
+	t.Helper()
+	dir := filepath.Join(pluginDir, name)
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ManifestFileName), []byte("name: ["), 0o600); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestLocateIn(t *testing.T) {
@@ -50,9 +62,7 @@ func TestLocateIn(t *testing.T) {
 		{name: "unloadable", lookup: locateName, wantErr: ErrUnloadable,
 			setup: func(t *testing.T) string {
 				d := t.TempDir()
-				if err := os.Mkdir(filepath.Join(d, locateName), 0o755); err != nil {
-					t.Fatal(err)
-				}
+				writeBrokenPlugin(t, d, locateName)
 				return d
 			}},
 	}
@@ -69,7 +79,8 @@ func TestLocateIn(t *testing.T) {
 			if err != nil {
 				t.Fatalf("LocateIn error = %v", err)
 			}
-			want := Located{Name: locateName, Version: "1.2.3", Dir: filepath.Join(pluginDir, locateName), Repo: tt.wantRepo}
+			want := Located{Name: locateName, Version: "1.2.3",
+				Dir: filepath.Join(StoreDirFor(pluginDir), locateName, "1.2.3"), Repo: tt.wantRepo}
 			if got != want {
 				t.Errorf("LocateIn = %+v, want %+v", got, want)
 			}
@@ -79,9 +90,7 @@ func TestLocateIn(t *testing.T) {
 
 func TestLocateAndLocateAll(t *testing.T) {
 	pluginDir := installForLocate(t, nil)
-	if err := os.Mkdir(filepath.Join(pluginDir, "broken"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	writeBrokenPlugin(t, pluginDir, "broken")
 	orig := locatePluginDirFn
 	locatePluginDirFn = func() string { return pluginDir }
 	t.Cleanup(func() { locatePluginDirFn = orig })

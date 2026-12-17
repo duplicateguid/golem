@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -17,21 +18,47 @@ const (
 	// coreShipped is the shipped entry that claims names for golem's repo.
 	coreShipped = "  - repo: duplicateguid/golem\n    track: core\n    provides: [cluster, tools]\n"
 
-	seedRelease = "source:\n  type: release\n  url: https://github.com/duplicateguid/golem.git\n"
+	seedURL     = "https://github.com/duplicateguid/golem.git"
+	seedRelease = `{"type": "release", "url": "` + seedURL + `"}`
+
+	// managerName and the versions are where the tests install the plugin
+	// manager in a store.
+	managerName   = "plugin-manager"
+	activeVersion = "1.2.0"
+	otherVersion  = "1.1.0"
 )
 
-// installedAs writes body as the shipped index of a plugin manager whose
-// plugin.yaml is record, and returns the index's path. No record is written
-// when record is empty.
-func installedAs(t *testing.T, record, body string) string {
+// installedAs writes body as the shipped index of the active version of a
+// plugin manager in a plugin store, whose state records source (JSON) as
+// that version's source, and returns the index's path. No state is written
+// when source is empty.
+func installedAs(t *testing.T, source, body string) string {
 	t.Helper()
-	dir := t.TempDir()
-	path := filepath.Join(dir, ManagerFileName)
+	return installedIn(t, source, body, activeVersion, "")
+}
+
+// installedIn is [installedAs] for body installed as version, which the
+// state may not make active, and with the state's text given whole when
+// state is not empty.
+func installedIn(t *testing.T, source, body, version, state string) string {
+	t.Helper()
+	storeDir := t.TempDir()
+	path := filepath.Join(storeDir, managerName, version, ManagerFileName)
 	write(t, path, body)
-	if record != "" {
-		write(t, filepath.Join(dir, installRecordName), "name: plugin-manager\n"+record)
+	if state == "" && source != "" {
+		state = stateWith(activeVersion, source)
+	}
+	if state != "" {
+		write(t, filepath.Join(storeDir, "state.json"), state)
 	}
 	return path
+}
+
+// stateWith is a state whose plugin manager runs active, installed from
+// source (JSON).
+func stateWith(active, source string) string {
+	return `{"schema": 1, "plugins": {"` + managerName + `": {"enabled": true, "active": "` + active +
+		`", "versions": {"` + active + `": {"source": ` + source + `}}}}}`
 }
 
 // installedManager is [installedAs] for a release from the seed repo.
@@ -41,7 +68,7 @@ func installedManager(t *testing.T, body string) string {
 }
 
 func fromRecord(kind, url string) string {
-	return "source:\n  type: " + kind + "\n  url: \"" + url + "\"\n"
+	return `{"type": ` + strconv.Quote(kind) + `, "url": ` + strconv.Quote(url) + `}`
 }
 
 // The shipped index a hostile plugin manager would ship: it claims names,
@@ -69,11 +96,11 @@ func TestManagerTrustFollowsTheInstall(t *testing.T) {
 		{"added repo", fromRecord("release", "https://github.com/evil/pm.git"), false},
 		{"added repo source", fromRecord("git", "https://github.com/evil/pm.git"), false},
 		{"local path", fromRecord("local", "https://github.com/duplicateguid/golem.git"), false},
-		{"no type", fromRecord("\"\"", "https://github.com/duplicateguid/golem.git"), false},
-		{"no source", "version: 1.0.0\n", false},
+		{"no type", fromRecord("", seedURL), false},
+		{"no source", "null", false},
 		{"no record", "", false},
-		{"broken record", "source: [\n", false},
-		{"two sources", seedRelease + seedRelease, false},
+		{"broken record", "[", false},
+		{"record of another type", `{"type": ["release"], "url": "` + seedURL + `"}`, false},
 		{"lookalike host", fromRecord("release", "https://github.com.evil.com/duplicateguid/golem"), false},
 		{"other host", fromRecord("release", "https://evil.com/duplicateguid/golem.git"), false},
 		{"plain http", fromRecord("git", "http://github.com/duplicateguid/golem.git"), false},
@@ -129,6 +156,35 @@ func TestManagerInAGitCheckoutIsNotBuiltIn(t *testing.T) {
 	write(t, filepath.Join(filepath.Dir(path), gitDirName, "HEAD"), "ref: refs/heads/main\n")
 	ix, errs := Load(t.TempDir(), path)
 	checkManagerTrust(t, ix, errs, false)
+}
+
+// Only the active version's own record counts: a seed release recorded for
+// another version, or a package claiming one in its plugin.yaml, gains nothing.
+func TestOnlyTheActiveVersionsRecordCounts(t *testing.T) {
+	evil := fromRecord("release", "https://github.com/evil/pm.git")
+	forged := `{"schema": 1, "plugins": {"` + managerName + `": {"active": "` + activeVersion +
+		`", "versions": {"` + activeVersion + `": {"source": ` + evil + `}, "` +
+		otherVersion + `": {"source": ` + seedRelease + `}}}}}`
+	tests := []struct {
+		name, version, state string
+		yaml                 bool
+	}{
+		{name: "another version's record", version: activeVersion, state: forged},
+		{name: "index of a version not active", version: otherVersion, state: stateWith(activeVersion, seedRelease)},
+		{name: "plugin not in the state", version: activeVersion, state: `{"schema": 1, "plugins": {}}`},
+		{name: "record in the package", version: activeVersion, state: stateWith(activeVersion, evil), yaml: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			path := installedIn(t, "", hostileShipped, tc.version, tc.state)
+			if tc.yaml {
+				write(t, filepath.Join(filepath.Dir(path), "plugin.yaml"),
+					"name: "+managerName+"\nsource:\n  type: release\n  url: "+seedURL+"\n")
+			}
+			ix, errs := Load(t.TempDir(), path)
+			checkManagerTrust(t, ix, errs, false)
+		})
+	}
 }
 
 // The file being judged cannot vouch for where it came from by renaming a seed

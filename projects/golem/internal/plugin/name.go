@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
 )
 
 // A plugin name a command is given is checked before any path is built from it
@@ -50,15 +52,33 @@ func ValidateRunnableName(pluginDir, name string) error {
 	return fmt.Errorf("%w; remove it with `gol plugin remove %s` and reinstall it under a valid name", err, name)
 }
 
-// hasPluginDir reports whether pluginDir holds a directory spelled exactly
-// name. A directory listing holds no "", ".", ".." or path, so none of those
-// ever matches.
+// hasPluginDir reports whether a plugin spelled exactly name is installed: a
+// directory of pluginDir, or one its store's state lists, which may have no
+// legacy directory left. Neither holds "", ".", ".." or a path, so none of
+// those ever matches.
 func hasPluginDir(pluginDir, name string) bool {
+	if storeLists(pluginDir, name) {
+		return true
+	}
 	entries, err := os.ReadDir(pluginDir)
 	if err != nil {
 		return false
 	}
 	return slices.ContainsFunc(entries, func(e os.DirEntry) bool { return e.IsDir() && e.Name() == name })
+}
+
+// storeLists reports whether the state of pluginDir's store lists name. It
+// only reads.
+func storeLists(pluginDir, name string) bool {
+	if pluginDir == "" {
+		return false
+	}
+	s, err := store.Open(StoreDirFor(pluginDir))
+	if err != nil {
+		return false
+	}
+	st, err := s.State()
+	return err == nil && st.Plugin(name) != nil
 }
 
 // ValidateSource applies [ValidateName] to the plugin name part of an install

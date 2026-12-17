@@ -57,9 +57,12 @@ func commitPlugin(t *testing.T, dir, version, extra string) {
 
 // gitInstalledPlugin installs, as a git clone, a plugin of extrasRepo whose
 // next commit is version 0.3.0. The clone's origin names extrasRepo, which
-// its git config serves from a local repo.
+// its git config serves from a local repo. The consent key is the URL git
+// fetches from (`git remote get-url`), which that redirect would make the
+// local repo, so a git on PATH stands in for a GitHub remote there.
 func gitInstalledPlugin(t *testing.T) string {
 	t.Helper()
+	fakeOriginURL(t, extrasURL)
 	origin := filepath.Join(t.TempDir(), "origin")
 	gitIn(t, filepath.Dir(origin), "init", "-q", origin)
 	source := "source:\n  type: git\n  url: " + extrasURL + "\n"
@@ -69,7 +72,26 @@ func gitInstalledPlugin(t *testing.T) string {
 	gitIn(t, dest, "config", "remote.origin.url", extrasURL)
 	gitIn(t, dest, "config", "url."+origin+".insteadOf", extrasURL)
 	commitPlugin(t, origin, "0.3.0", source)
-	return dest
+	// The clone is a legacy install; the store copy it migrates to is the one
+	// that is used.
+	return installedDirOf(config.PluginDir(), hookedPlugin)
+}
+
+// fakeOriginURL puts first on PATH a git that answers `remote get-url origin`
+// with url and runs the real git for everything else.
+func fakeOriginURL(t *testing.T, url string) {
+	t.Helper()
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skipf("git not found: %v", err)
+	}
+	bin := t.TempDir()
+	script := "#!/bin/sh\ncase \" $* \" in *\" remote get-url origin \"*) echo '" + url + "'; exit 0;; esac\n" +
+		"exec '" + real + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
 // monorepo is a repo holding the plugin under projects/, for --from-source.
@@ -83,7 +105,7 @@ func monorepo(t *testing.T) string {
 
 func installedVersionOf(t *testing.T, name string) string {
 	t.Helper()
-	m, err := pluginpkg.ParseManifest(filepath.Join(config.PluginDir(), name, "plugin.yaml"))
+	m, err := pluginpkg.ParseManifest(filepath.Join(installedDirOf(config.PluginDir(), name), "plugin.yaml"))
 	if err != nil {
 		t.Fatalf("reading %s: %v", name, err)
 	}
@@ -113,7 +135,9 @@ func TestUpdate_ConsentRequired(t *testing.T) {
 	c := r.Consent
 	want := []string{"plugin", "update", hookedPlugin, "--allow-hook-sha256",
 		pluginpkg.HookSHA256("touch " + hookMarker), "--remember", flagJSON}
-	if c.Repo != extrasRepo || c.Reason != pluginpkg.ReasonRepoNotAllowed || c.WorkingDir != dir ||
+	// The hook would run in the store directory of the new version.
+	newDir := filepath.Join(filepath.Dir(dir), "0.3.0")
+	if c.Repo != extrasRepo || c.Reason != pluginpkg.ReasonRepoNotAllowed || c.WorkingDir != newDir ||
 		c.Hooks.Update != "touch "+hookMarker || !slices.Equal(c.Retry, want) {
 		t.Errorf("consent = %+v", c)
 	}
@@ -127,8 +151,8 @@ func TestUpdate_ConsentRequired(t *testing.T) {
 	if _, _, err := runPlugin(t, "", c.Retry[1:]...); err != nil {
 		t.Fatalf("retry: %v", err)
 	}
-	if v := installedVersionOf(t, hookedPlugin); v != "0.3.0" || !markerExists(dir) {
-		t.Errorf("after the retry: installed %s, hook ran %v", v, markerExists(dir))
+	if v := installedVersionOf(t, hookedPlugin); v != "0.3.0" || !markerExists(newDir) {
+		t.Errorf("after the retry: installed %s, hook ran %v", v, markerExists(newDir))
 	}
 	if got := pluginpkg.RepoHooks(extrasRepo); got != pluginpkg.HooksAllow {
 		t.Errorf("stored %q, want allow", got)
@@ -153,7 +177,6 @@ func TestUpdate_ConsentRequiredWithoutJSON(t *testing.T) {
 func TestInstall_ConsentFromSource(t *testing.T) {
 	newTestEnv(t)
 	repo := monorepo(t)
-	dest := filepath.Join(config.PluginDir(), hookedPlugin)
 
 	stdout, _, err := runPlugin(t, "", "install", hookedPlugin, "--from-source", repo, flagJSON)
 	if code := exitCodeOf(err); code != cmdutil.ExitConsentRequired {
@@ -166,14 +189,15 @@ func TestInstall_ConsentFromSource(t *testing.T) {
 	if c == nil || c.Repo != repo || doc.Results[0].Repo != repo || !slices.Equal(c.Retry, want) {
 		t.Fatalf("result = %+v", doc.Results[0])
 	}
-	if _, statErr := os.Stat(dest); !errors.Is(statErr, os.ErrNotExist) {
-		t.Fatalf("the plugin was installed: %v", statErr)
+	if dir := installedDirOf(config.PluginDir(), hookedPlugin); dir != "" {
+		t.Fatalf("the plugin was installed at %s", dir)
 	}
 
 	// --allow-hooks alone runs the hook and stores nothing.
 	if _, _, err := runPlugin(t, "", "install", hookedPlugin, "--from-source", repo, "--allow-hooks"); err != nil {
 		t.Fatalf("install --allow-hooks: %v", err)
 	}
+	dest := installedDirOf(config.PluginDir(), hookedPlugin)
 	if !markerExists(dest) || pluginpkg.RepoHooks(repo) != "" {
 		t.Errorf("hook ran %v, stored %q", markerExists(dest), pluginpkg.RepoHooks(repo))
 	}
@@ -278,7 +302,7 @@ func TestUpdate_RetryRunsOnlyTheShownHook(t *testing.T) {
 	for _, changed := range []bool{false, true} {
 		e := newTestEnv(t)
 		e.addRepos(t, extrasRepo)
-		dir := gitInstalledPlugin(t)
+		gitInstalledPlugin(t)
 		stdout, _, _ := runPlugin(t, "", "update", hookedPlugin, flagJSON)
 		retry := decode[actionDoc](t, stdout).Results[0].Consent.Retry
 		if changed {
@@ -286,6 +310,8 @@ func TestUpdate_RetryRunsOnlyTheShownHook(t *testing.T) {
 			retry[slices.Index(retry, "--allow-hook-sha256")+1] = pluginpkg.HookSHA256("touch other")
 		}
 		_, _, err := runPlugin(t, "", retry[1:]...)
+		// The hook runs in the new version, which then becomes the active one.
+		dir := installedDirOf(config.PluginDir(), hookedPlugin)
 		if (err != nil) != changed || markerExists(dir) == changed {
 			t.Errorf("changed=%v: err %v, hook ran %v", changed, err, markerExists(dir))
 		}

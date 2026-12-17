@@ -199,8 +199,7 @@ func TestInstallFromRelease_DownloadsWithGh(t *testing.T) {
 
 			assertErrParts(t, err, tc.wantErrPart)
 			assertGhDownloaded(t, *calls, "org/repo", "v1.0.0")
-			_, statErr := os.Stat(filepath.Join(pluginDir, "ghdl"))
-			if installed := statErr == nil; installed != (len(tc.wantErrPart) == 0) {
+			if installed := activeVersionOf(t, pluginDir, "ghdl") != ""; installed != (len(tc.wantErrPart) == 0) {
 				t.Errorf("plugin installed = %v, want %v", installed, len(tc.wantErrPart) == 0)
 			}
 		})

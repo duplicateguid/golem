@@ -301,9 +301,11 @@ func TestContract_ActionResult(t *testing.T) {
 		"source:\n  type: git\n  url: https://example.invalid/lint.git\n"))
 	// A git install from an allowed repo whose update hook changed waits for
 	// consent.
-	gitInstalledPlugin(t)
+	// The consent file is written first: the migration moves it into the
+	// store's state.
 	writeTestFile(t, filepath.Join(e.dir, pluginpkg.ConsentFileName), `{"`+extrasRepo+`": {"hooks": "allow",
 		"how": "prompt", "approved": {"`+hookedPlugin+`": {"update": {"text": "touch old", "at": "2026-12-17T09:40:00Z"}}}}}`)
+	gitInstalledPlugin(t)
 	t.Setenv("GIT_CEILING_DIRECTORIES", e.dir)
 
 	stdout, _, err := runPlugin(t, "", "update", "--json")

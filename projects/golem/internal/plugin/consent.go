@@ -17,6 +17,7 @@ import (
 
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
 )
 
 // Hook consent (plugin spec §5, B5 and B10). A lifecycle hook is shell from
@@ -190,19 +191,51 @@ type consentRecord struct {
 // consentFile is every stored decision, by repo.
 type consentFile map[string]*consentRecord
 
+// consentPath is the file decisions were kept in before the store's state
+// file took them over (§5.3). A decision still in it is read, under any in
+// the state, and moved into the state at the next change.
 func consentPath() string { return filepath.Join(config.ConfigDir(), ConsentFileName) }
 
+// consentStore is the store whose state holds the decisions.
+func consentStore() (*store.Store, error) {
+	return store.Open(config.PluginStoreDir())
+}
+
+// errFmtReadConsent reads a consent source for an error message.
+const errFmtReadConsent = "reading hook consent %s: %w"
+
+// loadConsent reads every stored decision, lock-free.
 func loadConsent() (consentFile, error) {
-	data, err := os.ReadFile(consentPath())
-	if errors.Is(err, fs.ErrNotExist) {
-		return consentFile{}, nil
+	s, err := consentStore()
+	if err != nil {
+		return nil, err
 	}
+	st, err := s.State()
 	if err != nil {
 		return nil, fmt.Errorf("reading hook consent: %w", err)
 	}
+	return consentOf(st)
+}
+
+// consentOf is the decisions of st, over those of a consent file not yet
+// moved into it.
+func consentOf(st *store.State) (consentFile, error) {
+	raw := st.Consent
+	legacy, err := os.ReadFile(consentPath())
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+	case err != nil:
+		return nil, fmt.Errorf("reading hook consent: %w", err)
+	default:
+		if raw, err = store.MergeConsent(legacy, st.Consent); err != nil {
+			return nil, fmt.Errorf(errFmtReadConsent, consentPath(), err)
+		}
+	}
 	f := consentFile{}
-	if err := json.Unmarshal(data, &f); err != nil {
-		return nil, fmt.Errorf("reading hook consent %s: %w", consentPath(), err)
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &f); err != nil {
+			return nil, fmt.Errorf(errFmtReadConsent, "in the plugin state", err)
+		}
 	}
 	for repo, rec := range f {
 		if rec == nil {
@@ -212,30 +245,35 @@ func loadConsent() (consentFile, error) {
 	return f, nil
 }
 
-// save replaces the file, through a temporary file in the same directory.
-func (f consentFile) save() error {
-	dir := config.ConfigDir()
-	if err := config.MakeDir(dir); err != nil {
-		return fmt.Errorf("creating the config directory: %w", err)
+// updateConsent applies fn to the stored decisions and saves them in the
+// state, under the store's lock. The consent file, now merged into the state,
+// is deleted.
+func updateConsent(fn func(consentFile)) error {
+	if err := refuseUnfinished(config.PluginDir()); err != nil {
+		return fmt.Errorf("saving hook consent: %w", err)
 	}
-	data, err := json.MarshalIndent(f, "", "  ")
+	s, err := consentStore()
 	if err != nil {
-		return fmt.Errorf("encoding hook consent: %w", err)
+		return err
 	}
-	tmp, err := os.CreateTemp(dir, ".plugin-consent-*.json")
+	err = s.Update(func(st *store.State) error {
+		f, err := consentOf(st)
+		if err != nil {
+			return err
+		}
+		fn(f)
+		data, err := json.Marshal(f)
+		if err != nil {
+			return fmt.Errorf("encoding hook consent: %w", err)
+		}
+		st.Consent = data
+		return nil
+	})
 	if err != nil {
 		return fmt.Errorf("saving hook consent: %w", err)
 	}
-	defer func() { _ = os.Remove(tmp.Name()) }()
-	_, err = tmp.Write(append(data, '\n'))
-	if closeErr := tmp.Close(); err == nil {
-		err = closeErr
-	}
-	if err == nil {
-		err = os.Rename(tmp.Name(), consentPath())
-	}
-	if err != nil {
-		return fmt.Errorf("saving hook consent: %w", err)
+	if err := os.Remove(consentPath()); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("removing %s, now in the plugin state: %w", consentPath(), err)
 	}
 	return nil
 }
@@ -248,16 +286,6 @@ func (f consentFile) find(repo string) (string, *consentRecord) {
 		}
 	}
 	return repo, nil
-}
-
-// updateConsent applies fn to the stored decisions and saves them.
-func updateConsent(fn func(consentFile)) error {
-	f, err := loadConsent()
-	if err != nil {
-		return err
-	}
-	fn(f)
-	return f.save()
 }
 
 // RepoHooks is the stored decision about repo's hooks: HooksAllow, HooksDeny,
@@ -306,12 +334,13 @@ func ForgetRepoHooks(repo string) error {
 	if err != nil {
 		return err
 	}
-	key, rec := f.find(repo)
-	if rec == nil {
+	if _, rec := f.find(repo); rec == nil {
 		return nil
 	}
-	delete(f, key)
-	return f.save()
+	return updateConsent(func(f consentFile) {
+		key, _ := f.find(repo)
+		delete(f, key)
+	})
 }
 
 func stamp() string { return consentNow().UTC().Format(time.RFC3339) }

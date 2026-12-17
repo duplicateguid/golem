@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
-	"os"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
@@ -37,6 +35,8 @@ const (
 	codeInternal             = "internal"
 	codeInvalidName          = "invalid-name"
 	codeNoAsset              = "no-asset"
+	codeInvalidVersion       = "invalid-version"
+	codeStoreUnavailable     = "store-unavailable"
 
 	errFmtCreateConfigDir = "create config directory: %w"
 	errFmtDiscovering     = "discovering plugins: %w"
@@ -84,6 +84,8 @@ var errorKinds = []struct {
 	{pluginpkg.ErrIncompatiblePlatform, codeIncompatiblePlatform},
 	{pluginpkg.ErrNotInstalled, codeNotInstalled},
 	{pluginpkg.ErrInvalidName, codeInvalidName},
+	{pluginpkg.ErrInvalidVersion, codeInvalidVersion},
+	{pluginpkg.ErrStoreUnavailable, codeStoreUnavailable},
 	{index.ErrUnknownPlugin, index.CodeUnknownPlugin},
 	{index.ErrAmbiguousPlugin, index.CodeAmbiguousPlugin},
 	{index.ErrReservedName, index.CodeReservedName},
@@ -103,16 +105,15 @@ func errorCode(err error) string {
 }
 
 // missingPluginError marks err with the not-installed code when the reason
-// name could not be acted on is that it has no directory.
+// name could not be acted on is that the plugin store does not hold it.
 func missingPluginError(name string, err error) error {
 	if err == nil {
 		return nil
 	}
-	dir, dirErr := pluginpkg.ChildDir(config.PluginDir(), name)
-	if dirErr != nil {
+	if _, dirErr := pluginpkg.ChildDir(config.PluginDir(), name); dirErr != nil {
 		return err
 	}
-	if _, statErr := os.Stat(dir); errors.Is(statErr, fs.ErrNotExist) {
+	if _, locErr := pluginpkg.LocateIn(config.PluginDir(), name); errors.Is(locErr, pluginpkg.ErrNotInstalled) {
 		return withCode(codeNotInstalled, err)
 	}
 	return err
@@ -165,7 +166,7 @@ func exitCodeFor(err error) int {
 	switch {
 	case err == nil:
 		return 0
-	case errors.Is(err, pluginpkg.ErrInvalidName):
+	case errors.Is(err, pluginpkg.ErrInvalidName), errors.Is(err, pluginpkg.ErrInvalidVersion):
 		return cmdutil.ExitInvalidName
 	case errors.Is(err, pluginpkg.ErrAssetChanged), errors.Is(err, pluginpkg.ErrChecksumMismatch):
 		return cmdutil.ExitIntegrity

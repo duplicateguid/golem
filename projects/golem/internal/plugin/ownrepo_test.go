@@ -193,7 +193,7 @@ func TestOwnRepoUpdate_FollowsTheRename(t *testing.T) {
 	if _, err := Install(ownName, pluginDir, InstallOpts{}); err != nil {
 		t.Fatal(err)
 	}
-	fpRecordSource(t, filepath.Join(pluginDir, ownName), &SourceInfo{Type: sourceTypeRelease, URL: formerURL})
+	setTestSource(t, pluginDir, ownName, &SourceInfo{Type: sourceTypeRelease, URL: formerURL})
 	var stderr strings.Builder
 	orig := indexStderr
 	indexStderr = &stderr
@@ -404,7 +404,7 @@ func TestOwnRepoUpdate_RenameKeepsAssetProvenance(t *testing.T) {
 			record.URL = formerURL
 			record.AssetURL = oldDownload + ownAsset()
 			tt.record(&record)
-			fpRecordSource(t, filepath.Join(pluginDir, ownName), &record)
+			setTestSource(t, pluginDir, ownName, &record)
 
 			res, err := UpdateWithOpts(ownName, pluginDir, UpdateOpts{})
 

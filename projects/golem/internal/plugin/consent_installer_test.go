@@ -50,15 +50,6 @@ func forbidHooks(t *testing.T) {
 	})
 }
 
-func installedVersionIn(t *testing.T, dir string) string {
-	t.Helper()
-	m, err := ParseManifest(filepath.Join(dir, ManifestFileName))
-	if err != nil {
-		t.Fatalf("reading the installed manifest: %v", err)
-	}
-	return m.Version
-}
-
 // cloneStub answers `git clone` with a hooked plugin at version.
 func cloneStub(name, version string) func(...string) (string, error) {
 	return func(args ...string) (string, error) {
@@ -90,9 +81,9 @@ func TestInstall_HookNeedsConsent(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			consentEnv(t)
 			pluginDir := t.TempDir()
-			dest := filepath.Join(pluginDir, "hooked")
+			dest := filepath.Join(StoreDirFor(pluginDir), "hooked", "1.0.0")
 			if tt.existing {
-				writeHookedPlugin(t, dest, "hooked", "0.9.0")
+				installHookedPlugin(t, pluginDir, "hooked", "0.9.0")
 			}
 			stubRunCommandFail(t)
 			stubRunGit(t, cloneStub("hooked", "1.0.0"))
@@ -104,13 +95,13 @@ func TestInstall_HookNeedsConsent(t *testing.T) {
 				ce.Consent.Repo != "myorg/hooked" || ce.Consent.WorkingDir != dest {
 				t.Fatalf("error = %v, want a pending install consent", err)
 			}
+			if _, statErr := os.Stat(dest); !errors.Is(statErr, os.ErrNotExist) {
+				t.Errorf("the version directory was created: %v", statErr)
+			}
 			if !tt.existing {
-				if _, statErr := os.Stat(dest); !errors.Is(statErr, os.ErrNotExist) {
-					t.Errorf("the plugin directory was created: %v", statErr)
-				}
 				return
 			}
-			if v := installedVersionIn(t, dest); v != "0.9.0" {
+			if v := activeVersionOf(t, pluginDir, "hooked"); v != "0.9.0" {
 				t.Errorf("installed version = %s, want 0.9.0 untouched", v)
 			}
 		})
@@ -141,16 +132,9 @@ func TestInstallFromSource_HookNeedsConsent(t *testing.T) {
 func TestUpdateFromRelease_HookNeedsConsent(t *testing.T) {
 	consentEnv(t)
 	pluginDir := t.TempDir()
-	pluginPath := filepath.Join(pluginDir, "hook-upd")
-	writePluginFiles(t, pluginPath, "hook-upd", "1.0.0", "hook-upd")
-	manifest, err := ParseManifest(filepath.Join(pluginPath, ManifestFileName))
-	if err != nil {
-		t.Fatal(err)
-	}
-	manifest.Source = &SourceInfo{Type: sourceTypeRelease, URL: "https://github.com/myorg/hook-upd.git"}
-	if err := WriteManifest(filepath.Join(pluginPath, ManifestFileName), manifest); err != nil {
-		t.Fatal(err)
-	}
+	installTestPlugin(t, pluginDir, "hook-upd", "1.0.0")
+	setTestSource(t, pluginDir, "hook-upd", &SourceInfo{Type: sourceTypeRelease, URL: "https://github.com/myorg/hook-upd.git"})
+	pluginPath := filepath.Join(StoreDirFor(pluginDir), "hook-upd", "2.0.0")
 	tarPath := filepath.Join(t.TempDir(), "plugin.tar.gz")
 	createTestTarGzWithHook(t, tarPath, "hook-upd", "2.0.0", "hook-upd", "make post-update")
 	asset := fmt.Sprintf("golem-plugin-hook-upd-%s-%s.tar.gz", runtime.GOOS, runtime.GOARCH)
@@ -160,72 +144,59 @@ func TestUpdateFromRelease_HookNeedsConsent(t *testing.T) {
 	stubDownloadFile(t, copyFileDownloader(tarPath))
 	forbidHooks(t)
 
-	_, err = Update("hook-upd", pluginDir)
+	_, err := Update("hook-upd", pluginDir)
 	var ce *ConsentError
 	if !errors.As(err, &ce) || ce.Consent.Kind != HookUpdate || ce.Consent.Version != "2.0.0" ||
 		ce.Consent.Hooks.Update != "make post-update" || ce.Consent.WorkingDir != pluginPath {
 		t.Fatalf("error = %v, want a pending update consent", err)
 	}
-	if v := installedVersionIn(t, pluginPath); v != "1.0.0" {
+	if v := activeVersionOf(t, pluginDir, "hook-upd"); v != "1.0.0" {
 		t.Errorf("installed version = %s, want 1.0.0 untouched", v)
+	}
+	if _, statErr := os.Stat(pluginPath); !errors.Is(statErr, os.ErrNotExist) {
+		t.Errorf("the refused version was placed: %v", statErr)
 	}
 }
 
+// The pull happens in a staged copy, so a refused hook leaves the installed
+// clone as it was with nothing to reset, and places no new version.
 func TestUpdateFromGit_HookNeedsConsent(t *testing.T) {
-	tests := []struct {
-		name     string
-		head     string
-		resetErr error
-		wantCall bool
-	}{
-		{name: "returns to the commit it was at", head: "abc123\n", wantCall: true},
-		{name: "a failed return is only reported", head: "abc123", resetErr: errors.New("local changes"), wantCall: true},
-		{name: "no commit to return to", head: ""},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			consentEnv(t)
-			pluginDir := t.TempDir()
-			pluginPath := filepath.Join(pluginDir, "hooked")
-			writePluginFiles(t, pluginPath, "hooked", "1.0.0", "hooked")
-			manifest, err := ParseManifest(filepath.Join(pluginPath, ManifestFileName))
-			if err != nil {
-				t.Fatal(err)
-			}
-			manifest.Source = &SourceInfo{Type: "git", URL: "https://github.com/myorg/hooked.git"}
-			if err := WriteManifest(filepath.Join(pluginPath, ManifestFileName), manifest); err != nil {
-				t.Fatal(err)
-			}
-			var reset []string
-			stubRunGit(t, func(args ...string) (string, error) {
-				switch {
-				case slices.Contains(args, "--show-cdup"):
-					return "\n", nil
-				case slices.Contains(args, "rev-parse"):
-					return tt.head, nil
-				case slices.Contains(args, "pull"):
-					writeHookedPlugin(t, pluginPath, "hooked", "2.0.0")
-					pulled, err := ParseManifest(filepath.Join(pluginPath, ManifestFileName))
-					if err != nil {
-						t.Fatal(err)
-					}
-					pulled.Source = manifest.Source
-					return "", WriteManifest(filepath.Join(pluginPath, ManifestFileName), pulled)
-				case slices.Contains(args, "reset"):
-					reset = args
-					return "", tt.resetErr
-				}
-				return "", nil
-			})
-			forbidHooks(t)
+	consentEnv(t)
+	pluginDir := t.TempDir()
+	installed := installTestPlugin(t, pluginDir, "hooked", "1.0.0")
+	setTestSource(t, pluginDir, "hooked", &SourceInfo{Type: "git", URL: "https://github.com/myorg/hooked.git"})
+	var pulledIn string
+	stubRunGit(t, func(args ...string) (string, error) {
+		switch {
+		case slices.Contains(args, "--show-cdup"):
+			return "\n", nil
+		case slices.Contains(args, "get-url"):
+			return "https://github.com/myorg/hooked.git", nil
+		case slices.Contains(args, "pull"):
+			pulledIn = args[1]
+			writeHookedPlugin(t, args[1], "hooked", "2.0.0")
+		case slices.Contains(args, "reset"):
+			t.Errorf("git reset ran: %v", args)
+		}
+		return "", nil
+	})
+	forbidHooks(t)
 
-			if _, err := Update("hooked", pluginDir); !errors.Is(err, ErrConsentRequired) {
-				t.Fatalf("error = %v, want %v", err, ErrConsentRequired)
-			}
-			want := []string{"-C", pluginPath, "reset", "--keep", "abc123"}
-			if tt.wantCall != slices.Equal(reset, want) {
-				t.Errorf("reset = %v, want called %v", reset, tt.wantCall)
-			}
-		})
+	_, err := Update("hooked", pluginDir)
+	var ce *ConsentError
+	if !errors.As(err, &ce) || ce.Consent.WorkingDir != filepath.Join(StoreDirFor(pluginDir), "hooked", "2.0.0") {
+		t.Fatalf("error = %v, want a pending consent for the 2.0.0 version directory", err)
+	}
+	if pulledIn == installed {
+		t.Error("the installed clone was pulled")
+	}
+	if v := activeVersionOf(t, pluginDir, "hooked"); v != "1.0.0" {
+		t.Errorf("installed version = %s, want 1.0.0 untouched", v)
+	}
+	if m, err := parseManifestFile(filepath.Join(installed, ManifestFileName)); err != nil || m.Version != "1.0.0" {
+		t.Errorf("installed plugin.yaml = %+v, %v; want 1.0.0 untouched", m, err)
+	}
+	if _, statErr := os.Stat(filepath.Join(StoreDirFor(pluginDir), "hooked", "2.0.0")); !errors.Is(statErr, os.ErrNotExist) {
+		t.Errorf("the refused version was placed: %v", statErr)
 	}
 }

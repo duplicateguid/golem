@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
 )
 
 // ---------------------------------------------------------------------------
@@ -575,7 +576,7 @@ func TestFirstPartyInstall_ResolvesTheCoreRelease(t *testing.T) {
 // installedSourceOf returns the persisted install record of plugin name.
 func installedSourceOf(t *testing.T, pluginDir, name string) SourceInfo {
 	t.Helper()
-	m, err := ParseManifest(filepath.Join(pluginDir, name, ManifestFileName))
+	m, err := installedManifestOf(pluginDir, name)
 	if err != nil {
 		t.Fatalf("reading installed manifest: %v", err)
 	}
@@ -1057,42 +1058,46 @@ func TestFirstPartyInstall_FreshMachine(t *testing.T) {
 	}
 }
 
-func TestPrepareDestination_PluginDirCreation(t *testing.T) {
+// On a machine where nothing was installed yet the store does not exist: a
+// placement creates it and stages into it, and a store it cannot create is
+// reported.
+func TestBeginPlacement_StoreCreation(t *testing.T) {
 	tests := []struct {
 		name    string
-		mkdir   func(string, os.FileMode) error
-		wantErr string
+		blocked bool
 	}{
-		{name: "creates the missing parent", mkdir: os.MkdirAll},
-		{name: "reports a parent it cannot create",
-			mkdir:   func(string, os.FileMode) error { return errors.New("read-only file system") },
-			wantErr: "creating plugin directory: read-only file system"},
+		{name: "creates the missing store"},
+		{name: "reports a store it cannot create", blocked: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			orig := osMkdirAll
-			osMkdirAll = tt.mkdir
-			t.Cleanup(func() { osMkdirAll = orig })
-			destDir := filepath.Join(t.TempDir(), "plugins", "tools")
-
-			d, err := prepareDestination(destDir, false)
-			if tt.wantErr != "" {
-				if err == nil || err.Error() != tt.wantErr {
-					t.Fatalf("prepareDestination() error = %v, want %q", err, tt.wantErr)
+			root := t.TempDir()
+			pluginDir := filepath.Join(root, "plugins")
+			if tt.blocked {
+				if err := os.WriteFile(StoreDirFor(pluginDir), nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			pl, err := beginPlacement(pluginDir, "tools", false)
+			if tt.blocked {
+				if err == nil {
+					pl.close()
+					t.Fatal("beginPlacement() succeeded under a file")
 				}
 				return
 			}
 			if err != nil {
-				t.Fatalf("prepareDestination() error = %v", err)
+				t.Fatalf("beginPlacement() error = %v", err)
 			}
-			if d == nil {
-				t.Fatal("prepareDestination() = nil destination")
+			defer pl.close()
+			if info, err := os.Stat(pl.staging); err != nil || !info.IsDir() {
+				t.Errorf("staging dir not created: %v", err)
 			}
-			if info, err := os.Stat(filepath.Dir(destDir)); err != nil || !info.IsDir() {
-				t.Errorf("plugin dir not created: %v", err)
+			if filepath.Dir(filepath.Dir(pl.staging)) != StoreDirFor(pluginDir) {
+				t.Errorf("staging %s is not in the store %s", pl.staging, StoreDirFor(pluginDir))
 			}
-			if _, err := os.Stat(destDir); !os.IsNotExist(err) {
-				t.Errorf("destination itself must not be created, stat error = %v", err)
+			if _, err := os.Stat(pluginDir); !os.IsNotExist(err) {
+				t.Errorf("the flat plugin dir must not be created, stat error = %v", err)
 			}
 		})
 	}
@@ -1232,7 +1237,9 @@ func TestFirstPartyInstall_AlreadyInstalled(t *testing.T) {
 		{
 			name: "disabled plugin is refused with the enable path",
 			arrange: func(t *testing.T, _ *fpRelease, destDir string) string {
-				if err := SetEnabled(filepath.Dir(destDir), "tools", false); err != nil {
+				// destDir is <root>/plugin-store/tools/5.1.0.
+				pluginDir := filepath.Join(filepath.Dir(filepath.Dir(filepath.Dir(destDir))), "plugins")
+				if err := SetEnabled(pluginDir, "tools", false); err != nil {
 					t.Fatal(err)
 				}
 				return "5.1.0"
@@ -1340,7 +1347,7 @@ func runAlreadyInstalledCase(t *testing.T, tt fpAlreadyInstalledCase) {
 	t.Chdir(t.TempDir())
 	root := t.TempDir()
 	pluginDir := filepath.Join(root, "plugins")
-	destDir := filepath.Join(pluginDir, "tools")
+	destDir := filepath.Join(StoreDirFor(pluginDir), "tools", "5.1.0")
 	rel := newFPRelease(t)
 	rel.publish("5.1.0", runtime.GOOS, runtime.GOARCH, fpTarball(t, "tools", "5.1.0", !tt.built, true))
 	ran := fpHooks(t)
@@ -1357,7 +1364,7 @@ func runAlreadyInstalledCase(t *testing.T, tt fpAlreadyInstalledCase) {
 	}
 	res, err := InstallDetailed("tools", pluginDir, opts)
 
-	assertOnlyEntries(t, root, "plugins")
+	assertOnlyEntries(t, root, "plugin-store")
 	if got := installedVersion(t, pluginDir, "tools"); got != tt.wantVersion {
 		t.Errorf("installed version = %q, want %q", got, tt.wantVersion)
 	}
@@ -1410,16 +1417,20 @@ func assertAlreadyInstalledOutcome(t *testing.T, tt fpAlreadyInstalledCase, res 
 	}
 }
 
-// fpRecordSource rewrites the install record of the plugin at destDir.
+// fpRecordSource rewrites the install record of the store version at
+// destDir, <store>/<name>/<version>.
 func fpRecordSource(t *testing.T, destDir string, source *SourceInfo) {
 	t.Helper()
-	path := filepath.Join(destDir, ManifestFileName)
-	m, err := ParseManifest(path)
+	s, err := store.Open(filepath.Dir(filepath.Dir(destDir)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.Source = source
-	if err := WriteManifest(path, m); err != nil {
+	err = s.Update(func(st *store.State) error {
+		p := st.Plugin(filepath.Base(filepath.Dir(destDir)))
+		p.Versions[filepath.Base(destDir)].Source = toStoreSource(source)
+		return nil
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
 }

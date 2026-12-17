@@ -1,10 +1,10 @@
 package harness
 
 import (
-	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
 )
 
 // SemverRepoVersionStub is a POSIX-sh stand-in for the semver plugin's
@@ -65,30 +65,58 @@ examples:
 command: ./bin/golem-semver
 `
 
-// semverStubDir is where the stand-in goes under a config directory.
-func semverStubDir(configDir string) string {
-	return filepath.Join(configDir, "plugins", "semver")
+const (
+	semverName    = "semver"
+	semverVersion = "1.0.0"
+	// semverCommand is the stand-in's command, relative to the plugin.
+	semverCommand = "bin/golem-semver"
+)
+
+// pluginStoreDir is the plugin store of a config directory (§7.1).
+func pluginStoreDir(configDir string) string {
+	return filepath.Join(configDir, "plugin-store")
 }
 
-// InstallSemverStub installs script as the semver plugin in configDir,
-// replacing any already there.
+// semverStubDir is where the stand-in is installed under a config directory:
+// its version directory in the plugin store.
+func semverStubDir(configDir string) string {
+	return filepath.Join(pluginStoreDir(configDir), semverName, semverVersion)
+}
+
+// InstallSemverStub installs script as the semver plugin in configDir's
+// plugin store, replacing any already there.
 func InstallSemverStub(configDir, script string) error {
-	root := semverStubDir(configDir)
+	return store.InstallForTest(pluginStoreDir(configDir), semverStubManifest,
+		map[string]string{semverCommand: script})
+}
+
+// InstallFlatSemverStub installs script as the semver plugin the way gol did
+// before the plugin store, in configDir/plugins/semver: what a flat install
+// that start-up migrates looks like (§7.6).
+func InstallFlatSemverStub(configDir, script string) error {
+	root := filepath.Join(configDir, "plugins", semverName)
 	if err := os.MkdirAll(filepath.Join(root, "bin"), 0o755); err != nil {
 		return err
 	}
 	if err := os.WriteFile(filepath.Join(root, "plugin.yaml"), []byte(semverStubManifest), 0o600); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(root, "bin", "golem-semver"), []byte(script), 0o755) //nolint:gosec // the stand-in must be executable
+	return os.WriteFile(filepath.Join(root, filepath.FromSlash(semverCommand)), []byte(script), 0o755) //nolint:gosec // the stand-in must be executable
 }
 
 // EnsureSemverStub installs the default stand-in in configDir unless a semver
-// plugin is already there.
+// plugin is already installed there.
 func EnsureSemverStub(configDir string) error {
-	_, err := os.Stat(filepath.Join(semverStubDir(configDir), "plugin.yaml"))
-	if !errors.Is(err, fs.ErrNotExist) {
+	s, err := store.Open(pluginStoreDir(configDir))
+	if err != nil {
 		return err
+	}
+	st, err := s.State()
+	if err != nil {
+		return err
+	}
+	if st.Plugin(semverName) != nil {
+		return nil
 	}
 	return InstallSemverStub(configDir, SemverRepoVersionStub)
 }

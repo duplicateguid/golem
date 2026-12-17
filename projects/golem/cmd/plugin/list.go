@@ -62,6 +62,9 @@ func runList(cmd *cobra.Command, jsonOutput bool) error {
 
 	c := loadCatalog()
 	c.warnBeforeUpgrade(cmd.ErrOrStderr(), rowRepos(c, rows)...)
+	if note := pluginpkg.LegacyNote(config.PluginDir()); note != "" {
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), note)
+	}
 	w := cmd.OutOrStdout()
 	if jsonOutput {
 		for i := range rows {
@@ -146,6 +149,8 @@ type pluginRow struct {
 	// manifest is nil for a directory that did not load.
 	manifest *pluginpkg.PluginManifest
 	path     string
+	// unmigrated says why the plugin is still in the old directory.
+	unmigrated string
 	// facts is filled for --json only.
 	facts pluginFacts
 }
@@ -171,6 +176,8 @@ func buildPluginRows(
 			problem:  cleanLine(detail),
 			manifest: p.Manifest,
 			path:     p.Dir,
+
+			unmigrated: p.Unmigrated,
 		})
 	}
 
