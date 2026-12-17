@@ -213,8 +213,12 @@ func TestValidateConfig_UndecodableCluster(t *testing.T) {
 }
 
 func TestWriteFailuresAreReported(t *testing.T) {
-	// With no config file bound, viper cannot persist — every mutating helper
-	// must surface that rather than reporting success.
+	// A config directory below a regular file cannot be written — every
+	// mutating helper must surface that rather than reporting success.
+	blocker := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	tests := []struct {
 		name string
 		call func() error
@@ -241,6 +245,7 @@ func TestWriteFailuresAreReported(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			resetViper()
 			t.Cleanup(resetViper)
+			SetConfigDir(filepath.Join(blocker, "golem"))
 
 			if err := tt.call(); err == nil {
 				t.Fatal("expected an error when the config cannot be written, got nil")

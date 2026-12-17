@@ -76,6 +76,7 @@ var (
 // other two suites came to lack it.
 func TestMain(m *testing.M) {
 	flag.Parse()
+	harness.DisableToolTelemetry()
 	golemBin = harness.MustResolveGolemBin("golden")
 	binaryStampRe = stampVersionRe(mustBinaryVersion())
 	os.Exit(m.Run())

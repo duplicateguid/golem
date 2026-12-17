@@ -14,13 +14,13 @@ var realLocalImageExists = localImageExists
 // realEngineOutput keeps the docker-backed engine query for its own test.
 var realEngineOutput = engineOutput
 
-// TestMain runs every test against a temp HOME and config directory, so none
-// can resolve or overwrite the real configuration. It also makes
-// the local image store look empty and unsets CI (the local-image escape is off
-// in CI), so default-image tests do not depend on the machine running them.
-// Tests of the escape stub localImageExists and set CI themselves. The engine
-// query fails, so docker arguments do not depend on the host's engine; engine
-// tests stub engineOutput themselves.
+// TestMain runs the tests with a temp HOME and XDG directories, so default
+// config resolution cannot reach the real configuration (see IsolateForTests).
+// It also makes the local image store look empty and unsets CI (the local-image
+// escape is off in CI), so default-image tests do not depend on the machine
+// running them. Tests of the escape stub localImageExists and set CI
+// themselves. The engine query fails, so docker arguments do not depend on the
+// host's engine; engine tests stub engineOutput themselves.
 func TestMain(m *testing.M) {
 	localImageExists = func(string) bool { return false }
 	engineOutput = func(...string) (string, error) { return "", errors.New("no engine in tests") }

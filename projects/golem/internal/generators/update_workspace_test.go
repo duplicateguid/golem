@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -276,6 +277,74 @@ func TestUpdateWorkspaceCIReportOnly(t *testing.T) {
 		t.Errorf("expected drift on a freshly detected repo, got HasDrift=%v count=%d", res.HasDrift, res.DriftCount)
 	}
 	assertSnapshotsEqual(t, before, snapshotTree(t, root))
+}
+
+// TestUpdateWorkspaceReportsOnlyMissingFilesItWrites proves a workflow that does
+// not exist, which this command never creates, is not reported as out of date,
+// while a missing file it does write still is.
+func TestUpdateWorkspaceReportsOnlyMissingFilesItWrites(t *testing.T) {
+	const (
+		written  = "sonar-project.properties"
+		workflow = ".github/workflows/documentation.yaml"
+	)
+	root, _ := generatedWorkspace(t)
+	for _, rel := range []string{written, workflow} {
+		if err := os.Remove(filepath.Join(root, filepath.FromSlash(rel))); err != nil {
+			t.Fatalf("remove %s: %v", rel, err)
+		}
+	}
+
+	res, err := UpdateWorkspace(root, "5.0.0", UpdateWorkspaceOptions{IsCI: true})
+	if err != nil {
+		t.Fatalf("UpdateWorkspace: %v", err)
+	}
+	if !slices.Contains(res.DriftedPaths, written) || slices.Contains(res.DriftedPaths, workflow) {
+		t.Errorf("DriftedPaths = %v, want %s and not %s", res.DriftedPaths, written, workflow)
+	}
+	if res.DriftCount != len(res.DriftedPaths) {
+		t.Errorf("DriftCount = %d for %v", res.DriftCount, res.DriftedPaths)
+	}
+
+	res, err = UpdateWorkspace(root, "5.0.0", UpdateWorkspaceOptions{AssumeYes: true})
+	if err != nil {
+		t.Fatalf("UpdateWorkspace: %v", err)
+	}
+	if slices.Contains(res.DriftedPaths, workflow) || fileExists(t, filepath.Join(root, filepath.FromSlash(workflow))) {
+		t.Errorf("%s reported or written: %v", workflow, res.DriftedPaths)
+	}
+	if !fileExists(t, filepath.Join(root, written)) {
+		t.Errorf("%s was not written", written)
+	}
+}
+
+// TestMissingWorkflowsAreNotSuggested pins what withoutUnwritten relies on: the
+// severity manifest classes workflows as mandatory, so a missing one is neither
+// offered nor written.
+func TestMissingWorkflowsAreNotSuggested(t *testing.T) {
+	root, _ := generatedWorkspace(t)
+	classify, err := manifestClassifierFor(root, "5.0.0")
+	if err != nil {
+		t.Fatalf("manifestClassifierFor: %v", err)
+	}
+	for _, path := range []string{CIWorkflowPath, DocsWorkflowPath} {
+		if suggested, _ := classify(FileDrift{Path: path, State: DriftMissing}); suggested {
+			t.Errorf("a missing %s is suggested; `update workspace` would write it", path)
+		}
+	}
+}
+
+// TestUpdateWorkspaceMissingFileClassifierError propagates a classifier failure
+// met while deciding which missing files to report.
+func TestUpdateWorkspaceMissingFileClassifierError(t *testing.T) {
+	swapUpdateSeam(t, &updateDetectDriftFn, func(string, string) (*DriftReport, error) {
+		return &DriftReport{Files: []FileDrift{{Path: "gone", State: DriftMissing}}}, nil
+	})
+	swapUpdateSeam(t, &updateClassifierFn, func(string, string) (SuggestedClassifier, error) {
+		return nil, errors.New("boom")
+	})
+	if _, err := UpdateWorkspace(t.TempDir(), "5.0.0", UpdateWorkspaceOptions{IsCI: true}); err == nil {
+		t.Fatal("expected the classifier failure")
+	}
 }
 
 // TestUpdateWorkspaceDetectError propagates a detection failure without applying

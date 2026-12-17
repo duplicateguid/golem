@@ -259,7 +259,8 @@ func (g *TaskfileGenerator) renderTaskfileIgnoringOwnership() ([]byte, error) {
 // before parsing and re-emitted around the managed task bodies afterwards, so
 // output stays byte-stable and idempotent. When an existing document is
 // otherwise unchanged, its stripped bytes are re-wrapped verbatim so formatting
-// is preserved.
+// is preserved. A change to an existing document is spliced into its lines, so
+// the user's own lines are not rewritten (taskfile_splice.go).
 //
 // owned is the set of unit names the user owns, as resolved by the shared
 // ownership model (ownership.go); those tasks are never re-seeded and are left
@@ -303,6 +304,9 @@ func (g *TaskfileGenerator) renderTaskfileFromSource(owned map[string]bool, src 
 		normalizeBlockScalars(doc)
 		if content, err = encodeTaskfileBytes(doc); err != nil {
 			return nil, nil, false, err
+		}
+		if existed {
+			content = keepLayout(withLineEnding(clean, lineEndingLF), content, rootNode, managed, version)
 		}
 		content = []byte(withLineEnding(string(content), dominantLineEnding(src)))
 	}
@@ -620,7 +624,7 @@ func findOrCreateTasksNode(root *yaml.Node) *yaml.Node {
 	if tasksNode == nil {
 		root.Content = append(root.Content,
 			&yaml.Node{Kind: yaml.ScalarNode, Value: "tasks"},
-			&yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"},
+			&yaml.Node{Kind: yaml.MappingNode, Tag: yamlMapTag},
 		)
 		tasksNode = root.Content[len(root.Content)-1]
 	}
@@ -1070,7 +1074,7 @@ func (g *TaskfileGenerator) mergeVars(root *yaml.Node) int {
 	if varsNode == nil {
 		// Create vars mapping and insert right after version (index 0-1)
 		varsKeyNode := &yaml.Node{Kind: yaml.ScalarNode, Value: "vars"}
-		varsValNode := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+		varsValNode := &yaml.Node{Kind: yaml.MappingNode, Tag: yamlMapTag}
 
 		// Insert after the second element (version value) if possible
 		if len(root.Content) >= 2 {

@@ -15,8 +15,7 @@ import (
 // This file holds the real-binary end-to-end integration tests for the
 // pipeline `--plan` preview and the run-time resolver dispatch.
 //
-// The inline `--eject`/`--force`/`--yes` flags were removed from
-// build/validate/deploy/publish; taking ownership of a step now happens via the
+// Taking ownership of a build/validate/deploy/publish step happens via the
 // dedicated `gol eject` subcommands (covered by eject_subcommand_test.go).
 // These tests therefore materialize an "ejected" state directly — a managed
 // sibling taskfile plus a flattened include wired into the root taskfile, which

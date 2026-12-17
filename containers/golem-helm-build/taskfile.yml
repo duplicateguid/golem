@@ -36,13 +36,11 @@ tasks:
   semgrep-scan:
     label: "semgrep-scan-{{.CONFIG}}"
     desc: Run a semgrep scan with configurable options
+    # Optional, all off unless the caller passes them: SEVERITIES (list), SARIF_OUTPUT, JSON_OUTPUT, EXTRA_FLAGS.
+    # Never give them a default in a task-level `vars:` block: go-task ranks that above the caller's `vars:`, so the
+    # default would silently replace what the caller passed.
     requires:
       vars: [CONFIG, TARGET]
-    vars:
-      SEVERITIES: []
-      SARIF_OUTPUT: ""
-      JSON_OUTPUT: ""
-      EXTRA_FLAGS: ""
     cmds:
       - cmd: >
           semgrep scan --force-color --metrics=off --disable-version-check {{.VERBOSE_FLAG}} {{.EXTRA_FLAGS}} --config ./semgrep-rules/{{.CONFIG}}
@@ -60,6 +58,10 @@ tasks:
       - rm -rf {{.CHART_ARTIFACTS_DIR}}
       - rm -rf {{.SEMGREP_ARTIFACTS_DIR}}
     cmds:
+      # Registered first so that the results are post-processed whichever step fails. EXIT_CODE only exists in the
+      # deferring task, so it is passed on explicitly.
+      - defer: { task: post_process_results, vars: { EXIT_CODE: "{{.EXIT_CODE}}" } }
+
       - cmd: |
           echo "Using semgrep version: $(semgrep --version)"
         silent: true
@@ -96,8 +98,8 @@ tasks:
           CONFIG: general
           TARGET: "{{.WORKSPACE}}"
           EXTRA_FLAGS: "--error"
-          SARIF_OUTPUT: "{{.SEMGREP_GENERAL_VALIDATION_RESULTS}}"
-          JSON_OUTPUT: "{{.SEMGREP_GENERAL_SARIF_RESULTS}}"
+          SARIF_OUTPUT: "{{.SEMGREP_GENERAL_SARIF_RESULTS}}"
+          JSON_OUTPUT: "{{.SEMGREP_GENERAL_VALIDATION_RESULTS}}"
 
       - for: { var: CHARTS, as: ITEM }
         task: process_chart_schemas
@@ -130,8 +132,6 @@ tasks:
           SARIF_OUTPUT: "{{.SEMGREP_K8S_SARIF_RESULTS}}"
           JSON_OUTPUT: "{{.SEMGREP_K8S_VALIDATION_RESULTS}}"
 
-      - defer: { task: post_process_results }
-
       - cmd: "kubeconform --strict --exit-on-error --ignore-missing-schemas --output json --summary {{.BUILD_DIR}} > {{.VALIDATION_RESULTS}}"
 
   post_process_results:
@@ -148,7 +148,7 @@ tasks:
           "{{.SEMGREP_GENERAL_SARIF_RESULTS}}",
         ]
     cmds:
-      - cmd: echo '{{if .EXIT_CODE}}Chart Validation failed! See details (artifacts/charts/validation-results.json):{{else}}Chart validation successful{{end}}'
+      - cmd: echo '{{if .EXIT_CODE}}Chart Validation failed! See the output above and the reports under artifacts/{{else}}Chart validation successful{{end}}'
       - for:
           var: OUTPUT_FILES
         cmd: |
@@ -158,7 +158,9 @@ tasks:
           fi
         silent: true
         ignore_error: true
-      - cmd: cat {{.VALIDATION_RESULTS}}
+      # Absent when an earlier step failed before kubeconform ran
+      - cmd: |
+          if [ -f {{.VALIDATION_RESULTS}} ]; then cat {{.VALIDATION_RESULTS}}; fi
       - cmd: rm -rf {{.BUILD_DIR}}
 
   process_json_values_schema:

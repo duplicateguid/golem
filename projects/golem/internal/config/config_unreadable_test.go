@@ -54,6 +54,9 @@ type unreadableConfigCase struct {
 	wantBytesUnchanged bool
 	// wantContains are substrings config.yaml must hold afterwards.
 	wantContains []string
+	// wantAbsent asserts that reading created neither the file nor, when it
+	// was not there, the directory.
+	wantAbsent bool
 }
 
 // reportedConfig is the exact file from the original reproducer.
@@ -63,19 +66,18 @@ func unreadableConfigCases() []unreadableConfigCase {
 	return append(readableConfigCases(), fatalConfigCases()...)
 }
 
-// readableConfigCases are the inputs viper can parse. They must keep working:
-// the fix must not break first-run seeding, which is the one situation where
-// writing defaults over the config path is correct.
+// readableConfigCases are the inputs viper can parse, and the absent file of a
+// first run. None is rewritten by loading it.
 func readableConfigCases() []unreadableConfigCase {
 	return []unreadableConfigCase{
 		{
-			name:         "absent config file is seeded with defaults",
-			makeDir:      true,
-			wantContains: []string{"auto-update: true"},
+			name:       "absent config file is not created",
+			makeDir:    true,
+			wantAbsent: true,
 		},
 		{
-			name:         "absent config directory is created and seeded",
-			wantContains: []string{"auto-update: true"},
+			name:       "absent config directory is not created",
+			wantAbsent: true,
 		},
 		{
 			name:     "empty file parses as an empty config",
@@ -259,6 +261,10 @@ func (tc unreadableConfigCase) assertErr(t *testing.T, err error) {
 
 func (tc unreadableConfigCase) assertFile(t *testing.T, dir, cfgPath string, before []byte) {
 	t.Helper()
+	if tc.wantAbsent {
+		tc.assertNothingCreated(t, dir)
+		return
+	}
 	if tc.fileMode == 0o000 {
 		// The case deliberately made the file unreadable; restore just enough
 		// to inspect what is left of it.
@@ -286,6 +292,19 @@ func (tc unreadableConfigCase) assertFile(t *testing.T, dir, cfgPath string, bef
 		if names := dirEntryNames(t, dir); len(names) != 1 || names[0] != "config.yaml" {
 			t.Errorf("InitConfig wrote to the config dir despite a fatal read error: %v", names)
 		}
+	}
+}
+
+func (tc unreadableConfigCase) assertNothingCreated(t *testing.T, dir string) {
+	t.Helper()
+	if !tc.makeDir {
+		if _, err := os.Lstat(dir); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("Lstat(%s) = %v, want the directory left absent", dir, err)
+		}
+		return
+	}
+	if names := dirEntryNames(t, dir); len(names) != 0 {
+		t.Errorf("InitConfig created %v", names)
 	}
 }
 

@@ -28,10 +28,12 @@ func TestUnreadableDefaultConfigDirFallsBackToHome(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(locked, 0o700) })
 
+	// Only a command that writes the config creates the fallback.
 	out, exitCode := runGolemEnv(t, dir, []string{
 		"XDG_CONFIG_HOME=" + xdg,
 		"GOLEM_CONFIG_DIR=",
-	}, "version")
+		"EDITOR=true",
+	}, "config", "edit")
 	if exitCode != 0 {
 		t.Fatalf("exit code = %d, want 0:\n%s", exitCode, out)
 	}

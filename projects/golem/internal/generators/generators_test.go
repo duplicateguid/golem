@@ -691,8 +691,12 @@ func TestTaskfileGeneratorMerge(t *testing.T) {
 	assertContains(t, content, "clean-project")
 	assertContains(t, content, "clean-projects")
 
-	// Merged tasks should be separated by blank lines
-	assertTasksSeparatedByBlankLines(t, content)
+	// Merged tasks should be separated by blank lines, and the user's own
+	// lines left as they were.
+	_, userLines, _ := strings.Cut(existingTaskfile, "tasks:\n")
+	assertContains(t, content, userLines)
+	_, merged, _ := strings.Cut(content, userLines)
+	assertTasksSeparatedByBlankLines(t, "tasks:\n"+merged)
 }
 
 func TestTaskfileGeneratorMergePreservesBlankLines(t *testing.T) {

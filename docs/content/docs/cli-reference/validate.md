@@ -55,6 +55,13 @@ The plan flags are available on `validate` and each sub-command:
 
 Validate all Helm charts using a Docker container that runs linting, template checks, and static analysis (Semgrep, kubeconform).
 
+The command fails when a chart does not lint or render, when `kubeconform` rejects a rendered resource, or when a
+Semgrep rule of severity ERROR matches the chart sources, the rendered resources (dependency subcharts included) or the
+repository. INFO and WARNING findings are printed without failing,
+even though Semgrep labels them "Blocking". The ERROR scans write JSON and SARIF reports to
+`artifacts/semgrep/`. The rules, and how `.semgrepignore` applies to them, are described in the
+[golem-helm-build README](https://github.com/duplicateguid/golem/blob/main/containers/golem-helm-build/README.md#what-fails-validate).
+
 ```bash
 gol validate charts
 gol validate charts --helm-image my-registry/golem-helm-build:latest

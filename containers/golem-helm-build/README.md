@@ -166,7 +166,7 @@ The container uses organized Semgrep rules categorized by scope:
 
 2. **Pre-flight Analysis**:
    - Helm template static analysis (INFO/WARNING/ERROR severities)
-   - General repository checks (ERROR severity only)
+   - General repository checks (any finding fails; the only rule is ERROR)
 
 3. **Chart Linting & Dependency Resolution**: 
    - Dependency preparation (`deps.sh`) for every chart and subchart: removes leftover `tmpcharts*` working directories and sets aside the existing archives of declared dependencies in a temporary backup outside the chart, then runs `helm dependency update`. If any update fails, the newly downloaded archives are removed and the set-aside archives are restored, so a failed run never loses valid archives from the checkout; the backup is deleted only after the parent chart's update succeeds. Vendored archives that are not declared dependencies are left untouched
@@ -175,12 +175,26 @@ The container uses organized Semgrep rules categorized by scope:
    - Template rendering checks (`helm template --include-crds`), skipped for library charts (`type: library` in `Chart.yaml`) because Helm cannot template them; they are still linted and scanned
 
 4. **Kubernetes Resource Analysis**:
-   - Kubeconform schema validation on templated resources
    - K8s-specific Semgrep rules (INFO/WARNING/ERROR severities)
+   - Kubeconform schema validation on templated resources
 
-5. **Post-processing**:
+5. **Post-processing** (runs whether validation passed or failed):
    - Path normalization in output files
    - Artifact cleanup and organization
+
+### What Fails `validate`
+
+- An ERROR finding of the `helm/`, `k8s/` or `general/` rules. INFO and WARNING findings are printed and do not fail.
+  Semgrep labels the findings it prints "Blocking", including those that do not fail `validate`.
+  The scans run in the order above and the first failing one stops the run, so later phases may still have findings.
+- A failing dependency update, `helm lint`, `helm template` or `kubeconform`.
+
+The `k8s/` rules check everything `helm template` renders, **including the subcharts a chart depends on**, so a
+third-party dependency whose resources lack the required labels fails validation too.
+
+Semgrep applies the `.semgrepignore` at the root of a git checkout to every scan, and its built-in ignore list (which
+includes `tests/`, so also `templates/tests/`) when there is none. An entry that covers `artifacts/` also hides the
+rendered output, which lives under `artifacts/charts/templated/`: the `k8s/` rules then scan no files and pass.
 
 ### Output and Reporting
 
@@ -188,6 +202,8 @@ All results are output to the `artifacts/` directory:
 
 - **JSON Reports**: Machine-readable validation results
 - **SARIF Reports**: Static analysis results for IDE/CI integration  
+  - `artifacts/semgrep/semgrep-{helm,k8s,general}-results.json` and `.../semgrep-{helm,k8s,general}.sarif` hold the
+    findings of the failing (ERROR) scans; INFO and WARNING findings are only printed
 - **Chart Packages**: Ready-to-deploy `.tgz` files
 
 **Note**: Custom Resources (CRs) are not validated by Kubeconform unless connected to a Kubernetes cluster with the appropriate CRDs installed.
@@ -214,7 +230,7 @@ All results are output to the `artifacts/` directory:
    - `general/` - Repository-wide rules
 6. **Tests** for Semgrep rules are in `tests/` (mirroring the rule structure). When a rule names a `golem.*` template, keep it in step with `charts/golem-common`, whose `task test` checks a consumer chart against these rules.
 7. **Scripts** such as `lint.sh` can be modified to adjust linting logic. `deps.sh` prepares dependencies, `package.sh` stamps subchart versions and packages (restoring `Chart.yaml` files on every path), and `common.sh` holds shared helpers.
-8. **Smoke test** `tests/charts/smoke.sh` runs against the offline fixture in `tests/charts/fixture-repo/` during the image build. It builds without a prior validate, validates repeatedly (including with leftover `tmpcharts-*` directories) and checks that a failing package leaves `Chart.yaml` files untouched.
+8. **Smoke test** `tests/charts/smoke.sh` runs against the offline fixture in `tests/charts/fixture-repo/` during the image build. It builds without a prior validate, validates repeatedly (including with leftover `tmpcharts-*` directories), checks that a failing package leaves `Chart.yaml` files untouched, and checks that each repo in `tests/charts/known-bad/` fails `validate` with exactly its one ERROR finding.
 
 ### Local Development
 
@@ -235,11 +251,11 @@ docker run --rm \
 
 The `taskfile.yml` uses a modular approach:
 
-- **`semgrep-scan`**: Reusable task for running Semgrep with configurable options (always runs with `--metrics=off --disable-version-check`)
+- **`semgrep-scan`**: Reusable task for running Semgrep with configurable options (always runs with `--metrics=off --disable-version-check`). Its optional variables (`SEVERITIES`, `SARIF_OUTPUT`, `JSON_OUTPUT`, `EXTRA_FLAGS`) deliberately have no task-level `vars:` defaults, which go-task would rank above the caller's values
 - **`process_chart_schemas`**: Converts `values.schema.yaml` to `values.schema.json` for a chart and its subcharts
 - **`prepare_dependencies`**: Cleans leftover `tmpcharts*` directories and sets aside declared-dependency archives (restored if any update fails), then runs `helm dependency update`
 - **`validate_chart`**: Per-chart validation (dependency preparation, lint, template)
-- **`pre-flight`**: Orchestrates all validation phases with appropriate severity handling
+- **`preflight`** (alias `validate`): Orchestrates all validation phases with appropriate severity handling
 - **`package_chart`**: Self-sufficient packaging (schemas, dependencies, version stamping, `helm package`)
 - **`build`**: Packages every chart via `package_chart`. It does not require `validate` to have run, so `gol build charts --skip-validation` yields complete packages
 

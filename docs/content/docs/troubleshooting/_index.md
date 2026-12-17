@@ -321,6 +321,10 @@ cat charts/my-chart/Chart.yaml
 helm template charts/my-chart
 ```
 
+If the output ends in a Semgrep error, a rule of severity ERROR matched. The finding names the rule, file and line, and
+is also written to `artifacts/semgrep/`. See
+[`gol validate charts`](../cli-reference/validate/#gol-validate-charts).
+
 ### Security scan takes too long
 
 ```bash

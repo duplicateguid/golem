@@ -351,6 +351,10 @@ check verified its requirement as satisfied**, so a failed CI check re-runs next
 time. Bypass the whole preflight with `GOLEM_SKIP_PREFLIGHT=1` or
 `--skip-preflight` (debugging only).
 
+A command that verifies no tools, or that only previews (`--plan`,
+`--dry-run`), writes the stamp only into a config dir that already exists; it
+never creates one.
+
 ### Warnings are not stamped
 
 Every "warn and continue" outcome in the [policy table](#policy-ci-vs-local) —

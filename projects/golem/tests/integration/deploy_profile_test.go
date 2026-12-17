@@ -359,35 +359,6 @@ func TestShellMetacharacterProfileNeverReachesTheTaskShell(t *testing.T) {
 	}
 }
 
-// TestRemovedOverridesFlagExplainsItself covers the acceptance criterion that a
-// a removed flag names its replacement instead of failing as an unknown
-// flag.
-func TestRemovedOverridesFlagExplainsItself(t *testing.T) {
-	tests := []struct {
-		name string
-		args []string
-	}{
-		{"deploy chart", []string{deployCmd, chartCmd, profileChartName, "--overrides", "custom.yaml"}},
-		{"deploy charts", []string{deployCmd, "charts", "--overrides", "custom.yaml"}},
-		{"deploy", []string{deployCmd, "--overrides", "custom.yaml"}},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			dir := profileFixture(t).scaffold(t)
-			writeProfileClusterConfig(t, dir)
-
-			out, exitCode := runGolemWithExit(t, dir, tt.args...)
-			if exitCode == 0 {
-				t.Fatalf("a removed flag must fail; got exit 0:\n%s", out)
-			}
-			assertOutputContains(t, out, []string{"--overrides", "removed", "--profile"})
-			assertOutputExcludes(t, out, []string{"unknown flag"})
-		})
-	}
-}
-
 // assertPathsEqual compares two ordered path lists. Paths are normalised to
 // forward slashes so the assertion describes the helm argument sequence rather
 // than the host's separator.

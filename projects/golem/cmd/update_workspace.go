@@ -82,10 +82,12 @@ updates the files golem manages in your repo:
      (` + generators.PreviousName + `): its markers, Dockerfile labels, override taskfile
      names and generated commands become golem's, and calls to the old shared
      workflows and actions move to duplicateguid/golem@v1, in the files the
-     tool generated or marked, keep-marked ones included. Each changed file is
-     listed. Pinned references, older runner image series, hand-written commands,
-     environment variables, include keys without ` + "`flatten: true`" + ` and override
-     taskfiles it cannot rename are left as they are and listed for you to change.
+     tool generated or marked, keep-marked ones included. A ci.yaml otherwise as
+     an older generator wrote it, with no inputs block, also gains the current
+     ` + "`with:`" + ` block. Each changed file is listed. Pinned references, older
+     runner image series, hand-written commands, environment variables, include
+     keys without ` + "`flatten: true`" + ` and override taskfiles it cannot rename
+     are left as they are and listed for you to change.
   1. Detect drift between your workspace and the current reference output.
   2. Silently apply MANDATORY changes (security / correctness fixes) and warn
      about any local edits they overwrote — review them with git.
@@ -206,7 +208,8 @@ func printIncomplete(out io.Writer, workflows []generators.NameMigrationIncomple
 		calls = "would call"
 	}
 	for _, w := range workflows {
-		_, _ = fmt.Fprintf(out, "%s %s the current workflow without %s; add it by hand, or the run fails.\n",
+		_, _ = fmt.Fprintf(out, "%s %s the current workflow without %s; add it by hand: without it "+
+			"the jobs get no GOLEM_TOKEN, which they need while the Golem repositories are private.\n",
 			w.Path, calls, strings.Join(w.Missing, " and "))
 	}
 }

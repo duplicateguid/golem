@@ -53,6 +53,21 @@ func (f *lineFile) remove(from, to int) {
 	}
 }
 
+// removeCode drops the lines from from up to, but not including, to, keeping the
+// comments written in them.
+func (f *lineFile) removeCode(from, to int) {
+	for i := from; i < to; i++ {
+		body := f.body(i)
+		code := codeOf(body)
+		switch comment := strings.TrimSpace(body[len(code):]); {
+		case comment == "":
+			f.removed[i] = true
+		case code != "":
+			f.replaced[i] = f.indent(i) + comment
+		}
+	}
+}
+
 // insert adds lines before line at, after any already added there.
 func (f *lineFile) insert(at int, lines ...string) {
 	f.added[at] = append(f.added[at], lines...)

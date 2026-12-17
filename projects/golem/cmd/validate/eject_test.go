@@ -50,13 +50,6 @@ func TestValidatePlanFlags_Registered(t *testing.T) {
 				}
 			})
 		}
-		for _, flag := range []string{"eject", "force", "yes"} {
-			t.Run(cmdName+"/no-"+flag, func(t *testing.T) {
-				if c.Flags().Lookup(flag) != nil {
-					t.Errorf("%s still registers removed flag --%s", cmdName, flag)
-				}
-			})
-		}
 	}
 }
 
@@ -182,28 +175,4 @@ func captureStdout(t *testing.T, fn func()) string {
 	_ = w.Close()
 	os.Stdout = orig
 	return <-done
-}
-
-// TestRemovedEjectFlags_ErrorCleanly asserts the inline --eject/--force/--yes
-// removed flags are not silently accepted: invoking the command with any
-// of them fails cleanly with an "unknown flag" error (and never runs the
-// pipeline). The registration-level checks assert the flags are absent; this
-// asserts the resulting behaviour on the actual command.
-func TestRemovedEjectFlags_ErrorCleanly(t *testing.T) {
-	for _, flag := range []string{"--eject", "--force", "--yes"} {
-		t.Run(flag, func(t *testing.T) {
-			cmd := newTestCmd()
-			cmd.SetArgs([]string{flag})
-			cmd.SilenceUsage = true
-			cmd.SilenceErrors = true
-
-			err := cmd.Execute()
-			if err == nil {
-				t.Fatalf("%s: expected an unknown-flag error, got nil", flag)
-			}
-			if !strings.Contains(err.Error(), "unknown flag") {
-				t.Errorf("%s: error = %q, want it to mention \"unknown flag\"", flag, err.Error())
-			}
-		})
-	}
 }

@@ -3,6 +3,7 @@
 package integration
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,22 +14,37 @@ import (
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin"
 )
 
-// TestFirstPartyPluginManifestsMatchCore holds the shipped manifests to the
-// contract core enforces: the supported apiVersion, a golemMajor equal to the
-// repository's major version (core warns on any other), and one manifest for
-// every plugin the release publishes.
-func TestFirstPartyPluginManifestsMatchCore(t *testing.T) {
-	root := repoRootForPlugins(t)
-	raw, err := os.ReadFile(filepath.Join(root, "version.yaml"))
+const versionFileName = "version.yaml"
+
+type versionFile struct {
+	Major int `yaml:"major"`
+	Minor int `yaml:"minor"`
+	Patch int `yaml:"patch"`
+}
+
+func (v versionFile) String() string { return fmt.Sprintf("%d.%d.%d", v.Major, v.Minor, v.Patch) }
+
+func readVersionFile(t *testing.T, path string) versionFile {
+	t.Helper()
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var version struct {
-		Major int `yaml:"major"`
+	var v versionFile
+	if err := yaml.Unmarshal(raw, &v); err != nil {
+		t.Fatalf("%s: %v", path, err)
 	}
-	if err := yaml.Unmarshal(raw, &version); err != nil {
-		t.Fatal(err)
-	}
+	return v
+}
+
+// TestFirstPartyPluginManifestsMatchCore holds the shipped manifests to the
+// contract core enforces: the supported apiVersion, a golemMajor equal to the
+// repository's major version (core warns on any other), a version matching the
+// plugin's version.yaml (the binary reports the latter, plugin updates compare
+// the former), and one manifest for every plugin the release publishes.
+func TestFirstPartyPluginManifestsMatchCore(t *testing.T) {
+	root := repoRootForPlugins(t)
+	version := readVersionFile(t, filepath.Join(root, versionFileName))
 
 	paths, err := filepath.Glob(filepath.Join(root, "projects", "golem-*", plugin.ManifestFileName))
 	if err != nil {
@@ -51,6 +67,10 @@ func TestFirstPartyPluginManifestsMatchCore(t *testing.T) {
 		}
 		if m.GolemMajor != version.Major {
 			t.Errorf("%s golemMajor = %d, want version.yaml's major %d", path, m.GolemMajor, version.Major)
+		}
+		own := readVersionFile(t, filepath.Join(filepath.Dir(path), versionFileName))
+		if m.Version != own.String() {
+			t.Errorf("%s version = %q, want its version.yaml's %q", path, m.Version, own)
 		}
 	}
 

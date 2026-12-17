@@ -25,13 +25,16 @@ func resetViper() {
 	invocationOverrides = map[string]any{}
 }
 
-func TestInitConfig_CreatesConfigFile(t *testing.T) {
+func TestEnsureConfigFile_WritesTheDefaults(t *testing.T) {
 	resetViper()
 
 	tmp := t.TempDir()
 	configDir = filepath.Join(tmp, ".golem")
 
 	InitConfig()
+	if err := EnsureConfigFile(); err != nil {
+		t.Fatalf("EnsureConfigFile() = %v", err)
+	}
 
 	path := filepath.Join(configDir, "config.yaml")
 	if _, err := os.Stat(path); os.IsNotExist(err) {
@@ -2102,9 +2105,6 @@ func TestSecureConfigFile_ReportsChmodFailure(t *testing.T) {
 	if err := SecureConfigFile(); err == nil {
 		t.Fatal("SecureConfigFile() error = nil, want the chmod failure to be reported")
 	}
-	if err := PrepareSecretConfigWrite(); err == nil {
-		t.Fatal("PrepareSecretConfigWrite() error = nil, want the chmod failure to be reported")
-	}
 }
 
 // TestSecureConfigFile_LeavesSecretlessConfigShared verifies that a config
@@ -2127,41 +2127,12 @@ func TestSecureConfigFile_LeavesSecretlessConfigShared(t *testing.T) {
 	if err := SecureConfigFile(); err != nil {
 		t.Fatalf("SecureConfigFile() error: %v", err)
 	}
-	if err := PrepareSecretConfigWrite(); err != nil {
-		t.Fatalf("PrepareSecretConfigWrite() error: %v", err)
-	}
 	info, err := os.Stat(cfg)
 	if err != nil {
 		t.Fatalf("stat: %v", err)
 	}
 	if got := info.Mode().Perm(); got != 0644 {
 		t.Errorf("mode = %o, want 0644 for a secret-less config", got)
-	}
-}
-
-// TestPrepareSecretConfigWrite_PreCreatesRestrictedFile verifies that a config
-// file that does not yet exist is created 0600 *before* viper writes the
-// secret, closing the window in which the password was world-readable.
-func TestPrepareSecretConfigWrite_PreCreatesRestrictedFile(t *testing.T) {
-	resetViper()
-	t.Cleanup(resetViper)
-
-	dir := t.TempDir()
-	cfg := filepath.Join(dir, "config.yaml")
-	viper.SetConfigFile(cfg)
-	viper.Set(keyClusters, map[string]interface{}{
-		"orion": map[string]interface{}{"password": "hunter2"},
-	})
-
-	if err := PrepareSecretConfigWrite(); err != nil {
-		t.Fatalf("PrepareSecretConfigWrite() error: %v", err)
-	}
-	info, err := os.Stat(cfg)
-	if err != nil {
-		t.Fatalf("config.yaml was not pre-created: %v", err)
-	}
-	if got := info.Mode().Perm(); got != 0600 {
-		t.Errorf("mode = %o, want 0600 before the secret is written", got)
 	}
 }
 
@@ -2191,8 +2162,11 @@ func TestInitConfig_RebindsViperAfterConfigDirSwitch(t *testing.T) {
 		t.Errorf("after switching config dir, viper still uses %q, want a file in %q",
 			viper.ConfigFileUsed(), second)
 	}
+	if err := EnsureConfigFile(); err != nil {
+		t.Fatalf("EnsureConfigFile() = %v", err)
+	}
 	if _, err := os.Stat(filepath.Join(second, "config.yaml")); err != nil {
-		t.Errorf("config.yaml was not seeded in the new directory: %v", err)
+		t.Errorf("config.yaml was not written in the new directory: %v", err)
 	}
 }
 
@@ -2298,6 +2272,9 @@ func TestInitConfig_SeedsSecretBearingConfigRestricted(t *testing.T) {
 	})
 
 	InitConfig()
+	if err := EnsureConfigFile(); err != nil {
+		t.Fatalf("EnsureConfigFile() = %v", err)
+	}
 
 	cfg := filepath.Join(dir, configFileName)
 	info, err := os.Stat(cfg)
@@ -2632,6 +2609,9 @@ func TestInitConfig_CarriesClustersIntoAFreshDestination(t *testing.T) {
 	if _, ok := viper.GetStringMap(keyClusters)["user-added"]; !ok {
 		t.Errorf("user-added cluster lost across the switch; clusters = %v", viper.GetStringMap(keyClusters))
 	}
+	if err := EnsureConfigFile(); err != nil {
+		t.Fatalf("EnsureConfigFile() = %v", err)
+	}
 	raw, err := os.ReadFile(filepath.Join(second, configFileName))
 	if err != nil {
 		t.Fatalf("read seeded config: %v", err)
@@ -2842,181 +2822,6 @@ func TestMakeConfigDir_LeavesAnExistingDirectoryAlone(t *testing.T) {
 	}
 	if got := info.Mode().Perm(); got != 0o750 {
 		t.Errorf("mode = %#o, want the existing 0750 to be preserved", got)
-	}
-}
-
-// TestSeedConfigFile_DoesNotClobberAConcurrentWriter pins the create-only
-// contract: the seed runs after a failed read, and another Golem process may
-// have created config.yaml in between. Overwriting it would discard that
-// process's configuration.
-func TestSeedConfigFile_DoesNotClobberAConcurrentWriter(t *testing.T) {
-	resetViper()
-	t.Cleanup(resetViper)
-
-	path := filepath.Join(t.TempDir(), configFileName)
-	existing := "clusters:\n  written-by-someone-else:\n    kube-context: x\n"
-	if err := os.WriteFile(path, []byte(existing), 0644); err != nil {
-		t.Fatalf("write config: %v", err)
-	}
-
-	if err := seedConfigFile(path); err == nil {
-		t.Fatal("seedConfigFile() error = nil, want the existing file to be refused")
-	}
-
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read config: %v", err)
-	}
-	if string(raw) != existing {
-		t.Errorf("existing config was overwritten:\n%s", raw)
-	}
-}
-
-// TestSeedConfigFile_CreatesWithTheFinalMode covers the other half: the file
-// must never exist world-readable while it holds a secret, so the mode is
-// chosen at creation rather than fixed up afterwards.
-func TestSeedConfigFile_CreatesWithTheFinalMode(t *testing.T) {
-	tests := []struct {
-		name     string
-		clusters map[string]any
-		want     os.FileMode
-	}{
-		{name: "no secrets", want: defaultConfigFileMode},
-		{
-			name:     "carries a cluster password",
-			clusters: map[string]any{"a": map[string]any{"password": "hunter2"}},
-			want:     secretConfigFileMode,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			resetViper()
-			t.Cleanup(resetViper)
-			if tt.clusters != nil {
-				viper.Set(keyClusters, tt.clusters)
-			}
-
-			path := filepath.Join(t.TempDir(), configFileName)
-			if err := seedConfigFile(path); err != nil {
-				t.Fatalf("seedConfigFile() error = %v", err)
-			}
-			info, err := os.Stat(path)
-			if err != nil {
-				t.Fatalf("stat: %v", err)
-			}
-			if got := info.Mode().Perm(); got != tt.want {
-				t.Errorf("mode = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
-// TestSeedOrLoadConcurrentConfigFile_LoadsTheFileThatWon covers the race the
-// exclusive seed exists to detect: another Golem process created config.yaml
-// between this process's failed read and its write. That file is
-// authoritative, and the state in hand — assembled for an empty destination —
-// must not be written over it by a later repair pass.
-func TestSeedOrLoadConcurrentConfigFile_LoadsTheFileThatWon(t *testing.T) {
-	resetViper()
-	t.Cleanup(resetViper)
-
-	dir := t.TempDir()
-	path := filepath.Join(dir, configFileName)
-	configDir = dir
-
-	// State carried from the previous directory, which must not win.
-	registerDefaults()
-	viper.Set(keyClusters, map[string]any{"carried": map[string]any{}})
-
-	theirs := "clusters:\n  written-by-someone-else:\n    kube-context: x\n"
-	if err := os.WriteFile(path, []byte(theirs), 0600); err != nil {
-		t.Fatalf("write config: %v", err)
-	}
-
-	if err := seedOrLoadConcurrentConfigFile(path, os.ErrNotExist); err != nil {
-		t.Fatalf("seedOrLoadConcurrentConfigFile() error = %v", err)
-	}
-
-	clusters := viper.GetStringMap(keyClusters)
-	if _, ok := clusters["written-by-someone-else"]; !ok {
-		t.Errorf("the concurrent process's config was not loaded; clusters = %v", clusters)
-	}
-	if _, ok := clusters["carried"]; ok {
-		t.Errorf("carried state survived and would overwrite the concurrent config; clusters = %v", clusters)
-	}
-	// Defaults must come back with it, or every later read falls off a cliff.
-	if !viper.GetBool("use-sudo") {
-		t.Error("defaults were not re-registered after the reload")
-	}
-
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read config: %v", err)
-	}
-	if string(raw) != theirs {
-		t.Errorf("the concurrent process's file was modified:\n%s", raw)
-	}
-}
-
-// TestSeedOrLoadConcurrentConfigFile_MarksTheTargetUnusable covers the other
-// seed failure: when config.yaml can neither be read nor created, the repair
-// passes must not run, because they write the configuration back out.
-func TestSeedOrLoadConcurrentConfigFile_MarksTheTargetUnusable(t *testing.T) {
-	resetViper()
-	t.Cleanup(resetViper)
-
-	// A parent that does not exist fails the create with something other than
-	// "already exists".
-	path := filepath.Join(t.TempDir(), "missing", configFileName)
-
-	err := seedOrLoadConcurrentConfigFile(path, os.ErrNotExist)
-	if !errors.Is(err, errConfigFileUnusable) {
-		t.Fatalf("error = %v, want it to wrap errConfigFileUnusable", err)
-	}
-}
-
-// TestSeedConfigFile_IsAtomic pins the publication step: the destination must
-// never be observable empty or with the wrong permissions, because a second
-// Golem process starting in that window would read it successfully, never
-// reach the EEXIST path, and start writing to it.
-func TestSeedConfigFile_IsAtomic(t *testing.T) {
-	resetViper()
-	t.Cleanup(resetViper)
-
-	registerDefaults()
-	viper.Set(keyClusters, map[string]any{"a": map[string]any{"password": "hunter2"}})
-
-	dir := t.TempDir()
-	path := filepath.Join(dir, configFileName)
-	if err := seedConfigFile(path); err != nil {
-		t.Fatalf("seedConfigFile() error = %v", err)
-	}
-
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatalf("stat: %v", err)
-	}
-	if info.Size() == 0 {
-		t.Error("the published config is empty")
-	}
-	if got := info.Mode().Perm(); got != secretConfigFileMode {
-		t.Errorf("mode = %v, want %v", got, secretConfigFileMode)
-	}
-
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatalf("read dir: %v", err)
-	}
-	for _, e := range entries {
-		if e.Name() != configFileName {
-			t.Errorf("staging file was left behind: %s", e.Name())
-		}
-	}
-
-	// Viper must still be pointed at the destination, not at the staging file.
-	if got := viper.ConfigFileUsed(); got != path {
-		t.Errorf("viper.ConfigFileUsed() = %q, want %q", got, path)
 	}
 }
 

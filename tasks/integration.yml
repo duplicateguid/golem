@@ -5,25 +5,10 @@ tasks:
     desc: Run integration + golden tests in the hardened Go container
     vars:
       # Host-dependent `docker run` flags, decided once for both containers.
+      # .github/scripts/container-run-args.sh holds the engine detection so
+      # guard_integration_run_test can exercise it against fake engines.
       HOST_RUN_ARGS:
-        sh: |
-          # `go test -race` outgrows Podman's default limit of 2048 pids
-          # ("newosproc errno 11"). Docker sets no limit by default.
-          args="--pids-limit=-1"
-          # Rootless Podman maps the host user to container uid 0, so under
-          # --user the mounts look foreign-owned: git reports "dubious
-          # ownership" and /app is not writable. Docker has no such mode.
-          case "$(docker --version 2>/dev/null)" in
-            "podman "*) args="$args --userns=keep-id" ;;
-          esac
-          # A worktree's .git is a file naming a directory inside the main
-          # checkout, which git can only follow if that is mounted as well.
-          git_dir="$(git -C "{{.ROOT_DIR}}" rev-parse --path-format=absolute --git-dir 2>/dev/null)" || git_dir=""
-          common_dir="$(git -C "{{.ROOT_DIR}}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || common_dir=""
-          if [ "$git_dir" != "$common_dir" ]; then
-            args="$args --mount \"type=bind,src=$common_dir,dst=$common_dir,readonly\""
-          fi
-          printf '%s' "$args"
+        sh: bash "{{.ROOT_DIR}}/.github/scripts/container-run-args.sh" "{{.ROOT_DIR}}"
     cmds:
       - cmd: |
           set -eu
@@ -65,16 +50,24 @@ tasks:
             echo "error: no standalone Task binary; install the manifest-pinned Task or set GOLEM_TASK_BIN to a real static Linux Task binary, not an Aqua proxy." >&2
             exit 1
           }
+          MOUNT_POINTS="{{.ROOT_DIR}}/.github/scripts/integration-mount-points.sh"
+          CREATED=""
+          JQ_DIR=""
+          # Remove only what this run created, pass or fail: the mount points
+          # are untracked, and an untracked file under projects/golem makes the
+          # next `task bootstrap` refuse to build from source.
+          cleanup() {
+            printf '%s\n' "$CREATED" | bash "$MOUNT_POINTS" remove
+            if [ -n "$JQ_DIR" ]; then rm -f "$JQ_DIR/jq"; rmdir "$JQ_DIR"; fi
+          }
+          trap cleanup EXIT
           JQ_DIR="$(mktemp -d "${TMPDIR:-/tmp}/golem-integration-jq.XXXXXX")"
-          trap 'rm -f "$JQ_DIR/jq"; rmdir "$JQ_DIR"' EXIT
           JQ_VERSION="$(bash "{{.ROOT_DIR}}/.github/scripts/provision-jq.sh" "$JQ_DIR")"
           mkdir -p "{{.ROOT_DIR}}/projects/golem/artifacts/test-results"
           # Create the nested mount points here. Left to the runtime they can be
           # unreadable to the container user and owned by another uid on the
           # host, which breaks the tests that sweep /app/.repo.
-          mkdir -p "{{.ROOT_DIR}}/projects/golem/.bin" "{{.ROOT_DIR}}/projects/golem/.repo"
-          BIN_MP="{{.ROOT_DIR}}/projects/golem/.bin/gol"
-          [ -e "$BIN_MP" ] || [ -L "$BIN_MP" ] || : > "$BIN_MP"
+          CREATED="$(bash "$MOUNT_POINTS" create "{{.ROOT_DIR}}/projects/golem")"
           docker run --rm --pull {{.GO_BUILD_PULL}} {{.HOST_RUN_ARGS}} \
             --user $(id -u):$(id -g) \
             -e HOME=/tmp \
@@ -105,7 +98,14 @@ tasks:
               go test -tags=integration -race -count=1 ./tests/integration/...
             '
       - cmd: |
+          set -eu
+          MOUNT_POINTS="{{.ROOT_DIR}}/.github/scripts/integration-mount-points.sh"
+          CREATED=""
+          # As above: remove the mount point this run creates, pass or fail.
+          cleanup() { printf '%s\n' "$CREATED" | bash "$MOUNT_POINTS" remove; }
+          trap cleanup EXIT
           mkdir -p "{{.ROOT_DIR}}/projects/golem/artifacts/test-results"
+          CREATED="$(bash "$MOUNT_POINTS" create "{{.ROOT_DIR}}/projects/golem")"
           docker run --rm --pull {{.GO_BUILD_PULL}} {{.HOST_RUN_ARGS}} \
             --user $(id -u):$(id -g) \
             -e HOME=/tmp \

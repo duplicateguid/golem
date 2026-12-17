@@ -1,0 +1,4 @@
+apiVersion: v2
+name: bad-source
+description: Known-bad fixture, a template that trips an ERROR rule on the chart sources only
+version: 1.0.0

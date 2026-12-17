@@ -105,6 +105,11 @@ func runInstall(cmd *cobra.Command, source string, flags installFlags) error {
 		Checksum:   flags.checksum,
 		CLIVersion: flags.cliVersion,
 	}
+	// The plugin dir sits inside the config dir, which must be created with its
+	// own permissions rather than as a parent of the plugin's files.
+	if err := config.MakeDir(config.ConfigDir()); err != nil {
+		return fmt.Errorf("create config directory: %w", err)
+	}
 	res, err := pluginpkg.InstallDetailed(source, config.PluginDir(), opts)
 	if err != nil {
 		return err

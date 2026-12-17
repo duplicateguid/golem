@@ -134,7 +134,7 @@ func checkOnlyAssertMissingTool(t *testing.T, tool checkOnlyJSONTool) {
 		t.Errorf("%s below = %v, want the deprecated key present and always \"\"", tool.Binary, tool.Below)
 	}
 	if strings.Contains(tool.Hint, "--required") {
-		t.Errorf("%s hint = %q offers the retired --required flag", tool.Binary, tool.Hint)
+		t.Errorf("%s hint = %q offers --required, which install does not take", tool.Binary, tool.Hint)
 	}
 	if !strings.Contains(tool.Hint, "manually:") {
 		t.Errorf("%s hint = %q, want a manual download", tool.Binary, tool.Hint)

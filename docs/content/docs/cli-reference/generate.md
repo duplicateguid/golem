@@ -140,7 +140,7 @@ already has `docs/hugo.toml` or `docs/content/` never gains them.
 
 | Subcommand | Default (no flag) | `--update` |
 |---|---|---|
-| `taskfile` | Create `taskfile.yml` if missing, else add only the **missing** required tasks; never touch user-edited task bodies. | **Same as default** + prints a no-op notice (the merge is already non-destructive). |
+| `taskfile` | Create `taskfile.yml` if missing, else add only the **missing** required tasks; never touch user-edited task bodies, and [keep your layout](../../development/generation-internals/#the-taskfile-merge-keeps-your-lines). | **Same as default** + prints a no-op notice (the merge is already non-destructive). |
 | `sonar` | Non-destructive merge: keep every existing line byte-for-byte, append only missing managed keys. | **Same as default** + prints a no-op notice. |
 | `gitignore` | Append only missing required entries; existing lines untouched. | **Same as default** + prints a no-op notice. |
 | `docs` | If `docs/` is missing → scaffold the full Hugo site. If it exists → leave the tree as-is (refuse with a message; pass `--update` to refresh). | Refresh golem-**managed** layouts/partials/archetypes still carrying a Golem render from the latest templates (bug fixes) — [customised ones](#customised-docs-layouts) are skipped — bump the `go` directive in `docs/go.mod` to Golem's target Go (gated on your local Go version), then run `hugo mod get -u && hugo mod tidy` in `docs/` to update dependencies. User content and `hugo.toml` are untouched. |

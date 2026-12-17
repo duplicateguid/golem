@@ -154,13 +154,13 @@ func (m *ciMover) moveVersionJob(job yamlEntry, steps []*yaml.Node) {
 	first := version.Line - 1
 	container := entryOf(job.value, containerKey).key
 	start := container.Line - 1
-	m.file.remove(start, m.file.blockEnd(start, container.Column-1))
+	m.file.removeCode(start, m.file.blockEnd(start, container.Column-1))
 	m.file.insert(start, versionOutputs(indentTo(container))...)
 	indent := m.file.indent(first)
 	at := first
 	if len(steps) == 3 {
 		at = steps[1].Line - 1
-		m.file.remove(at, m.stepEnd(at))
+		m.file.removeCode(at, m.stepEnd(at))
 	}
 	for _, line := range setupGolemStep() {
 		if line != "" {

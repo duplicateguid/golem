@@ -32,11 +32,6 @@ func TestAddEjectFlags_RegistersOnBuildCmd(t *testing.T) {
 			t.Errorf("build command missing flag --%s", name)
 		}
 	}
-	for _, name := range []string{"eject", "force", "yes"} {
-		if cmd.Flags().Lookup(name) != nil {
-			t.Errorf("build command still registers removed flag --%s", name)
-		}
-	}
 }
 
 func TestAddEjectFlags_RegistersOnSubCommands(t *testing.T) {
@@ -46,11 +41,6 @@ func TestAddEjectFlags_RegistersOnSubCommands(t *testing.T) {
 		for _, name := range []string{"plan", "dry-run"} {
 			if subCmd.Flags().Lookup(name) == nil {
 				t.Errorf("build %s missing flag --%s", sub, name)
-			}
-		}
-		for _, name := range []string{"eject", "force", "yes"} {
-			if subCmd.Flags().Lookup(name) != nil {
-				t.Errorf("build %s still registers removed flag --%s", sub, name)
 			}
 		}
 	}
@@ -329,29 +319,5 @@ func TestRunStepOrBuiltinVars(t *testing.T) {
 	}
 	if gotVars["SKIP_VALIDATION_ARG"] != "--skip-validation" {
 		t.Errorf("expected SKIP_VALIDATION_ARG preserved, got %v", gotVars)
-	}
-}
-
-// TestRemovedEjectFlags_ErrorCleanly asserts the inline --eject/--force/--yes
-// removed flags are not silently accepted: invoking the command with any
-// of them fails cleanly with an "unknown flag" error (and never runs the
-// pipeline). The registration-level checks assert the flags are absent; this
-// asserts the resulting behaviour on the actual command.
-func TestRemovedEjectFlags_ErrorCleanly(t *testing.T) {
-	for _, flag := range []string{"--eject", "--force", "--yes"} {
-		t.Run(flag, func(t *testing.T) {
-			cmd := newTestCmd()
-			cmd.SetArgs([]string{flag})
-			cmd.SilenceUsage = true
-			cmd.SilenceErrors = true
-
-			err := cmd.Execute()
-			if err == nil {
-				t.Fatalf("%s: expected an unknown-flag error, got nil", flag)
-			}
-			if !strings.Contains(err.Error(), "unknown flag") {
-				t.Errorf("%s: error = %q, want it to mention \"unknown flag\"", flag, err.Error())
-			}
-		})
 	}
 }

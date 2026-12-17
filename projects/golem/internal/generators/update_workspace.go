@@ -25,7 +25,10 @@
 // that mandatory apply already forced.
 package generators
 
-import "io"
+import (
+	"io"
+	"slices"
+)
 
 // Seams for deterministic orchestration tests. The heavy, render-backed steps
 // are indirected so the flow (CI report-only vs. local apply+review) can be
@@ -116,22 +119,22 @@ func UpdateWorkspace(root, version string, opts UpdateWorkspaceOptions) (UpdateW
 }
 
 // nameMigrationPhase detects and, outside CI, applies the previous-name
-// migration. On error the result holds the files already changed, the override
-// taskfiles that stay and the lines to change by hand.
+// migration. What it says about the moved CI is printed once it is written. On
+// error the result holds the files already changed, what those still lack, the
+// override taskfiles that stay and the lines to change by hand.
 func nameMigrationPhase(root, version string, opts UpdateWorkspaceOptions) (NameMigration, error) {
 	plan, err := updateDetectNameMigrationFn(root, version)
 	if err != nil {
 		return plan, err
 	}
+	if !opts.IsCI {
+		var applied []NameMigrationFile
+		if applied, err = plan.Apply(root); err != nil {
+			plan = plan.partlyApplied(applied)
+		}
+	}
 	warnUnmovedCI(opts.Out, plan.Unmoved, opts.IsCI)
-	if opts.IsCI {
-		return plan, nil
-	}
-	applied, err := plan.Apply(root)
-	if err != nil {
-		return NameMigration{Files: applied, Kept: plan.Kept, Manual: plan.Manual}, err
-	}
-	return plan, nil
+	return plan, err
 }
 
 // reconcileWorkspace brings golem's own managed files up to date.
@@ -142,6 +145,9 @@ func reconcileWorkspace(root, version string, opts UpdateWorkspaceOptions) (Upda
 	}
 	report, err := updateDetectDriftFn(root, version)
 	if err != nil {
+		return UpdateWorkspaceResult{}, err
+	}
+	if report, err = withoutUnwritten(root, version, report); err != nil {
 		return UpdateWorkspaceResult{}, err
 	}
 	res := UpdateWorkspaceResult{
@@ -158,6 +164,32 @@ func reconcileWorkspace(root, version string, opts UpdateWorkspaceOptions) (Upda
 		return res, err
 	}
 	return suggestedPhase(root, version, report, opts, res)
+}
+
+// withoutUnwritten returns report without the missing files this command never
+// creates: mandatory drift is only applied to a file that exists, and only
+// suggested changes are offered. Reporting one, say a workflow the repository
+// does without, would announce a difference in a file that is not there.
+//
+// A missing workflow is left out because the severity manifest classes every
+// change of kind workflow as mandatory. Were workflows suggested instead, one
+// the repository does without would be offered, written and reported.
+func withoutUnwritten(root, version string, report *DriftReport) (*DriftReport, error) {
+	missing := func(fd FileDrift) bool { return fd.State == DriftMissing }
+	if !slices.ContainsFunc(report.Files, missing) {
+		return report, nil
+	}
+	classify, err := updateClassifierFn(root, version)
+	if err != nil {
+		return nil, err
+	}
+	return &DriftReport{Files: slices.DeleteFunc(slices.Clone(report.Files), func(fd FileDrift) bool {
+		if !missing(fd) {
+			return false
+		}
+		suggested, _ := classify(fd)
+		return !suggested
+	})}, nil
 }
 
 // migrateMarkersPhase runs the one-time `golem:generated` marker migration

@@ -102,9 +102,24 @@ type Options struct {
 	// satisfies almost nothing) instead of over-claiming.
 	Scope Scope
 
+	// ReadOnly marks a command that only reports. Its pass is stamped into a
+	// config directory that exists, but never creates one.
+	ReadOnly bool
+
 	// Stderr receives the bypass warning and non-fatal stamp-write warnings.
 	// Defaults to os.Stderr when nil.
 	Stderr io.Writer
+}
+
+// mayStamp reports whether a success may be recorded. A command that only
+// reports, or that uses no tools, is not a reason to create the config
+// directory.
+func (o Options) mayStamp() bool {
+	if !o.ReadOnly && len(o.Scope.Operations) > 0 {
+		return true
+	}
+	_, err := statFn(o.ConfigDir)
+	return err == nil
 }
 
 // Run executes the preflight policy:
@@ -122,7 +137,8 @@ type Options struct {
 //     ([ErrTolerated]) it returns nil, so the command continues, but it also
 //     writes no stamp: something in scope was not verified as satisfied, so
 //     the next invocation re-checks and warns again. Only on full
-//     success does it write a stamp recording exactly opts.Scope.
+//     success does it write a stamp recording exactly opts.Scope, and only
+//     then creating opts.ConfigDir if the command does more than report.
 func Run(opts Options) error {
 	stderr := opts.Stderr
 	if stderr == nil {
@@ -152,8 +168,17 @@ func Run(opts Options) error {
 		}
 	}
 
+	stampSuccess(opts, stderr)
+	return nil
+}
+
+// stampSuccess records a full success. A failure to record it only costs the
+// next invocation a re-check, so it is reported and not returned.
+func stampSuccess(opts Options, stderr io.Writer) {
+	if !opts.mayStamp() {
+		return
+	}
 	if err := WriteStamp(opts.ConfigDir, opts.Scope); err != nil {
 		_, _ = fmt.Fprintf(stderr, "warning: could not write preflight stamp: %v\n", err)
 	}
-	return nil
 }

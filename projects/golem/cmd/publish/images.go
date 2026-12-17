@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/duplicateguid/golem/projects/golem/internal/ejectcli"
 	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
 
 	"github.com/charmbracelet/log"
@@ -89,7 +90,7 @@ Images must be built first (e.g. via "gol build images").`,
 	// `images` already owns a `--dry-run` flag (floating-tag preview), so the
 	// plan flag is registered without ejectcli's `--dry-run` alias; `--plan`
 	// is the pipeline preview here.
-	cmd.Flags().BoolVar(&imagesEjectFlags.Plan, "plan", false,
+	cmd.Flags().BoolVar(&imagesEjectFlags.Plan, ejectcli.FlagPlan, false,
 		"Show whether publish-images runs a built-in default or an overriding task, then exit without executing")
 
 	return cmd

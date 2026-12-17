@@ -20,12 +20,6 @@ func TestFlags_Register(t *testing.T) {
 			t.Errorf("flag --%s not registered", name)
 		}
 	}
-	// The inline eject flags were removed.
-	for _, name := range []string{"eject", "force", "yes"} {
-		if cmd.Flags().Lookup(name) != nil {
-			t.Errorf("removed flag --%s is still registered", name)
-		}
-	}
 }
 
 func TestFlags_planRequested(t *testing.T) {

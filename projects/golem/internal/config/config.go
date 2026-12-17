@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/charmbracelet/log"
@@ -462,11 +463,14 @@ func migrateGeneratedCompletionFile() {
 // having generated it. A failure is not fatal — the path is still correct for
 // this run.
 func persistMigratedCompletionFile(path string) {
-	if err := PrepareSecretConfigWrite(); err != nil {
-		log.Debug("could not prepare config write for completion path", "err", err)
-		return
+	if !configFileExists() {
+		return // nothing records the old path, and migrating creates nothing
 	}
-	if err := viper.WriteConfig(); err != nil {
+	set := func() error {
+		viper.Set(keyCompletionFile, path)
+		return nil
+	}
+	if err := updateConfigFile(set); err != nil {
 		log.Debug("could not persist migrated completion path", "path", path, "err", err)
 	}
 }
@@ -499,6 +503,21 @@ func ensureConfigDir() error {
 	configDir = fallback
 	setCompletionFileDefault()
 	return nil
+}
+
+// configDirAvailable reports why configDir can be neither used as it is nor
+// created by a later write. It creates nothing.
+func configDirAvailable() error {
+	info, err := os.Stat(configDir)
+	switch {
+	case err == nil && info.IsDir():
+		return nil
+	case err == nil:
+		return syscall.ENOTDIR
+	case errors.Is(err, os.ErrNotExist) && dirUsable(configDir):
+		return nil
+	}
+	return err
 }
 
 // makeConfigDir creates dir with the permissions configDirMode asks for.
@@ -553,30 +572,30 @@ func warnIfConfigDirReadOnly() {
 }
 
 // configWriteTarget returns the path a config write would touch and whether
-// that write can actually succeed. Once config.yaml exists, its own mode and
-// ownership decide the outcome — a root-owned 0644 file inside a directory
-// the user owns is writable by the directory probe but not by viper — so the
-// file is probed directly and the directory probe applies only before it
-// exists.
+// that write can succeed. An existing config.yaml is replaced, so it must not be
+// read-only and its directory must take a new file; before it exists, the config
+// directory, or the nearest existing one above it, decides.
 func configWriteTarget() (string, bool) {
 	path := ConfigFilePath()
-	if path == "" {
-		return configDir, isWritableDir(configDir)
+	if path != "" {
+		if _, err := os.Stat(path); err == nil {
+			return path, canReplace(path)
+		}
 	}
-	if _, err := os.Stat(path); err == nil {
-		return path, isWritableFile(path)
+	if _, err := os.Stat(configDir); errors.Is(err, os.ErrNotExist) {
+		return configDir, dirUsable(configDir)
 	}
 	return configDir, isWritableDir(configDir)
 }
 
-// isWritableFile reports whether an existing file can be opened for writing.
-func isWritableFile(path string) bool {
-	f, err := os.OpenFile(path, os.O_WRONLY, 0)
+// canReplace reports whether writeConfigFile can replace the file at path.
+func canReplace(path string) bool {
+	target, err := resolveTarget(path)
 	if err != nil {
 		return false
 	}
-	_ = f.Close()
-	return true
+	_, _, err = targetMode(target)
+	return err == nil && isWritableDir(filepath.Dir(target))
 }
 
 // secretKeyFragments are substrings that mark a config field as sensitive.
@@ -709,77 +728,6 @@ const secretConfigFileMode = 0600
 // matching viper, so a shared config directory stays readable by everyone.
 const defaultConfigFileMode = 0644
 
-// PrepareSecretConfigWrite restricts config.yaml to 0600 *before* a write
-// that will persist a secret. Viper opens the file with O_CREATE|O_TRUNC and
-// mode 0644, which only takes effect when the file does not yet exist, so
-// pre-creating (or tightening) it here means the secret is never briefly
-// world-readable. Secret-less configs are left alone so a shared config directory
-// install stays readable by every user. Callers must treat a failure as fatal
-// to the write.
-func PrepareSecretConfigWrite() error {
-	if !configHasSecrets() {
-		return nil
-	}
-	path := ConfigFilePath()
-	if path == "" {
-		return nil
-	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, secretConfigFileMode)
-	if err == nil {
-		return f.Close()
-	}
-	if !errors.Is(err, os.ErrExist) {
-		return fmt.Errorf("could not create %s with restricted permissions: %w", path, err)
-	}
-	return restrictConfigFile(path)
-}
-
-// seedConfigFile writes the initial config.yaml for a directory that does not
-// have one yet. Viper may already hold values read from a different directory —
-// a config-directory switch carries them over — so the seed can carry cluster
-// passwords, and viper would create the file 0644 and expose them until a
-// chmod caught up.
-//
-// The file is built beside its destination and published with a hard link.
-// That settles three concerns at once: the content and the permissions are
-// complete before the name exists, so no other process can ever observe an
-// empty or world-readable config.yaml; and link — unlike rename — fails when
-// the destination is already there, so a config.yaml that appeared since the
-// failed read, written by another Golem process racing this first run, is
-// reported rather than replaced.
-func seedConfigFile(path string) error {
-	mode := os.FileMode(defaultConfigFileMode)
-	if configHasSecrets() {
-		mode = secretConfigFileMode
-	}
-
-	// The suffix matters: viper picks its output format from the extension.
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".config-*.yaml")
-	if err != nil {
-		return fmt.Errorf("could not stage %s: %w", path, err)
-	}
-	staged := tmp.Name()
-	defer func() { _ = os.Remove(staged) }()
-	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("could not stage %s: %w", path, err)
-	}
-
-	if err := viper.WriteConfigAs(staged); err != nil {
-		return fmt.Errorf("could not write %s: %w", path, err)
-	}
-	// WriteConfigAs rebinds viper to whatever it wrote, which must not outlive
-	// this function — the destination is the file viper reads and writes.
-	viper.SetConfigFile(path)
-
-	if err := os.Chmod(staged, mode); err != nil {
-		return fmt.Errorf("could not set permissions for %s: %w", path, err)
-	}
-	if err := os.Link(staged, path); err != nil {
-		return fmt.Errorf("could not create %s: %w", path, err)
-	}
-	return nil
-}
-
 // SecureConfigFile tightens config.yaml to 0600 when it contains secrets.
 // Permission-free (secret-less) configs are left alone so a shared
 // shared install stays readable by every user.
@@ -857,7 +805,7 @@ func restrictConfigFile(path string) error {
 }
 
 // bindAndReadConfigFile pins viper to the resolved directory's config.yaml and
-// reads it, seeding a default file when there is none yet. The read error is
+// reads it. There may be none: the first write creates it. The read error is
 // returned so the caller can decide how to harden the file.
 //
 // The file is bound explicitly rather than through viper's search path:
@@ -873,10 +821,10 @@ func bindAndReadConfigFile(carried bool) error {
 
 	err := viper.ReadInConfig()
 	if configFileMissing(err) {
-		return seedOrLoadConcurrentConfigFile(configFile, err)
+		return err
 	}
-	// The destination already has a config.yaml, so nothing needed seeding and
-	// the previous directory's state has no claim here — whether the file read
+	// The destination already has a config.yaml, so the previous directory's
+	// state has no claim here — whether the file read
 	// cleanly or not. Carrying on would let those overrides mask this file's
 	// values and let the next repair pass write the masked map back over it.
 	if carried {
@@ -887,7 +835,7 @@ func bindAndReadConfigFile(carried bool) error {
 	}
 	// The file exists but could not be parsed. Its contents are unknown, so
 	// nothing may be written back: the repair passes would populate viper from
-	// defaults and WriteConfig the result straight over it, turning a typo into
+	// defaults and write the result straight over it, turning a typo into
 	// data loss. InitConfig still hardens it to 0600 — an unreadable file is
 	// exactly as likely to hold a plaintext password as a readable one.
 	log.Warn("could not read config file", "path", configFile, "err", err)
@@ -907,35 +855,10 @@ func reloadFromConfigFile(configFile string) error {
 	return viper.ReadInConfig()
 }
 
-// errConfigFileUnusable marks a directory whose config.yaml could neither be
-// read nor created. Later repair passes write the configuration back out, so
-// they must not run against a target that could not be initialised.
-var errConfigFileUnusable = errors.New("config file could not be initialised")
-
-// seedOrLoadConcurrentConfigFile writes the default config.yaml for a
-// directory that has none, and resolves the race the exclusive seed exists to
-// detect.
-//
-// A file that appeared between the failed read and the write belongs to
-// another Golem process, and it wins. The state in hand was assembled on the
-// assumption that the destination was empty — during a directory switch it is
-// the *previous* directory's configuration — so letting a repair pass write it
-// back out would overwrite that process's file and undo the O_EXCL guard.
-// Viper is therefore rebuilt from defaults and the file that is actually there.
-func seedOrLoadConcurrentConfigFile(configFile string, readErr error) error {
-	seedErr := seedConfigFile(configFile)
-	switch {
-	case seedErr == nil:
-		return readErr
-	case !errors.Is(seedErr, os.ErrExist):
-		log.Warn("could not write default config", "path", configFile, "err", seedErr)
-		return fmt.Errorf("%w: %s: %w", errConfigFileUnusable, configFile, seedErr)
-	}
-
-	log.Debug("config file was created by another process while seeding; loading it instead",
-		"path", configFile)
-	return reloadFromConfigFile(configFile)
-}
+// errConfigFileUnusable marks a directory whose config.yaml could not be read.
+// Later repair passes write the configuration back out, so they must not run
+// against it.
+var errConfigFileUnusable = errors.New("config file could not be read")
 
 // registerDefaults installs every built-in setting. It runs before the config
 // file is read, and again whenever viper has to be rebuilt from scratch, so
@@ -960,7 +883,7 @@ func registerDefaults() {
 // shape, or an I/O failure reading it.
 //
 // It is deliberately distinct from viper.ConfigFileNotFoundError. An absent
-// file means "first run", and seeding it with defaults is correct. A file that
+// file means "first run", and writing one with defaults is correct. A file that
 // is present but unreadable means the opposite: there is user data there that
 // Golem failed to understand, and writing over it destroys it.
 type UnreadableConfigError struct {
@@ -989,7 +912,7 @@ func unreadableConfigPath() string {
 
 // configFileExists reports whether the config file is present on disk. It
 // distinguishes the fatal case (a file that exists but cannot be parsed)
-// from the tolerated one (an absent file whose defaults could not be seeded).
+// from the tolerated one (a file that cannot even be looked at).
 // os.Stat needs only directory-traversal permission, so it still succeeds for
 // a mode-0000 file, which is exactly a "present but unreadable" config.
 func configFileExists() bool {
@@ -997,15 +920,17 @@ func configFileExists() bool {
 	return err == nil
 }
 
-// InitConfig ensures the config directory and config.yaml exist and loads
-// the file via viper. It is designed to be called before every command.
+// InitConfig loads config.yaml from the config directory via viper. It is
+// designed to be called before every command, and creates nothing: the
+// directory and the file are made by the first write, so a command that only
+// reports creates neither.
 //
 // It returns a non-nil error only when the config file exists but cannot be
 // read. That case is fatal by design: the caller must abort, because the only
 // alternative — continuing with an empty in-memory config — is what let a
 // single typo destroy a hand-maintained config file. All other
-// problems (an unavailable config directory, a failed write of the defaults)
-// are logged and tolerated, since they cost the user nothing.
+// problems (an unavailable config directory) are logged and tolerated, since
+// they cost the user nothing.
 func InitConfig() error {
 	if configDir == "" {
 		configDir = effectiveDefaultConfigDir()
@@ -1021,7 +946,7 @@ func InitConfig() error {
 		return nil
 	}
 
-	if err := ensureConfigDir(); err != nil {
+	if err := configDirAvailable(); err != nil {
 		log.Warn("config directory could not be created — configuration will not be saved",
 			"path", configDir, "err", err)
 		return nil
@@ -1043,15 +968,14 @@ func InitConfig() error {
 	}
 
 	// Everything below writes the configuration back out, so none of it may run
-	// against a file that could neither be read nor created.
+	// against a file that could not be read.
 	if errors.Is(readErr, errConfigFileUnusable) {
 		// A file that is present but could not be parsed is fatal:
 		// continuing would populate viper from defaults and write that straight
 		// over the user's data. Report it so the caller aborts before any
-		// command runs, and leave the file untouched. An *absent* file whose
-		// defaults simply could not be seeded (e.g. a read-only config dir) is
-		// not fatal — nothing is at risk — so fall through to a warning and run
-		// with in-memory defaults, preserving the non-root/CI behaviour.
+		// command runs, and leave the file untouched. A file that cannot even be
+		// looked at is not fatal — nothing is at risk — so warn and run with
+		// in-memory defaults, preserving the non-root/CI behaviour.
 		if configFileExists() {
 			return &UnreadableConfigError{Path: unreadableConfigPath(), Err: readErr}
 		}
@@ -1173,8 +1097,13 @@ func LastUpdateCheck() time.Time {
 // SetLastUpdateCheck persists the given time as the last-update-check
 // timestamp in the config file.
 func SetLastUpdateCheck(t time.Time) {
-	viper.Set(keyLastUpdateCheck, t.Format(time.RFC3339))
-	if err := viper.WriteConfig(); err != nil {
+	stamp := t.Format(time.RFC3339)
+	set := func() error {
+		viper.Set(keyLastUpdateCheck, stamp)
+		return nil
+	}
+	_ = set() // this run knows the time even when the save fails
+	if err := updateConfigFile(set); err != nil {
 		log.Debug("could not persist last-update-check", "err", err)
 	}
 }
@@ -1318,50 +1247,43 @@ func GetDockerRemote(name string) (*DockerRemoteConfig, error) {
 
 // AddHelmRemote adds or updates a named helm remote in the config.
 func AddHelmRemote(name string, cfg HelmRemoteConfig) error {
-	key := fmt.Sprintf(fmtHelmRemoteKey, name)
-	viper.Set(key, map[string]interface{}{"url": cfg.URL})
-	if err := viper.WriteConfig(); err != nil {
-		return fmt.Errorf(errSaveConfig, err)
-	}
-	return nil
+	return setRemoteURL(fmt.Sprintf(fmtHelmRemoteKey, name), cfg.URL)
 }
 
 // AddDockerRemote adds or updates a named docker remote in the config.
 func AddDockerRemote(name string, cfg DockerRemoteConfig) error {
-	key := fmt.Sprintf(fmtDockerRemoteKey, name)
-	viper.Set(key, map[string]interface{}{"url": cfg.URL})
-	if err := viper.WriteConfig(); err != nil {
-		return fmt.Errorf(errSaveConfig, err)
-	}
-	return nil
+	return setRemoteURL(fmt.Sprintf(fmtDockerRemoteKey, name), cfg.URL)
+}
+
+// setRemoteURL saves the remote under key.
+func setRemoteURL(key, url string) error {
+	return updateConfigFile(func() error {
+		viper.Set(key, map[string]interface{}{"url": url})
+		return nil
+	})
 }
 
 // RemoveHelmRemote removes a named helm remote from the config.
 func RemoveHelmRemote(name string) error {
-	m := viper.GetStringMap(keyRemotesHelm)
-	if _, ok := m[name]; !ok {
-		return fmt.Errorf("helm remote %q not found", name)
-	}
-	delete(m, name)
-	viper.Set(keyRemotesHelm, m)
-	if err := viper.WriteConfig(); err != nil {
-		return fmt.Errorf(errSaveConfig, err)
-	}
-	return nil
+	return removeRemote(keyRemotesHelm, remoteTypeHelm, name)
 }
 
 // RemoveDockerRemote removes a named docker remote from the config.
 func RemoveDockerRemote(name string) error {
-	m := viper.GetStringMap(keyRemotesDocker)
-	if _, ok := m[name]; !ok {
-		return fmt.Errorf("docker remote %q not found", name)
-	}
-	delete(m, name)
-	viper.Set(keyRemotesDocker, m)
-	if err := viper.WriteConfig(); err != nil {
-		return fmt.Errorf(errSaveConfig, err)
-	}
-	return nil
+	return removeRemote(keyRemotesDocker, remoteTypeDocker, name)
+}
+
+// removeRemote removes name from the remotes held under mapKey.
+func removeRemote(mapKey, remoteType, name string) error {
+	return updateConfigFile(func() error {
+		remotes := viper.GetStringMap(mapKey)
+		if _, ok := remotes[name]; !ok {
+			return fmt.Errorf("%s remote %q not found", remoteType, name)
+		}
+		delete(remotes, name)
+		viper.Set(mapKey, remotes)
+		return nil
+	})
 }
 
 // ValidateConfig checks the loaded configuration against the expected schema

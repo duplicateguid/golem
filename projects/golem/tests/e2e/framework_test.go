@@ -68,6 +68,7 @@ var (
 //     zero-image case that fails, because then every test skips and the suite
 //     would otherwise print "ok" having asserted nothing.
 func TestMain(m *testing.M) {
+	harness.DisableToolTelemetry()
 	golemBin = harness.MustResolveGolemBin("e2e")
 
 	pythonImage = envOrDefault("GOLEM_PYTHON_E2E_IMAGE", defaultImage(builder.DefaultPythonBuildImage))

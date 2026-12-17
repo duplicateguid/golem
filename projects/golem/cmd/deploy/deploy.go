@@ -186,7 +186,6 @@ Namespace:
 	cmd.Flags().StringVar(&helmTimeout, "timeout", "", "Helm install/test timeout (e.g. 10m, 30m). Overrides timeout in generated taskfile.")
 	cmd.Flags().BoolVar(&showTimeline, "timeline", false, "Show pipeline timeline view during deploy")
 	addNamespaceFlags(cmd)
-	cmd.SetFlagErrorFunc(removedFlagError)
 	addEjectFlags(cmd)
 
 	cmd.AddCommand(newImagesCmd())

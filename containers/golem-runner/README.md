@@ -38,7 +38,8 @@ The image exports `XDG_CONFIG_HOME=/opt/config`, so with no `--config` or
 - `/opt/config` is baked empty, root-owned `0755`.
 - `/opt/config/golem` is **not** baked: its `config.yaml` can hold cluster
   credentials, so it must never be world-writable. The image's default user is
-  root, so the first root `gol` run creates it, root-owned `0700`.
+  root, so the first root `gol` command that writes there creates it,
+  root-owned `0700`.
 - A non-root user cannot create it, so Golem falls back to `~/.config/golem`
   and warns. Pass `--config` or `GOLEM_CONFIG_DIR` to choose a directory.
 

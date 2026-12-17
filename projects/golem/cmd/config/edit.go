@@ -13,10 +13,11 @@ import (
 
 // Package-level function variables for testability.
 var (
-	configFilePathFn  = iconfig.ConfigFilePath
-	lookupEditorFn    = resolveEditor
-	runEditorFn       = runEditor
-	reloadAndSecureFn = iconfig.ReloadAndSecureConfigFile
+	configFilePathFn   = iconfig.ConfigFilePath
+	lookupEditorFn     = resolveEditor
+	runEditorFn        = runEditor
+	reloadAndSecureFn  = iconfig.ReloadAndSecureConfigFile
+	ensureConfigFileFn = iconfig.EnsureConfigFile
 )
 
 // newEditCmd creates the "config edit" sub-command.
@@ -27,7 +28,8 @@ func newEditCmd() *cobra.Command {
 		Long: `Open the Golem config.yaml file in your preferred editor.
 
 The editor is determined by the $EDITOR environment variable. If $EDITOR
-is not set, the command falls back to vi (or notepad on Windows).
+is not set, the command falls back to vi (or notepad on Windows). A missing
+file is created with the default settings first.
 
 Examples:
   # Edit using $EDITOR (or vi/notepad as fallback)
@@ -41,13 +43,9 @@ Examples:
 		// printing the help text would bury the actual message.
 		SilenceUsage: true,
 		RunE: func(_ *cobra.Command, _ []string) error {
-			cfgPath := configFilePathFn()
-			if cfgPath == "" {
-				return errors.New("could not determine config file path")
-			}
-
-			if _, err := os.Stat(cfgPath); os.IsNotExist(err) {
-				return fmt.Errorf("config file not found: %s (run a golem command first to generate the default config)", cfgPath)
+			cfgPath, err := editableConfigPath()
+			if err != nil {
+				return err
 			}
 
 			editor := lookupEditorFn()
@@ -83,6 +81,23 @@ Examples:
 			return errors.Join(editorErr, secureErr)
 		},
 	}
+}
+
+// editableConfigPath returns the config file to open, writing the default one
+// when there is none yet.
+func editableConfigPath() (string, error) {
+	path := configFilePathFn()
+	if path == "" {
+		return "", errors.New("could not determine config file path")
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		return path, nil
+	}
+	if err := ensureConfigFileFn(); err != nil {
+		return "", fmt.Errorf("could not create the config file %s: %w", path, err)
+	}
+	// Writing can move to the fallback directory, so ask again.
+	return configFilePathFn(), nil
 }
 
 // resolveEditor returns the user's preferred editor from the $EDITOR

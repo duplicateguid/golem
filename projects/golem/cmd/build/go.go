@@ -213,10 +213,6 @@ Using local images with --build-image:
 	cmd.Flags().StringVar(&flags.coveragePrefix, "coverage-path-prefix", "", "Rewrite coverage.out paths from Go module name to this prefix")
 	cmd.Flags().StringVar(&flags.projectType, "type", "", "Project type: executable or library (auto-detected if not specified)")
 	cmd.Flags().BoolVar(&flags.local, "local", false, "Use the host Go toolchain instead of the default container build")
-	// Keep --container as a hidden, deprecated alias for backward compatibility.
-	cmd.Flags().Bool("container", false, "Deprecated: container builds are now the default; use --local to opt out")
-	_ = cmd.Flags().MarkHidden("container")
-	_ = cmd.Flags().MarkDeprecated("container", "container builds are now the default; use --local to opt out")
 	cmd.Flags().StringVar(&flags.pullPolicy, "pull-policy", builder.DefaultPullPolicy, "Docker pull policy for the build image (always, missing, never)")
 	cmd.Flags().StringVar(&flags.pullPolicy, "pull", builder.DefaultPullPolicy, "Alias for --pull-policy")
 	cmd.Flags().StringVar(&flags.goCacheDir, "go-cache-dir", "",

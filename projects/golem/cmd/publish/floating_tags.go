@@ -7,6 +7,7 @@ import (
 
 	"github.com/duplicateguid/golem/projects/golem/internal/builder"
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
+	"github.com/duplicateguid/golem/projects/golem/internal/ejectcli"
 	"github.com/duplicateguid/golem/projects/golem/internal/floatingtags"
 	"github.com/duplicateguid/golem/projects/golem/internal/registry"
 	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
@@ -54,7 +55,7 @@ func addFloatingTagFlags(cmd *cobra.Command) {
 		"Regular expression matching floating tags (overrides floating-tags.tag-pattern config)")
 	cmd.Flags().StringVar(&floatingTargetTag, "target-tag", "",
 		"Immutable source tag to re-point floating tags at (defaults to the resolved version, i.e. `mintaka repo-version`)")
-	cmd.Flags().BoolVar(&floatingDryRun, "dry-run", false,
+	cmd.Flags().BoolVar(&floatingDryRun, ejectcli.FlagDryRun, false,
 		"Print the planned delete+re-PUT operations without mutating the registry")
 	cmd.Flags().BoolVar(&floatingFailFast, "fail-fast", false,
 		"Abort on the first refresh failure instead of continuing and collecting all results")

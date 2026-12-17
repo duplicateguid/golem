@@ -1,0 +1,19 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: smoke-parent
+  labels:
+    {{- include "smoke-lib.labels" . | nindent 4 }}
+spec:
+  revisionHistoryLimit: 1
+  selector:
+    matchLabels:
+      chart/name: {{ .Chart.Name }}
+  template:
+    metadata:
+      labels:
+        {{- include "smoke-lib.labels" . | nindent 8 }}
+    spec:
+      containers:
+        - name: smoke
+          image: registry.example.com/smoke:1.0.0

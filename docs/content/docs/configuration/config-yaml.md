@@ -12,8 +12,8 @@ weight = 320
 The Golem CLI stores its settings in a YAML configuration file. On Linux that is
 `$XDG_CONFIG_HOME/golem/config.yaml` (normally `~/.config/golem/config.yaml`);
 on macOS and Windows it is `~/.golem/config.yaml`. The full precedence is
-described under [File Location](#file-location). This file is auto-created with
-default values on first run.
+described under [File Location](#file-location). Until a command writes it,
+there is no file and Golem runs on the default values.
 
 ## File Location
 
@@ -40,7 +40,13 @@ GOLEM_CONFIG_DIR=/path/to/dir gol cluster show   # environment variable
 
 An explicitly chosen directory is always used verbatim and is never redirected.
 
-Golem creates the config directory on first use. If the default directory
+Golem creates the config directory only when a command has something to write
+there. Commands that only report (`--help`, `help`, `version`, `completion`,
+shell tab completion, `preflight`, `ci detect`, `config remote list` and `show`,
+`deploy profiles`, `plugin list` and `info`, a command group run without a
+subcommand, and any `--plan` or `--dry-run` preview) create neither the config
+directory nor `config.yaml`, and run no auto-update check. A successful preflight
+writes its `preflight-ok` stamp only into a directory that already exists. If the default directory
 cannot be created, or exists but cannot be read (for example an unwritable
 `XDG_CONFIG_HOME`, or a root-owned `0700` directory seen by another user), Golem falls
 back to `~/.config/golem`; if that fails too it warns that configuration will
@@ -217,7 +223,20 @@ $ echo $?
 
 Your file is left exactly as it was. Fix the reported line, or move the file aside to start again from defaults.
 
-This applies to every command, including `gol version` and `gol plugin list`: the config is loaded during startup, before any command runs. An **absent** file is the only case that is seeded with defaults, because it is the only one where there is nothing to lose.
+This applies to every command, including `gol version` and `gol plugin list`: the config is loaded during startup, before any command runs. An **absent** file is not an error: Golem runs on the defaults, and the first command that writes the config creates it.
+
+## Concurrent Writes
+
+Golem and the `cluster` plugin take an exclusive lock on `config.yaml.lock`,
+beside the file, while they change it, so neither loses what the other saved.
+The lock file is left in place. When the lock cannot be taken within 30
+seconds, nothing is written. A change the command was asked to make (`config
+remote add` or `remove`, `config edit`) then fails the command; the update-check
+timestamp and a moved completion-file path are just not recorded, which is logged
+at debug level (`-v`). The file is replaced atomically, keeps its
+mode (and is restricted to `0600` when it holds a secret), and a symlinked
+`config.yaml` stays a symlink. Replacing the file needs write permission on its
+directory as well as on the file, and a read-only file is not overwritten.
 
 ## Editing the Config File
 
@@ -227,7 +246,7 @@ You can open the config file in your preferred editor with:
 gol config edit
 ```
 
-The editor is chosen from the `$EDITOR` environment variable. If `$EDITOR` is not set, Golem defaults to `vi` (or `notepad` on Windows).
+A missing file is created with the default values first. The editor is chosen from the `$EDITOR` environment variable. If `$EDITOR` is not set, Golem defaults to `vi` (or `notepad` on Windows).
 
 ```bash
 # Use a specific editor for one invocation

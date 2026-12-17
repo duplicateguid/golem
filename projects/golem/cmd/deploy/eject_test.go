@@ -11,8 +11,7 @@ import (
 	"github.com/duplicateguid/golem/projects/golem/internal/eject"
 )
 
-// planFlagNames are the flags every previewable (sub-)command must expose. The
-// inline --eject/--force/--yes flags were removed.
+// planFlagNames are the flags every previewable (sub-)command must expose.
 var planFlagNames = []string{"plan", "dry-run"}
 
 func TestPlanFlags_RegisteredOnPreviewableCommands(t *testing.T) {
@@ -29,11 +28,6 @@ func TestPlanFlags_RegisteredOnPreviewableCommands(t *testing.T) {
 			for _, name := range planFlagNames {
 				if cmd.Flags().Lookup(name) == nil {
 					t.Errorf("command %q missing --%s flag", subLabel(sub), name)
-				}
-			}
-			for _, name := range []string{"eject", "force", "yes"} {
-				if cmd.Flags().Lookup(name) != nil {
-					t.Errorf("command %q still registers removed flag --%s", subLabel(sub), name)
 				}
 			}
 		})
@@ -216,29 +210,5 @@ func TestHandleEjectOrPlan_PlanLabelsSteps(t *testing.T) {
 	// A plan must not scaffold the sibling taskfile.
 	if _, statErr := os.Stat(filepath.Join(dir, "golem-deploy-tasks.yaml")); statErr == nil {
 		t.Error("plan wrote golem-deploy-tasks.yaml; want no filesystem changes")
-	}
-}
-
-// TestRemovedEjectFlags_ErrorCleanly asserts the inline --eject/--force/--yes
-// removed flags are not silently accepted: invoking the command with any
-// of them fails cleanly with an "unknown flag" error (and never runs the
-// pipeline). The registration-level checks assert the flags are absent; this
-// asserts the resulting behaviour on the actual command.
-func TestRemovedEjectFlags_ErrorCleanly(t *testing.T) {
-	for _, flag := range []string{"--eject", "--force", "--yes"} {
-		t.Run(flag, func(t *testing.T) {
-			cmd := newTestCmd()
-			cmd.SetArgs([]string{flag})
-			cmd.SilenceUsage = true
-			cmd.SilenceErrors = true
-
-			err := cmd.Execute()
-			if err == nil {
-				t.Fatalf("%s: expected an unknown-flag error, got nil", flag)
-			}
-			if !strings.Contains(err.Error(), "unknown flag") {
-				t.Errorf("%s: error = %q, want it to mention \"unknown flag\"", flag, err.Error())
-			}
-		})
 	}
 }

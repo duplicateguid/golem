@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/duplicateguid/golem/projects/golem/internal/config"
 	"github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq"
 )
 
@@ -71,8 +72,9 @@ var timeNowFn = time.Now
 // statFn stats a path, for the report's PATH scan.
 var statFn = os.Stat
 
-// mkdirAllFn creates the config dir when writing the stamp.
-var mkdirAllFn = os.MkdirAll
+// mkdirFn creates the config dir when writing the stamp, with the permissions
+// the config package gives it.
+var mkdirFn = config.MakeDir
 
 // writeFileFn writes the stamp file.
 var writeFileFn = os.WriteFile
@@ -198,7 +200,7 @@ func (d stampDoc) covers(want []toolreq.Operation) bool {
 // claim a single verification that never happened, and its timestamp could then
 // only be wrong about one half of it.
 func WriteStamp(configDir string, scope Scope) error {
-	if err := mkdirAllFn(configDir, 0o755); err != nil {
+	if err := mkdirFn(configDir); err != nil {
 		return fmt.Errorf("create config dir %q: %w", configDir, err)
 	}
 

@@ -20,12 +20,8 @@ import (
 )
 
 type installFlags struct {
-	all, required, recommended, yes bool
+	yes bool
 }
-
-// noRecommendedTools is printed when the removed --recommended flag is the
-// only selection: the recommended tier no longer exists.
-const noRecommendedTools = "there are no recommended tools any more; name the tools to install, or run `gol tools install` for every installable tool"
 
 func newInstallCmd(a *app) *cobra.Command {
 	var f installFlags
@@ -58,14 +54,7 @@ asks.`,
 			return a.runInstall(cmd.Context(), f, args)
 		},
 	}
-	fl := c.Flags()
-	fl.BoolVar(&f.all, "all", false, "")
-	fl.BoolVar(&f.required, "required", false, "")
-	fl.BoolVar(&f.recommended, "recommended", false, "")
-	_ = fl.MarkDeprecated("all", "it installs every installable tool; run `gol tools install` instead")
-	_ = fl.MarkDeprecated("required", "it installs every installable tool; run `gol tools install` instead")
-	_ = fl.MarkDeprecated("recommended", "there are no recommended tools any more")
-	fl.BoolVarP(&f.yes, "yes", "y", false, "Do not ask for confirmation")
+	c.Flags().BoolVarP(&f.yes, "yes", "y", false, "Do not ask for confirmation")
 	return c
 }
 
@@ -78,14 +67,11 @@ func (a *app) runInstall(ctx context.Context, f installFlags, names []string) er
 	for _, name := range checkOnly {
 		a.println(a.stderr, a.styles().Warn("! ")+name+" is only checked, never installed: "+manifest.ExternalInstallHint)
 	}
-	plan, err := resolveInstallPlan(m, f, names, len(checkOnly) > 0)
+	plan, err := resolveInstallPlan(m, names, len(checkOnly) > 0)
 	if err != nil {
 		return err
 	}
 	if len(plan.Packages) == 0 {
-		if len(checkOnly) == 0 {
-			a.println(a.stderr, noRecommendedTools)
-		}
 		return nil
 	}
 	if a.interactive() && !f.yes {
@@ -110,9 +96,9 @@ func (a *app) runInstall(ctx context.Context, f installFlags, names []string) er
 	return err
 }
 
-// splitCheckOnly separates the check-only tools (docker) from names: released
-// core hints name docker beside installable tools, and that must install the
-// rest rather than abort.
+// splitCheckOnly separates the check-only tools (docker) from names: core's
+// install hint can name docker beside installable tools, and that must install
+// the rest rather than abort.
 func splitCheckOnly(m manifest.Manifest, names []string) (rest, checkOnly []string) {
 	for _, n := range names {
 		if m.CheckOnly(n) {
@@ -124,23 +110,14 @@ func splitCheckOnly(m manifest.Manifest, names []string) (rest, checkOnly []stri
 	return rest, checkOnly
 }
 
-// resolveInstallPlan validates the named tools, so a typo is an error even
-// when a deprecated flag widens the install, then applies the flags. --all and
-// --required used to select whole tiers; released core hints still print
-// `gol tools install <tool> --required`, so both keep installing every
-// installable tool, of either tier.
-// An empty plan means nothing installable was selected: --recommended or only
-// check-only tools were named, so "no tool named means everything" does not
-// apply.
-func resolveInstallPlan(m manifest.Manifest, f installFlags, names []string, namedCheckOnly bool) (install.Plan, error) {
-	if len(names) == 0 && (f.recommended || namedCheckOnly) && !f.all && !f.required {
+// resolveInstallPlan selects the named tools, or every installable tool when
+// none is named. The plan is empty when only check-only tools were named, so "no
+// tool named means everything" does not apply.
+func resolveInstallPlan(m manifest.Manifest, names []string, namedCheckOnly bool) (install.Plan, error) {
+	if len(names) == 0 && namedCheckOnly {
 		return install.Plan{}, nil
 	}
-	plan, err := install.ResolvePlan(m, install.Selection{Names: names})
-	if err != nil || !(f.all || f.required) {
-		return plan, err
-	}
-	return install.ResolvePlan(m, install.Selection{})
+	return install.ResolvePlan(m, install.Selection{Names: names})
 }
 
 func (a *app) confirm(ctx context.Context, question string) (bool, error) {

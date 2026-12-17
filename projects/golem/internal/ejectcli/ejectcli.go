@@ -9,9 +9,8 @@
 // single, presence-based source of truth for the question "which task runs for
 // this step: the ejected override or the built-in default?".
 //
-// The inline `--eject`/`--force` flags were removed (a breaking change, with no
-// back-compat): ejecting is now performed by the dedicated `gol eject`
-// subcommands, which materialize the named task the resolver then detects.
+// Ejecting is performed by the dedicated `gol eject` subcommands, which
+// materialize the named task the resolver then detects.
 //
 // It is command-agnostic: the per-command packages (cmd/build, cmd/validate,
 // cmd/deploy, cmd/publish) supply the command name, repo root and step scope.
@@ -29,6 +28,12 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// The preview flags' names. A command run with either only reports.
+const (
+	FlagPlan   = "plan"
+	FlagDryRun = "dry-run"
+)
+
 // Flags holds the plan-preview cobra flag values for a single command.
 type Flags struct {
 	Plan   bool
@@ -38,9 +43,9 @@ type Flags struct {
 // Register adds the plan flags to cmd. `--dry-run` is an alias for `--plan`.
 func (f *Flags) Register(cmd *cobra.Command) {
 	fl := cmd.Flags()
-	fl.BoolVar(&f.Plan, "plan", false,
+	fl.BoolVar(&f.Plan, FlagPlan, false,
 		"Show whether each pipeline step runs a built-in default or an overriding task, then exit without executing")
-	fl.BoolVar(&f.DryRun, "dry-run", false, "Alias for --plan")
+	fl.BoolVar(&f.DryRun, FlagDryRun, false, "Alias for --"+FlagPlan)
 }
 
 // planRequested reports whether --plan or its --dry-run alias was set.

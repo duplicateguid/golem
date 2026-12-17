@@ -42,7 +42,7 @@ type budgetCounters struct {
 	stats     int // statFn — must stay 0: freshness is decided by content now
 	lookPaths int // every PATH-resolution seam — must stay 0
 	subproc   int // every subprocess seam — must stay 0
-	fsWrites  int // mkdirAllFn / writeFileFn — must stay 0: a hit re-stamps nothing
+	fsWrites  int // mkdirFn / writeFileFn — must stay 0: a hit re-stamps nothing
 	checkRan  int // the composed check — must stay 0 on a cache hit
 }
 
@@ -70,7 +70,7 @@ func installBudgetCounters(t *testing.T, c *budgetCounters) {
 	})
 	swapVar(t, &pluginDiscoverFn, func(string) ([]*plugin.DiscoveredPlugin, error) { c.subproc++; return nil, nil })
 
-	swapVar(t, &mkdirAllFn, func(string, os.FileMode) error { c.fsWrites++; return nil })
+	swapVar(t, &mkdirFn, func(string) error { c.fsWrites++; return nil })
 	swapVar(t, &writeFileFn, func(string, []byte, os.FileMode) error { c.fsWrites++; return nil })
 }
 

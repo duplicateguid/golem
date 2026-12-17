@@ -167,7 +167,7 @@ func regenerateCompletion() {
 		return
 	}
 
-	if err := os.MkdirAll(filepath.Dir(dest), 0755); err != nil {
+	if err := config.MakeDir(filepath.Dir(dest)); err != nil {
 		log.Debug("could not create completion directory", "err", err)
 		return
 	}

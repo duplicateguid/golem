@@ -76,10 +76,16 @@ const (
 )
 
 // IsolateForTests points HOME, XDG_CONFIG_HOME and XDG_DATA_HOME at a fresh
-// temp directory and unsets GOLEM_CONFIG_DIR, so a test binary, and any golem
-// child process it starts, cannot resolve the real configuration. Call it from TestMain before m.Run;
-// the returned function restores the previous values and removes the
-// directory.
+// temp directory and unsets GOLEM_CONFIG_DIR, so that default config
+// resolution, in the test binary and in any child process that inherits its
+// environment, lands in that directory. Call it from TestMain before m.Run; the
+// returned function restores the previous values and removes the directory.
+//
+// It is not a sandbox. A directory named later through --config, SetConfigDir
+// or GOLEM_CONFIG_DIR is used (guardTestDir catches only the last, and only in
+// a test binary, never in a golem child), a child given its own environment
+// resolves from that, and USERPROFILE, the home directory on Windows, is left
+// alone.
 func IsolateForTests() (restore func(), err error) {
 	root, err := os.MkdirTemp("", "golem-test-home-")
 	if err != nil {

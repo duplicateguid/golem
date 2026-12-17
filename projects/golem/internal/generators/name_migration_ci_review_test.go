@@ -76,6 +76,15 @@ func TestMoveCILeavesBlockScalarRefs(t *testing.T) {
 	assertLeft(t, step, "golem can edit")
 }
 
+// A workflow whose old references are all block scalars still says why it stays.
+func TestMoveCIExplainsAWorkflowOfOnlyBlockScalarRefs(t *testing.T) {
+	job := "# {old}:keep\njobs:\n  b:\n    uses: >-\n      " + oldWorkflows + docsRef + "\n"
+	assertLeft(t, job, "job b: its `uses:` is not written on one line")
+
+	step := steps("      - uses: >-\n          " + oldActions + "setup-{old}@v1\n")
+	assertLeft(t, step, "golem can edit")
+}
+
 func TestMoveCILeavesAliases(t *testing.T) {
 	const reason = "uses a YAML anchor or alias; move by hand"
 	anchor := "# {old}:keep\nx-perms: &perms\n  contents: read\n"

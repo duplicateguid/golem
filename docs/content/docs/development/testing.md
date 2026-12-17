@@ -69,14 +69,22 @@ coverage artifact and manifest-pinned Task setup.
 | Flag | When | Why |
 |------|------|-----|
 | `--pids-limit=-1` | Always | Podman's default limit of 2048 is too low for `go test -race` (`newosproc errno 11`) |
-| `--userns=keep-id` | `docker --version` reports Podman | Rootless Podman otherwise maps your files to container uid 0 (git "dubious ownership", unwritable `/app`) |
+| `--userns=keep-id` | `docker --version` does not start with `Docker version` and `docker info` reports a rootless host | Rootless Podman otherwise maps your files to container uid 0 (git "dubious ownership", unwritable `/app`) |
 | Read-only mount of the git common directory, at its host path | The checkout is a git worktree | A worktree's `.git` file points into the main checkout |
 
-With Podman, `--userns=keep-id` assumes a rootless setup.
+The engine check is the one `gol build` uses: Podman installed as a `docker`
+symlink prints `docker version X` (lower case, after its argv[0]), so only
+Docker's own `Docker version` counts as Docker. The flags come from
+`.github/scripts/container-run-args.sh`.
 
-The task also creates the nested mount points (`projects/golem/.bin/golem`
+The task also creates the nested mount points (`projects/golem/.bin/gol`
 and `projects/golem/.repo`) before starting the container, so the runtime does
-not leave behind files that the tests, or you, cannot read.
+not leave behind files that the tests, or you, cannot read. It removes the ones
+it created when it exits, pass or fail, leaving anything that existed before
+or that gained content: an untracked file under `projects/golem` makes the next
+`task bootstrap` refuse to build from source. See
+`.github/scripts/integration-mount-points.sh`.
+A `projects/golem/.bin/gol` left by an earlier `integration:run` must be removed once by hand.
 
 The integration container needs real Task for the profile tests.
 On non-Linux hosts, set `GOLEM_TASK_BIN` to the absolute path of a static Linux
@@ -476,9 +484,11 @@ configuration. Release binaries are unaffected.
 
 - A package whose tests resolve the config directory runs them isolated:
   `func TestMain(m *testing.M) { os.Exit(config.RunIsolated(m)) }`. It points
-  `HOME`, `XDG_CONFIG_HOME` and `XDG_DATA_HOME` at a fresh temp directory,
-  unsets `GOLEM_CONFIG_DIR` and redirects `/etc/golem`, for the whole binary
-  and any `gol` child process it starts.
+  `HOME`, `XDG_CONFIG_HOME` and `XDG_DATA_HOME` at a fresh temp directory and
+  unsets `GOLEM_CONFIG_DIR`, for the whole binary and any `gol` child process
+  that inherits its environment. This moves default resolution only: a
+  directory passed with `--config` is used as given, and a `gol` child never
+  panics.
 - A test that starts `gol` itself sets `XDG_CONFIG_HOME` (or
   `GOLEM_CONFIG_DIR`) as well as `HOME`; `HOME` alone leaves the config
   directory at the real `$XDG_CONFIG_HOME/golem`.
@@ -547,6 +557,7 @@ These are set automatically by the task runner, but are useful to know for debug
 | `GOCOVERDIR` | Directory for binary coverage data output |
 | `NO_COLOR=1` | Disables colored output for stable test assertions |
 | `HOME` / `GOLEM_CONFIG_DIR` | `HOME` points at the fixture temp dir and `GOLEM_CONFIG_DIR` at its `.golem/` subdirectory, overriding platform defaults so config reads and writes stay isolated (never `/etc`) |
+| `GH_TELEMETRY=0` | Set by each suite's `TestMain` (`harness.DisableToolTelemetry`). With telemetry on, the `gh` that `gol` runs writes `.local/state/gh/device-id` under the fixture `HOME`, and under load that write can land after the test's temp-dir cleanup, leaving a `/tmp/Test*` directory behind |
 
 ## Coverage Tracker
 

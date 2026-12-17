@@ -1,0 +1,4 @@
+apiVersion: v2
+name: bad-rendered
+description: Known-bad fixture, a Deployment that trips an ERROR rule on the rendered output only
+version: 1.0.0

@@ -197,6 +197,23 @@ func (m *NameMigration) add(file NameMigrationFile, changed bool, manual []NameM
 	}
 }
 
+// partlyApplied returns what is true of a migration that stopped after changing
+// applied: nothing is claimed of a workflow it did not reach, while one that
+// could not be moved still calls what it called.
+func (m NameMigration) partlyApplied(applied []NameMigrationFile) NameMigration {
+	unwritten := func(path string) bool {
+		return !slices.ContainsFunc(applied, func(f NameMigrationFile) bool { return f.Path == path })
+	}
+	m.Files = applied
+	m.Incomplete = slices.DeleteFunc(slices.Clone(m.Incomplete), func(w NameMigrationIncomplete) bool {
+		return unwritten(w.Path)
+	})
+	m.Unmoved = slices.DeleteFunc(slices.Clone(m.Unmoved), func(w NameMigrationUnmoved) bool {
+		return w.Moved && unwritten(w.Path)
+	})
+	return m
+}
+
 // DetectNameMigration reports what migrating the repository at root from the
 // previous name would change, without writing anything. version is the running
 // CLI version, which the rewritten section markers carry.

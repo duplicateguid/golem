@@ -358,8 +358,8 @@ check_offline_and_golem() {
 
   # `gol --version` is handled before any command runs, so it triggers no
   # preflight/network; it just proves the CLI is present and runnable. It still
-  # resolves and seeds a config dir, so it runs isolated: otherwise the build
-  # would bake the build user's ~/.config/golem/config.yaml into the image.
+  # resolves and reads a config dir, so it runs isolated: the build user's
+  # configuration must not decide the result.
   if command -v gol >/dev/null 2>&1 && golem_isolated --version >/dev/null 2>&1; then
     ok "golem runnable ($(golem_isolated --version 2>/dev/null | head -n1))"
   else
@@ -415,10 +415,14 @@ dir_writable() {
 }
 
 # run_default_golem runs golem with no config-dir override and HOME set to $1.
-# `--version` resolves (and creates) the config dir without running auto-update
-# or the preflight.
+# Only a command that writes the config creates its directory, so this is
+# `config edit` with an editor that changes nothing. The GitHub tokens are
+# dropped so that the command's auto-update check cannot reach a release.
 run_default_golem() {
-  (unset GOLEM_CONFIG_DIR; HOME="$1" gol --version </dev/null 2>&1)
+  (
+    unset GOLEM_CONFIG_DIR GH_TOKEN GITHUB_TOKEN
+    HOME="$1" EDITOR=true gol --skip-preflight config edit </dev/null 2>&1
+  )
 }
 
 check_config_parent() {

@@ -58,10 +58,6 @@ func TestChartCmd_Args(t *testing.T) {
 func TestChartCmd_Flags(t *testing.T) {
 	cmd := newChartCmd()
 
-	if cmd.Flags().Lookup("overrides") != nil {
-		t.Error("--overrides must not be registered: it was removed in favour of --profile")
-	}
-
 	timeoutFlag := cmd.Flags().Lookup("timeout")
 	if timeoutFlag == nil {
 		t.Fatal("should have --timeout flag")

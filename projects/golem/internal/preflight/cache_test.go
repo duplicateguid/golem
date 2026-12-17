@@ -361,7 +361,7 @@ func TestWriteStamp_Errors(t *testing.T) {
 		setup func(t *testing.T)
 	}{
 		{"mkdir", func(t *testing.T) {
-			swapVar(t, &mkdirAllFn, func(string, os.FileMode) error { return sentinel })
+			swapVar(t, &mkdirFn, func(string) error { return sentinel })
 		}},
 		{"write", func(t *testing.T) {
 			swapVar(t, &writeFileFn, func(string, []byte, os.FileMode) error { return sentinel })

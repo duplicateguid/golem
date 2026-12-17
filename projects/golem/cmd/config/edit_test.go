@@ -113,14 +113,32 @@ func TestEditRun_EmptyPath(t *testing.T) {
 	}
 }
 
-func TestEditRun_FileNotFound(t *testing.T) {
+func TestEditRun_CreatesAMissingFile(t *testing.T) {
+	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	swapFunc(t, &configFilePathFn, func() string { return cfg })
+	swapFunc(t, &ensureConfigFileFn, func() error { return os.WriteFile(cfg, nil, 0o600) })
+	swapFunc(t, &lookupEditorFn, func() string { return "editor" })
+	var edited string
+	swapFunc(t, &runEditorFn, func(_, path string) error { edited = path; return nil })
+	swapFunc(t, &reloadAndSecureFn, func() error { return nil })
+
+	if err := runEdit(t); err != nil {
+		t.Fatalf("runEdit() = %v", err)
+	}
+	if edited != cfg {
+		t.Errorf("edited %q, want %q", edited, cfg)
+	}
+}
+
+func TestEditRun_CannotCreateTheFile(t *testing.T) {
+	sentinel := errors.New("no room")
 	swapFunc(t, &configFilePathFn, func() string {
 		return filepath.Join(t.TempDir(), "nonexistent.yaml")
 	})
+	swapFunc(t, &ensureConfigFileFn, func() error { return sentinel })
 
-	err := runEdit(t)
-	if err == nil || !strings.Contains(err.Error(), "config file not found") {
-		t.Errorf("err = %v, want an error about the config file not being found", err)
+	if err := runEdit(t); !errors.Is(err, sentinel) {
+		t.Errorf("err = %v, want the creation failure", err)
 	}
 }
 

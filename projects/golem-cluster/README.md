@@ -83,9 +83,10 @@ comments are kept; indentation and blank lines may be normalised. Names are
 stored in lower case and match without regard to case, as in Golem core.
 
 `add`, `delete` and `switch` take an exclusive lock on `config.yaml.lock`,
-beside the file, so concurrent commands do not lose each other's changes. The
-lock file is left in place. Nothing is written if `config.yaml` changed after it
-was read, for example because Golem itself wrote it; run the command again. The file is replaced
+beside the file, so concurrent commands do not lose each other's changes. Golem
+core takes the same lock. The lock file is left in place. Nothing is written if
+`config.yaml` changed after it was read, for example because it was edited by
+hand; run the command again. The file is replaced
 atomically, keeps its mode (and is restricted to `0600` when it holds a
 password, secret, token or credential), and a symlinked `config.yaml` stays a
 symlink. A read-only file is not overwritten. S3 access and secret keys are

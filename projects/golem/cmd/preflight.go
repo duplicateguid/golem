@@ -96,11 +96,11 @@ var (
 // `completion` — and a leaf name can never exempt an unrelated command
 // elsewhere in the tree.
 var skipPreflightCommands = map[string]bool{
-	"version":    true,
-	"help":       true,
-	"completion": true,
-	"preflight":  true,
-	"ci detect":  true,
+	pathVersion:    true,
+	pathHelp:       true,
+	pathCompletion: true,
+	pathPreflight:  true,
+	pathCIDetect:   true,
 }
 
 // skipPreflightExactCommands are exempt themselves but, unlike
@@ -116,18 +116,7 @@ var skipPreflightExactCommands = map[string]bool{
 // skipsPreflight reports whether cmd is listed in [skipPreflightExactCommands],
 // or cmd or any of its ancestors is listed in [skipPreflightCommands].
 func skipsPreflight(cmd *cobra.Command) bool {
-	if skipPreflightExactCommands[commandPath(cmd)] {
-		return true
-	}
-	for c := cmd; c != nil; c = c.Parent() {
-		if skipPreflightCommands[commandPath(c)] {
-			return true
-		}
-		if !c.HasParent() {
-			break
-		}
-	}
-	return false
+	return skipPreflightExactCommands[commandPath(cmd)] || withinCommands(cmd, skipPreflightCommands)
 }
 
 // runPreflight is the central preflight entry point invoked from the root
@@ -168,6 +157,7 @@ func runPreflight(cmd *cobra.Command) error {
 		TTL:       preflightCacheTTLFn(),
 		Scope:     preflightScope(cmd),
 		Check:     composedPreflightCheck(cmd),
+		ReadOnly:  isReadOnly(cmd),
 		Stderr:    os.Stderr,
 	}); err != nil {
 		return err

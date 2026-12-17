@@ -174,6 +174,29 @@ than delta-appended, a block stamped at an older version is **restamped**, so a
 version bump surfaces as ordinary drift. This matches the taskfile renderer,
 which has always re-wrapped its sections at the current version.
 
+## The taskfile merge keeps your lines
+
+What a `taskfile.yml` merge adds (missing tasks and variables) is written into
+the file's own lines, and a removed task takes only its own lines with it.
+Alignment, blank lines, comments and line endings elsewhere stay as they were.
+
+The whole document is encoded again, which normalises its layout, when a line
+edit cannot express the change safely, or would not let the managed tasks be
+marked as they are in the encoded document. For example:
+
+- `tasks` or `vars` is written as a non-empty flow mapping (`{...}`) or with no
+  value;
+- a task has to be added and tasks are not indented by two spaces;
+- the `tasks:` line carries anything else, such as trailing space, a tag
+  (`!!map`) or an empty mapping followed by a comment;
+- the file holds managed tasks that are not indented by two spaces, even when
+  only a variable is added;
+- an empty line or a comment inside a managed task would leave part of the task
+  outside its markers.
+
+A file laid out as Golem writes it, where the two results differ only in how
+blank lines are indented, takes the encoded form too.
+
 ## `Reference` — why a merge result cannot be its own reference
 
 A `WriteModeMerge` generator reads the file on disk, because that is what makes

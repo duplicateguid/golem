@@ -105,7 +105,7 @@ func (m *ciMover) blockf(format string, args ...any) {
 // moveCI moves content, the tool-generated workflow at rel, to Golem's reusable
 // workflows.
 func (r *nameRewriter) moveCI(rel, content string) ciMove {
-	if !callsOldShared(content) {
+	if !hasOldSharedCall(content) {
 		return ciMove{content: followRunnerImage(content)}
 	}
 	m, err := r.newCIMover(content)
@@ -154,6 +154,15 @@ func (w movedWorkflow) usesOldShared() bool {
 		}
 	}
 	return false
+}
+
+// hasOldSharedCall reports whether content calls an old shared repository, on
+// the `uses:` line or in any other way YAML writes the value.
+func hasOldSharedCall(content string) bool {
+	var doc movedWorkflow
+	// A field of another shape leaves the rest of the workflow read.
+	_ = yaml.Unmarshal([]byte(content), &doc)
+	return callsOldShared(content) || doc.usesOldShared()
 }
 
 // needsSetVersion reports whether needs names set_version.

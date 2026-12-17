@@ -3,7 +3,7 @@ title = "gol config"
 description = "View and edit Golem CLI configuration settings."
 icon = "settings"
 date = "2026-03-14T00:00:00+00:00"
-lastmod = "2026-03-24T00:00:00+00:00"
+lastmod = "2026-12-16T00:00:00+00:00"
 draft = false
 toc = true
 weight = 225
@@ -29,7 +29,7 @@ Without a subcommand, displays help listing available config operations.
 
 Open the Golem `config.yaml` file in your preferred editor.
 
-The editor is determined by the `$EDITOR` environment variable. If `$EDITOR` is not set, the command falls back to `vi` (or `notepad` on Windows).
+The editor is determined by the `$EDITOR` environment variable. If `$EDITOR` is not set, the command falls back to `vi` (or `notepad` on Windows). A missing file is created with the default settings first.
 
 ```bash
 gol config edit

@@ -23,6 +23,7 @@ var golemBin string
 // TestMain refuses to run a misconfigured integration suite. See
 // tests/harness for why this fails rather than skips.
 func TestMain(m *testing.M) {
+	harness.DisableToolTelemetry()
 	golemBin = harness.MustResolveGolemBin("integration")
 	os.Exit(m.Run())
 }

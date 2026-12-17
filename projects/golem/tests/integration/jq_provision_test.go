@@ -273,7 +273,7 @@ func TestIntegrationContainersProvisionJQ(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			for _, want := range []string{
 				`JQ_VERSION="$(bash `, `/provision-jq.sh`, `mktemp -d`,
-				`trap 'rm -f "$JQ_DIR/jq"; rmdir "$JQ_DIR"' EXIT`,
+				`rm -f "$JQ_DIR/jq"; rmdir "$JQ_DIR"`, `trap `,
 				`-e "GOLEM_JQ_VERSION=$JQ_VERSION"`,
 				`--mount "type=bind,src=$JQ_DIR/jq,dst=/usr/local/bin/jq,readonly"`,
 				`export PATH="/usr/local/bin:$PATH"`, `actual="$(jq --version)" || exit 1`,

@@ -1,0 +1,18 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bad-rendered
+  labels:
+    chart/name: {{ .Chart.Name }}
+    chart/version: {{ .Chart.Version }}
+spec:
+  selector:
+    matchLabels:
+      chart/name: {{ .Chart.Name }}
+  template:
+    metadata:
+      labels:
+        chart/name: {{ .Chart.Name }}
+        chart/version: {{ .Chart.Version }}
+    spec:
+      containers: []

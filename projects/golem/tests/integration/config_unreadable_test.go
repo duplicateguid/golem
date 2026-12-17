@@ -90,15 +90,15 @@ clusters:
 }
 
 // TestValidConfigStillSeedsAndRuns is the control for the test above, and the
-// reason it cannot be satisfied by simply refusing to write. Golem must still
-// create its config on a genuinely first run, and must still honour a config it
-// can read.
+// reason it cannot be satisfied by simply refusing to write. On a genuinely
+// first run Golem must still create its config when a command edits it, and it
+// must still honour a config it can read.
 func TestValidConfigStillSeedsAndRuns(t *testing.T) {
 	t.Run("first run seeds a config", func(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
 
-		out, exitCode := runGolemWithExit(t, dir, "version")
+		out, exitCode := runGolemEnv(t, dir, []string{"EDITOR=true"}, "config", "edit")
 
 		assertExitCode(t, exitCode, 0)
 		cfgPath := filepath.Join(dir, ".golem", "config.yaml")

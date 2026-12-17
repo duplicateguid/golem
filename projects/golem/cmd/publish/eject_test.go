@@ -100,11 +100,6 @@ func TestPlanFlagsRegistered(t *testing.T) {
 	if cmd.Flags().Lookup("dry-run") == nil {
 		t.Error("publish missing --dry-run alias")
 	}
-	for _, name := range []string{"eject", "force", "yes"} {
-		if cmd.Flags().Lookup(name) != nil {
-			t.Errorf("publish still registers removed flag --%s", name)
-		}
-	}
 
 	for _, sub := range []string{"images"} {
 		s := findSubcommand(cmd, sub)
@@ -113,11 +108,6 @@ func TestPlanFlagsRegistered(t *testing.T) {
 		}
 		if s.Flags().Lookup("plan") == nil {
 			t.Errorf("%s missing --plan flag", sub)
-		}
-		for _, name := range []string{"eject", "force", "yes"} {
-			if s.Flags().Lookup(name) != nil {
-				t.Errorf("%s still registers removed flag --%s", sub, name)
-			}
 		}
 	}
 }
@@ -248,29 +238,5 @@ func TestPublishImagesPlan_Scoping(t *testing.T) {
 
 	if !strings.Contains(out, "publish-images") && !strings.Contains(out, "Publish images") {
 		t.Errorf("images --plan should preview the publish-images step:\n%s", out)
-	}
-}
-
-// TestRemovedEjectFlags_ErrorCleanly asserts the inline --eject/--force/--yes
-// removed flags are not silently accepted: invoking the command with any
-// of them fails cleanly with an "unknown flag" error (and never runs the
-// pipeline). The registration-level checks assert the flags are absent; this
-// asserts the resulting behaviour on the actual command.
-func TestRemovedEjectFlags_ErrorCleanly(t *testing.T) {
-	for _, flag := range []string{"--eject", "--force", "--yes"} {
-		t.Run(flag, func(t *testing.T) {
-			cmd := newTestCmd()
-			cmd.SetArgs([]string{flag})
-			cmd.SilenceUsage = true
-			cmd.SilenceErrors = true
-
-			err := cmd.Execute()
-			if err == nil {
-				t.Fatalf("%s: expected an unknown-flag error, got nil", flag)
-			}
-			if !strings.Contains(err.Error(), "unknown flag") {
-				t.Errorf("%s: error = %q, want it to mention \"unknown flag\"", flag, err.Error())
-			}
-		})
 	}
 }

@@ -477,18 +477,9 @@ func TestInstallCommand(t *testing.T) {
 		{name: "an optional tool on PATH is not added", args: []string{"install", "gh", "jq"}, onPath: []string{"gh"},
 			wantAdded: []string{"jq"}, wantStderr: []string{"untouched cli/cli"}},
 		{name: "no tool named installs every installable tool but docker", args: []string{"install"}, wantAdded: cmdEveryInstallable},
-		{name: "deprecated --required still installs every installable tool", args: []string{"install", "gh", "--required"}, wantAdded: cmdEveryInstallable},
-		{name: "deprecated --all still installs every installable tool", args: []string{"install", "--all"}, wantAdded: cmdEveryInstallable},
-		{name: "a typo is still an error beside --required", args: []string{"install", "nope", "--required"}, wantErr: `unknown tool "nope"`},
-		{name: "--recommended alone has nothing to install", args: []string{"install", "--recommended"},
-			wantStderr: []string{"there are no recommended tools any more"}},
-		{name: "--recommended beside a name installs the name", args: []string{"install", "gh", "--recommended"}, wantAdded: []string{"gh"}},
 		{name: "docker beside an installable tool installs the tool and points at the docs", args: []string{"install", "docker", "gh"},
 			wantAdded: []string{"gh"}, wantStderr: []string{"docker is only checked, never installed", "https://docs.docker.com/engine/install/"}},
-		{name: "docker with deprecated --required still installs everything else", args: []string{"install", "docker", "gh", "--required"},
-			wantAdded: cmdEveryInstallable, wantStderr: []string{"docker is only checked, never installed"}},
 		{name: "docker alone installs nothing", args: []string{"install", "docker"}, wantStderr: []string{"docker is only checked, never installed"}},
-		{name: "docker and --recommended install nothing", args: []string{"install", "docker", "--recommended"}, wantStderr: []string{"https://docs.docker.com/engine/install/"}},
 		{name: "terminal asks first", args: []string{"install", "gh"}, tty: true, wantForms: 1, wantAdded: []string{"gh"}},
 		{name: "--yes skips the question", args: []string{"install", "gh", "--yes"}, tty: true, wantAdded: []string{"gh"}},
 		{name: "declined", args: []string{"install", "gh"}, tty: true, formErr: huh.ErrUserAborted, wantForms: 1, wantStderr: []string{"Cancelled."}},
@@ -817,32 +808,6 @@ func TestNewAppAndExecute(t *testing.T) {
 	os.Args = []string{"golem-tools", "no-such-command"}
 	if code := Execute("0.1.0"); code != 1 {
 		t.Fatalf("unknown command exit = %d", code)
-	}
-}
-
-func TestInstallFlagSurface(t *testing.T) {
-	h := newCmdHarness(t, false)
-	fl := newInstallCmd(h.app).Flags()
-	cases := []struct {
-		flag       string
-		wantExists bool
-		wantHidden bool
-	}{
-		{flag: "all", wantExists: true, wantHidden: true},
-		{flag: "required", wantExists: true, wantHidden: true},
-		{flag: "recommended", wantExists: true, wantHidden: true},
-		{flag: "yes", wantExists: true},
-	}
-	for _, tc := range cases {
-		t.Run(tc.flag, func(t *testing.T) {
-			f := fl.Lookup(tc.flag)
-			if (f != nil) != tc.wantExists {
-				t.Fatalf("flag --%s exists = %v, want %v", tc.flag, f != nil, tc.wantExists)
-			}
-			if f != nil && (f.Hidden != tc.wantHidden || (tc.wantHidden && f.Deprecated == "")) {
-				t.Errorf("--%s hidden = %v deprecated = %q, want hidden=%v", tc.flag, f.Hidden, f.Deprecated, tc.wantHidden)
-			}
-		})
 	}
 }
 

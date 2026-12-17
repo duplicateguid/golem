@@ -21,7 +21,7 @@ func TestPrintNameMigrationSummary(t *testing.T) {
 		{Path: "nightly.yaml", Text: "- run: old build"},
 	}}
 	incomplete := generators.NameMigration{Incomplete: []generators.NameMigrationIncomplete{
-		{Path: "ci.yaml", Missing: []string{"secrets: inherit", "runner-image-tag"}},
+		{Path: "ci.yaml", Missing: []string{"secrets: inherit"}},
 	}}
 	const upToDate = "up to date"
 	tests := []struct {
@@ -78,8 +78,11 @@ func TestPrintNameMigrationSummary(t *testing.T) {
 		{
 			name:   "a moved workflow that lacks an input is named",
 			res:    generators.UpdateWorkspaceResult{NameMigration: incomplete},
-			want:   []string{"ci.yaml now calls the current workflow without secrets: inherit and runner-image-tag;"},
-			absent: []string{upToDate},
+			want: []string{
+				"ci.yaml now calls the current workflow without secrets: inherit; add it by hand:",
+				"while the Golem repositories are private",
+			},
+			absent: []string{upToDate, "the run fails"},
 		},
 		{
 			name:   "a report-only run says what would happen",
@@ -140,6 +143,9 @@ func TestRunUpdateWorkspaceNamesMigratedFilesOnFailure(t *testing.T) {
 func TestUpdateWorkspaceHelpDescribesTheNameMigration(t *testing.T) {
 	if !strings.Contains(updateWorkspaceCmd.Long, "previous name\n     ("+generators.PreviousName+")") {
 		t.Errorf("help does not describe the migration:\n%s", updateWorkspaceCmd.Long)
+	}
+	if !strings.Contains(updateWorkspaceCmd.Long, "gains the current\n     `with:` block") {
+		t.Errorf("help does not describe completing an old render:\n%s", updateWorkspaceCmd.Long)
 	}
 	if !strings.Contains(updateWorkspaceCmd.Long, "Only the previous-name migration (step 0) changes one") {
 		t.Errorf("help claims keep-marked files are never changed:\n%s", updateWorkspaceCmd.Long)

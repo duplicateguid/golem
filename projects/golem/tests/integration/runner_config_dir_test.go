@@ -226,9 +226,9 @@ func requireNoConfigDirLeft(t *testing.T, xdg, dir string, preexisting bool) {
 	}
 }
 
-// Check 6 runs `gol --version`, which seeds a config dir. Run against the
-// default dir it baked the build user's ~/.config/golem/config.yaml into the
-// image, so every call it makes must be isolated.
+// Check 6 runs `gol --version`, which reads the config dir. The build user's
+// configuration must not decide the result, so every call it makes must be
+// isolated.
 func TestRunnerSmokeGolemCheckIsIsolated(t *testing.T) {
 	run := runSmokeFunc(t, "check_offline_and_golem")
 	calls := strings.Split(strings.TrimSpace(run.calls), "\n")

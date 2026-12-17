@@ -2,6 +2,9 @@ package plugin
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
@@ -58,6 +61,35 @@ func TestInstallCmd_Execute_InvalidSource(t *testing.T) {
 	err := cmd.Execute()
 	if err == nil {
 		t.Fatal("expected error for invalid source")
+	}
+}
+
+func TestInstallCmd_CreatesAPrivateConfigDir(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "golem")
+	t.Cleanup(config.OverrideConfigDir(dir))
+
+	if err := runInstall(newInstallCmd(func() string { return "" }), "./nonexistent", installFlags{}); err == nil {
+		t.Fatal("expected error for invalid source")
+	}
+	info, err := os.Stat(dir)
+	if err != nil {
+		t.Fatalf("stat config dir: %v", err)
+	}
+	if got := info.Mode().Perm(); got != 0o700 {
+		t.Errorf("config dir mode = %#o, want 0700", got)
+	}
+}
+
+func TestInstallCmd_ReportsAnUncreatableConfigDir(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(config.OverrideConfigDir(filepath.Join(file, "golem")))
+
+	err := runInstall(newInstallCmd(func() string { return "" }), "./nonexistent", installFlags{})
+	if err == nil || !strings.Contains(err.Error(), "create config directory") {
+		t.Errorf("runInstall() = %v, want the config directory failure", err)
 	}
 }
 

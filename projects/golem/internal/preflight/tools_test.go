@@ -435,7 +435,7 @@ func (s *rangeTestSideEffects) install(t *testing.T, look func(string) (string, 
 		return probe(ctx, bin, path)
 	})
 	countWrite := func() { s.mu.Lock(); s.fsWrites++; s.mu.Unlock() }
-	swapVar(t, &mkdirAllFn, func(p string, m os.FileMode) error { countWrite(); return os.MkdirAll(p, m) })
+	swapVar(t, &mkdirFn, func(p string) error { countWrite(); return os.MkdirAll(p, 0o755) })
 	swapVar(t, &writeFileFn, func(p string, b []byte, m os.FileMode) error { countWrite(); return os.WriteFile(p, b, m) })
 	swapVar(t, &mintakaVersionFn, func() (string, error) { s.otherProc++; return "", nil })
 }

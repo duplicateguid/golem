@@ -7,9 +7,8 @@ import (
 
 // The head comment on an ejected task told users two false things.
 //
-// It named `--eject --force`, a flag pair that does not exist on any command —
-// the inline flags were removed and replaced by the `gol eject`
-// subcommands, so the banner was stale before it ever shipped. And it opened
+// It named `--eject --force`, a flag pair that does not exist on any command:
+// ejecting is done by the `gol eject` subcommands. And it opened
 // with "Managed by golem", the phrase used everywhere else in the codebase to
 // mean "your edits will be overwritten", at the head of the one file whose
 // entire purpose is that the USER owns it after ejecting. A user reading it

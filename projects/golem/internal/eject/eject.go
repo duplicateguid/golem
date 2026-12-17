@@ -1,9 +1,8 @@
 // This file holds the shared taskfile-mutation helpers used by the `gol eject
-// task`/`eject workflow` subcommand engines (unit.go, workflow.go). The inline
-// `--eject`/`--force` flag engine that previously lived here was removed
-// (major bump, no back-compat): the pipeline commands now only preview via
-// `--plan` (see internal/ejectcli), which resolves through the presence-based
-// run-time resolver (internal/ejectresolver).
+// task`/`eject workflow` subcommand engines (unit.go, workflow.go). The
+// pipeline commands only preview, via `--plan` (see internal/ejectcli), which
+// resolves through the presence-based run-time resolver
+// (internal/ejectresolver).
 package eject
 
 import (

@@ -134,8 +134,8 @@ func TestLockFailures(t *testing.T) {
 	}
 }
 
-// Core writes config.yaml without the lock, by truncating and then writing, so
-// a load can see an empty or partial file.
+// A writer that takes no lock, such as an editor, may truncate and then write,
+// so a load can see an empty or partial file.
 func TestSaveRefusesAFileThatChanged(t *testing.T) {
 	tests := []struct {
 		name   string

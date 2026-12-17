@@ -415,6 +415,12 @@ func init() {
 		if err := passthrough.Bind(cmd, args); err != nil {
 			return err
 		}
+		// Cobra answers --help before this hook, except on a passthrough,
+		// which it cannot parse. Help must not update or write anything
+		// there either.
+		if cmd.DisableFlagParsing && passthrough.WantsHelp(args) {
+			return nil
+		}
 		taskrunner.SetVerbose(verbose)
 		if verbose {
 			log.SetLevel(log.DebugLevel)
@@ -434,8 +440,7 @@ func init() {
 // flag, because --non-interactive belongs to the individual commands that
 // support it; Cobra has already parsed them by the time PersistentPreRun runs.
 func nonInteractiveRequested(cmd *cobra.Command) bool {
-	flag := cmd.Flags().Lookup("non-interactive")
-	return flag != nil && flag.Value.String() == "true"
+	return boolFlagSet(cmd, "non-interactive")
 }
 
 // Verbose returns true when the --verbose flag is set.
@@ -444,22 +449,23 @@ func Verbose() bool {
 }
 
 // skipUpdateCommands lists command names that should NOT trigger an
-// auto-update check (same set as preflight, plus "completion").
+// auto-update check. Read-only commands (see [isReadOnly]) do not either: a
+// check records its time in config.yaml and may replace the binary.
 var skipUpdateCommands = map[string]bool{
-	"version":    true,
-	"help":       true,
-	"completion": true,
-	"update":     true,
-	"config":     true,
-	"plugin":     true,
-	"detect":     true,
+	pathVersion:    true,
+	pathHelp:       true,
+	pathCompletion: true,
+	"update":       true,
+	"config":       true,
+	"plugin":       true,
+	"detect":       true,
 }
 
 // runAutoUpdate checks for a newer CLI release and, if one was downloaded,
 // re-execs the current process with the updated binary. Errors are printed
 // to stderr but never block command execution.
 func runAutoUpdate(cmd *cobra.Command) {
-	if skipUpdateCommands[cmd.Name()] || isUpdateSubcommand(cmd) {
+	if skipUpdateCommands[cmd.Name()] || isUpdateSubcommand(cmd) || isReadOnly(cmd) {
 		return
 	}
 

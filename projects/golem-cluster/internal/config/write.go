@@ -31,7 +31,7 @@ var (
 )
 
 // Save writes the file atomically, unless it changed since it was loaded: a
-// writer that does not take the lock, such as Golem core, must not be
+// writer that does not take the lock, such as an editor, must not be
 // overwritten. A symlinked config.yaml keeps its link, the mode is preserved,
 // and a file holding a secret is never left readable by other users.
 func (f *File) Save() error {
