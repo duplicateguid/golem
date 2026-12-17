@@ -72,7 +72,7 @@ func (r *nameRewriter) isLeftover(rel, line string, dockerfile bool) bool {
 		previousEnvRe.MatchString(line) ||
 		previousTaskCallRe.MatchString(line) ||
 		(dockerfile && previousLabelRe.MatchString(line)) ||
-		slices.ContainsFunc(previousRefs, func(ref previousRef) bool { return ref.pattern.MatchString(line) }) ||
+		previousCIRefRe.MatchString(line) ||
 		slices.ContainsFunc(overridePathRe.FindAllString(line, -1), func(ref string) bool {
 			return r.isBrokenRef(rel, ref)
 		})

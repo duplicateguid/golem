@@ -370,7 +370,7 @@ gol build sbom --no-clean               # keep existing output dir
 | `--container-dir` | string | `./containers` | Container directory for image discovery |
 | `--clean` | bool | `true` | Remove existing output directory before generating |
 
-SBOMs are generated in [SPDX](https://spdx.dev/) JSON format (`spdx-json`) using [syft](https://github.com/anchore/syft), and written as `<name>-<semver>-sbom.spdx.json`. This format is standardized across every SBOM path — the build-time command here and the `orion-actions` security (syft → grype) PR-time checks — so the build-time and PR-time paths do not diverge. The build workflows pin the **syft binary to `v1.46.0`** (an explicit `syft-version` input on `download-syft`, matching the `orion-actions` `security/syft` composite) so the binary is deterministic rather than floating. Discovered SBOMs are consumed by [grype](https://github.com/anchore/grype) (see `gol validate security`), which writes a SARIF report as a local file artifact.
+SBOMs are generated in [SPDX](https://spdx.dev/) JSON format (`spdx-json`) using [syft](https://github.com/anchore/syft), and written as `<name>-<semver>-sbom.spdx.json`. Golem's build workflows pin the **syft binary** with an explicit `syft-version` input on `download-syft`, equal to the toolchain manifest's `anchore/syft` pin, so the binary is deterministic rather than floating. Discovered SBOMs are consumed by [grype](https://github.com/anchore/grype) (see `gol validate security`), which writes a SARIF report as a local file artifact.
 
 #### Behavior
 
@@ -636,8 +636,9 @@ automatically):
 `artifacts/projects/<name>/test-results/lcov.info`. When the project directory
 is a direct child of a `projects/` directory, every relative `SF:` line in the
 lcov report is rewritten from a project-directory-relative path to the
-repo-root-relative `projects/<name>/...` so that SonarQube can correlate
-coverage findings back to source files across the whole monorepo. Projects in
+repo-root-relative `projects/<name>/...` so that a coverage tool reading the
+report from the repository root can correlate it with the source files across
+the whole monorepo. Projects in
 other layouts, and absolute or already-prefixed `SF:` paths, are left as-is.
 
 **No distributable staged automatically.** `gol build pnpm` does not stage

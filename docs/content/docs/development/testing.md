@@ -142,49 +142,11 @@ The task runner handles all of this automatically:
 task integration:local-cover
 ```
 
-In CI, the `build_golem` workflow produces the `golem-cov` binary. The `integration_tests` workflow collects coverage and uploads it for SonarQube analysis.
+In CI, the `build_golem` workflow produces the coverage binary, and the `integration_tests` workflow collects the integration and golden coverage and uploads it as an artifact.
 
 {{< alert context="info" >}}
 The coverage binary is never shipped. It has roughly 2–5% runtime overhead and is only used during test runs.
 {{< /alert >}}
-
-### Reading SonarQube New-Code Coverage
-
-SonarQube does not count Go statements. It turns each block in a coverage
-profile into source lines. Its Go analyser (`sonar-go`) marks **every non-blank
-line** from a block's start line to its end line with that block's hit count,
-and skips only the braces at either edge. It never looks at what the lines
-contain. That is why comment lines can show up in `new_lines_to_cover`:
-
-- **With the pinned toolchain (Go 1.27):** coverage blocks stop before a run of
-  comment lines, so a comment usually isn't counted at all. There is one
-  exception. When a block ends at column 1 of the next line (for example
-  `765.2,767.1`), Sonar counts that next line too. So **the first line of a
-  comment that directly follows a statement** is counted, and so is the `}` that
-  closes a branch. Either one gets the hit count of the statement just above it.
-- **With Go 1.26 and earlier:** a block covered a straight run of statements
-  together with the comments between them. Every comment line inside the block
-  was counted with the block's hit count.
-
-With either toolchain, **a comment line is uncovered only when the statements
-in the same block are uncovered too**. Comments add lines to the denominator of
-code that is already uncovered. They never turn covered code into uncovered
-code. On a small diff this can pull `new_coverage` under the gate by a line or
-two.
-
-Nothing can be configured about this. `sonar-go` has no option to leave
-non-executable lines out of Go coverage, and `sonar.coverage.exclusions` works
-only on whole files. The behaviour comes from `sonar-go` itself: its
-`FileCoverage.findEndIgnoringBrace` treats an end column of 1 as column 0, and
-never checks that line for a brace or an end of line.
-
-When a small diff's `new_coverage` counts comment lines:
-
-- **Never move or delete an explanatory comment to satisfy the gate.** The
-  comment isn't the gap. The uncovered statement next to it is.
-- Cover that statement if a test can reach it. If none can, say so in the PR
-  body, and list the comment lines Sonar counted so reviewers don't read them as
-  untested code.
 
 ## Writing Integration Tests
 

@@ -1,0 +1,259 @@
+# Single-entry Golem CI for consumer repos.
+#
+# Consumers call it from a thin generated ci.yaml:
+#   jobs:
+#     ci:
+#       uses: duplicateguid/golem/.github/workflows/golem-ci.yaml@v1
+#       secrets: inherit
+#       permissions:
+#         actions: write
+#         contents: write
+#         packages: write
+#         pages: write
+#         id-token: write
+#
+# A detect job stamps the version and runs `gol ci detect`; each leaf workflow
+# is gated on the detected repo shape and stays independently callable. Every
+# job runs on the hosted runner and gets gol from setup-golem.
+name: Golem CI
+
+on:
+  workflow_call:
+    inputs:
+      golem-version:
+        description: Golem release line installed by setup-golem (1-latest, 1.2-latest or X.Y.Z).
+        type: string
+        required: false
+        default: 1-latest
+      golem-source:
+        description: >-
+          Where setup-golem gets gol: `release` (default) or `artifact`, the
+          run's `golem` artifact. With `artifact` an earlier job of the run must
+          also have uploaded version-info, so detect does not upload it again.
+        type: string
+        required: false
+        default: release
+      runs-on:
+        description: Runner label every job runs on.
+        type: string
+        required: false
+        default: ubuntu-latest
+      publish:
+        description: >-
+          Allow the publish stages (image publish, publish-helm,
+          publish-release, docs deploy). False exercises the pipeline only.
+        type: boolean
+        required: false
+        default: true
+      chart-drift-check:
+        description: Passed to golem-build-helm.yaml (warn, error or off).
+        type: string
+        required: false
+        default: warn
+      post-build-images-task:
+        description: Passed to golem-build-docker.yaml; a Taskfile target run after the image build.
+        type: string
+        required: false
+        default: ""
+      image-registry:
+        description: Image registry path. Empty means ghcr.io/<owner>. A registry from `gol ci detect` wins.
+        type: string
+        required: false
+        default: ""
+      chart-registry:
+        description: OCI chart registry. Empty means oci://ghcr.io/<owner>/charts.
+        type: string
+        required: false
+        default: ""
+      publish-images-ref:
+        description: Passed to golem-build-docker.yaml; an extra exact ref that may publish prerelease images.
+        type: string
+        required: false
+        default: ""
+      release-files:
+        description: Passed to golem-publish-release.yaml; newline-separated globs of project artifacts to attach.
+        type: string
+        required: false
+        default: ""
+      docs-path:
+        description: Docs site directory, relative to the repo root.
+        type: string
+        required: false
+        default: docs
+    secrets:
+      GOLEM_TOKEN:
+        description: Token that can read Golem and its plugin releases; falls back to the run's token.
+        required: false
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  detect:
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: write
+    outputs:
+      has-projects: ${{ steps.detect.outputs.has-projects }}
+      has-containers: ${{ steps.detect.outputs.has-containers }}
+      has-charts: ${{ steps.detect.outputs.has-charts }}
+      has-docs: ${{ steps.docs.outputs.has-docs }}
+      image-registry: ${{ steps.registries.outputs.image-registry }}
+    steps:
+      - name: Checkout consumer repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Set up Golem
+        uses: duplicateguid/golem/.github/actions/setup-golem@v1
+        with:
+          source: ${{ inputs.golem-source }}
+          version: ${{ inputs.golem-version }}
+          github-token: ${{ secrets.GOLEM_TOKEN || github.token }}
+
+      - name: Stamp version
+        id: version
+        uses: duplicateguid/golem/.github/actions/golem-version@v1
+        with:
+          artifact-name: ${{ inputs.golem-source != 'artifact' && 'version-info' || '' }}
+
+      - name: Detect repo shape
+        id: detect
+        run: gol ci detect --github-output >> "$GITHUB_OUTPUT"
+
+      - name: Detect docs site
+        id: docs
+        env:
+          DOCS_PATH: ${{ inputs.docs-path }}
+        run: |
+          if test -d "$DOCS_PATH"; then
+            echo "has-docs=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has-docs=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The registry `gol ci detect` reports for this version kind wins over
+      # the input, which wins over ghcr.io/<owner>.
+      - name: Resolve image registry
+        id: registries
+        env:
+          IS_RELEASE: ${{ steps.version.outputs.is_release }}
+          DETECTED_RELEASE: ${{ steps.detect.outputs.release-registry }}
+          DETECTED_PRERELEASE: ${{ steps.detect.outputs.prerelease-registry }}
+          IMAGE_REGISTRY: ${{ inputs.image-registry }}
+        run: |
+          detected="$DETECTED_PRERELEASE"
+          if [ "$IS_RELEASE" = true ]; then detected="$DETECTED_RELEASE"; fi
+          echo "image-registry=${detected:-${IMAGE_REGISTRY:-ghcr.io/${GITHUB_REPOSITORY_OWNER,,}}}" >> "$GITHUB_OUTPUT"
+
+  build-projects:
+    needs: detect
+    if: ${{ needs.detect.outputs.has-projects == 'true' }}
+    uses: ./.github/workflows/golem-build-projects.yaml
+    permissions:
+      contents: read
+      actions: write
+    secrets:
+      GOLEM_TOKEN: ${{ secrets.GOLEM_TOKEN }}
+    with:
+      golem-version: ${{ inputs.golem-version }}
+      golem-source: ${{ inputs.golem-source }}
+      runs-on: ${{ inputs.runs-on }}
+
+  build-docker:
+    needs: [detect, build-projects]
+    if: ${{ !cancelled() && needs.detect.outputs.has-containers == 'true' && needs.build-projects.result != 'failure' }}
+    uses: ./.github/workflows/golem-build-docker.yaml
+    permissions:
+      contents: read
+      actions: write
+      packages: write
+    secrets:
+      GOLEM_TOKEN: ${{ secrets.GOLEM_TOKEN }}
+    with:
+      golem-version: ${{ inputs.golem-version }}
+      golem-source: ${{ inputs.golem-source }}
+      runs-on: ${{ inputs.runs-on }}
+      has-projects: ${{ needs.detect.outputs.has-projects == 'true' }}
+      post-build-images-task: ${{ inputs.post-build-images-task }}
+      image-registry: ${{ needs.detect.outputs.image-registry }}
+      publish-images-ref: ${{ inputs.publish-images-ref }}
+      publish: ${{ inputs.publish }}
+
+  build-helm:
+    needs: [detect, build-projects]
+    if: ${{ !cancelled() && needs.detect.outputs.has-charts == 'true' && needs.build-projects.result != 'failure' }}
+    uses: ./.github/workflows/golem-build-helm.yaml
+    permissions:
+      contents: read
+      actions: write
+    secrets:
+      GOLEM_TOKEN: ${{ secrets.GOLEM_TOKEN }}
+    with:
+      golem-version: ${{ inputs.golem-version }}
+      golem-source: ${{ inputs.golem-source }}
+      runs-on: ${{ inputs.runs-on }}
+      has-projects: ${{ needs.detect.outputs.has-projects == 'true' }}
+      expect-chart-inputs: ${{ needs.build-projects.result == 'success' }}
+      chart-drift-check: ${{ inputs.chart-drift-check }}
+
+  publish-helm:
+    needs: [detect, build-projects, build-docker, build-helm]
+    if: ${{ !cancelled() && inputs.publish && needs.build-helm.result == 'success' && needs.build-projects.result != 'failure' && needs.build-docker.result != 'failure' && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    uses: ./.github/workflows/golem-publish-helm.yaml
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    with:
+      golem-version: ${{ inputs.golem-version }}
+      golem-source: ${{ inputs.golem-source }}
+      runs-on: ${{ inputs.runs-on }}
+      chart-registry: ${{ inputs.chart-registry }}
+
+  # Needs build-docker so the image SBOMs exist before the release collects them.
+  publish-release:
+    needs: [detect, build-projects, build-docker, build-helm]
+    if: ${{ !cancelled() && inputs.publish && needs.detect.result == 'success' && needs.build-projects.result != 'failure' && needs.build-docker.result != 'failure' && needs.build-helm.result != 'failure' && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    uses: ./.github/workflows/golem-publish-release.yaml
+    permissions:
+      contents: write
+      actions: read
+    with:
+      golem-version: ${{ inputs.golem-version }}
+      golem-source: ${{ inputs.golem-source }}
+      runs-on: ${{ inputs.runs-on }}
+      has-projects: ${{ needs.detect.outputs.has-projects == 'true' }}
+      expect-project-artifacts: ${{ needs.build-projects.result == 'success' }}
+      release-files: ${{ inputs.release-files }}
+
+  docs:
+    needs: detect
+    if: ${{ inputs.publish && needs.detect.outputs.has-docs == 'true' && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    uses: ./.github/workflows/golem-docs.yaml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    with:
+      runs-on: ${{ inputs.runs-on }}
+      docs-path: ${{ inputs.docs-path }}
+      deploy: true
+
+  docs-validate:
+    needs: detect
+    if: ${{ needs.detect.outputs.has-docs == 'true' && github.event_name == 'pull_request' }}
+    uses: ./.github/workflows/golem-docs.yaml
+    permissions:
+      contents: read
+    with:
+      runs-on: ${{ inputs.runs-on }}
+      docs-path: ${{ inputs.docs-path }}
+      deploy: false

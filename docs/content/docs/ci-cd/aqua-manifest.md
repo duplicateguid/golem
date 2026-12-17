@@ -31,7 +31,7 @@ keeps it there.
 
 - **Directory:** `projects/golem-tools/manifest/`
   - `aqua.yaml` — this manifest
-  - `registry.yaml` — the [Golem aqua registry](https://github.com/duplicateguid/golem/blob/master/projects/golem-tools/manifest/README.md)
+  - `registry.yaml` — the [Golem aqua registry](https://github.com/duplicateguid/golem/blob/main/projects/golem-tools/manifest/README.md)
   - `aqua-policy.yaml` — the aqua policy that allowlists that registry
   - `aqua-version.txt` — the aqua version its consumers install (`v2.66.1`); see
     [aqua onboarding](../aqua-onboarding/#which-aqua-version-gets-installed)
@@ -247,7 +247,7 @@ track every pin of the toolchain and of the runner image:
 | `projects/golem-tools/manifest/aqua-version.txt` | aqua's version | `toolchain` group; aqua majors with `ARG AQUA_VERSION` |
 | `.github/workflows/*.yml` | The `syft-version:` / `SYFT_VERSION:` literals | `toolchain` group; syft majors with grype |
 
-Toolchain pins leave the org-wide "all dependencies" group and share one
+Toolchain pins leave the general "all dependencies" group and share one
 `toolchain` pull request for minor, patch, digest and pin updates. Major
 updates are never part of it: each stays a separate pull request, except that
 three small group rules keep the pins that must move together in step when a
@@ -293,7 +293,7 @@ Either way, pin it in `aqua.yaml` at an **exact** version, using the package's
 *canonical* registry name (kubectl is `kubernetes/kubernetes/kubectl`; the alias
 `kubernetes/kubectl` makes aqua miss its registry cache). An internal package
 gets `registry: golem` and is first declared in
-[`registry.yaml`](https://github.com/duplicateguid/golem/blob/master/projects/golem-tools/manifest/README.md).
+[`registry.yaml`](https://github.com/duplicateguid/golem/blob/main/projects/golem-tools/manifest/README.md).
 Add the binary to the expectations in `manifest/manifest_test.go`, extend the
 membership table above and rebuild the
 [runner image](../ci-runner-image/#rebuild-procedure).

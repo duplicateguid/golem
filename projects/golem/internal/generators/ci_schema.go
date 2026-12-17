@@ -13,8 +13,8 @@ import (
 // CI-template schema versions (F7 / decision D3a). The generated CI workflow
 // stamps its schema into the golem:keep marker as `# golem:keep ci-schema=N`
 // so `update workspace` (T6) can recognise when an on-disk ci.yaml predates the
-// current template and offer a migration. The schema is deliberately decoupled
-// from the CLI version and the orion pin: it only tracks the SHAPE of the
+// current template and move it on. The schema is deliberately decoupled
+// from the CLI version and the reusable workflow ref: it only tracks the SHAPE of the
 // generated CI file.
 const (
 	// CISchemaLegacy is the sentinel returned for a CI file that carries no
@@ -23,12 +23,15 @@ const (
 	CISchemaLegacy = 0
 	// CISchemaFat is the schema of the fat six-job orchestrator template.
 	CISchemaFat = 1
-	// CISchemaThin is the schema of the thin single-entry meta-workflow
-	// template that F7 makes the default generate output.
-	CISchemaThin = 2
+	// CISchemaThinRunnerImage is the schema of the first thin template, which
+	// called the old shared workflows and passed them runner-image-tag.
+	CISchemaThinRunnerImage = 2
+	// CISchemaThin is the schema of the thin single-entry template that calls
+	// Golem's own reusable workflow and passes it golem-version.
+	CISchemaThin = 3
 	// CurrentCISchema is the schema the current default `gol generate ci`
-	// output carries. `update workspace` migrates a repo whose on-disk
-	// ci-schema is below this value.
+	// output carries. `update workspace` offers to replace a fat file, and
+	// moves a CISchemaThinRunnerImage file in place.
 	CurrentCISchema = CISchemaThin
 )
 
@@ -44,7 +47,7 @@ const CIEjectedToken = "ci-ejected"
 // ejected ownership (CIEjectedToken). The fat eject template embeds this
 // literal.
 func CIEjectedMarkerLine() string {
-	return GolemKeepMarker + " ci-schema=" + strconv.Itoa(CISchemaFat) + " " + CIEjectedToken +
+	return GolemKeepMarker + " " + ciSchemaStamp(CISchemaFat) + " " + CIEjectedToken +
 		" \u2014 you own this file; golem will not overwrite or migrate it"
 }
 
@@ -74,12 +77,17 @@ func IsEjectedCIWorkflow(content []byte) bool {
 // marker prefix and any human-readable suffix following the stamp.
 var ciSchemaMarkerRe = regexp.MustCompile(`^#\s*golem:keep\s+ci-schema=(\d+)\b`)
 
+// ciSchemaStamp is the stamp a marker line records schema with.
+func ciSchemaStamp(schema int) string {
+	return "ci-schema=" + strconv.Itoa(schema)
+}
+
 // CISchemaMarkerLine returns the canonical first-line keep marker stamping the
-// given CI schema, e.g. `# golem:keep ci-schema=2 — golem will not overwrite
+// given CI schema, e.g. `# golem:keep ci-schema=3 — golem will not overwrite
 // this file`. Templates embed this literal; ParseCISchema and ExtractCISchema
 // read it back.
 func CISchemaMarkerLine(schema int) string {
-	return GolemKeepMarker + " ci-schema=" + strconv.Itoa(schema) +
+	return GolemKeepMarker + " " + ciSchemaStamp(schema) +
 		" \u2014 golem will not overwrite this file"
 }
 

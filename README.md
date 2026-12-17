@@ -17,7 +17,13 @@ No container registries, Helm remotes or clusters are configured by default. Add
 
 ## Installation
 
-### Quick Install
+The repository is private for now: every download below goes through an
+authenticated [GitHub CLI](https://cli.github.com/) (`gh auth login` once).
+
+### From a release
+
+No release has been published yet, so this fails with `release not found`
+until the first one is; [build from source](#building-from-source) until then.
 
 ```bash
 gh release download --repo duplicateguid/golem --pattern 'gol' --output gol
@@ -33,9 +39,10 @@ gol version
 git clone https://github.com/duplicateguid/golem
 cd golem
 
-# One-time: install the compiler for the CLI (pinned release, or built from source).
-# The release is downloaded with gh when gh is logged in; while the repository is
-# private, an anonymous download answers 404 and the CLI is built from source.
+# One-time: install the compiler for the CLI. It downloads the pinned release
+# with gh when gh is logged in; when there is no such release it builds this
+# checkout from source. Without gh, a private repository answers the anonymous
+# download with 404, which is also treated as "no release" and builds from source.
 task bootstrap
 
 task build-cli
@@ -212,7 +219,14 @@ hugo server -D
 
 ## CI/CD Integration
 
-Run `gol generate` (interactive wizard) or `gol generate all` (non-interactive) to generate CI workflows and taskfiles. See the documentation for platform-specific examples.
+Run `gol generate` (interactive wizard) or `gol generate all` (non-interactive) to generate CI
+workflows and taskfiles. On GitHub the generated `ci.yaml` calls Golem's reusable workflow
+`duplicateguid/golem/.github/workflows/golem-ci.yaml@v1`; while the Golem repositories are
+private, the consuming repository needs a `GOLEM_TOKEN` secret that can read them, and
+`duplicateguid/golem` must allow Actions access from repositories owned by the user (Settings →
+Actions → General → Access); only repositories with the same owner can call the workflows. The `v1` tag
+exists only once the first release is cut. See the
+[Single-Entry CI Contract](docs/content/docs/ci-cd/single-entry-ci.md).
 
 ## Contributing
 

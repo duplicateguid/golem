@@ -120,8 +120,12 @@ func UpdateWorkspace(root, version string, opts UpdateWorkspaceOptions) (UpdateW
 // taskfiles that stay and the lines to change by hand.
 func nameMigrationPhase(root, version string, opts UpdateWorkspaceOptions) (NameMigration, error) {
 	plan, err := updateDetectNameMigrationFn(root, version)
-	if err != nil || opts.IsCI {
+	if err != nil {
 		return plan, err
+	}
+	warnUnmovedCI(opts.Out, plan.Unmoved, opts.IsCI)
+	if opts.IsCI {
+		return plan, nil
 	}
 	applied, err := plan.Apply(root)
 	if err != nil {
@@ -196,7 +200,7 @@ func suggestedPhase(
 	if err != nil {
 		return res, err
 	}
-	HintStaleOrionRefs(opts.Out, root, changedPaths(changes))
+	HintOldSharedRefs(opts.Out, root, changedPaths(changes))
 	review, err := ReviewAndApplySuggested(root, changes, ReviewOptions{
 		AssumeYes:            opts.AssumeYes,
 		IsTTY:                opts.IsTTY,

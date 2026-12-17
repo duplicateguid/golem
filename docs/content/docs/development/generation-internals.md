@@ -374,19 +374,22 @@ its `golem:keep` marker so `update workspace` can recognise when an on-disk
 `ci.yaml` is an older shape and offer a migration:
 
 ```
-# golem:keep ci-schema=2 — golem will not overwrite this file
+# golem:keep ci-schema=3 — golem will not overwrite this file
 ```
 
-The schema is decoupled from the CLI version and the orion pin — it only tracks
-the *shape* of the generated file (`1` = fat six-job orchestrator, `2` = thin
-single-entry meta-workflow). The mapping and helpers live in `ci_schema.go`:
+The schema is decoupled from the CLI version and the reusable workflow ref — it
+only tracks the *shape* of the generated file (`1` = fat six-job orchestrator,
+`2` = the first thin file, which called the old shared workflows with
+`runner-image-tag`, `3` = the thin file that calls Golem's `golem-ci.yaml` with
+`golem-version`). The mapping and helpers live in `ci_schema.go`:
 
 ```go
 const (
-    CISchemaLegacy  = 0 // keep-marked file with no (or malformed) ci-schema stamp
-    CISchemaFat     = 1 // fat six-job orchestrator
-    CISchemaThin    = 2 // thin single-entry meta-workflow
-    CurrentCISchema = CISchemaThin
+    CISchemaLegacy          = 0 // keep-marked file with no (or malformed) ci-schema stamp
+    CISchemaFat             = 1 // fat six-job orchestrator
+    CISchemaThinRunnerImage = 2 // first thin file: old shared workflows, runner-image-tag
+    CISchemaThin            = 3 // thin file calling golem-ci.yaml with golem-version
+    CurrentCISchema         = CISchemaThin
 )
 
 // ExtractCISchema reads the ci-schema stamp from a file's keep marker,
@@ -396,10 +399,11 @@ func ExtractCISchema(path string) int
 
 `ExtractCISchema` is **backward-compatible** with the existing
 `HasPrefix("# golem:keep")` detection: `HasKeepMarker` still returns `true` for
-both stamped and unstamped keep files. `IsLegacyCIWorkflow` offers the migration
-only for a stamp above `CISchemaLegacy` and below `CurrentCISchema`: an unstamped
-file is the user's, and so is one carrying the `ci-ejected` token
-(`IsEjectedCIWorkflow`), whatever its schema.
+both stamped and unstamped keep files. `IsLegacyCIWorkflow` offers the fat→thin
+replacement only for a `CISchemaFat` stamp: an unstamped file is the user's, and
+so is one carrying the `ci-ejected` token (`IsEjectedCIWorkflow`). A
+`CISchemaThinRunnerImage` file is never replaced; the name migration moves its
+calls in place (`name_migration_ci.go`).
 
 ## Downstream consumers
 

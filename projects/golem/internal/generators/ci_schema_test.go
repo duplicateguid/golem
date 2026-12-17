@@ -11,7 +11,7 @@ import (
 // the current one. Parsing keys on the marker and the schema stamp only.
 const (
 	otherProseKeepLine  = "# golem:keep \u2014 mine"
-	otherProseStampLine = "# golem:keep ci-schema=2 \u2014 mine"
+	otherProseStampLine = "# golem:keep ci-schema=3 \u2014 mine"
 )
 
 func TestParseCISchema(t *testing.T) {
@@ -24,7 +24,8 @@ func TestParseCISchema(t *testing.T) {
 		{"thin stamp with other prose", otherProseStampLine, CISchemaThin, true},
 		{"current thin stamp with suffix", CISchemaMarkerLine(CISchemaThin), CISchemaThin, true},
 		{"fat stamp bare", "# golem:keep ci-schema=1", 1, true},
-		{"thin stamp bare", "# golem:keep ci-schema=2", 2, true},
+		{"thin stamp bare", "# golem:keep ci-schema=3", 3, true},
+		{"runner-image thin stamp", "# golem:keep ci-schema=2", CISchemaThinRunnerImage, true},
 		{"leading whitespace", "   # golem:keep ci-schema=2", 2, true},
 		{"double digit schema", "# golem:keep ci-schema=42", 42, true},
 		{"unstamped marker with other prose", otherProseKeepLine, CISchemaLegacy, false},
@@ -48,7 +49,7 @@ func TestParseCISchema(t *testing.T) {
 }
 
 func TestCISchemaMarkerLineRoundTrip(t *testing.T) {
-	for _, schema := range []int{CISchemaFat, CISchemaThin, 7} {
+	for _, schema := range []int{CISchemaFat, CISchemaThinRunnerImage, CISchemaThin, 7} {
 		line := CISchemaMarkerLine(schema)
 		got, ok := ParseCISchema(line)
 		if !ok {
@@ -86,7 +87,7 @@ func TestExtractCISchema(t *testing.T) {
 		},
 		{
 			name:    "marker within first five lines",
-			content: "# a\n# b\n# golem:keep ci-schema=2\nname: ci\n",
+			content: "# a\n# b\n# golem:keep ci-schema=3\nname: ci\n",
 			want:    CISchemaThin,
 		},
 		{
@@ -137,9 +138,9 @@ func TestCurrentCISchemaIsThin(t *testing.T) {
 	if CurrentCISchema != CISchemaThin {
 		t.Errorf("CurrentCISchema = %d, want %d (thin)", CurrentCISchema, CISchemaThin)
 	}
-	if !(CISchemaLegacy < CISchemaFat && CISchemaFat < CISchemaThin) {
-		t.Errorf("schema ordering broken: legacy=%d fat=%d thin=%d",
-			CISchemaLegacy, CISchemaFat, CISchemaThin)
+	if !(CISchemaLegacy < CISchemaFat && CISchemaFat < CISchemaThinRunnerImage && CISchemaThinRunnerImage < CISchemaThin) {
+		t.Errorf("schema ordering broken: legacy=%d fat=%d runner-image thin=%d thin=%d",
+			CISchemaLegacy, CISchemaFat, CISchemaThinRunnerImage, CISchemaThin)
 	}
 }
 

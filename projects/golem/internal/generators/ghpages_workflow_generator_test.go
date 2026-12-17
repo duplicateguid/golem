@@ -81,8 +81,8 @@ func TestGHPagesWorkflowGeneratorContentIsValidYAML(t *testing.T) {
 	content := readFileStr(t, filepath.Join(tempDir, ".github", "workflows", "documentation.yaml"))
 	// Should contain essential workflow structure
 	assertContains(t, content, "name:")
-	assertContains(t, content, "duplicateguid/orion-workflows/.github/workflows/golem-docs.yaml@"+ReusableWorkflowsVersion)
-	// orion-workflows v2 needs the ADMIN_TASK_APP_* secrets on every plugin-installing leaf.
+	assertContains(t, content, "uses: "+reusableWorkflow("docs"))
+	assertContains(t, content, "      - "+fallbackDefaultBranch+"\n")
 	assertContains(t, content, "    secrets: inherit\n")
 }
 

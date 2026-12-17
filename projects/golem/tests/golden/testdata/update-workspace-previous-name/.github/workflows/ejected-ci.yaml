@@ -18,8 +18,8 @@ permissions:
 jobs:
   set_version:
     runs-on: ubuntu-latest
-    container:
-      image: ghcr.io/duplicateguid/golem/golem-runner:VERSION-latest
+    outputs:
+      is_release: ${{ steps.version.outputs.is_release }}
 
     steps:
       - name: Checkout code
@@ -27,16 +27,19 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Mark workspace as safe directory
-        shell: bash
-        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Set up Golem
+        uses: duplicateguid/golem/.github/actions/setup-golem@vVERSION
+        with:
+          version: 1-latest
+          github-token: ${{ secrets.GOLEM_TOKEN || github.token }}
 
       - name: Get Version
-        uses: duplicateguid/orion-actions/actions/golem-version@v2
+        id: version
+        uses: duplicateguid/golem/.github/actions/golem-version@vVERSION
 
   build_projects:
     needs: set_version
-    uses: duplicateguid/orion-workflows/.github/workflows/golem-build-projects.yaml@4-latest
+    uses: duplicateguid/golem/.github/workflows/golem-build-projects.yaml@vVERSION
     secrets: inherit
     permissions:
       actions: write
@@ -44,15 +47,18 @@ jobs:
 
   build_docker:
     needs: set_version
-    uses: duplicateguid/orion-workflows/.github/workflows/golem-build-docker.yaml@4-latest
+    uses: duplicateguid/golem/.github/workflows/golem-build-docker.yaml@vVERSION
     secrets: inherit
     permissions:
       actions: write
       contents: read
+      packages: write
+    with:
+      publish: true
 
   build_helm:
     needs: [set_version, build_projects]
-    uses: duplicateguid/orion-workflows/.github/workflows/golem-build-helm.yaml@4-latest
+    uses: duplicateguid/golem/.github/workflows/golem-build-helm.yaml@vVERSION
     secrets: inherit
     permissions:
       actions: write
@@ -60,12 +66,13 @@ jobs:
 
   publish_helm:
     needs: build_helm
-    if: (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop') && github.event_name == 'push'
-    uses: duplicateguid/orion-workflows/.github/workflows/golem-publish-helm.yaml@4-latest
+    if: (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || github.ref == 'refs/heads/develop') && github.event_name == 'push'
+    uses: duplicateguid/golem/.github/workflows/golem-publish-helm.yaml@vVERSION
     secrets: inherit
     permissions:
       actions: read
       contents: read
+      packages: write
 
   publish_release:
     # build_docker is a REQUIRED dependency, not an ordering nicety: it is the
@@ -73,8 +80,8 @@ jobs:
     # to the release. Without it the two jobs start together and the download
     # can only race the upload.
     needs: [build_projects, build_docker]
-    if: github.ref == 'refs/heads/master' && github.event_name == 'push'
-    uses: duplicateguid/orion-workflows/.github/workflows/golem-publish-release.yaml@4-latest
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.event_name == 'push'
+    uses: duplicateguid/golem/.github/workflows/golem-publish-release.yaml@vVERSION
     secrets: inherit
     permissions:
       actions: read

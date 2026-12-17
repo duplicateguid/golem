@@ -7,141 +7,105 @@ import (
 	"testing"
 )
 
-// writeWorkflowFixtures writes each name→content pair under root's workflows dir.
-func writeWorkflowFixtures(t *testing.T, root string, files map[string]string) {
-	t.Helper()
-	for name, content := range files {
-		path := filepath.Join(root, ".github", "workflows", name)
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatalf("mkdir: %v", err)
-		}
-		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-			t.Fatalf("write: %v", err)
-		}
+func TestHintOldSharedRefs(t *testing.T) {
+	const (
+		workflow = ".github/workflows/release.yaml"
+		action   = ".github/actions/x/action.yml"
+		call     = "jobs:\n  a:\n    uses: someone/orion-workflows/.github/workflows/golem-ci.yaml@v1\n"
+	)
+	tests := []struct {
+		name  string
+		files map[string]string
+		skip  []string
+		want  string
+	}{
+		{name: "no .github directory"},
+		{name: "a shared workflow", files: map[string]string{workflow: call}, want: workflow},
+		{
+			name:  "a local action using the shared actions",
+			files: map[string]string{action: "- uses: a/orion-actions/actions/x@v2\n"},
+			want:  action,
+		},
+		{
+			name:  "a checkout of the old organisation actions",
+			files: map[string]string{workflow: "      repository: someone/org-actions\n"},
+			want:  workflow,
+		},
+		{
+			name:  "several files in one line",
+			files: map[string]string{action: call, workflow: call},
+			want:  action + ", " + workflow,
+		},
+		{name: "a file being replaced", files: map[string]string{workflow: call}, skip: []string{workflow}},
+		{
+			name: "comments, other files and look-alike names",
+			files: map[string]string{
+				workflow:                   "# was orion-workflows\n  a: 1 # orion-actions\n  b: my-org-actions\n",
+				".github/notes.txt":        call,
+				".github/workflows/x.yaml": "uses: " + reusableWorkflowRef(ciKind) + "\n",
+			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			for rel, content := range tc.files {
+				writeRepoFile(t, root, rel, content)
+			}
+			var out strings.Builder
+
+			HintOldSharedRefs(&out, root, tc.skip)
+
+			assertHint(t, out.String(), tc.want)
+		})
 	}
 }
 
-// assertStaleHint checks got is empty when wantHint is, else a single line
-// naming wantHint and the migration guide.
-func assertStaleHint(t *testing.T, got, wantHint string) {
+// assertHint checks that got is one line naming files and the docs page, or
+// nothing when files is empty.
+func assertHint(t *testing.T, got, files string) {
 	t.Helper()
-	if wantHint == "" {
+	if files == "" {
 		if got != "" {
-			t.Fatalf("hint = %q, want none", got)
+			t.Errorf("hint = %q, want none", got)
 		}
 		return
 	}
-	if !strings.Contains(got, wantHint) || !strings.Contains(got, orionMigrationGuidesURL) || strings.Count(got, "\n") != 1 {
-		t.Errorf("hint = %q, want one line naming %q and the migration guides", got, wantHint)
+	if !strings.Contains(got, " "+files+" still") || !strings.Contains(got, ciDocsPageURL) ||
+		strings.Count(got, "\n") != 1 {
+		t.Errorf("hint = %q, want one line naming %q and the docs page", got, files)
 	}
 }
 
-func TestHintStaleOrionRefs(t *testing.T) {
-	const ejected = "jobs:\n  build:\n    uses: duplicateguid/orion-workflows/.github/workflows/golem-build-projects.yaml@v1\n"
-	withRef := func(ref string) string { return strings.ReplaceAll(ejected, "@v1", "@"+ref) }
-	tests := []struct {
-		name     string
-		files    map[string]string
-		skip     []string
-		wantHint string
-	}{
-		{name: "no workflows dir prints nothing"},
-		{
-			name:     "ejected v1 ci.yaml gets the hint",
-			files:    map[string]string{"ci.yaml": ejected},
-			wantHint: ".github/workflows/ci.yaml",
-		},
-		{
-			name:  "a file being migrated is skipped",
-			files: map[string]string{"ci.yaml": ejected},
-			skip:  []string{CIWorkflowPath},
-		},
-		{
-			name:  "the current ref and unrelated files print nothing",
-			files: map[string]string{"ci.yaml": withRef(ReusableWorkflowsVersion), "notes.txt": ejected},
-		},
-		{
-			name:     "a 1.x exact pin gets the hint",
-			files:    map[string]string{"ci.yaml": withRef("1.1.1")},
-			wantHint: ".github/workflows/ci.yaml",
-		},
-		{
-			name:     "an ejected 2-latest ci.yaml gets the hint",
-			files:    map[string]string{"ci.yaml": withRef("2-latest")},
-			wantHint: ".github/workflows/ci.yaml",
-		},
-		{
-			name:     "a 2.x exact pin gets the hint",
-			files:    map[string]string{"ci.yaml": withRef("2.0.1")},
-			wantHint: ".github/workflows/ci.yaml",
-		},
-		{
-			name:     "a v3 floating pin gets the hint",
-			files:    map[string]string{"ci.yaml": withRef("v3")},
-			wantHint: ".github/workflows/ci.yaml",
-		},
-		{
-			name:  "a 4.x exact pin prints nothing",
-			files: map[string]string{"ci.yaml": withRef("4.1.1")},
-		},
-		{
-			name:  "a 14-latest pin is not mistaken for an older line",
-			files: map[string]string{"ci.yaml": withRef("14-latest")},
-		},
-		{
-			name:     "several files are named in a single line",
-			files:    map[string]string{"a.yaml": ejected, "b.yml": ejected},
-			wantHint: ".github/workflows/a.yaml, .github/workflows/b.yml",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			root := t.TempDir()
-			writeWorkflowFixtures(t, root, tt.files)
-			var out strings.Builder
-			HintStaleOrionRefs(&out, root, tt.skip)
-			assertStaleHint(t, out.String(), tt.wantHint)
-		})
-	}
+func TestHintOldSharedRefsNilWriter(t *testing.T) {
+	HintOldSharedRefs(nil, t.TempDir(), nil)
 }
 
-func TestHintStaleOrionRefsNilWriter(t *testing.T) {
-	HintStaleOrionRefs(nil, t.TempDir(), nil)
-}
-
-func TestOlderOrionLineRefRe(t *testing.T) {
-	const ref = "duplicateguid/orion-workflows/.github/workflows/golem-ci.yaml\x40"
-	tests := []struct {
-		current string
-		target  string
-		want    bool
-	}{
-		{current: "4-latest", target: "3-latest", want: true},
-		{current: "4-latest", target: "4-latest"},
-		{current: "1-latest", target: "v1"},
-		{current: "not-a-version", target: "v1"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.current+"/"+tt.target, func(t *testing.T) {
-			if got := olderOrionLineRefRe(tt.current).MatchString(ref + tt.target + "\n"); got != tt.want {
-				t.Errorf("match = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestHintStaleOrionRefsSkipsDirAndUnreadable(t *testing.T) {
+func TestHintOldSharedRefsIgnoresWhatItCannotRead(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, ".github", "workflows")
-	if err := os.MkdirAll(filepath.Join(dir, "nested.yaml"), 0o755); err != nil {
-		t.Fatalf("mkdir: %v", err)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
 	}
 	if err := os.Symlink(filepath.Join(root, "missing"), filepath.Join(dir, "broken.yaml")); err != nil {
-		t.Skipf("symlinks unavailable: %v", err)
+		t.Fatal(err)
 	}
 	var out strings.Builder
-	HintStaleOrionRefs(&out, root, nil)
+
+	HintOldSharedRefs(&out, root, nil)
+
 	if out.Len() != 0 {
-		t.Fatalf("hint = %q, want none", out.String())
+		t.Errorf("hint = %q, want none", out.String())
+	}
+}
+
+// The page the hint names is one the repository has.
+func TestCIDocsPageExists(t *testing.T) {
+	_, page, found := strings.Cut(ciDocsPageURL, "/blob/main/")
+	if !found {
+		t.Fatalf("%s does not name a page on main", ciDocsPageURL)
+	}
+	if !FileExists(filepath.Join(repoRootRel, filepath.FromSlash(page))) {
+		t.Errorf("%s is not in the repository", page)
 	}
 }

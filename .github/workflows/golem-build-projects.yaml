@@ -1,0 +1,113 @@
+# Build every Golem project in the calling repo and upload the results.
+#
+# Artifacts (part of the consumer contract): build-projects, chart-inputs and,
+# on a push to the default branch, sbom-repo. Expects the version-info artifact
+# from an earlier job of the same run (golem-ci.yaml's detect job).
+name: Golem build projects
+
+on:
+  workflow_call:
+    inputs:
+      golem-version:
+        description: Golem release line installed by setup-golem (1-latest, 1.2-latest or X.Y.Z).
+        type: string
+        required: false
+        default: 1-latest
+      golem-source:
+        description: Where setup-golem gets gol, `release` or `artifact` (the run's `golem` artifact).
+        type: string
+        required: false
+        default: release
+      runs-on:
+        description: Runner label every job runs on.
+        type: string
+        required: false
+        default: ubuntu-latest
+    secrets:
+      GOLEM_TOKEN:
+        description: Token that can read Golem and its plugin releases; falls back to the run's token.
+        required: false
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Download version artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: version-info
+
+      - name: Load version info
+        run: cat version.env >> "$GITHUB_ENV"
+
+      - name: Set up Golem
+        uses: duplicateguid/golem/.github/actions/setup-golem@v1
+        with:
+          source: ${{ inputs.golem-source }}
+          version: ${{ inputs.golem-version }}
+          toolchain: tools
+          github-token: ${{ secrets.GOLEM_TOKEN || github.token }}
+
+      - name: Build all projects
+        run: gol build projects
+
+      - name: Generate repo SBOM
+        if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        run: gol build sbom --repo
+
+      - name: Upload project artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: build-projects
+          path: artifacts/projects/
+          if-no-files-found: warn
+
+      # Files the build generated under charts/ that git does not track (for
+      # example CRDs copied into a chart's templates/). build-helm's fresh
+      # checkout lacks them, so they travel as the chart-inputs artifact. The
+      # manifest is always written, even when it lists nothing, so build-helm
+      # can tell "generated nothing" from "artifact went missing".
+      - name: Pack build-generated chart inputs
+        env:
+          CHART_INPUTS_DIR: artifacts/chart-inputs
+          CHART_INPUTS_MANIFEST: chart-inputs.manifest
+        run: |
+          set -euo pipefail
+          mkdir -p "$CHART_INPUTS_DIR"
+          manifest="${CHART_INPUTS_DIR}/${CHART_INPUTS_MANIFEST}"
+          : > "$manifest"
+          [ -d charts ] || exit 0
+          git ls-files -z --others -- charts | while IFS= read -r -d '' f; do
+            mkdir -p "$CHART_INPUTS_DIR/$(dirname "$f")"
+            cp -p "$f" "$CHART_INPUTS_DIR/$f"
+            echo "$f" >> "$manifest"
+            echo "packed $f"
+          done
+
+      - name: Upload build-generated chart inputs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: chart-inputs
+          path: artifacts/chart-inputs/
+          include-hidden-files: true
+          if-no-files-found: error
+
+      - name: Upload repo SBOM
+        if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && hashFiles('artifacts/sboms/*.json') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: sbom-repo
+          path: artifacts/sboms/

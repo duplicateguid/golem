@@ -3,15 +3,6 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Orion version pins held as Go constants. Register a pin by adding a `// renovate:` annotation on the line directly above it; see docs/content/docs/development/orion-pins.md.",
-      "managerFilePatterns": ["/^projects/golem/internal/generators/[^/]+\\.go$/"],
-      "matchStrings": [
-        "//\\s*renovate:\\s*datasource=(?<datasource>\\S+)\\s+packageName=(?<packageName>\\S+)(?:\\s+versioning=(?<versioning>\\S+))?\\s*\\n\\s*(?<depName>[A-Za-z]\\w*)\\s*=\\s*\"(?<currentValue>[^\"]+)\""
-      ],
-      "versioningTemplate": "{{#if versioning}}{{{versioning}}}{{else}}semver{{/if}}"
-    },
-    {
-      "customType": "regex",
       "description": "Toolchain manifest packages: every public `owner/repo@<version>` (or `owner/repo/subpackage@<version>`) package in the tools plugin's aqua.yaml. Packages without an `owner/` prefix resolve through the private golem registry and are not extracted; see the golem-registry packageRule. A bump that leaves core's supported range fails guard_toolchain_manifest_ranges_test. See docs/content/docs/ci-cd/aqua-manifest.md.",
       "managerFilePatterns": ["/^projects/golem-tools/manifest/aqua\\.yaml$/"],
       "matchStrings": ["-\\s+name:\\s+(?<depName>[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+){1,2})@(?<currentValue>v?\\d[^\\s'\"]*)"],
@@ -63,26 +54,6 @@
     }
   ],
   "packageRules": [
-    {
-      "description": "A floating-major Orion pin only ever moves by a major (v2 -> v3), which the org config disables by default. Enable majors for these pins only.",
-      "matchManagers": ["custom.regex"],
-      "matchDepNames": ["ReusableActionsVersion", "ReusableWorkflowsVersion"],
-      "matchUpdateTypes": ["major"],
-      "enabled": true
-    },
-    {
-      "description": "Each Orion pin versions independently: give each its own pull request instead of the org-wide 'all dependencies' group.",
-      "matchManagers": ["custom.regex"],
-      "matchDepNames": ["ReusableActionsVersion"],
-      "groupName": "orion-actions leaf pin (ReusableActionsVersion)",
-      "groupSlug": "orion-reusable-actions-version"
-    },
-    {
-      "matchManagers": ["custom.regex"],
-      "matchDepNames": ["ReusableWorkflowsVersion"],
-      "groupName": "orion-workflows leaf pin (ReusableWorkflowsVersion)",
-      "groupSlug": "orion-reusable-workflows-version"
-    },
     {
       "description": "Toolchain pins ride in ONE `toolchain` pull request for minor, patch, digest and pin updates, instead of the org-wide 'all dependencies' group and instead of one PR per pin. Majors are excluded on purpose: they stay separate pull requests (the must-move-together rules below group only the coupled pins).",
       "matchManagers": ["custom.regex"],

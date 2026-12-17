@@ -170,18 +170,21 @@ To hand the workflow back to Golem, delete the `# golem:keep` line and re-run
 
 By default [`gol generate ci`](../generate/) emits a **thin** `ci.yaml`: it
 owns only the repo's `on:` triggers and a single job that calls the
-orion-workflows CI meta-workflow (`golem-ci.yaml`) with `secrets: inherit` and a
-union `permissions:` block. Org-wide CI improvements then arrive by **Renovate
-bumping the meta-workflow pin** — no regeneration.
+Golem's reusable `golem-ci.yaml` workflow
+(`duplicateguid/golem/.github/workflows/golem-ci.yaml@v1`) with `secrets: inherit`
+and a union `permissions:` block. CI improvements then arrive through the floating
+`v1` tag, with no regeneration.
 
 `gol eject ci` is the escape hatch. It replaces that wrapper with the **full
-inline six-job orchestration** — `set_version`, `build_projects`, `build_docker`,
-`build_helm`, `publish_helm`, `publish_release`, each pinned and scoped with
-per-job `permissions:` — which your repository then owns outright. The fat file
+inline six-job orchestration** — `set_version` (checkout, `setup-golem`,
+`golem-version` on the runner), then `build_projects`, `build_docker`,
+`build_helm`, `publish_helm` and `publish_release`, each calling its
+`golem-<stage>.yaml@v1` workflow with its own `permissions:` — which your
+repository then owns outright. The fat file
 starts with its own ejected keep marker:
 
 ```yaml
-# golem:keep ci-schema=1 ci-ejected — you own this file; gol will not overwrite or migrate it
+# golem:keep ci-schema=1 ci-ejected — you own this file; golem will not overwrite or migrate it
 ```
 
 so `generate` and `update` stop managing it, it is excluded from drift, and the

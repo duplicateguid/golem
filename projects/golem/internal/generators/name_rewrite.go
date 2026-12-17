@@ -1,9 +1,10 @@
 // Package generators — name_rewrite.go decides which files the name migration
 // (name_migration.go) owns and rewrites their lines. Every pattern is built from
 // PreviousName, and a line is rewritten only where the tool itself wrote the
-// string: a marker or label, a reference the current generator emits into that
-// file, a line matching one the tool generates, or a line inside a managed
-// section. Everything else is left as it is and reported (name_leftovers.go).
+// string: a marker or label, a line matching one the tool generates, or a line
+// inside a managed section. Everything else is left as it is and reported
+// (name_leftovers.go). The CI of a generated workflow is moved separately
+// (name_migration_ci.go).
 package generators
 
 import (
@@ -11,8 +12,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
 )
 
 const (
@@ -26,31 +25,11 @@ const (
 	// differently. A stamp left at the previous tool's version would read as
 	// written by a newer CLI, and the section would never be upgraded again.
 	preReleaseStamp = "0.0.0"
-	// docsSecretsLine is the line orion-workflows v2 and later require on the
-	// docs workflow call.
-	docsSecretsLine = "    secrets: inherit\n"
-	// thinWithBlock starts the inputs block the oldest thin CI renders lacked.
-	thinWithBlock = "    with:\n"
-	// runnerImageInput is the input the thin ci.yaml passes the runner tag in.
-	runnerImageInput = "runner-image-tag"
 	// DocsWorkflowPath is the repo-relative path of the golem-generated GitHub
 	// Pages workflow.
 	DocsWorkflowPath = ".github/workflows/" + docsWorkflowFile
 
-	chartOverridesDir  = "chart-overrides/"
-	previousCIWorkflow = PreviousName + "-ci.yaml@"
-
-	// The references golem workflows carry, up to the previous name.
-	workflowRefPath = "orion-workflows/.github/workflows/"
-	actionRefPath   = "orion-actions/actions/"
-	runnerRefPrefix = "ghcr.io/duplicateguid/"
-
-	// The keys emittedRefs names the references by; a workflow's key is its
-	// file name without the product prefix.
-	ciRefKey      = "ci"
-	docsRefKey    = "docs"
-	versionRefKey = "version"
-	runnerRefKey  = "runner"
+	chartOverridesDir = "chart-overrides/"
 )
 
 // overrideSuffixes end the names of the override taskfiles eject manages; each
@@ -58,12 +37,6 @@ const (
 var overrideSuffixes = []string{
 	"-tasks.yaml", "-build-tasks.yaml", "-validate-tasks.yaml",
 	"-deploy-tasks.yaml", "-publish-tasks.yaml",
-}
-
-// ejectedRefKeys are the references `gol eject ci` writes.
-var ejectedRefKeys = []string{
-	versionRefKey, runnerRefKey,
-	"build-projects", "build-docker", "build-helm", "publish-helm", "publish-release",
 }
 
 // commandWords are the words that can follow the binary name in a command.
@@ -89,15 +62,6 @@ var (
 	previousWorkflowNameRe = regexp.MustCompile(`(?m)^(name:[ \t]*ci \()` + PreviousName + `\)`)
 
 	previousOverrideRefRe = regexp.MustCompile(`\b` + PreviousName + `(?:-build|-validate|-deploy|-publish)?-tasks\.yaml\b`)
-
-	// runnerImageTagRe matches the runner image input of the thin ci.yaml;
-	// group 2 is the tag.
-	runnerImageTagRe = regexp.MustCompile(`(` + runnerImageInput + `:[ \t]*["']?)([^\s"'#]+)`)
-
-	floatingRunnerTagRe = regexp.MustCompile(`^\d+-latest$`)
-
-	// secretsInheritRe matches the line passing the caller's secrets on.
-	secretsInheritRe = regexp.MustCompile(`(?m)^[ \t]*secrets:[ \t]*inherit\b`)
 
 	previousLabelRe = regexp.MustCompile(`\b` + PreviousName + `\.(depends-on|required-secrets)\b`)
 
@@ -203,137 +167,12 @@ var generatedLineRe = regexp.MustCompile(`^[ \t]*(?:` + strings.Join([]string{
 		` generate to configure projects\."'`,
 }, "|") + `)[ \t]*$`)
 
-// previousRef is one kind of reference to the previous tool's CI artifacts.
-type previousRef struct {
-	// pattern matches the reference; group 1 is its emittedRefs key and group
-	// 2 the version it is pinned to.
-	pattern *regexp.Regexp
-	// floating matches the versions that follow releases. A commit, digest,
-	// full version or branch does not.
-	floating *regexp.Regexp
-	// series is the floating version the current reference carries.
-	series  string
-	current func(key string) string
-}
-
-// follows reports whether a reference pinned to version may be moved to the
-// current one: only from the current series, because an older one may call for
-// inputs the file does not pass. anyFloating also moves an older series, for a
-// file the migration upgrades as a whole.
-func (p previousRef) follows(version string, anyFloating bool) bool {
-	if anyFloating {
-		return p.floating.MatchString(version)
-	}
-	return version == p.series
-}
-
-const floatingRef = `^(?:v?\d+|\d+-latest)$`
-
-var previousRefs = []previousRef{
-	{
-		pattern: regexp.MustCompile(regexp.QuoteMeta(workflowRefPath) + PreviousName +
-			`-([a-z-]+)\.yaml@([^\s"']*)`),
-		floating: regexp.MustCompile(floatingRef),
-		series:   ReusableWorkflowsVersion,
-		current: func(key string) string {
-			return workflowRefPath + productName + "-" + key + ".yaml@" + ReusableWorkflowsVersion
-		},
-	},
-	{
-		pattern: regexp.MustCompile(regexp.QuoteMeta(actionRefPath) + PreviousName +
-			`-(` + versionRefKey + `)@([^\s"']*)`),
-		floating: regexp.MustCompile(floatingRef),
-		series:   ReusableActionsVersion,
-		current: func(key string) string {
-			return actionRefPath + productName + "-" + key + "@" + ReusableActionsVersion
-		},
-	},
-	{
-		pattern: regexp.MustCompile(regexp.QuoteMeta(runnerRefPrefix) + PreviousName + "/" + PreviousName +
-			`-(` + runnerRefKey + `)([^\s"']*)`),
-		floating: regexp.MustCompile(`^:\d+-latest$`),
-		series:   ":" + previousRunnerImageTag,
-		current: func(string) string {
-			return builder.ImageRegistryPrefix + runnerImageName + ":" + ThinCIRunnerImageTag
-		},
-	},
-}
-
-// refScope says which references of one file may be moved.
-type refScope struct {
-	// emitted names the references the generator writes into the file.
-	emitted []string
-	// anyFloating also moves references of an older release series.
-	anyFloating bool
-}
-
-// emittedRefs names the references the current generator writes into the file
-// at rel. A reference anywhere else was written by the user.
-func emittedRefs(rel, content string, anyFloating bool) []string {
-	switch {
-	case rel == DocsWorkflowPath:
-		return []string{docsRefKey}
-	case isEjectedUnderPreviousName(rel, content):
-		return ejectedRefKeys
-	case rel == CIWorkflowPath && !pinsRunnerImage(content, anyFloating):
-		return []string{ciRefKey}
-	default:
-		return nil
-	}
-}
-
-// isEjectedUnderPreviousName reports whether the file at rel is CI the tool
-// ejected: a marked workflow carrying the ejected token or, as releases before
-// the token wrote it, the generated name without the thin call.
-func isEjectedUnderPreviousName(rel, content string) bool {
-	if !strings.HasPrefix(rel, workflowsDir) || !hasMarkerOf(PreviousName, rel, []byte(content)) {
-		return false
-	}
-	marked := previousMarkerLineRe.ReplaceAllString(content, "${1}"+productName+":${2}")
-	return IsEjectedCIWorkflow([]byte(marked)) ||
-		(previousWorkflowNameRe.MatchString(content) && !strings.Contains(content, previousCIWorkflow))
-}
-
-// pinsRunnerImage reports whether the thin ci.yaml passes any runner image tag
-// that may not be moved: neither the previous tool's current series nor the
-// current tag. The new workflows have no image of that version, so the workflow
-// reference must stay with it.
-func pinsRunnerImage(content string, anyFloating bool) bool {
-	return slices.ContainsFunc(runnerImageTagRe.FindAllStringSubmatch(content, -1), func(tag []string) bool {
-		if anyFloating {
-			return !floatingRunnerTagRe.MatchString(tag[2])
-		}
-		return tag[2] != previousRunnerImageTag && tag[2] != ThinCIRunnerImageTag
-	})
-}
-
-// holds reports whether line carries a reference that must stay as it is: one
-// that may not be moved, or one the generator does not write into this file.
-func (s refScope) holds(line string) bool {
-	for _, ref := range previousRefs {
-		for _, m := range ref.pattern.FindAllStringSubmatch(line, -1) {
-			if !slices.Contains(s.emitted, m[1]) || !ref.follows(m[2], s.anyFloating) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // rewriteLine applies what may be rewritten on any line of an owned file.
-func rewriteLine(line string, dockerfile bool, scope refScope) string {
-	if scope.holds(line) {
-		return line
-	}
+func rewriteLine(line string, dockerfile bool) string {
 	generated := generatedLineRe.MatchString(line)
 	line = applyNameRules(line, structuralRules)
 	if dockerfile {
 		line = previousLabelRe.ReplaceAllString(line, productName+".${1}")
-	}
-	for _, ref := range previousRefs {
-		line = ref.pattern.ReplaceAllStringFunc(line, func(match string) string {
-			return ref.current(ref.pattern.FindStringSubmatch(match)[1])
-		})
 	}
 	if generated {
 		line = applyNameRules(line, generatedRules)
@@ -403,49 +242,13 @@ func hasPreviousTaskfileTrace(rel string, content []byte) bool {
 		(previousGeneratedCommentRe.Match(content) || previousOverrideRefRe.Match(content))
 }
 
-// rewrite returns content, the file at rel that the tool owns, as golem writes
-// it. References of an older release series are moved only when that turns the
-// file into the current workflow render.
+// rewrite returns content, the file at rel that the tool owns, with the
+// previous name replaced by golem's.
 func (r *nameRewriter) rewrite(rel, content string) string {
-	if current := r.currentRender(rel); current != "" {
-		upgraded := r.completeOldRender(rel, content, r.rewriteOwned(rel, content, true))
-		if withLineEnding(upgraded, lineEndingLF) == current {
-			return upgraded
-		}
-	}
-	return r.rewriteOwned(rel, content, false)
-}
-
-// rewriteOwned applies the line and section rewrites to an owned file.
-func (r *nameRewriter) rewriteOwned(rel, content string, anyFloating bool) string {
 	dockerfile := isDockerfileName(filepath.Base(rel))
-	scope := refScope{emitted: emittedRefs(rel, content, anyFloating), anyFloating: anyFloating}
-	updated := mapLines(content, func(line string) string { return rewriteLine(line, dockerfile, scope) })
+	updated := mapLines(content, func(line string) string { return rewriteLine(line, dockerfile) })
 	updated = r.rewriteIncludes(rel, updated)
-	updated = followRunnerImageTag(content, updated)
 	return r.rewriteSections(rel, updated, previousSections(rel, content))
-}
-
-// currentRender returns the current workflow golem writes at rel, for the two
-// whose old renders the migration upgrades; empty for every other file.
-func (r *nameRewriter) currentRender(rel string) string {
-	switch rel {
-	case CIWorkflowPath:
-		return r.thin
-	case DocsWorkflowPath:
-		return r.docs
-	default:
-		return ""
-	}
-}
-
-// followRunnerImageTag moves the runner image tag with the thin CI workflow
-// reference, when the migration moved that from before to updated.
-func followRunnerImageTag(before, updated string) string {
-	if !strings.Contains(before, previousCIWorkflow) || strings.Contains(updated, previousCIWorkflow) {
-		return updated
-	}
-	return runnerImageTagRe.ReplaceAllString(updated, "${1}"+ThinCIRunnerImageTag)
 }
 
 // sectionState is what the migration knows of one managed section of a file,
@@ -519,46 +322,4 @@ func migratedStamp(s ManagedSection, unedited bool) string {
 	default:
 		return stampHash(s.Hash) + stampVersionSep + preReleaseStamp
 	}
-}
-
-// completeOldRender returns the current workflow when updated, rewritten from
-// before, is exactly an old render that lacks a block the current one requires:
-// the thin ci.yaml without its runner image input, or documentation.yaml without
-// `secrets: inherit`. An edited file is returned as it is. rel is one of those
-// two.
-func (r *nameRewriter) completeOldRender(rel, before, updated string) string {
-	current := r.currentRender(rel)
-	old := strings.Replace(current, docsSecretsLine, "", 1)
-	if rel == CIWorkflowPath {
-		old, _, _ = strings.Cut(current, thinWithBlock)
-	}
-	if withLineEnding(updated, lineEndingLF) != old {
-		return updated
-	}
-	return withLineEnding(current, dominantLineEnding([]byte(before)))
-}
-
-// missingInputs names what the workflow at rel lacks for the reusable workflow
-// the migration has just moved it to, from before to after.
-func missingInputs(rel, before, after string) []string {
-	var called string
-	switch rel {
-	case CIWorkflowPath:
-		called = previousCIWorkflow
-	case DocsWorkflowPath:
-		called = PreviousName + "-" + docsRefKey + ".yaml@"
-	default:
-		return nil
-	}
-	if !strings.Contains(before, called) || strings.Contains(after, called) {
-		return nil
-	}
-	var missing []string
-	if !secretsInheritRe.MatchString(after) {
-		missing = append(missing, strings.TrimSpace(docsSecretsLine))
-	}
-	if rel == CIWorkflowPath && !runnerImageTagRe.MatchString(after) {
-		missing = append(missing, runnerImageInput)
-	}
-	return missing
 }

@@ -301,11 +301,11 @@ func TestBuildReport_SurfacesVersions(t *testing.T) {
 
 	r := BuildReport(ReportOptions{
 		CLIVersion: "5.1.0", CLIMajor: 5, MintakaVersion: "1.1.6",
-		ReusableActionsRef: "v1", ReusableWorkflowsRef: "v2",
+		ReusableCIRef: "v7",
 	})
 	v := r.Versions
 	if v.CLIVersion != "5.1.0" || v.CLIMajor != 5 || v.MintakaVersion != "1.1.6" ||
-		v.ReusableActionsRef != "v1" || v.ReusableWorkflowsRef != "v2" || v.MintakaCompatibleMajor <= 0 {
+		v.ReusableCIRef != "v7" || v.MintakaCompatibleMajor <= 0 {
 		t.Errorf("Versions = %+v, want the supplied coordinates", v)
 	}
 	if len(v.Plugins) != 1 || v.Plugins[0].Name != "tools" || !v.Plugins[0].CompatibleWithCLI {
@@ -329,8 +329,7 @@ func TestRenderReport_Golden(t *testing.T) {
 			CLIMajor:               5,
 			MintakaVersion:         "1.2.0",
 			MintakaCompatibleMajor: 1,
-			ReusableActionsRef:     "v1",
-			ReusableWorkflowsRef:   "4-latest",
+			ReusableCIRef:          "v1",
 			Plugins: []PluginVersion{
 				{Name: "generate", Version: "1.2.0", GolemMajor: 5, CompatibleWithCLI: true},
 				{Name: "legacy", Version: "0.9.0", GolemMajor: 4, CompatibleWithCLI: false},
@@ -370,8 +369,7 @@ func TestRenderReport_Golden(t *testing.T) {
 		"Versions:\n" +
 		"  golem CLI:         5.1.0\n" +
 		"  mintaka:            1.2.0  (compatible major 1)\n" +
-		"  orion-actions ref:  v1\n" +
-		"  orion-workflows ref: 4-latest\n" +
+		"  golem CI ref:       v1\n" +
 		"  plugins:\n" +
 		"    • generate 1.2.0 (golemMajor 5)\n" +
 		"    • legacy 0.9.0 (golemMajor 4)  ⚠ differs from CLI major\n" +

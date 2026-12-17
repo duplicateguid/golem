@@ -1,0 +1,149 @@
+# Validate and package the calling repo's Helm charts (artifact: charts).
+name: Golem build helm
+
+on:
+  workflow_call:
+    inputs:
+      golem-version:
+        description: Golem release line installed by setup-golem (1-latest, 1.2-latest or X.Y.Z).
+        type: string
+        required: false
+        default: 1-latest
+      golem-source:
+        description: Where setup-golem gets gol, `release` or `artifact` (the run's `golem` artifact).
+        type: string
+        required: false
+        default: release
+      runs-on:
+        description: Runner label every job runs on.
+        type: string
+        required: false
+        default: ubuntu-latest
+      has-projects:
+        description: Whether a chart-inputs artifact can exist in this run; false skips its download.
+        type: boolean
+        required: false
+        default: true
+      expect-chart-inputs:
+        description: Fail when the chart-inputs artifact from golem-build-projects.yaml is missing.
+        type: boolean
+        required: false
+        default: false
+      chart-drift-check:
+        description: >-
+          What to do when `gol build charts` changes a committed chart file or
+          generates an uncommitted values.schema.json: warn, error or off.
+        type: string
+        required: false
+        default: warn
+    secrets:
+      GOLEM_TOKEN:
+        description: Token that can read Golem and its plugin releases; falls back to the run's token.
+        required: false
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Download version artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: version-info
+
+      - name: Load version info
+        run: cat version.env >> "$GITHUB_ENV"
+
+      - name: Set up Golem
+        uses: duplicateguid/golem/.github/actions/setup-golem@v1
+        with:
+          source: ${{ inputs.golem-source }}
+          version: ${{ inputs.golem-version }}
+          toolchain: tools
+          github-token: ${{ secrets.GOLEM_TOKEN || github.token }}
+
+      - name: Download build-generated chart inputs
+        if: ${{ inputs.has-projects }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        continue-on-error: true
+        with:
+          name: chart-inputs
+          path: artifacts/chart-inputs/
+
+      # The manifest marks the artifact as present and is not itself restored.
+      # Copies each packed file into place. Only files under charts/ are
+      # accepted, and an existing file is never overwritten: the pack side
+      # carries only untracked files, so a collision is unexpected.
+      - name: Restore build-generated chart inputs
+        env:
+          CHART_INPUTS_DIR: artifacts/chart-inputs
+          CHART_INPUTS_MANIFEST: chart-inputs.manifest
+          EXPECT_CHART_INPUTS: ${{ inputs.expect-chart-inputs }}
+        run: |
+          set -euo pipefail
+          if [ ! -f "${CHART_INPUTS_DIR}/${CHART_INPUTS_MANIFEST}" ]; then
+            if [ "$EXPECT_CHART_INPUTS" = true ]; then
+              echo "::error::the chart-inputs artifact is missing but expect-chart-inputs is true"
+              exit 1
+            fi
+            echo "no chart-inputs artifact; nothing to restore"
+            exit 0
+          fi
+          cd "$CHART_INPUTS_DIR"
+          find . -type f ! -path "./${CHART_INPUTS_MANIFEST}" -print0 | while IFS= read -r -d '' f; do
+            rel="${f#./}"
+            if [[ "$rel" != charts/* || "$rel" == *..* ]]; then
+              echo "::error::refusing chart input outside charts/: ${rel}"
+              exit 1
+            fi
+            if [ -e "$GITHUB_WORKSPACE/$rel" ]; then
+              echo "::error::chart input ${rel} already exists in the checkout"
+              exit 1
+            fi
+            mkdir -p "$GITHUB_WORKSPACE/$(dirname "$rel")"
+            cp -p "$f" "$GITHUB_WORKSPACE/$rel"
+            echo "restored ${rel}"
+          done
+
+      - name: Validate and package Helm charts
+        run: gol build charts
+
+      # Tracked chart files the build changed or deleted, plus a generated
+      # values.schema.json that was never committed.
+      - name: Check generated chart artifacts match committed
+        if: ${{ inputs.chart-drift-check != 'off' }}
+        env:
+          CHART_DRIFT_CHECK: ${{ inputs.chart-drift-check }}
+        run: |
+          set -euo pipefail
+          [ -d charts ] || exit 0
+          drift="$(git diff --name-only -- charts; git ls-files --others --exclude-standard -- 'charts/**/values.schema.json')"
+          if [ -z "$drift" ]; then
+            echo "chart sources match the build"
+            exit 0
+          fi
+          level=warning
+          [ "$CHART_DRIFT_CHECK" = error ] && level=error
+          while IFS= read -r f; do
+            echo "::${level} file=${f}::generated chart file differs from the committed copy; commit the regenerated file"
+          done <<< "$drift"
+          { echo '### Chart drift'; echo '```diff'; git diff -- charts; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          [ "$level" = warning ] || exit 1
+
+      - name: Upload helm artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: charts
+          path: artifacts/charts/

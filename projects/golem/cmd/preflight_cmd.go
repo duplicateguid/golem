@@ -142,12 +142,11 @@ func runPreflightReport(cmd *cobra.Command, checkOnly bool) error {
 	ci := isCIFn()
 
 	report := buildReportFn(preflight.ReportOptions{
-		PluginDir:            pluginDirFn(),
-		CLIVersion:           Version,
-		CLIMajor:             cliMajor(),
-		MintakaVersion:       resolveMintakaVersion(),
-		ReusableActionsRef:   generators.ReusableActionsVersion,
-		ReusableWorkflowsRef: generators.ReusableWorkflowsVersion,
+		PluginDir:      pluginDirFn(),
+		CLIVersion:     Version,
+		CLIMajor:       cliMajor(),
+		MintakaVersion: resolveMintakaVersion(),
+		ReusableCIRef:  generators.ReusableCIRef,
 	})
 	hints := toolreq.HintOptions{Platform: hintPlatformFn(), CI: ci}
 
@@ -278,12 +277,11 @@ func renderPreflightReport(cmd *cobra.Command, r preflight.Report, hints toolreq
 
 // printVersions prints the styled version-coordinates block: the running CLI,
 // the installed mintaka (a warning when its major is skewed or unresolved), the
-// pinned orion refs, and each plugin's targeted Golem major.
+// reusable CI ref, and each plugin's targeted Golem major.
 func printVersions(v preflight.Versions) {
 	generators.PrintInfo(fmt.Sprintf("golem CLI: %s", displayOrUnknown(v.CLIVersion)))
 	printMintakaVersion(v)
-	generators.PrintInfo(fmt.Sprintf("orion-actions ref: %s", displayOrUnknown(v.ReusableActionsRef)))
-	generators.PrintInfo(fmt.Sprintf("orion-workflows ref: %s", displayOrUnknown(v.ReusableWorkflowsRef)))
+	generators.PrintInfo(fmt.Sprintf("golem CI ref: %s", displayOrUnknown(v.ReusableCIRef)))
 	printPluginVersions(v.Plugins)
 }
 

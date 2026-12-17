@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"io/fs"
 	"maps"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -18,6 +19,9 @@ import (
 // previousNameGoldenDir holds every file `update workspace --yes` writes when it
 // migrates the previous-name fixture.
 const previousNameGoldenDir = "testdata/update-workspace-previous-name"
+
+// originMasterRef is the remote-tracking ref of a master default branch.
+const originMasterRef = "refs/remotes/origin/master"
 
 // previousNameUserFiles are the fixture files the user wrote: they mention the
 // previous name and must come through unchanged.
@@ -33,6 +37,9 @@ func TestUpdateWorkspaceMigratesPreviousNameGolden(t *testing.T) {
 		t.Fatalf("write fixture: %v", err)
 	}
 	repoFixture{}.commit(t, dir)
+	// The fixture's workflows trigger on master, so origin's default branch is.
+	gitIn(t, dir, "update-ref", originMasterRef, "HEAD")
+	gitIn(t, dir, "symbolic-ref", "refs/remotes/origin/HEAD", originMasterRef)
 	disableGoTelemetry(t, dir)
 
 	out := updateWorkspaceYes(t, dir)
@@ -48,11 +55,21 @@ func TestUpdateWorkspaceMigratesPreviousNameGolden(t *testing.T) {
 	compareGoldenDir(t, previousNameGoldenDir, after, written)
 
 	again := updateWorkspaceYes(t, dir)
-	if strings.Contains(again, "from the previous name") {
+	if strings.Contains(again, "Migrated ") {
 		t.Errorf("a second run migrates again:\n%s", again)
 	}
 	if rerun := writtenFiles(after, trackedFiles(t, dir)); len(rerun) != 0 {
 		t.Errorf("a second run changed %v", rerun)
+	}
+}
+
+// gitIn runs git with args in dir.
+func gitIn(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
 	}
 }
 

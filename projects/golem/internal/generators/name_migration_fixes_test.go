@@ -339,7 +339,7 @@ func TestUnrewritableReasonOfAFileGoneMidWalk(t *testing.T) {
 
 func TestNewNameRewriterErrors(t *testing.T) {
 	boom := errors.New("boom")
-	fail := func() (string, error) { return "", boom }
+	fail := func(string) (string, error) { return "", boom }
 	tests := []struct {
 		name  string
 		setup func(t *testing.T) string
@@ -361,13 +361,6 @@ func TestNewNameRewriterErrors(t *testing.T) {
 				return t.TempDir()
 			},
 		},
-		{
-			name: "the docs workflow does not render",
-			setup: func(t *testing.T) string {
-				swapUpdateSeam(t, &nameMigrationRenderDocsFn, fail)
-				return t.TempDir()
-			},
-		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -385,39 +378,6 @@ func TestOverridePlanAddFailsOnTheNewName(t *testing.T) {
 	plan := overridePlan{renames: map[string]string{}, moved: map[string]bool{}}
 	if err := plan.add(root, "old.yaml", "file/new.yaml"); err == nil {
 		t.Error("add did not fail")
-	}
-}
-
-func TestNameMigrationListsWhatAMovedWorkflowLacks(t *testing.T) {
-	docs := "jobs:\n  hugo:\n    uses: duplicateguid/orion-workflows/.github/workflows/{old}-docs.yaml@" +
-		ReusableWorkflowsVersion + "\n"
-	thin := "jobs:\n  ci:\n    uses: duplicateguid/orion-workflows/.github/workflows/{old}-ci.yaml@" +
-		ReusableWorkflowsVersion + "\n"
-	const secrets = "    secrets: inherit\n"
-	tests := []struct {
-		name, rel, content string
-		want               []string
-	}{
-		{"docs without secrets", DocsWorkflowPath, docs, []string{"secrets: inherit"}},
-		{"docs with secrets", DocsWorkflowPath, docs + secrets, nil},
-		{"thin without either", CIWorkflowPath, thin, []string{"secrets: inherit", "runner-image-tag"}},
-		{"thin with both", CIWorkflowPath, thin + secrets + "    with:\n      runner-image-tag: " + ThinCIRunnerImageTag + "\n", nil},
-		{"a held reference is not moved", DocsWorkflowPath, strings.Replace(docs, ReusableWorkflowsVersion, "v1", 1), nil},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			root := writeRepo(t, map[string]string{tc.rel: "# {old}:keep\n" + tc.content})
-
-			plan := migrate(t, root)
-
-			var got []string
-			for _, w := range plan.Incomplete {
-				got = append(got, w.Missing...)
-			}
-			if !slices.Equal(got, tc.want) {
-				t.Errorf("missing = %q, want %q", got, tc.want)
-			}
-		})
 	}
 }
 
@@ -479,33 +439,5 @@ func TestNameMigrationDropsThePreviousVersionFromStamps(t *testing.T) {
 	reference := ManagedSection{Name: got.Name, Content: written, Hash: contentStamp(written, "1.0.0")}
 	if !got.Upgradable(reference) || got.WrittenByNewer(reference) {
 		t.Errorf("reverted section %q: upgradable %t, newer %t", got.Hash, got.Upgradable(reference), got.WrittenByNewer(reference))
-	}
-}
-
-func TestNameMigrationMovesThePreviousRunnerSeries(t *testing.T) {
-	const eject = "# %s:keep — %s will not overwrite this file\nname: ci (%s)\n"
-	const image = "image: ghcr.io/duplicateguid/%s/%s-runner:%s\n"
-	for _, tc := range []struct {
-		name, tag, want string
-	}{
-		{"the previous current series", previousRunnerImageTag, fmt.Sprintf(image, productName, productName, ThinCIRunnerImageTag)},
-		{"an older series", "4-latest", fmt.Sprintf(image, PreviousName, PreviousName, "4-latest")},
-		{"an exact release", "5.0.2", fmt.Sprintf(image, PreviousName, PreviousName, "5.0.2")},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			const rel = ".github/workflows/release.yaml"
-			root := writeRepo(t, map[string]string{
-				rel: fmt.Sprintf(eject, PreviousName, PreviousName, PreviousName) +
-					fmt.Sprintf(image, PreviousName, PreviousName, tc.tag),
-			})
-
-			if _, err := migrate(t, root).Apply(root); err != nil {
-				t.Fatalf("Apply: %v", err)
-			}
-
-			if got := readFileStr(t, filepath.Join(root, rel)); !strings.HasSuffix(got, tc.want) {
-				t.Errorf("content = %q, want suffix %q", got, tc.want)
-			}
-		})
 	}
 }

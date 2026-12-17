@@ -1,0 +1,156 @@
+# Build the calling repo's container images and, when allowed, publish them
+# to GHCR with the run's GITHUB_TOKEN and upload their SBOMs (sbom-images).
+#
+# Publishing needs `publish: true` and either a push/dispatch on the default
+# branch or a push/dispatch on publish-images-ref carrying a prerelease version.
+name: Golem build docker
+
+on:
+  workflow_call:
+    inputs:
+      golem-version:
+        description: Golem release line installed by setup-golem (1-latest, 1.2-latest or X.Y.Z).
+        type: string
+        required: false
+        default: 1-latest
+      golem-source:
+        description: Where setup-golem gets gol, `release` or `artifact` (the run's `golem` artifact).
+        type: string
+        required: false
+        default: release
+      runs-on:
+        description: Runner label every job runs on.
+        type: string
+        required: false
+        default: ubuntu-latest
+      has-projects:
+        description: Whether a build-projects artifact can exist in this run; false skips its download.
+        type: boolean
+        required: false
+        default: true
+      post-build-images-task:
+        description: Optional Taskfile target run as `task <value>` after the build and before any publish.
+        type: string
+        required: false
+        default: ""
+      image-registry:
+        description: Registry path images are published to. Empty means ghcr.io/<owner>.
+        type: string
+        required: false
+        default: ""
+      publish-images-ref:
+        description: >-
+          An exact ref (e.g. refs/heads/feature/x) that may also publish, besides
+          the default branch. The run must carry a prerelease version there.
+        type: string
+        required: false
+        default: ""
+      publish:
+        description: Allow publishing at all. False builds only.
+        type: boolean
+        required: false
+        default: false
+    secrets:
+      GOLEM_TOKEN:
+        description: Token that can read Golem and its plugin releases; falls back to the run's token.
+        required: false
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: write
+      packages: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Download version artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: version-info
+
+      - name: Load version info
+        run: cat version.env >> "$GITHUB_ENV"
+
+      - name: Decide whether to publish
+        id: gate
+        env:
+          PUBLISH: ${{ inputs.publish }}
+          EVENT_NAME: ${{ github.event_name }}
+          DEFAULT_REF: refs/heads/${{ github.event.repository.default_branch }}
+          PUBLISH_IMAGES_REF: ${{ inputs.publish-images-ref }}
+          IMAGE_REGISTRY: ${{ inputs.image-registry }}
+        run: |
+          set -euo pipefail
+          registry="${IMAGE_REGISTRY:-ghcr.io/${GITHUB_REPOSITORY_OWNER,,}}"
+          echo "registry=${registry}" >> "$GITHUB_OUTPUT"
+          publish=false
+          if [ "$PUBLISH" = true ] && { [ "$EVENT_NAME" = push ] || [ "$EVENT_NAME" = workflow_dispatch ]; }; then
+            if [ "$GITHUB_REF" = "$DEFAULT_REF" ]; then
+              publish=true
+            elif [ -n "$PUBLISH_IMAGES_REF" ] && [ "$GITHUB_REF" = "$PUBLISH_IMAGES_REF" ]; then
+              if [ "$IS_RELEASE" != false ] || [[ "$VERSION_TAG" != *-* ]]; then
+                echo "::error::${GITHUB_REF} may publish only a prerelease version, got ${VERSION_TAG} (is_release=${IS_RELEASE})"
+                exit 1
+              fi
+              publish=true
+            fi
+          fi
+          if [ "$publish" = true ] && [[ "$registry" != ghcr.io/?* ]]; then
+            echo "::error::image-registry must be a ghcr.io/<owner> path, got ${registry}"
+            exit 1
+          fi
+          echo "publish=${publish}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Golem
+        uses: duplicateguid/golem/.github/actions/setup-golem@v1
+        with:
+          source: ${{ inputs.golem-source }}
+          version: ${{ inputs.golem-version }}
+          toolchain: tools
+          github-token: ${{ secrets.GOLEM_TOKEN || github.token }}
+
+      - name: Download project artifacts
+        if: ${{ inputs.has-projects }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        continue-on-error: true
+        with:
+          name: build-projects
+          path: artifacts/projects/
+
+      - name: Build Docker images
+        run: gol build images
+
+      - name: Run post-build-images task
+        if: ${{ inputs.post-build-images-task != '' }}
+        env:
+          POST_BUILD_IMAGES_TASK: ${{ inputs.post-build-images-task }}
+        run: task "$POST_BUILD_IMAGES_TASK"
+
+      - name: Publish Docker images
+        if: steps.gate.outputs.publish == 'true'
+        env:
+          REGISTRY: ${{ steps.gate.outputs.registry }}
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: gol publish images --registry "$REGISTRY" --user "$GITHUB_ACTOR" --token "$REGISTRY_TOKEN"
+
+      - name: Generate image SBOMs
+        if: steps.gate.outputs.publish == 'true'
+        run: gol build sbom --images
+
+      - name: Upload image SBOM artifact
+        if: steps.gate.outputs.publish == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: sbom-images
+          path: artifacts/sboms/
+          if-no-files-found: warn

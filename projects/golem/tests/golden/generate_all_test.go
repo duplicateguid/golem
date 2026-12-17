@@ -290,7 +290,7 @@ func TestGenerateAllCIThinUnionPermissions(t *testing.T) {
 	ci := string(readFileBytes(t, filepath.Join(dir, ".github/workflows/ci.yaml")))
 
 	// A single meta-call job that inherits secrets.
-	if !strings.Contains(ci, "uses: duplicateguid/orion-workflows/.github/workflows/golem-ci.yaml@") {
+	if !strings.Contains(ci, "uses: duplicateguid/golem/.github/workflows/golem-ci.yaml@") {
 		t.Errorf("thin ci.yaml missing single meta-workflow call:\n%s", ci)
 	}
 	if !strings.Contains(ci, "secrets: inherit") {
@@ -298,7 +298,7 @@ func TestGenerateAllCIThinUnionPermissions(t *testing.T) {
 	}
 
 	// The single job declares the union permissions block (D5).
-	union := "    permissions:\n      actions: write\n      contents: write\n      pages: write\n      id-token: write"
+	union := "    permissions:\n      actions: write\n      contents: write\n      packages: write\n      pages: write\n      id-token: write"
 	if !strings.Contains(ci, union) {
 		t.Errorf("thin ci.yaml missing union permissions block:\n%s\n--- full ---\n%s", union, ci)
 	}

@@ -1,0 +1,54 @@
+# Runs golem-ci.yaml against this repo, the way a consumer would, whenever the
+# consumer surface changes. gol comes from this run's build (golem-source:
+# artifact) and nothing is published.
+#
+# Known gap: inside golem-ci.yaml the actions are resolved at @v1, not at this
+# commit, so a change to an action is proven end to end here only after release.
+name: Consumer smoke
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/golem-*.yaml"
+      - ".github/actions/**"
+      - ".github/workflows/consumer-smoke.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/golem-*.yaml"
+      - ".github/actions/**"
+      - ".github/workflows/consumer-smoke.yml"
+
+concurrency:
+  group: consumer-smoke-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  build_golem:
+    uses: ./.github/workflows/build_golem.yml
+    permissions:
+      contents: read
+      actions: write
+    with:
+      publish: false
+    secrets: inherit
+
+  golem_ci:
+    needs: build_golem
+    uses: ./.github/workflows/golem-ci.yaml
+    # The ceiling golem-ci.yaml's stages request; with publish: false the
+    # publishing jobs are skipped.
+    permissions:
+      actions: write
+      contents: write
+      packages: write
+      pages: write
+      id-token: write
+    secrets:
+      GOLEM_TOKEN: ${{ secrets.GOLEM_TOKEN }}
+    with:
+      golem-source: artifact
+      publish: false

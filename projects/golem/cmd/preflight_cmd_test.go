@@ -120,7 +120,7 @@ func TestRunPreflightReport_AllSatisfied(t *testing.T) {
 }
 
 // TestRunPreflightReport_SurfacesVersions asserts the command threads the CLI
-// version, the resolved mintaka version, and the orion reusable refs into the
+// version, the resolved mintaka version, and the reusable CI ref into the
 // report options and surfaces them in the rendered output.
 func TestRunPreflightReport_SurfacesVersions(t *testing.T) {
 	stubPreflightReportSeams(t)
@@ -136,8 +136,7 @@ func TestRunPreflightReport_SurfacesVersions(t *testing.T) {
 			CLIMajor:               o.CLIMajor,
 			MintakaVersion:         o.MintakaVersion,
 			MintakaCompatibleMajor: 1,
-			ReusableActionsRef:     o.ReusableActionsRef,
-			ReusableWorkflowsRef:   o.ReusableWorkflowsRef,
+			ReusableCIRef:          o.ReusableCIRef,
 		}}
 	})
 
@@ -149,14 +148,14 @@ func TestRunPreflightReport_SurfacesVersions(t *testing.T) {
 	if gotOpts.MintakaVersion != "1.4.0" {
 		t.Errorf("ReportOptions.MintakaVersion = %q, want %q", gotOpts.MintakaVersion, "1.4.0")
 	}
-	if gotOpts.ReusableActionsRef != generators.ReusableActionsVersion {
-		t.Errorf("ReportOptions.ReusableActionsRef = %q, want %q",
-			gotOpts.ReusableActionsRef, generators.ReusableActionsVersion)
+	if gotOpts.ReusableCIRef != generators.ReusableCIRef {
+		t.Errorf("ReportOptions.ReusableCIRef = %q, want %q",
+			gotOpts.ReusableCIRef, generators.ReusableCIRef)
 	}
 	if gotOpts.CLIVersion != Version {
 		t.Errorf("ReportOptions.CLIVersion = %q, want %q", gotOpts.CLIVersion, Version)
 	}
-	for _, want := range []string{"Versions", "mintaka: 1.4.0", "orion-actions ref"} {
+	for _, want := range []string{"Versions", "mintaka: 1.4.0", "golem CI ref"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("report output missing %q; got:\n%s", want, out.String())
 		}

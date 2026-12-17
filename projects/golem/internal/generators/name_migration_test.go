@@ -149,6 +149,8 @@ func TestNameMigrationRestampsSections(t *testing.T) {
 // migration, then the ordinary update, which upgrades the unedited sections.
 func TestUpdateWorkspaceAfterNameMigration(t *testing.T) {
 	root := previousNameWorkspace(t)
+	// The fixture's workflows trigger on master, so the repository has to.
+	setMasterOrigin(t, root)
 	opts := UpdateWorkspaceOptions{AssumeYes: true, Out: &strings.Builder{}}
 
 	res, err := UpdateWorkspace(root, updateCLIVersion, opts)
@@ -159,14 +161,17 @@ func TestUpdateWorkspaceAfterNameMigration(t *testing.T) {
 		t.Fatal("no file was migrated")
 	}
 	assertUnreconciled(t, res.Review.Unreconciled, nil)
-	thin, err := RenderThinCIWorkflow()
+	thin, err := RenderThinCIWorkflowFor(root)
 	if err != nil {
-		t.Fatalf("RenderThinCIWorkflow: %v", err)
+		t.Fatalf("RenderThinCIWorkflowFor: %v", err)
 	}
-	docs, err := renderHugoWorkflow()
+	docs, err := renderHugoWorkflowFor(root)
 	if err != nil {
-		t.Fatalf("renderHugoWorkflow: %v", err)
+		t.Fatalf("renderHugoWorkflowFor: %v", err)
 	}
+	// The move changes the docs reference only, and the fixture's passes no
+	// secrets.
+	docs = strings.Replace(docs, "    secrets: inherit\n", "", 1)
 	for rel, want := range map[string]string{CIWorkflowPath: thin, DocsWorkflowPath: docs} {
 		if got := readRepoFile(t, root, rel); got != want {
 			t.Errorf("%s is not the current render:\n%s", rel, changedLines(got, want))
@@ -194,6 +199,17 @@ func TestUpdateWorkspaceReportsMigratedFilesWhenALaterPhaseFails(t *testing.T) {
 	if len(res.NameMigration.Files) == 0 {
 		t.Error("the files already migrated are not reported")
 	}
+}
+
+// setMasterOrigin makes root a repository whose default branch is master.
+func setMasterOrigin(t *testing.T, root string) {
+	t.Helper()
+	const master = originRefPrefix + legacyDefaultBranch
+	runGitIn(t, root, "init", "--quiet", "--initial-branch=unborn")
+	runGitIn(t, root, "-c", "user.name=t", "-c", "user.email=t@example.com",
+		"-c", "commit.gpgsign=false", "commit", "--quiet", "--allow-empty", "-m", "init")
+	runGitIn(t, root, "update-ref", master, "HEAD")
+	setOriginHead(t, root, master)
 }
 
 // assertUnreconciled checks the sections update workspace reported, by name.
@@ -265,49 +281,10 @@ func migratedSection(body string) string {
 }
 
 func TestNameRewrite(t *testing.T) {
-	thin, err := RenderThinCIWorkflow()
-	if err != nil {
-		t.Fatalf("RenderThinCIWorkflow: %v", err)
-	}
-	docs, err := renderHugoWorkflow()
-	if err != nil {
-		t.Fatalf("renderHugoWorkflow: %v", err)
-	}
-	toPrevious := func(render string) string {
-		return strings.ReplaceAll(strings.ReplaceAll(render, productName, PreviousName),
-			ThinCIRunnerImageTag, previousRunnerImageTag)
-	}
-	oldThin, _, _ := strings.Cut(toPrevious(thin), thinWithBlock)
-	oldDocs := strings.Replace(toPrevious(docs), docsSecretsLine, "", 1)
-	edited := func(s string) string { return strings.Replace(s, "- master", "- main", 1) }
 	const (
-		marker     = "# {old}:keep — mine\n"
-		migrated   = "# golem:keep — mine\n"
-		ejected    = "# {old}:keep ci-schema=1 ci-ejected — mine\n"
-		newEjected = "# golem:keep ci-schema=1 ci-ejected — mine\n"
-		workflows  = "uses: duplicateguid/orion-workflows/.github/workflows/"
-		actions    = "uses: duplicateguid/orion-actions/actions/"
-		runner     = "image: ghcr.io/duplicateguid/{old}/{old}-runner"
-		ejectedCI  = ".github/workflows/release.yaml"
+		marker   = "# {old}:keep — mine\n"
+		migrated = "# golem:keep — mine\n"
 	)
-	pinnedRefs := actions + "{old}-version@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v2\n" +
-		actions + "{old}-version@v2.1.0\n" +
-		workflows + "{old}-build-docker.yaml@4.0.1\n" +
-		workflows + "{old}-build-helm.yaml@main\n" +
-		workflows + "{old}-publish-helm.yaml@v1.2\n" +
-		workflows + "{old}-ci.yaml@v1\n" +
-		runner + ":5.0.2\n" +
-		runner + ":5-latest@sha256:0123456789abcdef\n" +
-		runner + ":latest\n" +
-		runner + "\n"
-	pinnedThin := strings.Replace(toPrevious(thin), previousRunnerImageTag, "5.0.2", 1)
-	olderSeries := workflows + "{old}-publish-helm.yaml@v1\n" + actions + "{old}-version@v1\n" +
-		workflows + "{old}-build-helm.yaml@2-latest\n" + runner + ":4-latest\n"
-	atSeries := func(render, series string) string {
-		return strings.Replace(render, ReusableWorkflowsVersion, series, 1)
-	}
-	keepLine := strings.NewReplacer(PreviousName+":keep", "golem:keep", PreviousName+" will not", "golem will not")
-	secondTagPinned := toPrevious(thin) + "      runner-image-tag: 5.0.2\n"
 
 	tests := []struct {
 		name    string
@@ -372,46 +349,6 @@ func TestNameRewrite(t *testing.T) {
 			manual:  []int{3},
 		},
 		{
-			name: "references ejected CI writes", rel: ejectedCI,
-			content: ejected + workflows + "{old}-publish-helm.yaml@" + ReusableWorkflowsVersion + "\n" +
-				actions + "{old}-version@" + ReusableActionsVersion + "\n" +
-				runner + ":" + previousRunnerImageTag + "\n",
-			want: newEjected + workflows + "golem-publish-helm.yaml@" + ReusableWorkflowsVersion + "\n" +
-				actions + "golem-version@" + ReusableActionsVersion + "\n" +
-				"image: ghcr.io/duplicateguid/golem/golem-runner:" + ThinCIRunnerImageTag + "\n",
-		},
-		{
-			name: "ejected CI from releases without the token", rel: CIWorkflowPath,
-			content: marker + "name: ci ({old})\n" + workflows + "{old}-publish-release.yaml@" +
-				ReusableWorkflowsVersion + "\n",
-			want: migrated + "name: ci (golem)\n" +
-				workflows + "golem-publish-release.yaml@" + ReusableWorkflowsVersion + "\n",
-		},
-		{
-			name: "pinned and unexpected references stay", rel: ejectedCI,
-			content: ejected + pinnedRefs, want: newEjected + pinnedRefs,
-			manual: []int{2, 3, 4, 5, 6, 7, 8, 9, 10, 11},
-		},
-		{
-			name: "a reference in a file the generator does not write it to", rel: "a.yaml",
-			content: marker + workflows + "{old}-publish-helm.yaml@v1\n",
-			want:    migrated + workflows + "{old}-publish-helm.yaml@v1\n",
-			manual:  []int{2},
-		},
-		{
-			name: "a pinned runner tag holds the thin workflow", rel: CIWorkflowPath,
-			content: pinnedThin,
-			want:    strings.NewReplacer(ThinCIRunnerImageTag, "5.0.2", "golem-ci.yaml", "{old}-ci.yaml").Replace(thin),
-			manual:  []int{17},
-		},
-		{
-			name: "a pinned thin workflow reference stays", rel: CIWorkflowPath,
-			content: strings.Replace(oldThin, ReusableWorkflowsVersion, "1.1.1", 1),
-			want: strings.NewReplacer("golem-ci.yaml@"+ReusableWorkflowsVersion, "{old}-ci.yaml@1.1.1").Replace(
-				strings.Split(thin, thinWithBlock)[0]),
-			manual: []int{17},
-		},
-		{
 			name: "markers in a markdown file", rel: "SKILL.md",
 			content: "<!-- {old}:generated intro 5 -->\ntext\n<!-- {old}:generated-end intro -->\n",
 			want:    "<!-- golem:generated intro 5 -->\ntext\n<!-- golem:generated-end intro -->\n",
@@ -472,41 +409,6 @@ func TestNameRewrite(t *testing.T) {
 			name: "a call through the old include namespace", rel: "taskfile.yml",
 			content: "tasks:\n  a:\n    cmds:\n      - task: {old}-build:images\n", manual: []int{4},
 		},
-		{name: "oldest thin ci.yaml gains the runner image input", rel: CIWorkflowPath, content: oldThin, want: thin},
-		{
-			name: "the same on a CRLF checkout", rel: CIWorkflowPath,
-			content: withLineEnding(oldThin, lineEndingCRLF), want: withLineEnding(thin, lineEndingCRLF),
-		},
-		{
-			name: "an edited thin ci.yaml is only renamed", rel: CIWorkflowPath,
-			content: edited(oldThin), want: edited(strings.ReplaceAll(oldThin, PreviousName, productName)),
-		},
-		{name: "documentation.yaml gains secrets inherit", rel: DocsWorkflowPath, content: oldDocs, want: docs},
-		{
-			name: "an old docs render of an older series is upgraded whole", rel: DocsWorkflowPath,
-			content: atSeries(oldDocs, "v1"), want: docs,
-		},
-		{
-			name: "an old thin render of an older series is upgraded whole", rel: CIWorkflowPath,
-			content: atSeries(oldThin, "2-latest"), want: thin,
-		},
-		{
-			name: "an edited docs workflow of an older series keeps its reference", rel: DocsWorkflowPath,
-			content: edited(atSeries(oldDocs, "v1")),
-			want:    edited(keepLine.Replace(atSeries(oldDocs, "v1"))),
-			manual:  []int{14},
-		},
-		{
-			name: "references of an older series stay", rel: ejectedCI,
-			content: ejected + olderSeries, want: newEjected + olderSeries,
-			manual: []int{2, 3, 4, 5},
-		},
-		{
-			name: "a second pinned runner tag holds the thin workflow", rel: CIWorkflowPath,
-			content: secondTagPinned,
-			want:    strings.Replace(keepLine.Replace(secondTagPinned), "ci ("+PreviousName+")", "ci (golem)", 1),
-			manual:  []int{17},
-		},
 		{
 			name: "environment variables are reported", rel: "a.yaml",
 			content: marker + "env:\n  {OLD}_BIN: x\nrun: echo ${OLD}_CONFIG_DIR2\nMY_{OLD}_X: y\n",
@@ -516,10 +418,6 @@ func TestNameRewrite(t *testing.T) {
 		{
 			name: "a step name is not a command", rel: ".github/workflows/mine.yaml",
 			content: "- name: Update {old} config\n  name: a && {old} build\n", manual: []int{2},
-		},
-		{
-			name: "a runner image tag follows the CI workflow", rel: CIWorkflowPath,
-			content: strings.Replace(toPrevious(thin), previousRunnerImageTag, "4-latest", 1), want: thin,
 		},
 	}
 	for _, tc := range tests {

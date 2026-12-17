@@ -149,8 +149,15 @@ gol plugin install my-plugin --from-source myorg/repo --branch feature/new-plugi
 |------|------|---------|-------------|
 | `--force` | bool | `false` | Overwrite an existing plugin |
 | `--from-source` | string | | Clone git repository and install plugin from `projects/` subdirectory |
-| `--branch` | string | `master` | Git branch or tag to clone. Only used with `--from-source` |
+| `--branch` | string | the repository's default branch | Git branch or tag to clone. Only used with `--from-source` |
 | `--checksum` | string | | Expected SHA-256 of the release asset, as bare hex or `sha256:<hex>`. The install fails if it does not match. |
+
+When `gh` is installed and logged in to github.com, the clone authenticates to
+`https://github.com` through `gh`'s credential helper, for that one `git` call
+only, so a private repository clones with your `gh` login. Your own git
+credential helpers are not used for github.com during that call, so `gh`'s
+token is never stored by them. Without a logged-in `gh`, `git` uses your usual
+credentials.
 
 ---
 

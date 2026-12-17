@@ -12,6 +12,6 @@ const (
 	previousTitleName = "Sirius"
 	// previousRunnerImageTag is the previous tool's current runner image
 	// series. Golem's own series restarted, so the migration moves a runner
-	// reference of this series to ThinCIRunnerImageTag.
+	// reference of this series to GolemVersionLine.
 	previousRunnerImageTag = "5-latest"
 )

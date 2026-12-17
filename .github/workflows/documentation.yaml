@@ -1,20 +1,19 @@
 # golem:keep — golem will not overwrite this file
 name: Deploy Documentation site to GitHub Pages
 
+permissions: {}
+
 on:
   push:
     paths:
       - "docs/**"
     branches:
-      - master
+      - main
   workflow_dispatch:
 
 jobs:
   docs:
-    uses: duplicateguid/orion-workflows/.github/workflows/golem-docs.yaml@2cff9e96ed4f6c5034e131d0226ab48b644624a7 # 2.3.0
-    # orion-workflows 2.x mints the Alnitak plugin token from ADMIN_TASK_APP_*
-    # in every docs mode, so the caller must pass its secrets on.
-    secrets: inherit
+    uses: ./.github/workflows/golem-docs.yaml
     permissions:
       contents: read
       pages: write

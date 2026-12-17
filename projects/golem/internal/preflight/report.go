@@ -97,14 +97,14 @@ type Report struct {
 	// classified against, so a VACUOUS pass (an empty registry) is
 	// distinguishable from a real one.
 	PluginRequirements int
-	// Versions surfaces the CLI, mintaka, plugin and orion reusable-ref
+	// Versions surfaces the CLI, mintaka, plugin and reusable CI ref
 	// versions so `gol preflight` answers "what versions is Golem using?".
 	Versions Versions
 }
 
 // Versions captures the version coordinates surfaced by the preflight report:
 // the running CLI, the installed mintaka (and the major Golem requires),
-// the pinned orion reusable-action/workflow refs the generators emit, and each
+// the ref the generators call the reusable CI at, and each
 // installed plugin's targeted Golem major.
 type Versions struct {
 	// CLIVersion is the running Golem CLI version string (cmd.Version).
@@ -116,10 +116,9 @@ type Versions struct {
 	MintakaVersion string
 	// MintakaCompatibleMajor is the mintaka major this CLI is built against.
 	MintakaCompatibleMajor int
-	// ReusableActionsRef / ReusableWorkflowsRef are the pinned orion refs the
-	// generated CI references (e.g. "v1").
-	ReusableActionsRef   string
-	ReusableWorkflowsRef string
+	// ReusableCIRef is the ref the generated CI calls Golem's reusable
+	// workflows and actions at (e.g. "v1").
+	ReusableCIRef string
 	// Plugins lists each installed plugin's version and targeted Golem major.
 	Plugins []PluginVersion
 }
@@ -214,11 +213,9 @@ type ReportOptions struct {
 	// free (the caller owns the one mintaka subprocess the report needs).
 	MintakaVersion string
 
-	// ReusableActionsRef / ReusableWorkflowsRef are the pinned orion refs the
-	// generators emit (generators.ReusableActionsVersion / …WorkflowsVersion),
-	// surfaced so the report shows which orion refs Golem generates.
-	ReusableActionsRef   string
-	ReusableWorkflowsRef string
+	// ReusableCIRef is the ref the generators emit (generators.ReusableCIRef),
+	// surfaced so the report shows which reusable CI Golem generates.
+	ReusableCIRef string
 }
 
 // BuildReport assembles the report for the required tools, the mandatory
@@ -320,8 +317,7 @@ func buildVersions(opts ReportOptions, discovered []*plugin.DiscoveredPlugin) Ve
 		CLIMajor:               opts.CLIMajor,
 		MintakaVersion:         opts.MintakaVersion,
 		MintakaCompatibleMajor: mintaka.CompatibleMajor,
-		ReusableActionsRef:     opts.ReusableActionsRef,
-		ReusableWorkflowsRef:   opts.ReusableWorkflowsRef,
+		ReusableCIRef:          opts.ReusableCIRef,
 		Plugins:                pluginVersions(discovered, opts.CLIMajor),
 	}
 }
@@ -358,7 +354,7 @@ func pluginReportFrom(discovered []*plugin.DiscoveredPlugin) plugin.PluginReport
 // ── rendering ───────────────────────────────────────────────────────────────
 
 // RenderReport writes the deterministic, uncolored report to w: a versions
-// section (CLI, mintaka, orion refs, plugins), a tools section (name, observed
+// section (CLI, mintaka, reusable CI ref, plugins), a tools section (name, observed
 // version, supported range, resolved path, verdict, with a shadowing sub-line
 // where applicable) followed by a plugins section. It is the golden-tested
 // content renderer; the `gol preflight` command layers styling on top of the
@@ -370,14 +366,13 @@ func RenderReport(w io.Writer, r Report) {
 }
 
 // renderVersions writes the version-coordinates section: the running CLI, the
-// installed mintaka (flagged when its major is skewed), the pinned orion
-// reusable refs, and each installed plugin's targeted Golem major.
+// installed mintaka (flagged when its major is skewed), the reusable CI ref,
+// and each installed plugin's targeted Golem major.
 func renderVersions(w io.Writer, v Versions) {
 	_, _ = fmt.Fprintln(w, "Versions:")
 	_, _ = fmt.Fprintf(w, "  golem CLI:         %s\n", displayValue(v.CLIVersion))
 	_, _ = fmt.Fprintf(w, "  mintaka:            %s\n", renderMintakaVersion(v))
-	_, _ = fmt.Fprintf(w, "  orion-actions ref:  %s\n", displayValue(v.ReusableActionsRef))
-	_, _ = fmt.Fprintf(w, "  orion-workflows ref: %s\n", displayValue(v.ReusableWorkflowsRef))
+	_, _ = fmt.Fprintf(w, "  golem CI ref:       %s\n", displayValue(v.ReusableCIRef))
 	renderPluginVersions(w, v.Plugins)
 }
 

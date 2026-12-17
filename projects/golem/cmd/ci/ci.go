@@ -1,7 +1,7 @@
 // Package ci implements the `gol ci` command group: lightweight helpers
-// consumed by generated and meta CI workflows. Its `detect` subcommand prints
-// a machine-readable repo-shape summary that the orion-workflows meta-workflow
-// consumes verbatim, so its output is treated as a stable CI API surface.
+// consumed by generated and reusable CI workflows. Its `detect` subcommand
+// prints a machine-readable repo-shape summary that the golem-ci reusable
+// workflow consumes verbatim, so its output is treated as a stable CI API surface.
 package ci
 
 import (

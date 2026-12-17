@@ -7,6 +7,19 @@ import (
 	"testing"
 )
 
+// thinRunnerImageCIWorkflow is a schema-2 thin ci.yaml, the shape that called
+// the old shared workflows with runner-image-tag.
+func thinRunnerImageCIWorkflow() string {
+	return CISchemaMarkerLine(CISchemaThinRunnerImage) + `
+name: ci (golem)
+jobs:
+  ci:
+    uses: duplicateguid/orion-workflows/.github/workflows/golem-ci.yaml@4-latest
+    with:
+      runner-image-tag: 1-latest
+`
+}
+
 // fatCIWorkflow is a minimal fat orchestrator ci.yaml body: it composes two
 // orion golem-*.yaml leaf workflows (not the thin meta). schemaLine, when
 // non-empty, is prepended as the first line so tests can stamp a ci-schema.
@@ -53,7 +66,8 @@ func TestIsLegacyCIWorkflow(t *testing.T) {
 		want    bool
 	}{
 		{"schema-1 fat is legacy", CISchemaFat, fatCIWorkflow(""), true},
-		{"schema-2 thin is not legacy", CISchemaThin, "name: ci\n", false},
+		{"schema-2 thin is moved in place, not replaced", CISchemaThinRunnerImage, thinRunnerImageCIWorkflow(), false},
+		{"schema-3 thin is not legacy", CISchemaThin, "name: ci\n", false},
 		{"unstamped fat file is the user's", CISchemaLegacy, fatCIWorkflow(""), false},
 		{"unstamped fat file with a bare keep marker is the user's", CISchemaLegacy, fatCIWorkflow(GolemKeepMarker), false},
 		{"unstamped unrelated ci.yaml is not legacy", CISchemaLegacy, "name: ci\non:\n  push:\n", false},
@@ -142,8 +156,8 @@ func assertCIMigrationResult(t *testing.T, tt ciMigrationCase, thin string, chan
 	if string(change.Expected) != thin {
 		t.Errorf("Expected bytes do not match the thin template render")
 	}
-	if !strings.Contains(string(change.Expected), "ci-schema=2") {
-		t.Errorf("Expected bytes must carry the ci-schema=2 marker")
+	if marker := CISchemaMarkerLine(CurrentCISchema); !strings.Contains(string(change.Expected), marker) {
+		t.Errorf("Expected bytes must carry %q", marker)
 	}
 }
 
@@ -208,12 +222,12 @@ func TestDetectCIMigrationUserOwned(t *testing.T) {
 				if err != nil {
 					t.Fatalf("RenderThinCIWorkflow: %v", err)
 				}
-				writeCIWorkflow(t, root, strings.Replace(thin, ReusableWorkflowsVersion, "2-latest", 1))
+				writeCIWorkflow(t, root, strings.Replace(thin, ReusableCIRef, "v0", 1))
 			},
 			wantOK: false,
 		},
 		{
-			name: "schema-2 thin file is not offered migration",
+			name: "current thin file is not offered migration",
 			write: func(t *testing.T, root string) {
 				thin, err := RenderThinCIWorkflow()
 				if err != nil {
@@ -225,6 +239,30 @@ func TestDetectCIMigrationUserOwned(t *testing.T) {
 		},
 	}
 	runDetectCIMigrationCases(t, tests)
+}
+
+// A thin file holds the user's triggers and inputs, so it is never offered the
+// wholesale replacement.
+func TestDetectCIMigrationSchema2Thin(t *testing.T) {
+	runDetectCIMigrationCases(t, []ciMigrationCase{{
+		name: "schema-2 thin file is not offered a replacement",
+		write: func(t *testing.T, root string) {
+			writeCIWorkflow(t, root, thinRunnerImageCIWorkflow())
+		},
+	}})
+}
+
+// TestDetectCIMigrationUsesDefaultBranch proves the replacement triggers on the
+// repository's own default branch, not on the fallback.
+func TestDetectCIMigrationUsesDefaultBranch(t *testing.T) {
+	root := gitRepoWithOriginHead(t, "master")
+	writeCIWorkflow(t, root, stampedFatCIWorkflow())
+
+	change, ok, err := DetectCIMigration(root)
+	if err != nil || !ok {
+		t.Fatalf("DetectCIMigration = (ok=%v, err=%v), want an offer", ok, err)
+	}
+	assertContains(t, string(change.Expected), "      - master\n")
 }
 
 // seamOutMigrationNoise stubs the non-migration phases so an end-to-end
@@ -248,7 +286,7 @@ func seamOutMigrationNoise(t *testing.T) {
 
 // TestUpdateWorkspaceCIMigrationAccept proves that accepting the fat→thin CI
 // migration through the real orchestration writes the thin ci.yaml (stamped
-// ci-schema=2) over the fat keep-marked file.
+// with the current schema) over the fat keep-marked file.
 func TestUpdateWorkspaceCIMigrationAccept(t *testing.T) {
 	thin, err := RenderThinCIWorkflow()
 	if err != nil {
@@ -272,8 +310,8 @@ func TestUpdateWorkspaceCIMigrationAccept(t *testing.T) {
 	if got != thin {
 		t.Errorf("ci.yaml after accept = %q, want the thin render", got)
 	}
-	if !strings.Contains(got, "ci-schema=2") {
-		t.Errorf("migrated ci.yaml must carry the ci-schema=2 marker, got %q", got)
+	if !strings.Contains(got, CISchemaMarkerLine(CurrentCISchema)) {
+		t.Errorf("migrated ci.yaml must carry the current schema marker, got %q", got)
 	}
 }
 

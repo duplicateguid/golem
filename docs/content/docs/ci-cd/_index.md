@@ -1,47 +1,51 @@
 +++
 title = "CI/CD Integration"
-description = "Integrate Golem with CI/CD platforms."
+description = "Run Golem in GitHub Actions with the reusable workflows and actions served from the Golem repository."
 icon = "sync"
 date = "2026-02-26T00:00:00+00:00"
-lastmod = "2026-03-27T00:00:00+00:00"
+lastmod = "2026-12-16T00:00:00+00:00"
 draft = false
 toc = true
 weight = 400
 +++
 
-Golem integrates with CI/CD platforms that support Docker. The typical workflow is:
+Golem's CI for GitHub Actions lives in the Golem repository itself: three
+composite actions and seven reusable workflows in `duplicateguid/golem`, called
+at the floating `v1` tag. A consuming repository carries one short `ci.yaml`
+that calls them; Golem's own CI uses the same actions.
 
-1. **Install Golem** in your CI runner
-2. **Run `gol generate all`** — on GitHub this emits a thin `ci.yaml` that calls the orion-workflows CI meta-workflow; onboard the org Renovate preset so the meta-workflow pin keeps moving
-3. **Use Golem commands** to build, validate, and publish
+1. **Run `gol generate all`** (or `gol generate ci`). On GitHub it writes a thin
+   `ci.yaml` that calls `golem-ci.yaml@v1`.
+2. **While the Golem repositories are private**, add a `GOLEM_TOKEN` secret
+   with read access to them, and in `duplicateguid/golem` set **Settings →
+   Actions → General → Access** to allow access from repositories owned by the
+   user. Only repositories with the same owner can call the workflows then.
+3. **Push.** Each job installs `gol` from a release and runs the stages your
+   repository's shape needs.
 
-## Supported Platforms
+## Pages
 
-- [Single-Entry CI Contract](single-entry-ci/) — what the generated `ci.yaml` owns, the Renovate prerequisite, ejection, and the fat→thin migration
-- [GitHub Actions](github-actions/) — Complete workflow examples
-- [Reusable Actions & Workflows](reusable-actions/) — Composite actions and reusable workflows consumed by Golem
+- [Single-Entry CI Contract](single-entry-ci/): the generated `ci.yaml`, what it
+  runs, ejection, and moving CI generated against the old shared repositories
+- [Reusable Workflows](reusable-workflows/): inputs, permissions, artifacts and
+  the tag policy
+- [Composite Actions](actions/): `setup-golem`, `golem-version`, `golem-release`
+- [Golem's Own CI](golem-own-ci/): how Golem checks, builds and releases itself,
+  and where images, the `golem-common` chart and releases are published
+- [Mandatory tool preflight](mandatory-tool-preflight/), the
+  [toolchain manifest](aqua-manifest/), [aqua onboarding](aqua-onboarding/) and
+  the [CI runner image](ci-runner-image/)
 
-The generated CI workflows can also include integration and golden test stages to verify chart rendering and catch regressions. See the [GitHub Actions](github-actions/) page for details.
+## Other CI systems
 
-## Quick Integration
+Nothing in the CLI depends on GitHub Actions. On any CI system with Docker,
+install `gol`, run `gol repo-version` for the version, then the `gol build`,
+`gol validate` and `gol publish` commands. With `CI=true` the
+[tool preflight](mandatory-tool-preflight/) fails instead of warning.
 
-```bash
-# Install Golem in CI
-gh release download --repo duplicateguid/golem --pattern 'gol' --output gol
-chmod +x gol
-sudo mv gol /usr/local/bin/
-```
-
-## Environment Variables
-
-CI systems should have these available for publishing:
-
-| Variable | Purpose | Example |
-|----------|---------|---------|
-| `CI_ARTIFACTORY_USR` | Registry username | `ci-user` |
-| `CI_ARTIFACTORY_PAT` | Registry password/token | `***` |
-
-Or pass credentials via flags: `--user` and `--token`.
+Credentials for publishing go in with `--user` and `--token`, or the
+`CI_ARTIFACTORY_USR` and `CI_ARTIFACTORY_PAT` environment variables (see
+[`gol publish`](../cli-reference/publish/)).
 
 ## Artifacts
 
@@ -57,4 +61,4 @@ artifacts/
 └── projects/    # Other project artifacts
 ```
 
-Configure your CI to collect these after the pipeline runs.
+Collect these after the pipeline runs.

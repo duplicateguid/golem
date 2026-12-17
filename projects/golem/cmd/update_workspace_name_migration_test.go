@@ -49,7 +49,7 @@ func TestPrintNameMigrationSummary(t *testing.T) {
 			name: "report-only names the files and how to apply",
 			res:  generators.UpdateWorkspaceResult{ReportOnly: true, NameMigration: migrated},
 			want: []string{
-				"report-only: 2 file(s) still use", "  • taskfile.yml\n",
+				"report-only: 2 file(s) would be migrated", "  • taskfile.yml\n",
 				"Run `gol update workspace` locally",
 			},
 			absent: []string{upToDate, "Migrated", "golem-managed file(s) out of date"},
@@ -80,6 +80,12 @@ func TestPrintNameMigrationSummary(t *testing.T) {
 			res:    generators.UpdateWorkspaceResult{NameMigration: incomplete},
 			want:   []string{"ci.yaml now calls the current workflow without secrets: inherit and runner-image-tag;"},
 			absent: []string{upToDate},
+		},
+		{
+			name:   "a report-only run says what would happen",
+			res:    generators.UpdateWorkspaceResult{ReportOnly: true, NameMigration: incomplete},
+			want:   []string{"ci.yaml would call the current workflow without secrets: inherit"},
+			absent: []string{upToDate, "now calls"},
 		},
 		{
 			name: "lines left to change are listed",

@@ -323,7 +323,7 @@ type WizardContext struct {
 	// when it is empty.
 	Vendor string
 	// MajorVersion is the major component of the Golem CLI version
-	// (e.g. "1" from "1.8.0"). Used to tag the golem-runner container image.
+	// (e.g. "1" from "1.8.0"), written into managed section begin markers.
 	MajorVersion string
 	// CLIVersion is the full Golem CLI version (e.g. "1.1.0"). It is recorded
 	// in the content-hash stamp of a managed section so a later CLI can tell a

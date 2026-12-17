@@ -1,0 +1,178 @@
+# Build a Hugo docs site and, optionally, deploy it to GitHub Pages.
+#
+# Consumers call it at duplicateguid/golem/.github/workflows/golem-docs.yaml@v1.
+# It needs no gol, so it takes no GOLEM_TOKEN.
+#
+# There are deliberately no `permissions:` blocks: the jobs inherit the
+# caller's grant. GitHub checks a nested job's permissions before it evaluates
+# `if:`, so asking for `pages: write` or `id-token: write` on the deploy job
+# would fail a `deploy: false` caller that grants only `contents: read` at
+# startup. A deploying caller grants `contents: read`, `pages: write` and
+# `id-token: write`.
+name: Golem docs
+
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: Runner label every job runs on.
+        type: string
+        required: false
+        default: ubuntu-latest
+      deploy:
+        description: >-
+          Publish the built site to GitHub Pages. Set false to validate the
+          build only (a pull_request check): the deploy job is skipped, the
+          Pages API is never called and the caller needs only `contents: read`.
+          True also needs `pages: write` and `id-token: write` from the caller.
+        type: boolean
+        required: false
+        default: true
+      docs-path:
+        description: Path to the docs directory, relative to the repo root.
+        type: string
+        required: false
+        default: docs
+      hugo-version:
+        description: Hugo extended version to install (e.g. 0.163.0).
+        type: string
+        required: false
+        default: "0.163.0"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Check GitHub Pages is enabled
+        if: ${{ inputs.deploy }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! gh api "repos/${GITHUB_REPOSITORY}/pages" --silent; then
+            echo "::error::GitHub Pages is not enabled for ${GITHUB_REPOSITORY} (or the token cannot read it). Enable Pages with source 'GitHub Actions', or call with deploy: false."
+            exit 1
+          fi
+
+      - name: Install Hugo extended and Dart Sass
+        env:
+          HUGO_VERSION: ${{ inputs.hugo-version }}
+          DART_SASS_VERSION: "1.83.0"
+          DART_SASS_SHA256: "407f8271757387d1a1405e6d03d8304381df0d368ce323a3e70b5553ada5785e"
+        run: |
+          set -euo pipefail
+          if ! [[ "$HUGO_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::hugo-version must be X.Y.Z"
+            exit 1
+          fi
+          dir="${RUNNER_TEMP}/docs-tools"
+          mkdir -p "$dir/bin"
+          cd "$dir"
+          base="https://github.com/gohugoio/hugo/releases/download/v${HUGO_VERSION}"
+          archive="hugo_extended_${HUGO_VERSION}_linux-amd64.tar.gz"
+          curl -fsSLO "$base/$archive"
+          curl -fsSLO "$base/hugo_${HUGO_VERSION}_checksums.txt"
+          grep " ${archive}\$" "hugo_${HUGO_VERSION}_checksums.txt" | sha256sum -c -
+          tar -xzf "$archive" -C bin hugo
+          sass="dart-sass-${DART_SASS_VERSION}-linux-x64.tar.gz"
+          curl -fsSLO "https://github.com/sass/dart-sass/releases/download/${DART_SASS_VERSION}/${sass}"
+          echo "${DART_SASS_SHA256}  ${sass}" | sha256sum -c -
+          tar -xzf "$sass"
+          echo "$dir/bin" >> "$GITHUB_PATH"
+          echo "$dir/dart-sass" >> "$GITHUB_PATH"
+
+      - name: Detect docs Go modules and Node.js dependencies
+        id: detect
+        env:
+          DOCS_PATH: ${{ inputs.docs-path }}
+        run: |
+          set -euo pipefail
+          has_go_mod=false
+          has_lockfile=false
+          [ -f "${DOCS_PATH}/go.mod" ] && has_go_mod=true
+          if [ -f package-lock.json ] || [ -f npm-shrinkwrap.json ]; then
+            has_lockfile=true
+          fi
+          echo "has-go-mod=${has_go_mod}" >> "$GITHUB_OUTPUT"
+          echo "has-lockfile=${has_lockfile}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Go
+        if: steps.detect.outputs.has-go-mod == 'true'
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: ${{ inputs.docs-path }}/go.mod
+
+      - name: Setup Pages
+        id: pages
+        if: ${{ inputs.deploy }}
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
+
+      - name: Set up Node.js
+        if: steps.detect.outputs.has-lockfile == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: lts/*
+
+      - name: Install Node.js dependencies
+        if: steps.detect.outputs.has-lockfile == 'true'
+        run: npm ci
+
+      - name: Build docs site
+        env:
+          DOCS_PATH: ${{ inputs.docs-path }}
+          PAGES_BASE_URL: ${{ steps.pages.outputs.base_url }}
+          HUGO_CACHEDIR: ${{ runner.temp }}/hugo_cache
+          HUGO_ENVIRONMENT: production
+        run: |
+          set -euo pipefail
+          args=(--minify --source "$DOCS_PATH")
+          if [ -n "$PAGES_BASE_URL" ]; then
+            args+=(--baseURL "${PAGES_BASE_URL}/")
+          fi
+          hugo "${args[@]}"
+
+      # The layout actions/deploy-pages expects: one artifact.tar of the site.
+      - name: Archive site
+        env:
+          SITE_DIR: ${{ inputs.docs-path }}/public
+        run: |
+          set -euo pipefail
+          if [ -z "$(ls -A "$SITE_DIR" 2>/dev/null)" ]; then
+            echo "::error::the build produced no site under ${SITE_DIR}"
+            exit 1
+          fi
+          tar --dereference --hard-dereference --exclude=.git --exclude=.github \
+            --exclude='.[^/]*' \
+            -cf "${RUNNER_TEMP}/artifact.tar" -C "$SITE_DIR" .
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ inputs.deploy && 'github-pages' || 'github-pages-validate' }}
+          path: ${{ runner.temp }}/artifact.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  deploy:
+    if: ${{ inputs.deploy }}
+    needs: build
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages-${{ github.repository }}
+      cancel-in-progress: false
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@cd2ce8fcbc39b97be8ca5fce6e763baed58fa128 # v5

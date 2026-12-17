@@ -1,0 +1,153 @@
+# Create the GitHub release for the run's version with the project artifacts
+# and SBOMs attached, through the golem-release action.
+name: Golem publish release
+
+on:
+  workflow_call:
+    inputs:
+      golem-version:
+        description: Accepted for a uniform leaf contract; this workflow does not run gol.
+        type: string
+        required: false
+        default: 1-latest
+      golem-source:
+        description: Accepted for a uniform leaf contract; this workflow does not run gol.
+        type: string
+        required: false
+        default: release
+      runs-on:
+        description: Runner label every job runs on.
+        type: string
+        required: false
+        default: ubuntu-latest
+      has-projects:
+        description: Whether build-projects and sbom-repo artifacts can exist in this run; false skips their downloads.
+        type: boolean
+        required: false
+        default: true
+      expect-project-artifacts:
+        description: Fail when the build-projects artifact is missing or empty, or a release-files pattern matches nothing.
+        type: boolean
+        required: false
+        default: false
+      release-files:
+        description: >-
+          Optional newline-separated globs, relative to the repo root, selecting
+          the project artifacts to attach. Empty attaches everything under
+          artifacts/projects. SBOMs are attached either way.
+        type: string
+        required: false
+        default: ""
+    secrets:
+      GOLEM_TOKEN:
+        description: Accepted for a uniform leaf contract; unused here.
+        required: false
+    outputs:
+      skipped:
+        description: "'true' when the release already existed and creation was skipped."
+        value: ${{ jobs.create_release.outputs.skipped }}
+      release_url:
+        description: URL of the created release.
+        value: ${{ jobs.create_release.outputs.release_url }}
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  create_release:
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      skipped: ${{ steps.publish.outputs.skipped }}
+      release_url: ${{ steps.publish.outputs.release_url }}
+    steps:
+      # Checkout first: golem-release does none, and a checkout after the
+      # downloads would remove them.
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      - name: Download version artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: version-info
+
+      - name: Load version info
+        run: cat version.env >> "$GITHUB_ENV"
+
+      - name: Download project artifacts
+        if: ${{ inputs.has-projects }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        continue-on-error: true
+        with:
+          name: build-projects
+          path: artifacts/projects
+
+      - name: Download repo SBOM artifact
+        if: ${{ inputs.has-projects }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        continue-on-error: true
+        with:
+          name: sbom-repo
+          path: sboms/repo
+
+      # Absent when the repo has no containers or nothing was published.
+      - name: Download image SBOM artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        continue-on-error: true
+        with:
+          name: sbom-images
+          path: sboms/images
+
+      # Passes only patterns that match a file, so a repo with no projects or
+      # SBOMs still releases; absence is an error only when it is expected.
+      - name: Select release assets
+        id: assets
+        env:
+          EXPECT_PROJECT_ARTIFACTS: ${{ inputs.expect-project-artifacts }}
+          RELEASE_FILES: ${{ inputs.release-files }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob globstar
+          find artifacts/projects -type d -name test-results -prune -exec rm -rf {} + 2>/dev/null || true
+          patterns=()
+          if [ -n "$RELEASE_FILES" ]; then
+            while IFS= read -r p; do
+              [ -n "$p" ] || continue
+              # shellcheck disable=SC2206 # the pattern is meant to glob
+              matches=($p)
+              if [ "${#matches[@]}" -gt 0 ]; then patterns+=("$p")
+              elif [ "$EXPECT_PROJECT_ARTIFACTS" = true ]; then echo "::error::release-files pattern '$p' matched no file"; exit 1
+              else echo "::warning::release-files pattern '$p' matched no file; skipped."; fi
+            done <<< "$RELEASE_FILES"
+          elif [ -n "$(find artifacts/projects -type f 2>/dev/null | head -1)" ]; then
+            patterns+=("artifacts/projects/**/*")
+          elif [ "$EXPECT_PROJECT_ARTIFACTS" = true ]; then
+            echo "::error::the build-projects artifact is missing or empty"
+            exit 1
+          fi
+          for d in sboms/repo sboms/images; do
+            if [ -n "$(find "$d" -type f 2>/dev/null | head -1)" ]; then patterns+=("$d/*"); fi
+          done
+          {
+            echo 'files<<GOLEM_RELEASE_FILES_EOF'
+            printf '%s\n' "${patterns[@]}"
+            echo 'GOLEM_RELEASE_FILES_EOF'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Publish release
+        id: publish
+        uses: duplicateguid/golem/.github/actions/golem-release@v1
+        with:
+          version_tag: ${{ env.VERSION_TAG }}
+          is_release: ${{ env.IS_RELEASE }}
+          files: ${{ steps.assets.outputs.files }}
+          fail_on_no_assets: ${{ inputs.expect-project-artifacts }}
+          token: ${{ github.token }}

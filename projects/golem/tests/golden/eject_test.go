@@ -12,9 +12,8 @@ import (
 // TestEjectCIGolden locks in the `gol eject ci` output (F7 / T4): the
 // full inline six-job orchestration, byte-for-byte. The fixture exercises every
 // leaf job (projects + charts + containers), and the golden captures the
-// per-job permissions blocks and the orion-actions `golem-version@v2` pin.
-// A drift here should read as exactly those two things versus the
-// pre-thin fat ci.yaml — nothing else.
+// per-job permissions blocks, the default-branch publish gates and the refs
+// into this repository's actions and reusable workflows.
 func TestEjectCIGolden(t *testing.T) {
 	t.Parallel()
 	fixture := repoFixture{

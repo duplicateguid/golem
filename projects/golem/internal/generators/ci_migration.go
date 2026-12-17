@@ -3,7 +3,9 @@
 // one question — "does this repo carry a LEGACY (pre-thin) ci.yaml that should
 // be migrated to the single-entry thin template?" — and, when so, produces the
 // SUGGESTED change that rewrites the fat entry workflow with the freshly
-// rendered thin one (stamped `ci-schema=2`).
+// rendered thin one (stamped with the current schema). A thin file of an
+// older schema is never replaced: its triggers and inputs are the user's, and
+// the name migration moves its calls in place (name_migration_ci.go).
 //
 // The recognizer is deliberately separate from ordinary drift detection
 // (drift.go): a fat ci.yaml is `golem:keep`-marked, so DetectDrift
@@ -43,16 +45,14 @@ const orphanedWorkflowsNote = "; no longer called after migration (their repo-sp
 var localWorkflowRefRe = regexp.MustCompile(`uses:\s*\./\.github/workflows/([A-Za-z0-9_.-]+\.ya?ml)`)
 
 // IsLegacyCIWorkflow reports whether an on-disk CI workflow with the given
-// ci-schema (from ExtractCISchema) and content is a fat CI file that should be
-// offered the single-entry migration: one stamped with a schema below the
-// current one.
+// ci-schema (from ExtractCISchema) and content should be offered the migration:
+// a fat file.
 //
-// A file stamped at (or above) the current schema, the thin template, is
-// authoritative. An unstamped file is the user's and is never migrated. Nor is
+// A file stamped with a thin schema is authoritative. An unstamped file is the user's and is never migrated. Nor is
 // a file written by `gol eject ci` (IsEjectedCIWorkflow), whatever its schema:
 // migrating it would undo the eject.
 func IsLegacyCIWorkflow(schema int, content []byte) bool {
-	return schema > CISchemaLegacy && schema < CurrentCISchema && !IsEjectedCIWorkflow(content)
+	return schema == CISchemaFat && !IsEjectedCIWorkflow(content)
 }
 
 // orphanedLocalWorkflows lists the repo-local reusable workflows a legacy
@@ -88,8 +88,8 @@ func WarnOrphanedCIWorkflows(w io.Writer, root string, content []byte) {
 		CIWorkflowPath, strings.Join(orphaned, ", "))
 }
 
-// ciMigrationReason returns the reason shown for a fat→thin migration, naming
-// any repo-local workflows the migration leaves uncalled.
+// ciMigrationReason returns the reason shown for a migration, naming any
+// repo-local workflows the migration leaves uncalled.
 func ciMigrationReason(root string, content []byte) string {
 	orphaned := orphanedLocalWorkflows(root, content)
 	if len(orphaned) == 0 {
@@ -99,10 +99,10 @@ func ciMigrationReason(root string, content []byte) string {
 }
 
 // DetectCIMigration inspects the CI workflow at root and, when it is a legacy
-// fat CI file, returns the suggested change that rewrites it with the current
-// thin single-entry template (stamped ci-schema=2). The bool is false when no
-// migration is available: the CI workflow is absent, is a thin file, carries no
-// schema stamp, or was ejected with `gol eject ci`.
+// CI file, returns the suggested change that rewrites it with the current thin
+// single-entry template. The bool is false when no migration is available: the
+// CI workflow is absent, is at the current schema, carries no schema stamp, or
+// was ejected with `gol eject ci`.
 //
 // It performs zero writes — the returned change is applied only if the caller's
 // review engine records an explicit acceptance.
@@ -118,7 +118,7 @@ func DetectCIMigration(root string) (SuggestedChange, bool, error) {
 	if !IsLegacyCIWorkflow(ExtractCISchema(path), content) {
 		return SuggestedChange{}, false, nil
 	}
-	thin, err := RenderThinCIWorkflow()
+	thin, err := RenderThinCIWorkflowFor(root)
 	if err != nil {
 		return SuggestedChange{}, false, err
 	}

@@ -1,0 +1,81 @@
+# Push the packaged charts (artifact: charts) to an OCI registry with the
+# run's GITHUB_TOKEN. The caller decides when to publish; golem-ci.yaml runs
+# this only on a push to the default branch.
+name: Golem publish helm
+
+on:
+  workflow_call:
+    inputs:
+      golem-version:
+        description: Accepted for a uniform leaf contract; this workflow does not run gol.
+        type: string
+        required: false
+        default: 1-latest
+      golem-source:
+        description: Accepted for a uniform leaf contract; this workflow does not run gol.
+        type: string
+        required: false
+        default: release
+      runs-on:
+        description: Runner label every job runs on.
+        type: string
+        required: false
+        default: ubuntu-latest
+      chart-registry:
+        description: OCI registry the charts are pushed to. Empty means oci://ghcr.io/<owner>/charts.
+        type: string
+        required: false
+        default: ""
+    secrets:
+      GOLEM_TOKEN:
+        description: Accepted for a uniform leaf contract; unused here.
+        required: false
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  publish:
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    steps:
+      - name: Download charts artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: charts
+          path: artifacts/charts/
+
+      - name: Push charts
+        env:
+          CHART_REGISTRY: ${{ inputs.chart-registry }}
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! command -v helm >/dev/null 2>&1; then
+            echo "::error::helm is not on PATH; use a runner that provides it (input runs-on)"
+            exit 1
+          fi
+          registry="${CHART_REGISTRY:-oci://ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts}"
+          if [[ "$registry" != oci://?* ]]; then
+            echo "::error::chart-registry must start with oci://, got ${registry}"
+            exit 1
+          fi
+          host="${registry#oci://}"
+          host="${host%%/*}"
+          echo "$REGISTRY_TOKEN" | helm registry login "$host" --username "$GITHUB_ACTOR" --password-stdin
+          shopt -s nullglob globstar
+          charts=(artifacts/charts/**/*.tgz)
+          if [ "${#charts[@]}" -eq 0 ]; then
+            echo "::error::the charts artifact holds no .tgz"
+            exit 1
+          fi
+          for chart in "${charts[@]}"; do
+            helm push "$chart" "$registry"
+          done

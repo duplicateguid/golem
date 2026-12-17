@@ -6,12 +6,12 @@ on:
     paths:
       - "docs/**"
     branches:
-      - master
+      - {{.DefaultBranch}}
   workflow_dispatch:
 
 jobs:
   hugo:
-    uses: duplicateguid/orion-workflows/.github/workflows/golem-docs.yaml@{{.ReusableWorkflowsVersion}}
+    uses: duplicateguid/golem/.github/workflows/golem-docs.yaml@{{.ReusableCIRef}}
     secrets: inherit
     permissions:
       contents: read

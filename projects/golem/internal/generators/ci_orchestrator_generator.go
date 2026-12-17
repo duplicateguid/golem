@@ -1,43 +1,24 @@
 package generators
 
 import (
+	"fmt"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"charm.land/huh/v2"
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
 )
 
 const (
-	// ReusableActionsVersion is the pinned ref of the externalized orion-actions
-	// reusable actions the generated CI references. orion-actions moved to a 2.x
-	// line and left its floating v1 tag stale, so this is pinned at @v2 to keep
-	// generated repos on the live line. It is exported so the
-	// `gol preflight` report can surface which orion refs Golem emits.
-	// It is the sole orion-actions reference in the template set (the fat/eject
-	// ci.yaml's golem-version call); the thin default has no orion-actions ref.
-	//
-	// Renovate tracks this pin through the annotation below and proposes the
-	// next floating major tag (v3, …) as its own pull request. It
-	// versions independently of ReusableWorkflowsVersion; never bump the two in
-	// lockstep.
-	// renovate: datasource=github-tags packageName=duplicateguid/orion-actions versioning=regex:^v(?<major>\d+)$
-	ReusableActionsVersion = "v2"
-	// ReusableWorkflowsVersion is the pinned ref (@4-latest) of the externalized
-	// orion-workflows reusable workflows the generated CI references. orion-workflows
-	// publishes a floating `<major>-latest` tag per major line; this pins the line
-	// that runs on the current golem runner image. Exported for the same preflight
-	// version-surfacing reason. Renovate tracks it independently of
-	// ReusableActionsVersion, as its own pull request, and proposes the
-	// next floating major.
-	// renovate: datasource=github-tags packageName=duplicateguid/orion-workflows versioning=regex:^(?<major>\d+)-latest$
-	ReusableWorkflowsVersion = "4-latest"
-	// ThinCIRunnerImageTag is the golem runner image tag the thin ci.yaml
-	// passes to the single-entry meta-workflow. The tag is the version
-	// contract: it carries the CLI together with the aqua-pinned toolchain and the
-	// baked private `mintaka`. Without it the meta-workflow falls back to its own
-	// default image, whose CLI need not match the generated workflow.
-	ThinCIRunnerImageTag = "1-latest"
+	// ReusableCIRef is the ref the generated CI calls Golem's reusable workflows
+	// and actions at: the floating major tag each Golem release moves. It
+	// changes only with Golem's own major version, which its test holds it to.
+	ReusableCIRef = "v1"
+	// GolemVersionLine is the release line of gol the generated CI asks
+	// setup-golem to install.
+	GolemVersionLine = "1-latest"
+	// ghcrHost is the only registry the reusable workflows publish images to.
+	ghcrHost = "ghcr.io"
 )
 
 // CIOrchestratorGenerator creates the ci.yaml orchestrator workflow.
@@ -54,7 +35,7 @@ func NewCIOrchestratorGenerator(ctx *WizardContext) *CIOrchestratorGenerator {
 func (g *CIOrchestratorGenerator) Name() string { return "CI Orchestrator" }
 
 func (g *CIOrchestratorGenerator) Description() string {
-	return "Creates the thin ci.yaml entry point that calls the orion-workflows\nCI meta-workflow (use `gol eject ci` for the full inline orchestration)."
+	return "Creates the thin ci.yaml entry point that calls the Golem\nCI reusable workflow (use `gol eject ci` for the full inline orchestration)."
 }
 
 func (g *CIOrchestratorGenerator) Requires() []string {
@@ -94,19 +75,20 @@ func (g *CIOrchestratorGenerator) Generate(root string) error {
 		return nil
 	}
 
-	content, err := g.renderCIWorkflow()
+	content, err := RenderThinCIWorkflowFor(root)
 	if err != nil {
 		return err
 	}
 
 	path := filepath.Join(root, ghWorkflowsDir, ciWorkflowFile)
+	g.ReportNotices(root)
 	PrintInfo("Generating ci.yaml orchestrator workflow")
 	return WriteFileSkipKept(path, content)
 }
 
 // Render renders the ci.yaml orchestrator workflow to memory without writing.
-func (g *CIOrchestratorGenerator) Render(_ string) ([]RenderedFile, error) {
-	content, err := g.renderCIWorkflow()
+func (g *CIOrchestratorGenerator) Render(root string) ([]RenderedFile, error) {
+	content, err := RenderThinCIWorkflowFor(root)
 	if err != nil {
 		return nil, err
 	}
@@ -118,11 +100,11 @@ func (g *CIOrchestratorGenerator) Render(_ string) ([]RenderedFile, error) {
 
 // RenderEject renders the fat six-job orchestrator ci.yaml — the
 // `gol eject ci` output (F7 / decisions D1a-D1b, T4). Unlike the thin default
-// (renderCIWorkflow) it expands the full inline orchestration from the detected
+// (Render) it expands the full inline orchestration from the detected
 // repo shape; the repo then owns the result, which is excluded from drift. It is
 // retained only as this escape hatch and is never the default generate output.
-func (g *CIOrchestratorGenerator) RenderEject(_ string) ([]RenderedFile, error) {
-	content, err := g.renderFatCIWorkflow()
+func (g *CIOrchestratorGenerator) RenderEject(root string) ([]RenderedFile, error) {
+	content, err := g.renderFatCIWorkflow(DetectDefaultBranch(root))
 	if err != nil {
 		return nil, err
 	}
@@ -132,48 +114,105 @@ func (g *CIOrchestratorGenerator) RenderEject(_ string) ([]RenderedFile, error) 
 	}, nil
 }
 
+// ReportNotices tells the user what the workflows generated for root did not
+// take from the repository or the configuration as they stand: a fallback
+// default branch and ignored docker remotes. Generate and eject call it; renders
+// used for drift detection stay silent.
+func (g *CIOrchestratorGenerator) ReportNotices(root string) {
+	reportDefaultBranch(root)
+	_, _, ignored := g.reusableRegistries()
+	for _, remote := range ignored {
+		PrintWarn(fmt.Sprintf("docker remote %q is ignored: the reusable workflow only publishes to %s",
+			remote, ghcrNamespace(g.ctx.Vendor)))
+	}
+}
+
+// reusableRegistries returns the configured prerelease and release docker
+// remotes the reusable workflow can publish to, "" for any other, and the
+// remotes it cannot.
+func (g *CIOrchestratorGenerator) reusableRegistries() (prerelease, release string, ignored []string) {
+	accept := func(remote string) string {
+		registry, ok := ghcrRegistry(remote, g.ctx.Vendor)
+		if !ok && remote != "" {
+			ignored = append(ignored, remote)
+		}
+		return registry
+	}
+	configuredPrerelease, configuredRelease := dockerRegistryURLs()
+	prerelease = accept(configuredPrerelease)
+	release = accept(configuredRelease)
+	return prerelease, release, ignored
+}
+
+// ghcrNamespace returns the ghcr.io path owner publishes under.
+func ghcrNamespace(owner string) string {
+	if owner == "" {
+		owner = "<owner>"
+	}
+	return ghcrHost + "/" + strings.ToLower(owner)
+}
+
+// ghcrRegistry returns remote, without any scheme, as a lower-case
+// ghcr.io/<owner>[/...] path. It reports false for a remote elsewhere or under
+// another owner; an unknown owner ("") accepts any.
+func ghcrRegistry(remote, owner string) (string, bool) {
+	if _, rest, ok := strings.Cut(remote, "://"); ok {
+		remote = rest
+	}
+	registry := strings.ToLower(strings.TrimRight(remote, "/"))
+	segments := strings.Split(registry, "/")
+	if len(segments) < 2 || segments[0] != ghcrHost || segments[1] == "" {
+		return "", false
+	}
+	if owner != "" && !strings.EqualFold(segments[1], owner) {
+		return "", false
+	}
+	return registry, true
+}
+
 // ---------- ci.yaml (loaded from embedded templates) ----------
 
 var (
 	// ciThinTmpl is the DEFAULT generate/render output (F7 / decision D1): a
 	// thin single-entry wrapper that owns only the repo's on: triggers and calls
-	// the orion-workflows CI meta-workflow. All orchestration lives in the
-	// meta-workflow, so the wrapper is repo-shape-independent.
+	// the Golem CI reusable workflow. All orchestration lives in that workflow,
+	// so the wrapper is repo-shape-independent.
 	ciThinTmpl = MustLoadTemplate("templates/workflows/ci.thin.yaml.tmpl")
 	// ciOrchestratorTmpl is the fat six-job orchestrator, retained ONLY as the
 	// `gol eject ci` output (F7 / decision D1b, T4). It is never the default.
 	ciOrchestratorTmpl = MustLoadTemplate("templates/workflows/ci.yaml.tmpl")
 )
 
-// renderCIWorkflow renders the DEFAULT thin ci.yaml content. The thin wrapper is
-// repo-shape-independent — it owns only the on: triggers and a single meta-call
-// job — so it needs no project/container/chart detection, only the Renovate-owned
-// meta-workflow pin.
-func (g *CIOrchestratorGenerator) renderCIWorkflow() (string, error) {
-	return RenderThinCIWorkflow()
+// RenderThinCIWorkflow renders the DEFAULT thin ci.yaml for a repository whose
+// default branch is unknown, which triggers on fallbackDefaultBranch.
+func RenderThinCIWorkflow() (string, error) {
+	return renderThinCIWorkflow(fallbackDefaultBranch)
 }
 
-// RenderThinCIWorkflow renders the DEFAULT thin ci.yaml content (F7 / decision
-// D1). It is repo-shape independent — the thin wrapper owns only the on:
-// triggers and a single meta-call job — so it needs no WizardContext, only the
-// floating orion-workflows major tag and the runner image tag. The fat→thin CI migration recognizer
-// uses it to produce the migration target bytes (stamped ci-schema=2).
-func RenderThinCIWorkflow() (string, error) {
+// RenderThinCIWorkflowFor renders the DEFAULT thin ci.yaml (F7 / decision D1)
+// for the repository at root, triggering on its default branch. It is
+// otherwise repo-shape independent, so it needs no WizardContext. The fat->thin
+// CI migration recognizer uses it to produce the migration target bytes.
+func RenderThinCIWorkflowFor(root string) (string, error) {
+	return renderThinCIWorkflow(DetectDefaultBranch(root))
+}
+
+// renderThinCIWorkflow renders the thin ci.yaml triggering on defaultBranch.
+func renderThinCIWorkflow(defaultBranch string) (string, error) {
 	return RenderTemplate("ci.thin.yaml", ciThinTmpl, struct {
-		ReusableWorkflowsVersion string
-		RunnerImageTag           string
+		DefaultBranch    string
+		ReusableCIRef    string
+		GolemVersionLine string
 	}{
-		ReusableWorkflowsVersion: ReusableWorkflowsVersion,
-		RunnerImageTag:           ThinCIRunnerImageTag,
+		DefaultBranch:    yamlScalar(defaultBranch),
+		ReusableCIRef:    ReusableCIRef,
+		GolemVersionLine: GolemVersionLine,
 	})
 }
 
-// runnerImageName is the runner container the generated ci.yaml runs jobs in,
-// relative to builder.ImageRegistryPrefix.
-const runnerImageName = "golem-runner"
-
-// renderFatCIWorkflow renders the fat orchestrator ci.yaml content from the
-// detected context without touching the filesystem. It backs RenderEject only.
+// renderFatCIWorkflow renders the fat orchestrator ci.yaml content, triggering
+// on defaultBranch, from the detected context without touching the filesystem.
+// It backs RenderEject only.
 //
 // The rendered job set is repo-shape dependent, and one invariant follows from
 // that: publish_release must depend on build_docker exactly when
@@ -183,42 +222,59 @@ const runnerImageName = "golem-runner"
 // reject the whole workflow for every container-less consumer. The template
 // keeps the two in step structurally rather than by repeating the condition —
 // see the comment at the head of templates/workflows/ci.yaml.tmpl.
-func (g *CIOrchestratorGenerator) renderFatCIWorkflow() (string, error) {
-	dockerDeps := g.dockerDependencies()
-	prereleaseRegistry, releaseRegistry := dockerRegistryURLs()
-	shape := newRepoShape(g.ctx, dockerDeps, prereleaseRegistry, releaseRegistry)
+func (g *CIOrchestratorGenerator) renderFatCIWorkflow(defaultBranch string) (string, error) {
+	prereleaseRegistry, releaseRegistry, _ := g.reusableRegistries()
+	shape := newRepoShape(g.ctx, g.dockerDependencies(), prereleaseRegistry, releaseRegistry)
 
 	data := struct {
-		HasProjects                bool
-		HasContainers              bool
-		HasCharts                  bool
-		DockerNeedsProjects        bool
-		DockerDeps                 []string
-		MajorVersion               string
-		RunnerImage                string
-		ReusableActionsVersion     string
-		ReusableWorkflowsVersion   string
-		PrereleaseRegistry         string
-		ReleaseRegistry            string
-		OverridePrereleaseRegistry bool
-		OverrideReleaseRegistry    bool
+		HasProjects         bool
+		HasContainers       bool
+		HasCharts           bool
+		DockerNeedsProjects bool
+		DefaultBranch       string
+		ReusableCIRef       string
+		GolemVersionLine    string
+		ImageRegistry       string
 	}{
-		HasProjects:                shape.HasProjects,
-		HasContainers:              shape.HasContainers,
-		HasCharts:                  shape.HasCharts,
-		DockerNeedsProjects:        shape.DockerNeedsProjects,
-		DockerDeps:                 dockerDeps,
-		MajorVersion:               g.ctx.MajorVersion,
-		RunnerImage:                builder.ImageRegistryPrefix + runnerImageName,
-		ReusableActionsVersion:     ReusableActionsVersion,
-		ReusableWorkflowsVersion:   ReusableWorkflowsVersion,
-		PrereleaseRegistry:         prereleaseRegistry,
-		ReleaseRegistry:            releaseRegistry,
-		OverridePrereleaseRegistry: shape.PrereleaseRegistry != "",
-		OverrideReleaseRegistry:    shape.ReleaseRegistry != "",
+		HasProjects:         shape.HasProjects,
+		HasContainers:       shape.HasContainers,
+		HasCharts:           shape.HasCharts,
+		DockerNeedsProjects: shape.DockerNeedsProjects,
+		DefaultBranch:       yamlScalar(defaultBranch),
+		ReusableCIRef:       ReusableCIRef,
+		GolemVersionLine:    GolemVersionLine,
+		ImageRegistry:       imageRegistryExpr(shape.PrereleaseRegistry, shape.ReleaseRegistry),
 	}
 
 	return RenderTemplate(ciWorkflowFile, ciOrchestratorTmpl, data)
+}
+
+// imageRegistryExpr returns the workflow expression choosing the image registry
+// by version kind from the docker remotes it can use, or "" when there are
+// none. An empty result of the expression selects the reusable workflow's
+// own default registry.
+func imageRegistryExpr(prerelease, release string) string {
+	const (
+		whenRelease    = "needs.set_version.outputs.is_release == 'true'"
+		whenPrerelease = "needs.set_version.outputs.is_release != 'true'"
+		expr           = "${{ %s && %s || %s }}"
+		none           = ""
+	)
+	switch {
+	case release != none && prerelease != none:
+		return fmt.Sprintf(expr, whenRelease, expressionString(release), expressionString(prerelease))
+	case release != none:
+		return fmt.Sprintf(expr, whenRelease, expressionString(release), expressionString(none))
+	case prerelease != none:
+		return fmt.Sprintf(expr, whenPrerelease, expressionString(prerelease), expressionString(none))
+	default:
+		return none
+	}
+}
+
+// expressionString quotes s as a GitHub expression string literal.
+func expressionString(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
 }
 
 // dockerDependencies returns a deduplicated sorted list of project names

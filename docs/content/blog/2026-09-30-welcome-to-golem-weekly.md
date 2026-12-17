@@ -19,7 +19,7 @@ Each post has three sections:
 
 ## How posts are made
 
-Every Monday a scheduled workflow opens a pull request with a draft post. The team fills it in, sets `draft = false`, and merges it. See the [docs README](https://github.com/duplicateguid/golem/blob/master/docs/README.md#blog) for how to write a post by hand.
+Every Monday a scheduled workflow opens a pull request with a draft post. The team fills it in, sets `draft = false`, and merges it. See the [docs README](https://github.com/duplicateguid/golem/blob/main/docs/README.md#blog) for how to write a post by hand.
 
 ## Catching up
 

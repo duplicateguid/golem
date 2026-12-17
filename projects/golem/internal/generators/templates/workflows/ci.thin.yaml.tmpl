@@ -1,9 +1,9 @@
-# golem:keep ci-schema=2 — golem will not overwrite this file
+# golem:keep ci-schema=3 — golem will not overwrite this file
 name: ci (golem)
 on:
   push:
     branches:
-      - master
+      - {{.DefaultBranch}}
     paths-ignore:
       - 'docs/**'
       - '*.md'
@@ -14,15 +14,15 @@ on:
 
 jobs:
   ci:
-    uses: duplicateguid/orion-workflows/.github/workflows/golem-ci.yaml@{{.ReusableWorkflowsVersion}}
+    uses: duplicateguid/golem/.github/workflows/golem-ci.yaml@{{.ReusableCIRef}}
     secrets: inherit
     permissions:
       actions: write
       contents: write
+      packages: write
       pages: write
       id-token: write
     with:
-      # The runner image tag is the version contract: it carries the CLI together
-      # with the aqua-pinned toolchain and the baked private `mintaka`, all
-      # version-matched.
-      runner-image-tag: {{.RunnerImageTag}}
+      # The release line of gol every job installs: 1-latest, 1.2-latest or an
+      # exact version.
+      golem-version: {{.GolemVersionLine}}

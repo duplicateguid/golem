@@ -156,7 +156,7 @@ func (f repoFixture) commit(t *testing.T, dir string) {
 	}
 
 	gitCommands := [][]string{
-		{"init"},
+		{"init", "--initial-branch=main"},
 		{"add", "."},
 		{"-c", "user.email=test@test.com", "-c", "user.name=test", "-c", "commit.gpgSign=false", "commit", "--allow-empty", "-m", "init"},
 		{"-c", "tag.gpgSign=false", "tag", tag},

@@ -322,7 +322,7 @@ release that supports the mintaka you have.
 
 The full installed mintaka version — and whether it is compatible — is also
 surfaced in the [`gol preflight`](/docs/cli-reference/preflight/) report,
-alongside the CLI version, the pinned `orion-actions`/`orion-workflows` refs, and
+alongside the CLI version, the reusable CI ref the generated workflows call (`v1`), and
 each plugin's `golemMajor` (a plugin whose major differs from the CLI is warned
 about, report-only). `gol preflight --check` enforces the mintaka major the
 same way this policy does: it fails there and in CI, and warns in bare local

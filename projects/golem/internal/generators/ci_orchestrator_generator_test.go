@@ -1,6 +1,7 @@
 package generators
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -8,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
 )
 
@@ -147,54 +147,165 @@ func TestCIOrchestratorGeneratorCIContainsDockerDeps(t *testing.T) {
 	assertContains(t, content, "build_docker:")
 	assertContains(t, content, "needs: [build_projects]")
 	assertContains(t, content, "build_projects:")
-	assertContains(t, content, "uses: duplicateguid/orion-workflows/.github/workflows/golem-build-docker.yaml@"+ReusableWorkflowsVersion)
+	assertContains(t, content, "uses: "+reusableWorkflow("build-docker"))
 	// With no release or prerelease remote configured, the generated ci.yaml
 	// must not emit registry overrides.
-	assertNotContains(t, content, "prerelease-registry:")
-	assertNotContains(t, content, "release-registry:")
+	assertNotContains(t, content, "image-registry:")
+}
+
+// stubDockerRemotes makes the configured docker remotes exactly urls, keyed by
+// remote name, for the duration of the test.
+func stubDockerRemotes(t *testing.T, urls map[string]string) {
+	t.Helper()
+	orig := getDockerRemoteFn
+	getDockerRemoteFn = func(name string) (*config.DockerRemoteConfig, error) {
+		if url, ok := urls[name]; ok {
+			return &config.DockerRemoteConfig{URL: url}, nil
+		}
+		return nil, fmt.Errorf("not configured")
+	}
+	t.Cleanup(func() { getDockerRemoteFn = orig })
 }
 
 func TestCIOrchestratorGeneratorEmitsRegistryOverrides(t *testing.T) {
-	origFn := getDockerRemoteFn
-	getDockerRemoteFn = func(name string) (*config.DockerRemoteConfig, error) {
-		switch name {
-		case "prerelease":
-			return &config.DockerRemoteConfig{URL: "custom-prerelease.example.com"}, nil
-		case "release":
-			return &config.DockerRemoteConfig{URL: "custom-release.example.com"}, nil
-		default:
-			return nil, fmt.Errorf("not configured")
-		}
+	const (
+		pre = "ghcr.io/acme/prerelease"
+		rel = "ghcr.io/acme"
+	)
+	tests := []struct {
+		name    string
+		remotes map[string]string
+		want    string
+	}{
+		{"both", map[string]string{"prerelease": pre, "release": rel},
+			"${{ needs.set_version.outputs.is_release == 'true' && '" + rel + "' || '" + pre + "' }}"},
+		{"release only", map[string]string{"release": rel},
+			"${{ needs.set_version.outputs.is_release == 'true' && '" + rel + "' || '' }}"},
+		{"prerelease only", map[string]string{"prerelease": pre},
+			"${{ needs.set_version.outputs.is_release != 'true' && '" + pre + "' || '' }}"},
 	}
-	t.Cleanup(func() { getDockerRemoteFn = origFn })
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			stubDockerRemotes(t, tt.remotes)
+			ctx := &WizardContext{
+				Root:       t.TempDir(),
+				Projects:   []string{"api"},
+				Containers: []string{"runner"},
+				Mapping:    ArtifactMapping{"runner": {"api"}},
+			}
 
-	ctx := &WizardContext{
-		Root:         t.TempDir(),
-		Projects:     []string{"api"},
-		Containers:   []string{"runner"},
-		Mapping:      ArtifactMapping{"runner": {"api"}},
-		MajorVersion: "4",
+			// Registry overrides are emitted by the fat orchestrator (eject output).
+			content := renderFatCI(t, ctx)
+			assertContains(t, content, "      image-registry: "+tt.want+"\n")
+			// The override reads set_version's output, so build_docker must need it.
+			jobs := parseCIJobs(t, content)
+			if got, want := jobs["build_docker"], []string{"set_version", "build_projects"}; !reflect.DeepEqual(got, want) {
+				t.Errorf("build_docker needs = %v, want %v", got, want)
+			}
+		})
 	}
-
-	// Registry overrides are emitted by the fat orchestrator (eject output).
-	content := renderFatCI(t, ctx)
-	assertContains(t, content, "with:")
-	assertContains(t, content, `prerelease-registry: "custom-prerelease.example.com"`)
-	assertContains(t, content, `release-registry: "custom-release.example.com"`)
 }
 
-// TestCIOrchestratorGeneratorUsesRunnerImage holds the fat orchestrator's job
-// container to the golem-runner image under the shared registry prefix.
-func TestCIOrchestratorGeneratorUsesRunnerImage(t *testing.T) {
+func TestGHCRRegistry(t *testing.T) {
+	const accepted = "ghcr.io/acme/images"
+	tests := []struct {
+		remote, owner, want string
+	}{
+		{accepted, "acme", accepted},
+		{"https://GHCR.io/Acme/images/", "ACME", accepted},
+		{"oci://" + accepted, "", accepted},
+		{"ghcr.io/other", "acme", ""},
+		{"ghcr.io", "", ""},
+		{"ghcr.io//x", "", ""},
+		{"registry.example.com/acme", "acme", ""},
+		{"", "acme", ""},
+	}
+	for _, tt := range tests {
+		got, ok := ghcrRegistry(tt.remote, tt.owner)
+		if got != tt.want || ok != (tt.want != "") {
+			t.Errorf("ghcrRegistry(%q, %q) = (%q, %v), want %q", tt.remote, tt.owner, got, ok, tt.want)
+		}
+	}
+}
+
+func TestCIOrchestratorIgnoresUnpublishableRemotes(t *testing.T) {
+	const foreign = "registry.example.com/team"
+	stubDockerRemotes(t, map[string]string{"prerelease": foreign, "release": "ghcr.io/acme"})
+	ctx := &WizardContext{Containers: []string{"runner"}, Mapping: make(ArtifactMapping), Vendor: "Acme"}
+
+	content := renderFatCI(t, ctx)
+	assertNotContains(t, content, foreign)
+	assertContains(t, content, "&& 'ghcr.io/acme' || '' }}")
+
+	var buf bytes.Buffer
+	SetOutput(&buf)
+	defer ResetOutput()
+	gen := NewCIOrchestratorGenerator(ctx)
+	gen.confirmed = true
+	if err := gen.Generate(t.TempDir()); err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	assertContains(t, buf.String(), foreign)
+	assertContains(t, buf.String(), "only publishes to ghcr.io/acme")
+}
+
+func TestGHCRNamespaceUnknownOwner(t *testing.T) {
+	if got := ghcrNamespace(""); got != "ghcr.io/<owner>" {
+		t.Errorf("ghcrNamespace = %q", got)
+	}
+}
+
+func TestImageRegistryExprQuotesQuotes(t *testing.T) {
+	if got := imageRegistryExpr("", "a'b"); !strings.Contains(got, "'a''b'") {
+		t.Errorf("imageRegistryExpr = %q, want the quote doubled", got)
+	}
+}
+
+// TestCIOrchestratorFatSetVersionOnHost holds the fat orchestrator's version
+// job to the hosted runner with gol from setup-golem, never a job container.
+func TestCIOrchestratorFatSetVersionOnHost(t *testing.T) {
 	ctx := &WizardContext{
-		Root:         t.TempDir(),
-		Projects:     []string{"api"},
-		Mapping:      make(ArtifactMapping),
-		MajorVersion: "1",
+		Root:     t.TempDir(),
+		Projects: []string{"api"},
+		Mapping:  make(ArtifactMapping),
 	}
 
 	content := renderFatCI(t, ctx)
-	assertContains(t, content, "image: "+builder.ImageRegistryPrefix+"golem-runner:1-latest")
+	assertNotContains(t, content, "container:")
+	assertContains(t, content, "duplicateguid/golem/.github/actions/setup-golem@"+ReusableCIRef)
+	assertContains(t, content, "duplicateguid/golem/.github/actions/golem-version@"+ReusableCIRef)
+	assertContains(t, content, "version: "+GolemVersionLine)
+	assertContains(t, content, "github-token: ${{ secrets.GOLEM_TOKEN || github.token }}")
+}
+
+// TestCIRendersFollowDefaultBranch asserts every generated workflow triggers on
+// the repository's default branch and no publish gate names a branch literally.
+func TestCIRendersFollowDefaultBranch(t *testing.T) {
+	root := gitRepoWithOriginHead(t, "trunk")
+	ctx := &WizardContext{Root: root, Charts: []string{"c"}, Mapping: make(ArtifactMapping)}
+	gen := NewCIOrchestratorGenerator(ctx)
+
+	thin, err := gen.Render(root)
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	fat, err := gen.RenderEject(root)
+	if err != nil {
+		t.Fatalf("RenderEject: %v", err)
+	}
+	docs, err := NewGHPagesWorkflowGenerator(ctx).Render(root)
+	if err != nil {
+		t.Fatalf("docs Render: %v", err)
+	}
+	for _, rendered := range [][]RenderedFile{thin, fat, docs} {
+		content := string(rendered[0].Content)
+		assertContains(t, content, "      - trunk\n")
+		assertNotContains(t, content, "refs/heads/master")
+	}
+	const gate = "if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.event_name == 'push'"
+	if got := strings.Count(string(fat[0].Content), gate); got != 2 {
+		t.Errorf("default-branch gates = %d, want 2 (publish_helm, publish_release)", got)
+	}
 }
 
 func TestCIOrchestratorGeneratorPublishReleaseContentInCI(t *testing.T) {
@@ -208,7 +319,7 @@ func TestCIOrchestratorGeneratorPublishReleaseContentInCI(t *testing.T) {
 	// publish_release is a fat-orchestrator job; it lives in the eject output.
 	content := renderFatCI(t, ctx)
 	assertContains(t, content, "publish_release:")
-	assertContains(t, content, "duplicateguid/orion-workflows/.github/workflows/golem-publish-release.yaml@"+ReusableWorkflowsVersion)
+	assertContains(t, content, reusableWorkflow("publish-release"))
 	assertContains(t, content, "contents: write")
 
 	// This repo has no containers, so build_docker is not emitted and
@@ -333,21 +444,27 @@ func renderFatCI(t *testing.T, ctx *WizardContext) string {
 	return string(files[0].Content)
 }
 
+// reusableWorkflow is the ref generated CI calls the golem-<stage> reusable
+// workflow by.
+func reusableWorkflow(stage string) string {
+	return "duplicateguid/golem/.github/workflows/golem-" + stage + ".yaml@" + ReusableCIRef
+}
+
 // wantThinCIJob is the exact ci job every thin ci.yaml must end with.
 const wantThinCIJob = `jobs:
   ci:
-    uses: duplicateguid/orion-workflows/.github/workflows/golem-ci.yaml@` + ReusableWorkflowsVersion + `
+    uses: duplicateguid/golem/.github/workflows/golem-ci.yaml@v1
     secrets: inherit
     permissions:
       actions: write
       contents: write
+      packages: write
       pages: write
       id-token: write
     with:
-      # The runner image tag is the version contract: it carries the CLI together
-      # with the aqua-pinned toolchain and the baked private ` + "`mintaka`" + `, all
-      # version-matched.
-      runner-image-tag: 1-latest
+      # The release line of gol every job installs: 1-latest, 1.2-latest or an
+      # exact version.
+      golem-version: 1-latest
 `
 
 // TestCIOrchestratorGeneratorGeneratesThinDefault asserts the DEFAULT generate
@@ -373,8 +490,7 @@ func TestCIOrchestratorGeneratorGeneratesThinDefault(t *testing.T) {
 	content := readFileStr(t, path)
 
 	// The whole ci job, byte for byte: the floating major tag, the union
-	// permissions (D5) and the runner image tag that carries the CLI,
-	// ending in a newline.
+	// permissions (D5) and the release line of gol, ending in a newline.
 	if !strings.HasSuffix(content, wantThinCIJob) {
 		t.Errorf("thin ci.yaml does not end with the expected ci job.\ngot:\n%s\nwant suffix:\n%s", content, wantThinCIJob)
 	}
@@ -384,7 +500,7 @@ func TestCIOrchestratorGeneratorGeneratesThinDefault(t *testing.T) {
 		assertNotContains(t, content, absent)
 	}
 
-	// ci-schema=2 stamp is the literal first line and is HasKeepMarker-detected.
+	// The current ci-schema stamp is the literal first line and is HasKeepMarker-detected.
 	if got := ExtractCISchema(path); got != CISchemaThin {
 		t.Errorf("ExtractCISchema = %d, want %d", got, CISchemaThin)
 	}
@@ -409,7 +525,7 @@ func TestCIOrchestratorRenderEjectFatShape(t *testing.T) {
 	for _, want := range []string{"set_version:", "build_projects:", "build_docker:", "build_helm:", "publish_helm:", "publish_release:"} {
 		assertContains(t, content, want)
 	}
-	assertNotContains(t, content, "orion-workflows/.github/workflows/golem-ci.yaml@")
+	assertNotContains(t, content, reusableWorkflow("ci"))
 
 	// build_docker is emitted here, so publish_release must gate on it: it is
 	// the sole producer of the sbom-images artifact the release attaches.
@@ -465,11 +581,11 @@ func TestCIOrchestratorFatPerJobPermissions(t *testing.T) {
 		job   string
 		block string
 	}{
-		{"build_projects", "    permissions:\n      actions: write\n      contents: read"},
-		{"build_docker", "    permissions:\n      actions: write\n      contents: read"},
-		{"build_helm", "    permissions:\n      actions: write\n      contents: read"},
-		{"publish_helm", "    permissions:\n      actions: read\n      contents: read"},
-		{"publish_release", "    permissions:\n      actions: read\n      contents: write"},
+		{"build_projects", "    permissions:\n      actions: write\n      contents: read\n"},
+		{"build_docker", "    permissions:\n      actions: write\n      contents: read\n      packages: write\n"},
+		{"build_helm", "    permissions:\n      actions: write\n      contents: read\n"},
+		{"publish_helm", "    permissions:\n      actions: read\n      contents: read\n      packages: write\n"},
+		{"publish_release", "    permissions:\n      actions: read\n      contents: write\n"},
 	}
 	for _, tc := range perJob {
 		t.Run(tc.job, func(t *testing.T) {
@@ -478,9 +594,29 @@ func TestCIOrchestratorFatPerJobPermissions(t *testing.T) {
 		})
 	}
 
-	// The orion-actions golem-version pin is @v2 (the live line).
-	assertContains(t, content, "orion-actions/actions/golem-version@v2")
-	// The orion-workflows leaf pins follow the 4-latest line.
-	assertContains(t, content, "golem-build-projects.yaml@"+ReusableWorkflowsVersion)
-	assertNotContains(t, content, "golem-version@v1")
+	assertContains(t, content, reusableWorkflow("build-projects"))
+}
+
+// TestCIOrchestratorFatExpectChartInputs holds the ejected build_helm job to
+// demanding the chart-inputs artifact only when build_projects exists.
+func TestCIOrchestratorFatExpectChartInputs(t *testing.T) {
+	const input = "expect-chart-inputs:"
+	const expected = input + " ${{ needs.build_projects.result == 'success' }}"
+	for name, projects := range map[string][]string{"with projects": {"api"}, "charts only": nil} {
+		t.Run(name, func(t *testing.T) {
+			content := renderFatCI(t, &WizardContext{
+				Root:     t.TempDir(),
+				Projects: projects,
+				Charts:   []string{"my-chart"},
+				Mapping:  make(ArtifactMapping),
+			})
+			if len(projects) > 0 {
+				assertContains(t, content, expected)
+				return
+			}
+			if strings.Contains(content, input) {
+				t.Errorf("a charts-only repo passes %s\n%s", input, content)
+			}
+		})
+	}
 }

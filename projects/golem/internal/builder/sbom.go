@@ -20,9 +20,8 @@ var SBOMOutputDir = "artifacts/sboms"
 // never produces a bare "latest" tag — builds are tagged with semver,
 // partial-version (e.g. "2-latest"), or pre-release (e.g. "latest-dev").
 //
-// The SPDX JSON output format is standardized across the build-time SBOM
-// path and the orion-actions security (syft/grype) PR-time path so the two
-// do not diverge.
+// The SPDX JSON output format is the one the release attaches, so every SBOM
+// path emits it and none diverges.
 func GenerateImageSBOM(imageName, imageTag, outputDir string) error {
 	absDir, err := filepath.Abs(outputDir)
 	if err != nil {

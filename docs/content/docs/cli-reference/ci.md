@@ -1,6 +1,6 @@
 +++
 title = "ci"
-description = "Machine-readable CI helpers. gol ci detect prints the repository shape consumed by the orion-workflows meta-workflow."
+description = "Machine-readable CI helpers. gol ci detect prints the repository shape consumed by the golem-ci.yaml reusable workflow."
 icon = "conveyor_belt"
 date = "2026-08-19T00:00:00+00:00"
 lastmod = "2026-08-19T00:00:00+00:00"
@@ -17,7 +17,7 @@ logic.
 
 Prints the **repo shape** — a machine-readable summary of what the current
 repository contains (projects, containers, charts) and how those artifacts
-relate. The orion-workflows meta-workflow's detect job consumes this output
+relate. The detect job of Golem's reusable `golem-ci.yaml` workflow consumes this output
 **verbatim**, so the key names, ordering and value shapes are a **stable CI API
 surface**.
 
@@ -80,4 +80,4 @@ release-registry=
 
 ## See also
 
-- [Single-Entry CI Contract](../../ci-cd/single-entry-ci/) — the thin `ci.yaml` and the meta-workflow that consumes this output.
+- [Single-Entry CI Contract](../../ci-cd/single-entry-ci/) — the thin `ci.yaml` and the `golem-ci.yaml` workflow that consumes this output.

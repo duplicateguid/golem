@@ -79,20 +79,20 @@ Each release binary carries a [GitHub artifact attestation](https://docs.github.
 ```bash
 gh attestation verify <downloaded-binary> \
   --repo duplicateguid/golem \
-  --cert-identity https://github.com/duplicateguid/golem/.github/workflows/publish_release.yml@refs/heads/master \
+  --cert-identity https://github.com/duplicateguid/golem/.github/workflows/publish_release.yml@refs/heads/main \
   --predicate-type https://slsa.dev/provenance/v1 \
   --format json
 ```
 
-and then re-checks the verified result itself, with exact comparisons: the signer, the source repository, the source ref `refs/heads/master`, the build commit (which must be the commit the requested release tag points at) and a subject carrying both the asset's file name (`gol` or `gol.exe`) and the binary's sha256 digest must all match. Finally, because a tag can be moved by anyone who can replace a release asset, the now-verified binary is run once as `gol version` (the executable staged copy next to the installed binary, before it is moved into place, with the preflight skipped) and must report exactly the requested release. If it does not, the staged copy is removed and nothing is installed. That version is compiled into the attested bytes, so it cannot be changed without invalidating the attestation.
+and then re-checks the verified result itself, with exact comparisons: the signer, the source repository, the source ref `refs/heads/main`, the build commit (which must be the commit the requested release tag points at) and a subject carrying both the asset's file name (`gol` or `gol.exe`) and the binary's sha256 digest must all match. Finally, because a tag can be moved by anyone who can replace a release asset, the now-verified binary is run once as `gol version` (the executable staged copy next to the installed binary, before it is moved into place, with the preflight skipped) and must report exactly the requested release. If it does not, the staged copy is removed and nothing is installed. That version is compiled into the attested bytes, so it cannot be changed without invalidating the attestation.
 
-So a binary is accepted only when its exact bytes were attested by the Golem release workflow running on `master` **for the release being installed and for this platform**, independently of how a given `gh` version matches its own policy flags. An older release's genuine binary replayed into a newer release, or the other platform's binary uploaded under this platform's name, is refused. A corrupt, truncated or substituted download has a different digest and therefore no attestation. Unlike a checksum file uploaded next to the binary, the attestation cannot be replaced by someone who can only upload release assets: it is signed with the release workflow's own identity.
+So a binary is accepted only when its exact bytes were attested by the Golem release workflow running on `main` **for the release being installed and for this platform**, independently of how a given `gh` version matches its own policy flags. An older release's genuine binary replayed into a newer release, or the other platform's binary uploaded under this platform's name, is refused. A corrupt, truncated or substituted download has a different digest and therefore no attestation. Unlike a checksum file uploaded next to the binary, the attestation cannot be replaced by someone who can only upload release assets: it is signed with the release workflow's own identity.
 
 **Verification failure is fatal.** The update stops, nothing is installed, and the existing binary is left untouched and still runnable. The message states what was expected, the digest that was received, and `gh`'s reason:
 
 ```
 update failed: download failed: integrity verification failed: the downloaded golem 1.1.0 was rejected and not installed
-  expected: a GitHub build-provenance attestation signed by https://github.com/duplicateguid/golem/.github/workflows/publish_release.yml@refs/heads/master
+  expected: a GitHub build-provenance attestation signed by https://github.com/duplicateguid/golem/.github/workflows/publish_release.yml@refs/heads/main
   received: sha256:9a3a45d0…, rejected because: Error: HTTP 404: Not Found (…) (exit status 1)
 Releases published before verification was introduced carry no attestation, and gh 2.66.0 or later is required; see `gol update --help`. The existing binary at /home/you/.local/bin/gol was left untouched and is still runnable
 ```
@@ -102,6 +102,27 @@ Releases published before verification was introduced carry no attestation, and 
 1. **`gh X cannot verify release attestations`** or **`unknown command "attestation"`** — your `gh` is too old. Earlier releases either lack `gh attestation` or crash on the attestations GitHub serves today. Upgrade `gh` to 2.66.0 or later and re-run `gol update`. Check which `gh` comes first on your `PATH`: distribution packages (e.g. Ubuntu's 2.45) are often too old.
 2. **`HTTP 404` for a current release** — re-run once; a download interrupted mid-transfer produces a digest with no attestation. If it persists, **do not work around it**: the bytes you received are not the bytes the release workflow published. Report it to the Golem maintainers.
 There is no flag to skip verification.
+
+### While the repository is private
+
+GitHub offers no artifact attestations on a private repository owned by a
+personal account, so while `duplicateguid/golem` is private its releases carry
+none (see [Golem's Own CI](../../ci-cd/golem-own-ci/#releases)). For that case
+only, a failed `gh attestation verify` is not fatal when GitHub, asked through
+your authenticated `gh`, reports **both** that no attestation exists for the
+downloaded bytes and that the repository is private. The binary is then
+installed with a warning:
+
+```
+WARNING: provenance NOT verified for golem 1.1.0: duplicateguid/golem is private and GitHub offers no attestations there, and GitHub reports none for this download. Installing it because it came from the private repository through your authenticated gh.
+```
+
+If either answer is different, or either query fails, the download is rejected
+as above. This is weaker than verification: while the repository is private,
+anyone who can replace a release asset can get it installed, and the
+`gol version` check cannot catch a deliberate replacement. That risk is accepted
+until the repository is public. Releases cut while it was private stay
+unattested after it becomes public.
 
 ## Examples
 
@@ -215,6 +236,11 @@ by a newer CLI.
 An unedited `ci.yaml` or `documentation.yaml` render of an older series is
 upgraded as a whole.
 
+Generated CI that still calls the old shared repositories is moved to Golem's
+own reusable workflows in the same step. What is moved, what blocks a move, and
+the change to where images and charts are published by default are described
+under [Moving older CI](../../ci-cd/single-entry-ci/#moving-older-ci).
+
 **What it leaves and lists** for you to change by hand:
 
 - references pinned to a commit, digest, full version or branch;
@@ -266,11 +292,14 @@ accepting it adds a managed block holding it.
 #### Fat → thin CI migration
 
 `gol generate ci` writes the **thin single-entry** `ci.yaml`, a wrapper that calls
-the `orion-workflows` CI meta-workflow. A **fat** `ci.yaml` (the full inline
+Golem's reusable `golem-ci.yaml` workflow (see
+[Single-Entry CI Contract](../../ci-cd/single-entry-ci/)). A **fat** `ci.yaml` (the full inline
 orchestration, stamped `ci-schema=1`) is `golem:keep`-marked, so ordinary drift
 detection leaves it alone. `update workspace` recognises it by that stamp and
-offers a **migration**. It is never offered for a file stamped `ci-schema=2`, for
-an unstamped file (that one is yours), or for a file written by
+offers a **migration**. It is never offered for a thin file (`ci-schema=2` or
+`3`; a schema 2 file is moved in place, see
+[Moving older CI](../../ci-cd/single-entry-ci/#moving-older-ci)), for an
+unstamped file (that one is yours), or for a file written by
 [`gol eject ci`](../eject/#eject-ci--expand-the-thin-wrapper-into-the-full-inline-orchestration),
 whose keep marker carries the `ci-ejected` token.
 
@@ -278,16 +307,16 @@ When such a file is found, `migrate to single-entry CI` is surfaced as a
 **suggested** change in the same accept/decline diff view as everything else:
 
 - **Accepting** replaces the fat `ci.yaml` with the freshly rendered thin
-  template (stamped `# golem:keep ci-schema=2`). This is the one sanctioned
+  template (stamped `# golem:keep ci-schema=3`). This is the one sanctioned
   path that rewrites a `golem:keep`-marked CI file, and only ever on your
   explicit, opt-in acceptance.
 - **Declining** leaves the file untouched. Nothing is recorded, so the
   migration is re-offered on the next run until you adopt it.
 
-When a workflow `update workspace` will not touch still calls
-`orion-workflows/…` on a major line older than `4-latest` (for example `@v1`,
-`@2-latest`, `@v3` or an exact `@2.x.y` pin), it prints a one-line hint pointing at the
-orion-workflows [migration guides](https://github.com/duplicateguid/orion-workflows/tree/4-latest/docs/content/docs/migration).
+When a workflow under `.github/` that `update workspace` will not replace still
+refers to one of the old shared repositories, it prints a one-line hint naming
+the files and linking to the
+[Single-Entry CI Contract](../../ci-cd/single-entry-ci/#moving-older-ci) page.
 
 When the fat file called repo-local workflows (for example
 `.github/workflows/build_projects.yaml`), the thin file no longer runs them, and
@@ -298,13 +327,13 @@ any repo-specific step they carried silently stops running in CI.
 ⚠  .github/workflows/ci.yaml: migrating to single-entry CI stops calling .github/workflows/build_projects.yaml. Their repo-specific steps stop running in CI: move them into the build-projects task in taskfile.yml (gol build projects runs it in CI), then delete them.
 ```
 
-The orion meta-workflow has no per-repo step hook; `gol build projects` runs
+`golem-ci.yaml` has no per-repo step hook; `gol build projects` runs
 the repo's `build-projects` task in CI, so that is where such steps belong. Add
 them inside the task's managed markers (an added line is a supported edit) or
-after `gol eject task build-projects`. That task runs in the
-`golem-runner` image, which carries the Golem toolchain and no language
-runtimes; run a step that needs one (a Python test, say) in a container, as
-Golem's own language builds do.
+after `gol eject task build-projects`. In CI that task runs on the hosted
+runner with the toolchain `setup-golem` installs; run a step that needs a
+language runtime (a Python test, say) in a container, as Golem's own language
+builds do.
 
 #### Customised docs layouts
 

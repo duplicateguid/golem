@@ -143,7 +143,7 @@ lies inside the range.
 
 - [Mandatory tool preflight](../mandatory-tool-preflight/) — the check policy
   (CI fail-fast vs. local warn).
-- [Golem aqua registry](https://github.com/duplicateguid/golem/blob/master/projects/golem-tools/manifest/README.md) — how private packages like `mintaka`
+- [Golem aqua registry](https://github.com/duplicateguid/golem/blob/main/projects/golem-tools/manifest/README.md) — how private packages like `mintaka`
   are resolved and why the aqua policy allowlist is required.
 - [Toolchain manifest](../aqua-manifest/) — the pinned versions the `tools` plugin
   and the runner image install.

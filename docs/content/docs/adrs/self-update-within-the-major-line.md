@@ -31,8 +31,13 @@ replaced together with it, so it proves nothing about where the binary came from
   mutually exclusive.
 - **Verified before installed.** No downloaded binary is installed until
   `gh attestation verify` succeeds against the release workflow's signing identity, matched exactly
-  as a certificate identity pinned to the release ref. A failure leaves the existing binary
-  untouched.
+  as a certificate identity pinned to the release ref (`refs/heads/main`). A failure leaves the
+  existing binary untouched.
+- **One exception while the repository is private.** GitHub offers no artifact attestations on a
+  private repository owned by a personal account, so releases cut while `duplicateguid/golem` is
+  private carry none. A failed verification is let through, with a warning, only when GitHub,
+  asked through the user's authenticated `gh`, reports both that no attestation exists for the
+  downloaded bytes and that the repository is private. Any other outcome is the usual rejection.
 - **System directories.** A binary in a directory the user cannot write is downloaded as the user
   and placed with `sudo install`.
 
@@ -41,7 +46,9 @@ replaced together with it, so it proves nothing about where the binary came from
 - Updating needs `gh`. Without it on `PATH`, the automatic check is skipped.
 - A new major reaches a user only when they ask for it.
 - An attestation cannot be swapped with the binary the way a checksum can, so a compromised release
-  asset is refused.
+  asset is refused once the repository is public. While it is private, a replaced release asset is
+  installed with only the warning: this risk is accepted until the repository is made public, and
+  releases cut while private stay unattested.
 - The signing workflow path and source ref are constants in
   `projects/golem/internal/updater/verify.go`; moving the release workflow means changing them.
 - See the [`gol update` reference](../../cli-reference/update/) for the flags.

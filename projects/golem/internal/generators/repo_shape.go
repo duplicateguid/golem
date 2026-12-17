@@ -8,8 +8,8 @@ import (
 
 // RepoShape is the machine-readable summary of a repository's build surface.
 // Its fields (and their kebab-case JSON keys) are a stable CI API surface:
-// the `gol ci detect` command emits them verbatim and the orion-workflows
-// meta-workflow consumes them, so the key names, ordering and value shapes must
+// the `gol ci detect` command emits them verbatim and the golem-ci reusable
+// workflow consumes them, so the key names, ordering and value shapes must
 // not change without a coordinated cross-repo update.
 //
 // The registry fields hold the URL of the configured prerelease and release

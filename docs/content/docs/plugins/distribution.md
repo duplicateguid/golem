@@ -43,7 +43,7 @@ The `gol build plugin` command performs the following steps:
 3. **Stamps the version** into `plugin.yaml` — writes the computed `major.minor.patch` version into the plugin manifest
 4. **Creates a platform-specific tarball** — packages the plugin as `golem-plugin-<name>-<os>-<arch>.tar.gz`
 5. **Marks the tarball prebuilt** — when the build left the plugin's `command` in the project, executable and in a path the tarball keeps (such as `bin/`), the tarball's `plugin.yaml` gets `prebuilt: true` (see [Prebuilt tarballs](#prebuilt-tarballs))
-6. **Copies test results** to the artifact directory (for SonarQube integration)
+6. **Copies test results** to the artifact directory
 
 ### Go Plugins vs. Taskfile Plugins
 

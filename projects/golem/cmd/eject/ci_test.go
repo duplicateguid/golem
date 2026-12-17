@@ -49,7 +49,7 @@ func TestRunCIEject_ExpandsThinToFat(t *testing.T) {
 	}
 	body := string(got)
 	// The thin wrapper was replaced by the fat inline orchestration.
-	for _, want := range []string{"set_version:", "build_projects:", "publish_release:", "golem-version@v2"} {
+	for _, want := range []string{"set_version:", "build_projects:", "publish_release:", "golem-version@" + generators.ReusableCIRef} {
 		if !strings.Contains(body, want) {
 			t.Errorf("ejected ci.yaml missing %q:\n%s", want, body)
 		}

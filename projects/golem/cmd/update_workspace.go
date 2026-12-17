@@ -80,12 +80,12 @@ updates the files golem manages in your repo:
 
   0. Migrate a repository generated under the tool's previous name
      (` + generators.PreviousName + `): its markers, Dockerfile labels, override taskfile
-     names, workflow references and generated commands become golem's, in the
-     files the tool generated or marked, keep-marked ones included. Each changed
-     file is listed. Pinned references, references of an older release series,
-     hand-written commands, environment variables, include keys without
-     ` + "`flatten: true`" + ` and override taskfiles it cannot rename are left
-     as they are and listed for you to change.
+     names and generated commands become golem's, and calls to the old shared
+     workflows and actions move to duplicateguid/golem@v1, in the files the
+     tool generated or marked, keep-marked ones included. Each changed file is
+     listed. Pinned references, older runner image series, hand-written commands,
+     environment variables, include keys without ` + "`flatten: true`" + ` and override
+     taskfiles it cannot rename are left as they are and listed for you to change.
   1. Detect drift between your workspace and the current reference output.
   2. Silently apply MANDATORY changes (security / correctness fixes) and warn
      about any local edits they overwrote — review them with git.
@@ -177,9 +177,10 @@ func printUpdateWorkspaceSummary(out io.Writer, res generators.UpdateWorkspaceRe
 func printNameMigrationSummary(out io.Writer, res generators.UpdateWorkspaceResult) {
 	files := res.NameMigration.Files
 	if len(files) > 0 {
-		header := "Migrated %d file(s) from the previous name %q (review with git):\n"
+		header := "Migrated %d file(s) from the previous name %q or the old shared CI (review with git):\n"
 		if res.ReportOnly {
-			header = "CI detected — report-only: %d file(s) still use the previous name %q; nothing was applied.\n"
+			header = "CI detected — report-only: %d file(s) would be migrated from the previous name %q " +
+				"or the old shared CI; nothing was applied.\n"
 		}
 		_, _ = fmt.Fprintf(out, header, len(files), generators.PreviousName)
 	}
@@ -194,15 +195,19 @@ func printNameMigrationSummary(out io.Writer, res generators.UpdateWorkspaceResu
 		_, _ = fmt.Fprintf(out, "%s keeps its previous name: %s.\n", k.Path, k.Reason)
 	}
 	printManualLines(out, res.NameMigration.Manual)
-	printIncomplete(out, res.NameMigration.Incomplete)
+	printIncomplete(out, res.NameMigration.Incomplete, res.ReportOnly)
 }
 
-// printIncomplete names the workflows the previous-name migration moved that
-// still lack something the workflow they now call needs.
-func printIncomplete(out io.Writer, workflows []generators.NameMigrationIncomplete) {
+// printIncomplete names the workflows the previous-name migration moved, or in a
+// report-only run would move, that lack something the workflow they call needs.
+func printIncomplete(out io.Writer, workflows []generators.NameMigrationIncomplete, reportOnly bool) {
+	calls := "now calls"
+	if reportOnly {
+		calls = "would call"
+	}
 	for _, w := range workflows {
-		_, _ = fmt.Fprintf(out, "%s now calls the current workflow without %s; add it by hand, or the run fails.\n",
-			w.Path, strings.Join(w.Missing, " and "))
+		_, _ = fmt.Fprintf(out, "%s %s the current workflow without %s; add it by hand, or the run fails.\n",
+			w.Path, calls, strings.Join(w.Missing, " and "))
 	}
 }
 
@@ -214,7 +219,7 @@ func printManualLines(out io.Writer, lines []generators.NameMigrationManual) {
 	}
 	_, _ = fmt.Fprintf(out,
 		"%d line(s) still use the previous name %q and were left as they are "+
-			"(pinned, of an older series, hand-written or not recognised); update them by hand:\n",
+			"(pinned, an older runner image series, hand-written or not recognised); update them by hand:\n",
 		len(lines), generators.PreviousName)
 	for _, l := range lines {
 		_, _ = fmt.Fprintf(out, bulletLine, l.Path+": "+l.Text)

@@ -61,16 +61,15 @@ It has two modes:
 
 The report opens with a **Versions** section that answers "what versions is
 Golem using?" — the running CLI, the installed [mintaka](/docs/cli-reference/repo-version/)
-(and the major Golem requires), the pinned `orion-actions` / `orion-workflows`
-reusable refs the generated CI references, and each installed plugin's targeted
-Golem major:
+(and the major Golem requires), the tag of the
+[reusable workflows](/docs/ci-cd/reusable-workflows/) the generated CI calls, and
+each installed plugin's targeted Golem major:
 
 ```text
 Versions:
-  gol CLI:         1.0.0
+  golem CLI:          1.0.0
   mintaka:            1.2.0  (compatible major 1)
-  orion-actions ref:  v1
-  orion-workflows ref: 4-latest
+  golem CI ref:       v1
   plugins:
     • repo-health 1.2.0 (golemMajor 1)
 ```

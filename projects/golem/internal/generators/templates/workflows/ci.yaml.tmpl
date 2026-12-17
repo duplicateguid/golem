@@ -7,12 +7,13 @@
   the whole workflow; omitting it reintroduces the SBOM race.
 */ -}}
 {{$publishNeedsDocker := "" -}}
+{{$defaultBranchPush := "github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.event_name == 'push'" -}}
 # golem:keep ci-schema=1 ci-ejected — you own this file; golem will not overwrite or migrate it
 name: ci (golem)
 on:
   push:
     branches:
-      - master
+      - {{.DefaultBranch}}
     paths-ignore:
       - 'docs/**'
       - '*.md'
@@ -27,63 +28,76 @@ permissions:
 jobs:
   set_version:
     runs-on: ubuntu-latest
-    container:
-      image: {{.RunnerImage}}:{{.MajorVersion}}-latest
+    outputs:
+      is_release: {{"${{ steps.version.outputs.is_release }}"}}
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
-      - name: Mark workspace as safe directory
-        shell: bash
-        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Set up Golem
+        uses: duplicateguid/golem/.github/actions/setup-golem@{{.ReusableCIRef}}
+        with:
+          version: {{.GolemVersionLine}}
+          github-token: {{"${{ secrets.GOLEM_TOKEN || github.token }}"}}
 
       - name: Get Version
-        uses: duplicateguid/orion-actions/actions/golem-version@{{.ReusableActionsVersion}}
+        id: version
+        uses: duplicateguid/golem/.github/actions/golem-version@{{.ReusableCIRef}}
 {{if .HasProjects}}
   build_projects:
     needs: set_version
-    uses: duplicateguid/orion-workflows/.github/workflows/golem-build-projects.yaml@{{.ReusableWorkflowsVersion}}
+    uses: duplicateguid/golem/.github/workflows/golem-build-projects.yaml@{{.ReusableCIRef}}
     secrets: inherit
     permissions:
       actions: write
       contents: read
+    with:
+      golem-version: {{.GolemVersionLine}}
 {{end}}{{if .HasContainers}}
   build_docker:
-    needs:{{if .DockerNeedsProjects}} [{{if .HasProjects}}build_projects{{else}}set_version{{end}}]{{else}} set_version{{end}}
-    uses: duplicateguid/orion-workflows/.github/workflows/golem-build-docker.yaml@{{.ReusableWorkflowsVersion}}
-{{- if or .OverridePrereleaseRegistry .OverrideReleaseRegistry}}
-    with:
-{{- if .OverridePrereleaseRegistry}}
-      prerelease-registry: "{{.PrereleaseRegistry}}"
-{{- end}}
-{{- if .OverrideReleaseRegistry}}
-      release-registry: "{{.ReleaseRegistry}}"
-{{- end}}
-{{- end}}
+    needs:{{if .DockerNeedsProjects}} [{{if .HasProjects}}{{if .ImageRegistry}}set_version, {{end}}build_projects{{else}}set_version{{end}}]{{else}} set_version{{end}}
+    uses: duplicateguid/golem/.github/workflows/golem-build-docker.yaml@{{.ReusableCIRef}}
     secrets: inherit
     permissions:
       actions: write
       contents: read
+      packages: write
+    with:
+      golem-version: {{.GolemVersionLine}}
+      has-projects: {{.HasProjects}}
+      publish: true
+{{- if .ImageRegistry}}
+      image-registry: {{.ImageRegistry}}
+{{- end}}
 {{$publishNeedsDocker = ", build_docker"}}{{end}}{{if .HasCharts}}
   build_helm:
     needs: [set_version{{if .HasProjects}}, build_projects{{end}}]
-    uses: duplicateguid/orion-workflows/.github/workflows/golem-build-helm.yaml@{{.ReusableWorkflowsVersion}}
+    uses: duplicateguid/golem/.github/workflows/golem-build-helm.yaml@{{.ReusableCIRef}}
     secrets: inherit
     permissions:
       actions: write
       contents: read
+    with:
+      golem-version: {{.GolemVersionLine}}
+      has-projects: {{.HasProjects}}
+{{- if .HasProjects}}
+      expect-chart-inputs: {{"${{ needs.build_projects.result == 'success' }}"}}
+{{- end}}
 
   publish_helm:
     needs: build_helm
-    if: (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop') && github.event_name == 'push'
-    uses: duplicateguid/orion-workflows/.github/workflows/golem-publish-helm.yaml@{{.ReusableWorkflowsVersion}}
+    if: {{$defaultBranchPush}}
+    uses: duplicateguid/golem/.github/workflows/golem-publish-helm.yaml@{{.ReusableCIRef}}
     secrets: inherit
     permissions:
       actions: read
       contents: read
+      packages: write
+    with:
+      golem-version: {{.GolemVersionLine}}
 {{end}}
   publish_release:
     # build_docker is a REQUIRED dependency, not an ordering nicety: it is the
@@ -91,9 +105,13 @@ jobs:
     # to the release. Without it the two jobs start together and the download
     # can only race the upload.
     needs: [{{if .HasProjects}}build_projects{{else}}set_version{{end}}{{$publishNeedsDocker}}]
-    if: github.ref == 'refs/heads/master' && github.event_name == 'push'
-    uses: duplicateguid/orion-workflows/.github/workflows/golem-publish-release.yaml@{{.ReusableWorkflowsVersion}}
+    if: {{$defaultBranchPush}}
+    uses: duplicateguid/golem/.github/workflows/golem-publish-release.yaml@{{.ReusableCIRef}}
     secrets: inherit
     permissions:
       actions: read
       contents: write
+    with:
+      golem-version: {{.GolemVersionLine}}
+      has-projects: {{.HasProjects}}
+      expect-project-artifacts: {{.HasProjects}}

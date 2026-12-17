@@ -91,7 +91,7 @@ gol generate all --update
 
 ### Why the build generators aren't exposed
 
-The interactive `gol generate` wizard also registers **Build Projects**, **Build Containers**, and **Build Helm Charts** generators. These are *metadata markers* — their `Generate` step writes nothing. The build wiring itself lives in the single-entry **orion-workflows CI meta-workflow**: `gol generate ci` emits a **thin** `ci.yaml` that owns only the repo's `on:` triggers and a single job which `uses: duplicateguid/orion-workflows/.github/workflows/golem-ci.yaml@4-latest` with `secrets: inherit`, a union `permissions:` block and the `runner-image-tag` the CLI needs. All detection, sequencing and per-job permissions move into that meta-workflow, and the floating `4-latest` tag (the orion-workflows v4 line) delivers org-wide CI improvements with no `gol generate` re-run. So **`gol generate ci` already covers projects, containers and charts** — there is no separate `generate build-*` subcommand. To expand the thin wrapper into the full inline six-job orchestration and own it yourself, run [`gol eject ci`](../eject/).
+The interactive `gol generate` wizard also registers **Build Projects**, **Build Containers**, and **Build Helm Charts** generators. These are *metadata markers* — their `Generate` step writes nothing. The build wiring itself lives in Golem's single-entry reusable workflow: `gol generate ci` emits a **thin** `ci.yaml` that owns only the repo's `on:` triggers and a single job which `uses: duplicateguid/golem/.github/workflows/golem-ci.yaml@v1` with `secrets: inherit`, a union `permissions:` block and the `golem-version` release line every job installs. All detection, sequencing and per-job permissions live in that workflow, and the floating `v1` tag delivers CI improvements with no `gol generate` re-run. So **`gol generate ci` already covers projects, containers and charts** — there is no separate `generate build-*` subcommand. To expand the thin wrapper into the full inline six-job orchestration and own it yourself, run [`gol eject ci`](../eject/).
 
 ## Flags
 
@@ -330,7 +330,7 @@ gol generate docs --update
 
 ## See also
 
-- [Single-Entry CI Contract](../../ci-cd/single-entry-ci/) — what the thin `ci.yaml` owns, the `ci-schema=2` marker, and the Renovate prerequisite.
+- [Single-Entry CI Contract](../../ci-cd/single-entry-ci/) — what the thin `ci.yaml` owns, the `ci-schema` marker, and how older CI is moved.
 - [`gol eject`](../eject/) — take ownership of managed taskfile steps and workflows.
 - [Generation internals](../../development/generation-internals/) — the read-only `RenderPlan` / `IsOwned` contract for contributors.
 - [Command Map](../command-map/) — visual diagram of all commands.

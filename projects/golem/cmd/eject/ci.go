@@ -28,8 +28,8 @@ func newCIEjectCmd(d Deps) *cobra.Command {
 		Long: `Expand the thin ci.yaml wrapper into the full inline six-job orchestration.
 
 By default ` + "`gol generate ci`" + ` emits a THIN ci.yaml that calls the
-orion-workflows CI meta-workflow, so org-wide CI improvements arrive via a
-Renovate pin bump with no regeneration. ` + "`gol eject ci`" + ` is the escape
+Golem CI reusable workflow at Golem's floating major tag, so CI improvements
+arrive with Golem releases with no regeneration. ` + "`gol eject ci`" + ` is the escape
 hatch: it replaces that wrapper with the full inline set_version / build /
 publish / release jobs, which your repository then owns outright — ` + "`generate`" + `
 and ` + "`update`" + ` stop managing it and it is excluded from drift.
@@ -78,13 +78,14 @@ func runCIEject(cmd *cobra.Command, d Deps) error {
 
 // renderFatCI renders the fat orchestrator ci.yaml for the repo at root. It
 // mirrors the non-interactive generate path (NewWizardContext detects the
-// repo's projects/containers/charts; the major version stamps the runner image)
-// and asks the CI generator for its eject expansion.
+// repo's projects/containers/charts) and asks the CI generator for its eject
+// expansion.
 func renderFatCI(root string, d Deps) ([]byte, error) {
 	ctx := generators.NewWizardContext(root)
-	ctx.MajorVersion = generators.ParseMajorVersion(version(d))
 	ctx.CLIVersion = version(d)
-	files, err := generators.NewCIOrchestratorGenerator(ctx).RenderEject(root)
+	gen := generators.NewCIOrchestratorGenerator(ctx)
+	gen.ReportNotices(root)
+	files, err := gen.RenderEject(root)
 	if err != nil {
 		return nil, fmt.Errorf("rendering fat ci.yaml: %w", err)
 	}

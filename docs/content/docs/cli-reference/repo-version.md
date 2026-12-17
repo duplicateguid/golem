@@ -25,8 +25,8 @@ for the rationale.
 
 ## Why it delegates
 
-`repo-version` resolution is consumed well beyond the Golem CLI (CI actions,
-Orion workflows, the Rigel `deconflict` step). Extracting it into `mintaka`
+`repo-version` resolution is consumed well beyond the Golem CLI (the CI
+actions and reusable workflows). Extracting it into `mintaka`
 gives version-control logic a single authoritative home with its own release
 cadence, decoupled from the Golem major version. `mintaka` is a **required
 tool**, checked at preflight against the supported range `>=1.2.0`; both the

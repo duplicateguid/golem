@@ -1,10 +1,12 @@
 // Package generators — name_migration.go implements the migration `gol update
 // workspace` runs over a repository generated under the tool's previous name
 // (PreviousName). It rewrites the contract strings golem reads (section and
-// keep markers, Dockerfile labels, override taskfile names, workflow
-// references) and the commands golem generated, in the files the tool generated
-// or marked. Outside those files it only follows a renamed override taskfile in
-// another taskfile's includes. What it cannot safely change it reports.
+// keep markers, Dockerfile labels, override taskfile names) and the commands
+// golem generated, in the files the tool generated or marked. Outside those
+// files it only follows a renamed override taskfile in another taskfile's
+// includes. It also moves the CI of the workflows generated under either name
+// from the old shared repositories to Golem's (name_migration_ci.go). What it
+// cannot safely change it reports.
 //
 // Like the CI migration (ci_migration.go), detection performs no writes:
 // DetectNameMigration returns the whole plan and Apply carries it out. The
@@ -34,6 +36,8 @@ type NameMigrationFile struct {
 	content []byte
 	// missing names what the moved workflow lacks.
 	missing []string
+	// unmoved is what the CI move left to the user.
+	unmoved *NameMigrationUnmoved
 }
 
 // NameMigrationKept is an override taskfile left under its previous name.
@@ -74,11 +78,14 @@ type NameMigration struct {
 	Manual []NameMigrationManual
 	// Incomplete lists the moved workflows that need an addition by hand.
 	Incomplete []NameMigrationIncomplete
+	// Unmoved lists the workflows whose CI the user has to change or check.
+	Unmoved []NameMigrationUnmoved
 }
 
 // Empty reports whether there is nothing to change or to tell the user.
 func (m NameMigration) Empty() bool {
-	return len(m.Files) == 0 && len(m.Kept) == 0 && len(m.Manual) == 0 && len(m.Incomplete) == 0
+	return len(m.Files) == 0 && len(m.Kept) == 0 && len(m.Manual) == 0 && len(m.Incomplete) == 0 &&
+		len(m.Unmoved) == 0
 }
 
 // migrationMaxFileSize bounds the files the migration reads; everything golem
@@ -105,21 +112,17 @@ var (
 	nameMigrationCreateTempFn = os.CreateTemp
 )
 
-// Seams for failing the renders the rewriter compares old workflows with.
-var (
-	nameMigrationRenderThinFn = RenderThinCIWorkflow
-	nameMigrationRenderDocsFn = renderHugoWorkflow
-)
+// nameMigrationRenderThinFn is the seam for failing the render the CI move
+// compares old workflows with.
+var nameMigrationRenderThinFn = RenderThinCIWorkflowFor
 
 // nameRewriter holds what rewriting one repository's files needs.
 type nameRewriter struct {
 	root      string
 	major     string
 	overrides overridePlan
-	// thin and docs are the current renders of the two workflows whose oldest
-	// renders lack a block the current ones require.
+	// thin is the current thin CI workflow of the repository.
 	thin string
-	docs string
 }
 
 // newNameRewriter builds the rewriter for the repository at root and a CLI of
@@ -129,17 +132,11 @@ func newNameRewriter(root, version string) (*nameRewriter, error) {
 	if err != nil {
 		return nil, err
 	}
-	thin, err := nameMigrationRenderThinFn()
+	thin, err := nameMigrationRenderThinFn(root)
 	if err != nil {
 		return nil, err
 	}
-	docs, err := nameMigrationRenderDocsFn()
-	if err != nil {
-		return nil, err
-	}
-	return &nameRewriter{
-		root: root, major: ParseMajorVersion(version), overrides: overrides, thin: thin, docs: docs,
-	}, nil
+	return &nameRewriter{root: root, major: ParseMajorVersion(version), overrides: overrides, thin: thin}, nil
 }
 
 // plan returns the change the migration makes to the file at rel, whether it
@@ -165,15 +162,39 @@ func (r *nameRewriter) plan(rel string) (NameMigrationFile, bool, []NameMigratio
 	} else {
 		updated = r.rewriteIncludes(rel, string(content))
 	}
+	if isGeneratedWorkflow(rel, content) {
+		move := r.moveCI(rel, updated)
+		updated, file.missing, file.unmoved = move.content, move.missing, move.unmoved
+	}
 	if updated != string(content) {
 		file.content = []byte(updated)
-		file.missing = missingInputs(rel, string(content), updated)
 	}
 	var manual []NameMigrationManual
 	if owned || mayRunTheTool(rel, content) {
 		manual = r.leftovers(rel, cmp.Or(file.RenamedTo, rel), updated)
 	}
 	return file, file.content != nil || file.RenamedTo != "", manual, nil
+}
+
+// isGeneratedWorkflow reports whether the file at rel is a workflow the tool
+// marked as generated, under either name.
+func isGeneratedWorkflow(rel string, content []byte) bool {
+	return strings.HasPrefix(rel, workflowsDir) &&
+		(hasMarkerOf(PreviousName, rel, content) || hasMarkerOf(productName, rel, content))
+}
+
+// add records what planning one file found.
+func (m *NameMigration) add(file NameMigrationFile, changed bool, manual []NameMigrationManual) {
+	if changed {
+		m.Files = append(m.Files, file)
+	}
+	m.Manual = append(m.Manual, manual...)
+	if len(file.missing) > 0 {
+		m.Incomplete = append(m.Incomplete, NameMigrationIncomplete{Path: file.Path, Missing: file.missing})
+	}
+	if file.unmoved != nil {
+		m.Unmoved = append(m.Unmoved, *file.unmoved)
+	}
 }
 
 // DetectNameMigration reports what migrating the repository at root from the
@@ -194,13 +215,7 @@ func DetectNameMigration(root, version string) (NameMigration, error) {
 		if err != nil {
 			return NameMigration{}, err
 		}
-		if changed {
-			plan.Files = append(plan.Files, file)
-		}
-		plan.Manual = append(plan.Manual, manual...)
-		if len(file.missing) > 0 {
-			plan.Incomplete = append(plan.Incomplete, NameMigrationIncomplete{Path: rel, Missing: file.missing})
-		}
+		plan.add(file, changed, manual)
 	}
 	plan.Kept = rewriter.overrides.kept
 	return plan, nil

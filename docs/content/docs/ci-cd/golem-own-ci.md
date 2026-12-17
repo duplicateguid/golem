@@ -1,0 +1,140 @@
++++
+title = "Golem's Own CI"
+description = "The workflows that build, check and release Golem itself, the pull-request checks, and how images, the golem-common chart and releases are published."
+icon = "build_circle"
+date = "2026-12-16T00:00:00+00:00"
+lastmod = "2026-12-16T00:00:00+00:00"
+draft = false
+toc = true
+weight = 408
++++
+
+Golem's own workflows live in `.github/workflows/` next to the
+[reusable workflows](../reusable-workflows/) it offers consumers, and use the
+same [composite actions](../actions/) at the commit under test
+(`./.github/actions/<name>`). Everything that only Golem needs sits on top of
+them. The release branch is `main`.
+
+## Workflows
+
+| Workflow | Runs on | What it does |
+|----------|---------|--------------|
+| `ci.yaml` | push to `main`, pull requests, manual dispatch (not for docs-only changes) | The pipeline. A `gate` job decides whether this run publishes (push or dispatch on `main` only); `assert_main_pr_is_ga_shaped` refuses a pull request to `main` whose `version.yaml` carries a prerelease `name:`. Then the jobs below. |
+| `build_golem.yml` | called by `ci.yaml` | Builds `gol` from source, computes the version with `golem-version`, and uploads the `golem` artifact. |
+| `integration_tests.yml` | called by `ci.yaml` | Integration and golden tests against that build (`setup-golem` in artifact mode). |
+| `build_plugin.yaml` | called by `ci.yaml`, once per first-party plugin | Builds a plugin archive with the `gol` from this run. |
+| `build_docker.yml` | called by `ci.yaml` | Builds the images and, on a publishing run, pushes them to `ghcr.io/duplicateguid/golem`. |
+| `publish_chart.yml` | called by `ci.yaml` on a publishing run | Publishes `charts/golem-common`. |
+| `publish_release.yml` | called by `ci.yaml` on a publishing run | Creates the GitHub release and moves the `v<major>` tag. |
+| `documentation.yaml` | push to `main` under `docs/`, manual dispatch | Builds and deploys this site by calling `golem-docs.yaml`. |
+| `consumer-smoke.yml` | pull requests and pushes to `main` that touch `golem-*.yaml` or an action | Runs `golem-ci.yaml` against this repository the way a consumer would, with `golem-source: artifact` and `publish: false`. |
+| `static-checks.yml` | every pull request | The `version.yaml` bump check and the conventional title check. |
+| `security-scanning.yml` | every pull request | Semgrep and Trivy. |
+| `docs-link-check.yml` | pull requests that change `docs/` or a root `*.md` file | Builds the site, checks every internal link and anchor, and runs the docs-agreement tests (`tests/integration/docsagreement`). |
+
+`ci.yaml` ignores changes under `docs/` and to root `*.md` files. Because a
+skipped workflow posts no checks, none of its check names can be a required
+status check; the comment at the top of `ci.yaml` explains this.
+
+## Pull-request checks
+
+### `static-checks.yml`
+
+Both checks block the pull request:
+
+- **`version.yaml` bump.** The head `version.yaml` must be newer than the base
+  branch's under SemVer precedence. The check is skipped when every changed path
+  is under `docs/` or a root `*.md` file (the same set `ci.yaml` ignores); any
+  doubt runs it. The shell is in `.github/scripts/version-yaml-*.sh` and needs no
+  `gol`.
+- **Conventional title.** The pull request title must be a conventional commit
+  header (`.github/scripts/check-pr-title.sh`).
+
+A summary job posts the outcome as one comment on the pull request.
+
+### `security-scanning.yml`
+
+- **Semgrep** runs the official image, pinned by digest, with public rulesets.
+- **Trivy** scans the file system. It is downloaded at a pinned version and its
+  archive's sha256 is checked; no third-party Trivy action is used.
+
+Both are **advisory**: findings are reported in the pull request comment and
+the job log and do not fail the run. No SARIF is uploaded, because code scanning
+is not available on a private personal repository.
+
+## Publishing
+
+A publishing run is a push to `main`, or a manual dispatch on `main`.
+
+### Images
+
+`build_docker.yml` builds every image under `containers/` and pushes it to
+`ghcr.io/duplicateguid/golem/<image>` with its exact version and the floating
+tags, using the run's `GITHUB_TOKEN` with `packages: write`. Only the publishing
+call is granted `packages: write`. On pull requests it builds with a `pr<N>`
+prerelease name and pushes nothing.
+
+### The `golem-common` chart
+
+`publish_chart.yml` packages `charts/golem-common` and pushes it to
+`oci://ghcr.io/duplicateguid/golem/charts`. The version is the chart's own
+`Chart.yaml` `version:`, not Golem's. A version already in the registry is
+skipped; any answer other than a clear "not found" fails the job
+(`.github/scripts/publish-chart.sh`).
+
+Consumer charts depend on it like this:
+
+```yaml
+dependencies:
+  - name: golem-common
+    version: 0.1.0
+    repository: oci://ghcr.io/duplicateguid/golem/charts
+```
+
+See [`charts/golem-common`](https://github.com/duplicateguid/golem/blob/main/charts/golem-common/README.md)
+for the templates it defines.
+
+### Releases
+
+`publish_release.yml` refuses to run for anything but `refs/heads/main`. It
+also refuses a `version.yaml` that carries a `name:` field, and a build whose
+`is_release` is false, so **every publish from `main` is a full release**;
+prereleases are never published from it. The version tag must be a plain
+`MAJOR.MINOR.PATCH`. It creates the release with `golem-release`. The release carries `gol`, `gol.exe`, the
+first-party plugin archives (`golem-plugin-<name>-linux-amd64.tar.gz`) and the
+SBOMs; it fails if any of them is missing. On a full release it then moves the
+floating major tag (`v1`) to the release commit. Consumers' `@v1` references
+follow that tag.
+
+**Build provenance depends on visibility.** GitHub offers artifact
+attestations on a personal account's repository only when it is public. While
+`duplicateguid/golem` is private, the release step reads the repository's
+visibility from the event, skips the attestation and prints a warning; the
+release carries no attestation and stays that way after the repository becomes
+public. When it is public, the attestation is required. See
+[`gol update`](../../cli-reference/update/#integrity-verification) for how the
+CLI handles an unattested release.
+
+## Proving the consumer surface
+
+`consumer-smoke.yml` builds `gol` with `build_golem.yml` and calls
+`golem-ci.yaml` from this commit with `golem-source: artifact` and
+`publish: false`, so a change to the reusable workflows is exercised before it
+is released.
+
+One gap remains: inside `golem-ci.yaml` the actions are referenced at `@v1`,
+not at the commit under test. A change to an action is proven end to end by the
+smoke run only after it is released; Golem's own jobs still run the changed
+action from `./`.
+
+## Not yet wired in
+
+- `task -d charts/golem-common test`, the chart's own tests, is not run by any
+  workflow.
+- Renovate does not track the Semgrep image digest or the Trivy version and
+  sha256 in `security-scanning.yml`. Raise them by hand, the Trivy pair
+  together.
+- The aqua version `setup-golem` installs is a literal in its `action.yml`. A
+  guard test holds it equal to `projects/golem-tools/manifest/aqua-version.txt`,
+  which Renovate does track, so a Renovate bump of that file needs the action
+  raised by hand in the same pull request.

@@ -137,8 +137,8 @@ func TestGenerateImageSBOM_NestedImageName(t *testing.T) {
 		t.Errorf("expected sanitized filename 'team-secure-go-1.0.0-sbom.spdx.json' in args, got: %s", joined)
 	}
 
-	// The output must be standardized on SPDX JSON to match the orion-actions
-	// security path and the release bundle SBOM (application/spdx+json).
+	// The output must be standardized on SPDX JSON to match the release bundle
+	// SBOM (application/spdx+json).
 	if !strings.Contains(joined, "spdx-json=") {
 		t.Errorf("expected 'spdx-json=' output format in args, got: %s", joined)
 	}

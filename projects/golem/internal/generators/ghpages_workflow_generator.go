@@ -48,19 +48,20 @@ func (g *GHPagesWorkflowGenerator) Generate(root string) error {
 		return nil
 	}
 
-	content, err := renderHugoWorkflow()
+	content, err := renderHugoWorkflowFor(root)
 	if err != nil {
 		return err
 	}
 	path := filepath.Join(root, ghWorkflowsDir, docsWorkflowFile)
+	reportDefaultBranch(root)
 	PrintInfo("Generating documentation.yaml workflow")
 	return WriteFileSkipKept(path, content)
 }
 
 // Render renders the documentation.yaml GitHub Pages workflow to memory without
 // writing.
-func (g *GHPagesWorkflowGenerator) Render(_ string) ([]RenderedFile, error) {
-	content, err := renderHugoWorkflow()
+func (g *GHPagesWorkflowGenerator) Render(root string) ([]RenderedFile, error) {
+	content, err := renderHugoWorkflowFor(root)
 	if err != nil {
 		return nil, err
 	}
@@ -74,13 +75,27 @@ func (g *GHPagesWorkflowGenerator) Render(_ string) ([]RenderedFile, error) {
 
 var hugoWorkflowTmpl = MustLoadTemplate("templates/docs/documentation.yaml.tmpl")
 
-// renderHugoWorkflow renders the documentation.yaml workflow content without
-// touching the filesystem.
+// renderHugoWorkflow renders documentation.yaml for a repository whose default
+// branch is unknown.
 func renderHugoWorkflow() (string, error) {
+	return renderHugoWorkflowOn(fallbackDefaultBranch)
+}
+
+// renderHugoWorkflowFor renders documentation.yaml for the repository at root,
+// deploying from its default branch.
+func renderHugoWorkflowFor(root string) (string, error) {
+	return renderHugoWorkflowOn(DetectDefaultBranch(root))
+}
+
+// renderHugoWorkflowOn renders documentation.yaml deploying from defaultBranch,
+// without writing anything.
+func renderHugoWorkflowOn(defaultBranch string) (string, error) {
 	data := struct {
-		ReusableWorkflowsVersion string
+		DefaultBranch string
+		ReusableCIRef string
 	}{
-		ReusableWorkflowsVersion: ReusableWorkflowsVersion,
+		DefaultBranch: yamlScalar(defaultBranch),
+		ReusableCIRef: ReusableCIRef,
 	}
 	return RenderTemplate(docsWorkflowFile, hugoWorkflowTmpl, data)
 }

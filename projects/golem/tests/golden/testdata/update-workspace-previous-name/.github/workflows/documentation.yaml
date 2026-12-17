@@ -11,8 +11,7 @@ on:
 
 jobs:
   hugo:
-    uses: duplicateguid/orion-workflows/.github/workflows/golem-docs.yaml@4-latest
-    secrets: inherit
+    uses: duplicateguid/golem/.github/workflows/golem-docs.yaml@vVERSION
     permissions:
       contents: read
       pages: write
