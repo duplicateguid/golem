@@ -86,6 +86,7 @@ var errorKinds = []struct {
 	{pluginpkg.ErrInvalidName, codeInvalidName},
 	{index.ErrUnknownPlugin, index.CodeUnknownPlugin},
 	{index.ErrAmbiguousPlugin, index.CodeAmbiguousPlugin},
+	{index.ErrReservedName, index.CodeReservedName},
 }
 
 func errorCode(err error) string {

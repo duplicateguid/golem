@@ -14,9 +14,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin"
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin/descriptor"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
 )
 
 // releaseStepShell is the only `shell:` a tested release step may declare. The
@@ -301,7 +299,7 @@ func requirePluginPackagesAttested(t *testing.T, where string, job workflowJob, 
 	t.Helper()
 	subjects := strings.Fields(attest.step.With["subject-path"])
 	released := strings.Fields(publish.step.With["files"])
-	for _, name := range plugin.BuiltInPlugins(index.TrackCore) {
+	for _, name := range releasePluginNames(t) {
 		download := findJobStep(t, job, "the download of the "+name+" plugin package",
 			downloadsArtifact(releasePluginArtifact(name)))
 		requireUnconditional(t, where, download)
@@ -372,7 +370,7 @@ func TestReleasePublishesTheValuesItsGuardVetted(t *testing.T) {
 	// release action) could publish them under a tag the guard never saw;
 	// findJobStep above already refuses a second golem-release step.
 	released := strings.Fields(publish.step.With["files"])
-	for _, name := range plugin.BuiltInPlugins(index.TrackCore) {
+	for _, name := range releasePluginNames(t) {
 		if pkg := releasePluginPackage(name); !slices.Contains(released, pkg) {
 			t.Errorf("%s: golem-release does not publish %s under the vetted tag", where, pkg)
 		}
@@ -618,7 +616,7 @@ func TestReleasePluginPackagesHaveAProducer(t *testing.T) {
 	}
 
 	waits := releasePluginWaits(ci, "publish_release")
-	for _, name := range plugin.BuiltInPlugins(index.TrackCore) {
+	for _, name := range releasePluginNames(t) {
 		producers := releasePluginProducers(ci, name)
 		if len(producers) != 1 {
 			t.Errorf("ci.yaml: %d jobs build plugin %q with build_plugin.yaml (%q), want exactly one; "+
@@ -711,9 +709,10 @@ func TestReleaseAttestationVisibilityDecision(t *testing.T) {
 // releaseRequiredAssets is every file a client fetches by name from a
 // release: the CLI binaries, each first-party plugin package and the
 // descriptor of those packages.
-func releaseRequiredAssets() []string {
+func releaseRequiredAssets(t *testing.T) []string {
+	t.Helper()
 	assets := []string{releaseArtifactDir + "/gol", releaseArtifactDir + "/gol.exe"}
-	for _, name := range plugin.BuiltInPlugins(index.TrackCore) {
+	for _, name := range releasePluginNames(t) {
 		assets = append(assets, releasePluginPackage(name))
 	}
 	return append(assets, releasePluginDir+"/"+descriptor.FileName)
@@ -755,7 +754,7 @@ func TestReleaseMergesThePluginDescriptors(t *testing.T) {
 	requireBefore(t, where, cli, merge)
 	requireBefore(t, where, download, merge)
 	requireBefore(t, where, merge, guard)
-	for _, name := range plugin.BuiltInPlugins(index.TrackCore) {
+	for _, name := range releasePluginNames(t) {
 		// A later package download would overwrite the merged file.
 		requireBefore(t, where, findJobStep(t, job, "the download of the "+name+" plugin package",
 			downloadsArtifact(releasePluginArtifact(name))), merge)
@@ -787,14 +786,14 @@ func TestReleaseRequiredAssetsGuard(t *testing.T) {
 	requireUnconditional(t, where, guard)
 	requireBefore(t, where, guard, attest)
 	requireBefore(t, where, guard, publish)
-	for _, name := range plugin.BuiltInPlugins(index.TrackCore) {
+	for _, name := range releasePluginNames(t) {
 		requireBefore(t, where, findJobStep(t, job, "the download of the "+name+" plugin package",
 			downloadsArtifact(releasePluginArtifact(name))), guard)
 	}
 	requireBefore(t, where, findJobStep(t, job, "the download of the CLI binaries",
 		downloadsArtifact(releaseBinariesArtifact)), guard)
 
-	want := releaseRequiredAssets()
+	want := releaseRequiredAssets(t)
 	listed := strings.Fields(guard.step.Env["REQUIRED_ASSETS"])
 	if !slices.Equal(listed, want) {
 		t.Errorf("%s: REQUIRED_ASSETS = %q, want %q", where, listed, want)
@@ -821,7 +820,7 @@ func TestReleaseRequiredAssetsGuard(t *testing.T) {
 		{name: "all present", pass: true},
 		{name: "gol.exe missing", setup: func(dir string) { mustRemove(t, filepath.Join(dir, "artifacts", "gol.exe")) }},
 		{name: "one plugin missing", setup: func(dir string) {
-			mustRemove(t, filepath.Join(dir, releasePluginPackage(plugin.BuiltInPlugins(index.TrackCore)[0])))
+			mustRemove(t, filepath.Join(dir, releasePluginPackage(releasePluginNames(t)[0])))
 		}},
 		{name: "empty gol", setup: func(dir string) { mustWrite(t, filepath.Join(dir, "artifacts", "gol"), "") }},
 		{name: "directory in place of gol", setup: func(dir string) {

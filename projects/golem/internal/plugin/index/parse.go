@@ -27,6 +27,7 @@ const (
 	serialKey   = "serial"
 	sourceKey   = "source"
 	formerlyKey = "formerly"
+	reservedKey = "reservedNames"
 )
 
 var (
@@ -63,15 +64,30 @@ type File struct {
 	Serial     *int       `yaml:"serial"`
 	Source     *Source    `yaml:"source"`
 	Repos      []rawEntry `yaml:"repos"`
+	// ReservedNames are the plugin names only a built-in repo is looked up
+	// for. Only the seed has them.
+	ReservedNames []string `yaml:"reservedNames"`
 }
 
 // Parse decodes an index file strictly for the given layer. Unknown keys, a
 // second document, a wrong apiVersion or kind, an invalid or repeated entry, a
-// formerly naming a listed repo, serial/source outside the manager layer and
-// formerly in the user layer (even when empty) are errors.
+// formerly naming a listed repo, reservedNames outside the seed, serial/source
+// outside the manager layer and formerly in the user layer (even when empty)
+// are errors.
 func Parse(data []byte, layer Layer) (*File, error) {
+	return parse(data, layer, true)
+}
+
+// parseFetched decodes a fetched copy of the manager layer as [Parse] does,
+// but passes over keys it does not know, so that a newer index does not break
+// an older gol.
+func parseFetched(data []byte) (*File, error) {
+	return parse(data, LayerManager, false)
+}
+
+func parse(data []byte, layer Layer, strict bool) (*File, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
-	dec.KnownFields(true)
+	dec.KnownFields(strict)
 	var f File
 	if err := dec.Decode(&f); err != nil {
 		if errors.Is(err, io.EOF) {
@@ -82,8 +98,10 @@ func Parse(data []byte, layer Layer) (*File, error) {
 	if err := dec.Decode(new(yaml.Node)); !errors.Is(err, io.EOF) {
 		return nil, errors.New("only one YAML document is allowed")
 	}
-	if err := checkLayerKeys(data, layer); err != nil {
-		return nil, err
+	if strict {
+		if err := checkLayerKeys(data, layer); err != nil {
+			return nil, err
+		}
 	}
 	if err := f.validate(layer); err != nil {
 		return nil, err
@@ -97,26 +115,38 @@ func Parse(data []byte, layer Layer) (*File, error) {
 // checkLayerKeys rejects keys a layer may not have, by presence: an empty or
 // null value decodes like an absent one.
 func checkLayerKeys(data []byte, layer Layer) error {
-	if layer == LayerManager {
-		return nil
+	if layer == LayerSeed {
+		return checkAbsent(data, LayerManager, serialKey, sourceKey)
+	}
+	if err := checkAbsent(data, LayerSeed, reservedKey); err != nil || layer == LayerManager {
+		return err
+	}
+	if err := checkAbsent(data, LayerManager, serialKey, sourceKey); err != nil {
+		return err
 	}
 	var doc map[string]any
 	if err := yaml.Unmarshal(data, &doc); err != nil {
 		return err
-	}
-	for _, key := range []string{serialKey, sourceKey} {
-		if _, ok := doc[key]; ok {
-			return fmt.Errorf("%s is only allowed in the %s layer", key, LayerManager)
-		}
-	}
-	if layer != LayerUser {
-		return nil
 	}
 	repos, _ := doc["repos"].([]any)
 	for i, r := range repos {
 		entry, _ := r.(map[string]any)
 		if _, ok := entry[formerlyKey]; ok {
 			return fmt.Errorf("repos[%d]: %s is not allowed in the %s layer", i, formerlyKey, LayerUser)
+		}
+	}
+	return nil
+}
+
+// checkAbsent rejects keys that only the owner layer may have.
+func checkAbsent(data []byte, owner Layer, keys ...string) error {
+	var doc map[string]any
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return err
+	}
+	for _, key := range keys {
+		if _, ok := doc[key]; ok {
+			return fmt.Errorf("%s is only allowed in the %s layer", key, owner)
 		}
 	}
 	return nil
@@ -150,6 +180,9 @@ func (f *File) validate(layer Layer) error {
 		return fmt.Errorf("kind must be %q, got %q", Kind, f.Kind)
 	}
 	if err := f.validateOrigin(); err != nil {
+		return err
+	}
+	if err := validateNames(reservedKey, f.ReservedNames); err != nil {
 		return err
 	}
 	seen := make(map[string]bool, len(f.Repos))
@@ -221,7 +254,7 @@ func (e *rawEntry) normalise() error {
 	if err := validateTagPattern(e.TagPattern); err != nil {
 		return err
 	}
-	if err := validateProvides(e.Provides); err != nil {
+	if err := validateNames("provides", e.Provides); err != nil {
 		return err
 	}
 	return validateFormerly(e.Formerly)
@@ -240,14 +273,15 @@ func validateTagPattern(pattern string) error {
 	return nil
 }
 
-func validateProvides(names []string) error {
+// validateNames checks the plugin names listed under key.
+func validateNames(key string, names []string) error {
 	seen := make(map[string]bool, len(names))
 	for _, n := range names {
 		if !pluginNameRe.MatchString(n) || !filepath.IsLocal(n) {
-			return fmt.Errorf("provides: %q is not a valid plugin name", n)
+			return fmt.Errorf("%s: %q is not a valid plugin name", key, n)
 		}
 		if seen[n] {
-			return fmt.Errorf("provides: %q is listed more than once", n)
+			return fmt.Errorf("%s: %q is listed more than once", key, n)
 		}
 		seen[n] = true
 	}

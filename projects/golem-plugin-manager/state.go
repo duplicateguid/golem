@@ -1,17 +1,12 @@
 package main
 
 import (
-	"encoding/json"
-	"errors"
-	"fmt"
-	"os"
-	"os/exec"
 	"sort"
 	"strconv"
 	"strings"
 )
 
-// InstalledPlugin matches the JSON output of `gol plugin list --json`.
+// InstalledPlugin is an entry of `gol plugin list --json`.
 type InstalledPlugin struct {
 	Name             string `json:"name"`
 	Version          string `json:"version"`
@@ -22,9 +17,11 @@ type InstalledPlugin struct {
 	SourceType       string `json:"sourceType"`
 	Parent           string `json:"parent,omitempty"`
 	Command          string `json:"command"`
+	UpdateAvailable  bool   `json:"updateAvailable"`
+	Facts
 }
 
-// PluginItem is the unified view shown in the TUI list.
+// PluginItem is a plugin as a list row and the detail pane show it.
 type PluginItem struct {
 	Name             string
 	Desc             string
@@ -39,102 +36,27 @@ type PluginItem struct {
 	UpdateAvailable  bool
 	Parent           string
 	Command          string
+	Facts
 }
 
-// Title implements list.Item.
-func (p PluginItem) Title() string { return p.Name }
+// FilterValue is what the filter matches: the name and the description.
+func (p PluginItem) FilterValue() string { return strings.TrimSpace(p.Name + " " + p.Desc) }
 
-// Description implements list.Item.
-func (p PluginItem) Description() string {
-	var parts []string
-	parts = append(parts, p.Desc)
-
-	if p.Installed {
-		status := "installed v" + p.InstalledVersion
-		if !p.Enabled {
-			status += " (disabled)"
-		}
-		if p.SourceType == "release" {
-			status += " (release)"
-		}
-		parts = append(parts, status)
+// commandWords is what the user types after "gol" to reach the plugin.
+func (p PluginItem) commandWords() string {
+	if p.Command == "" || p.Command == "-" {
+		return p.Name
 	}
-
-	return strings.Join(parts, " · ")
+	return p.Command
 }
 
-// FilterValue implements list.Item.
-func (p PluginItem) FilterValue() string { return p.Name }
-
-// golemBin returns the golem binary this plugin should shell out to.
-//
-// The host exports GOLEM_BIN with the path of the binary that launched us
-// (internal/plugin/executor.go). Preferring it is what keeps plugin-manager
-// reporting and mutating state through the *same* CLI the user invoked. A bare
-// "gol" resolves through PATH, which on a developer machine is routinely a
-// different build — so this tool, whose entire purpose is an authoritative view
-// of plugin state, could report on one installation while the user was running
-// another.
-//
-// The fallback is retained for a plugin run outside a golem host, e.g. by a
-// developer invoking bin/golem-plugin-manager directly.
-func golemBin() string {
-	if bin := os.Getenv("GOLEM_BIN"); bin != "" {
-		return bin
-	}
-	return "gol"
+// broken reports a plugin that is there and cannot be used.
+func (p PluginItem) broken() bool {
+	return p.Health == healthBroken || p.Status == statusInvalid
 }
 
-// execCommandFn creates the exec.Cmd for FetchInstalled. Injectable for testing.
-var execCommandFn = func() *exec.Cmd {
-	return exec.Command(golemBin(), "plugin", "list", "--json")
-}
-
-// FetchInstalled runs `gol plugin list --json` and returns the result.
-func FetchInstalled() ([]InstalledPlugin, error) {
-	cmd := execCommandFn()
-
-	// Output(), not CombinedOutput(): stdout here is a machine-readable
-	// document, and the CLI writes diagnostics to stderr routinely — the
-	// workspace-drift notice, preflight warnings, the version banner. Merging
-	// them prepends an ANSI-coloured line to the JSON and every parse fails
-	// with `invalid character '\x1b'`. The CLI is behaving
-	// correctly by separating the two; the defect was reading them as one.
-	out, err := cmd.Output()
-	if err != nil {
-		if errors.Is(err, exec.ErrNotFound) {
-			return nil, nil // golem not installed — empty list is valid
-		}
-		return nil, fmt.Errorf("running gol plugin list: %s: %w", capturedStderr(err), err)
-	}
-
-	trimmed := strings.TrimSpace(string(out))
-	if trimmed == "" || trimmed == "[]" || trimmed == "null" {
-		return nil, nil
-	}
-
-	var plugins []InstalledPlugin
-	if err := json.Unmarshal([]byte(trimmed), &plugins); err != nil {
-		return nil, fmt.Errorf("parse installed plugins: %w", err)
-	}
-	return plugins, nil
-}
-
-// capturedStderr returns the failed command's stderr, which Output() records on
-// the ExitError. Separating the streams must not cost the diagnostic: the
-// reason a command failed is on stderr, and it is the only useful thing to show
-// the user when it does.
-func capturedStderr(err error) string {
-	var exitErr *exec.ExitError
-	if errors.As(err, &exitErr) {
-		if msg := strings.TrimSpace(string(exitErr.Stderr)); msg != "" {
-			return msg
-		}
-	}
-	return "(no stderr)"
-}
-
-// MergeState creates a unified list from installed plugins, sorted alphabetically.
+// MergeState creates a unified list from the list entries, sorted by name. A
+// "missing" entry is a required plugin that is not installed.
 func MergeState(installed []InstalledPlugin) []PluginItem {
 	sort.Slice(installed, func(i, j int) bool {
 		return installed[i].Name < installed[j].Name
@@ -142,16 +64,23 @@ func MergeState(installed []InstalledPlugin) []PluginItem {
 
 	items := make([]PluginItem, 0, len(installed))
 	for _, ip := range installed {
+		available := ""
+		if ip.Available != nil {
+			available = ip.Available.Version
+		}
 		items = append(items, PluginItem{
 			Name:             ip.Name,
 			Desc:             ip.ShortDescription,
 			InstalledVersion: ip.Version,
-			Installed:        true,
+			AvailableVersion: available,
+			Installed:        ip.Status != statusMissing,
 			Enabled:          ip.Enabled,
 			Source:           ip.Source,
 			SourceType:       ip.SourceType,
+			UpdateAvailable:  ip.UpdateAvailable,
 			Parent:           ip.Parent,
 			Command:          ip.Command,
+			Facts:            ip.Facts,
 		})
 	}
 	return items

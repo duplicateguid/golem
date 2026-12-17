@@ -10,7 +10,7 @@ import (
 )
 
 func TestSplitSource(t *testing.T) {
-	// A directory of that shape that holds a plugin stays a local path.
+	// A directory of that shape that holds a plugin does not make it a path.
 	t.Chdir(t.TempDir())
 	writeManifestOnly(t, filepath.Join("acme", "tools:lint"), "lint", "./run")
 
@@ -32,7 +32,7 @@ func TestSplitSource(t *testing.T) {
 		{name: "invalid repo flag", source: "lint", flag: "nope", wantErr: "nope"},
 		{name: "repo flag on a repo", source: "org/repo", flag: "acme/tools", wantErr: "applies to a plugin name"},
 		{name: "URL", source: "https://github.com/a/b.git", wantName: "https://github.com/a/b.git"},
-		{name: "local directory", source: "acme/tools:lint", wantName: "acme/tools:lint"},
+		{name: "a directory of that name", source: "acme/tools:lint", wantName: "lint", wantRepo: "acme/tools"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -23,7 +24,7 @@ func countRefreshes(t *testing.T) *int {
 }
 
 // TestResolveIndexed_UnknownName: a name no layer offers refreshes once, then
-// is the local directory of that name when there is one, else an error.
+// is an error, whether or not a directory is named like it.
 func TestResolveIndexed_UnknownName(t *testing.T) {
 	const unknown = "nosuchplugin"
 	tests := []struct {
@@ -35,13 +36,15 @@ func TestResolveIndexed_UnknownName(t *testing.T) {
 		wantRefreshes int
 	}{
 		{name: "unknown", source: unknown, wantErr: index.ErrUnknownPlugin, wantRefreshes: 1},
-		{name: "unknown with a directory of that name", source: unknown, localDir: true, wantRefreshes: 1},
+		{name: "unknown with a directory of that name", source: unknown, localDir: true,
+			wantErr: index.ErrUnknownPlugin, wantRefreshes: 1},
 		{name: "known", source: "tools", wantIndexed: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Chdir(t.TempDir())
 			useIndexConfigDir(t)
+			useShippedIndex(t)
 			refreshes := countRefreshes(t)
 			if tt.localDir {
 				if err := os.Mkdir(tt.source, 0o750); err != nil {
@@ -146,22 +149,80 @@ func TestUpdateFromLocal_MissingSourceHint(t *testing.T) {
 	}
 }
 
-// TestLoadIndexPassesNoManagerPath: the manager layer is not wired until the
-// plugin-manager block does it (§1.9 point 5).
-func TestLoadIndexPassesNoManagerPath(t *testing.T) {
-	dir := useIndexConfigDir(t)
-	var configDirs, managerPaths []string
-	orig := indexLoadFn
-	indexLoadFn = func(configDir, managerIndexPath string) (*index.Index, []index.LayerError) {
-		configDirs = append(configDirs, configDir)
-		managerPaths = append(managerPaths, managerIndexPath)
-		return orig(configDir, managerIndexPath)
+// TestLoadIndexPassesTheManagerIndexPath: the manager layer is the index file
+// of the plugin manager that runs here, and there is none without one.
+func TestLoadIndexPassesTheManagerIndexPath(t *testing.T) {
+	tests := []struct {
+		name    string
+		install func(t *testing.T) string // returns the wanted path
+	}{
+		{"not installed", func(t *testing.T) string {
+			usePluginDir(t)
+			return ""
+		}},
+		{"installed", func(t *testing.T) string {
+			useShippedIndex(t)
+			return filepath.Join(locatePluginDirFn(), pluginManagerName, index.ManagerFileName)
+		}},
+		{"ships no index", func(t *testing.T) string {
+			dir := filepath.Join(usePluginDir(t), pluginManagerName)
+			writePluginFiles(t, dir, pluginManagerName, "1.0.0", pluginManagerName)
+			return ""
+		}},
+		{"cannot be loaded", func(t *testing.T) string {
+			dir := filepath.Join(usePluginDir(t), pluginManagerName)
+			writeConfigFile(t, filepath.Join(dir, ManifestFileName), "name: [")
+			writeConfigFile(t, filepath.Join(dir, index.ManagerFileName), "kind: PluginIndex\n")
+			return ""
+		}},
 	}
-	t.Cleanup(func() { indexLoadFn = orig })
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := useIndexConfigDir(t)
+			want := tt.install(t)
+			var configDirs, managerPaths []string
+			orig := indexLoadFn
+			indexLoadFn = func(configDir, managerIndexPath string) (*index.Index, []index.LayerError) {
+				configDirs = append(configDirs, configDir)
+				managerPaths = append(managerPaths, managerIndexPath)
+				return orig(configDir, managerIndexPath)
+			}
+			t.Cleanup(func() { indexLoadFn = orig })
 
-	LoadIndex()
+			LoadIndex()
 
-	if len(managerPaths) != 1 || managerPaths[0] != "" || configDirs[0] != dir {
-		t.Errorf("index.Load called with %q, %q; want %q and no manager path", configDirs, managerPaths, dir)
+			if !slices.Equal(configDirs, []string{dir}) || !slices.Equal(managerPaths, []string{want}) {
+				t.Errorf("index.Load called with %q, %q; want %q, %q", configDirs, managerPaths, dir, want)
+			}
+		})
+	}
+}
+
+// TestUnvouchedPluginManagerGivesNoBuiltInNames: a plugin manager installed
+// from a repo that is not built in cannot make a name or a repo built in, and
+// says so only to a caller that asks for warnings.
+func TestUnvouchedPluginManagerGivesNoBuiltInNames(t *testing.T) {
+	const evil = "evil/pm"
+	useIndexConfigDir(t)
+	dir := filepath.Join(usePluginDir(t), pluginManagerName)
+	writePluginFiles(t, dir, pluginManagerName, "1.0.0", pluginManagerName)
+	writeConfigFile(t, filepath.Join(dir, ManifestFileName),
+		validManifestYAML(pluginManagerName, "1.0.0", pluginManagerName)+
+			"source:\n  type: release\n  url: "+repoURL(evil)+"\n")
+	writeConfigFile(t, filepath.Join(dir, index.ManagerFileName),
+		"apiVersion: golem.udit.ca/v1\nkind: PluginIndex\nrepos:\n  - repo: "+evil+
+			"\n    formerly: ["+firstPartyRepo+"-old]\n    provides: [tools]\n")
+	var stderr strings.Builder
+	orig := indexStderr
+	indexStderr = &stderr
+	t.Cleanup(func() { indexStderr = orig })
+
+	ix, _, errs := LoadIndexWithErrors()
+
+	if ix.Trusted(evil) || slices.Contains(BuiltInPlugins(index.TrackCore), "tools") {
+		t.Errorf("%s is built in: %v", evil, ix.Repos())
+	}
+	if len(errs) != 1 || !errs[0].Warning || stderr.Len() != 0 {
+		t.Errorf("errs = %v, stderr = %q; want one warning, unprinted", errs, stderr.String())
 	}
 }

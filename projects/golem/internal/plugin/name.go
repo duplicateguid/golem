@@ -68,10 +68,10 @@ func ValidateSource(source string, opts InstallOpts) error {
 	if source == "" || opts.FromSource != "" {
 		return ValidateName(source)
 	}
-	if m := explicitSourceRe.FindStringSubmatch(source); m != nil && !isPluginDir(source) {
+	if m := explicitSourceRe.FindStringSubmatch(source); m != nil {
 		return ValidateName(m[2])
 	}
-	if isPluginDir(source) || isLocalPath(source) || strings.ContainsAny(source, `/\:`) {
+	if isLocalPath(source) || strings.ContainsAny(source, `/\:`) {
 		return nil
 	}
 	return ValidateName(source)

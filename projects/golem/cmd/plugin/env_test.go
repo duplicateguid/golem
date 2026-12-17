@@ -84,6 +84,37 @@ func (e testEnv) install(t *testing.T, name, manifest string) {
 	writePlugin(t, filepath.Join(config.PluginDir(), name), manifest)
 }
 
+// shippedIndexFile is the index the plugin manager ships, as it is in this
+// repo.
+var shippedIndexFile, _ = filepath.Abs("../../../golem-plugin-manager/" + index.ManagerFileName)
+
+// installPluginManager installs a plugin manager released by the golem repo,
+// with the index this repo ships.
+func (e testEnv) installPluginManager(t *testing.T) {
+	t.Helper()
+	data, err := os.ReadFile(shippedIndexFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const name = "plugin-manager"
+	e.install(t, name, manifestText(name, "1.0.0", releaseSourceText(coreRepo, "v1.4.0")))
+	writeTestFile(t, filepath.Join(config.PluginDir(), name, index.ManagerFileName), string(data))
+}
+
+// stubManagerRefresh replaces the fetch of the plugin manager's index,
+// counting the calls.
+func stubManagerRefresh(t *testing.T, result index.ManagerResult) *int {
+	t.Helper()
+	var calls int
+	orig := refreshManagerFn
+	refreshManagerFn = func(context.Context, *index.Index, *index.Cache, bool) index.ManagerResult {
+		calls++
+		return result
+	}
+	t.Cleanup(func() { refreshManagerFn = orig })
+	return &calls
+}
+
 // release is a cached release with a package for this platform.
 func release(version, tag, golemVersion string) index.CachedRelease {
 	return index.CachedRelease{

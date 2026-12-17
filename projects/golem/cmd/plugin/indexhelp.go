@@ -2,11 +2,49 @@ package plugin
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	pluginpkg "github.com/duplicateguid/golem/projects/golem/internal/plugin"
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
+	"github.com/spf13/cobra"
 )
+
+// corePluginsMarker stands in a command's long help for the names of the
+// plugins that follow the gol release.
+const corePluginsMarker = "{{core-plugins}}"
+
+// nameCorePlugins names the core-track plugins where cmd's long help has
+// [corePluginsMarker]: the seed's while the command is built, and those of the
+// installed plugin manager's index too once the help is shown, so that no file
+// is read while gol starts.
+func nameCorePlugins(cmd *cobra.Command) {
+	template := cmd.Long
+	fill := func(names []string) string {
+		return strings.Replace(template, corePluginsMarker, strings.Join(names, ", "), 1)
+	}
+	cmd.Long = fill(seedPlugins(index.TrackCore))
+	cmd.SetHelpFunc(func(c *cobra.Command, args []string) {
+		c.Long = fill(pluginpkg.BuiltInPlugins(index.TrackCore))
+		above := c.Parent()
+		if above == nil {
+			above = &cobra.Command{}
+		}
+		above.HelpFunc()(c, args)
+	})
+}
+
+// seedPlugins returns the names the seed lists for repos of track.
+func seedPlugins(track index.Track) []string {
+	var names []string
+	for _, e := range index.Seed() {
+		if e.Track == track {
+			names = append(names, e.Provides...)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
 
 // seedEntry returns the seed entry for repo.
 func seedEntry(repo string) (index.RepoEntry, bool) {

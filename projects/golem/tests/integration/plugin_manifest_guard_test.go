@@ -38,6 +38,22 @@ func readVersionFile(t *testing.T, path string) versionFile {
 	return v
 }
 
+// releasePluginNames is every plugin the golem release publishes: the
+// core-track names the seed and the plugin manager's shipped index list.
+func releasePluginNames(t *testing.T) []string {
+	t.Helper()
+	path := filepath.Join(repoRootForPlugins(t), "projects", "golem-plugin-manager", index.ManagerFileName)
+	shipped, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names, err := index.ListedBy(shipped, index.TrackCore)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return names
+}
+
 // TestFirstPartyPluginManifestsMatchCore holds the shipped manifests to the
 // contract core enforces: the supported apiVersion, a golemMajor equal to the
 // repository's major version (core warns on any other), a version matching the
@@ -75,8 +91,7 @@ func TestFirstPartyPluginManifestsMatchCore(t *testing.T) {
 		}
 	}
 
-	want := plugin.BuiltInPlugins(index.TrackCore)
-	slices.Sort(want)
+	want := releasePluginNames(t)
 	slices.Sort(names)
 	if !slices.Equal(names, want) {
 		t.Errorf("plugin manifests = %v, want the first-party list %v", names, want)

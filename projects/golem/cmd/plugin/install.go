@@ -4,11 +4,9 @@ import (
 	"cmp"
 	"fmt"
 	"io"
-	"strings"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
 	pluginpkg "github.com/duplicateguid/golem/projects/golem/internal/plugin"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
 	"github.com/spf13/cobra"
 )
 
@@ -37,11 +35,16 @@ Supported source formats:
   https://host/repo.git         Full HTTPS URL
   git@host:org/repo.git         SSH URL
 
+A local directory is one written as a path: it starts with ./, ../, / or ~
+(on Windows also .\ or a drive letter). org/repo is always a repo, even where
+a folder of that name exists.
+
 Plugins by name:
   A bare name is looked up in the plugin index: golem's built-in repos, then
   the repos added with gol plugin repo add. A repo on the core track follows
-  the gol release:
-  ` + strings.Join(pluginpkg.BuiltInPlugins(index.TrackCore), ", ") + `.
+  the gol release. Its built-in names, more of them once the plugin manager is
+  installed:
+  ` + corePluginsMarker + `.
   Such a name installs the prebuilt plugin attached to the release whose tag
   is this golem's version, so the plugin matches the CLI and needs no Go or task. A
   build that is not a release ("dev", a prerelease) uses the latest release
@@ -108,6 +111,7 @@ Examples:
 		"Repo (owner/name) to install the named plugin from, instead of the one the plugin index names")
 	cmd.Flags().BoolVar(&jsonOutput, jsonFlag, false, jsonFlagUsage)
 	hooks.register(cmd)
+	nameCorePlugins(cmd)
 	return cmd
 }
 

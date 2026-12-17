@@ -3,6 +3,7 @@ package plugin
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -38,13 +39,28 @@ func TestLoadIndexReportsEachLayerErrorOnce(t *testing.T) {
 	}
 }
 
+// The seed lists what is needed before the plugin manager is installed; its
+// index adds the rest.
 func TestBuiltInPlugins(t *testing.T) {
-	core := BuiltInPlugins(index.TrackCore)
-	if len(core) != 7 {
-		t.Errorf("core-track plugins = %q, want seven", core)
+	tests := []struct {
+		name     string
+		install  func(t *testing.T)
+		wantCore []string
+	}{
+		{"fresh machine", func(t *testing.T) { usePluginDir(t) }, []string{pluginManagerName}},
+		{"with the plugin manager", useShippedIndex, []string{"cluster", pluginManagerName,
+			"repo-health", "report", "setup-dev", "tools", "update-branches"}},
 	}
-	if own := BuiltInPlugins(index.TrackOwn); len(own) != 1 || own[0] != ownName {
-		t.Errorf("own-track plugins = %q, want semver", own)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.install(t)
+			if core := BuiltInPlugins(index.TrackCore); !slices.Equal(core, tt.wantCore) {
+				t.Errorf("core-track plugins = %q, want %q", core, tt.wantCore)
+			}
+			if own := BuiltInPlugins(index.TrackOwn); !slices.Equal(own, []string{ownName}) {
+				t.Errorf("own-track plugins = %q, want semver", own)
+			}
+		})
 	}
 }
 

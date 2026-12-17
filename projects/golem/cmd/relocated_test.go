@@ -3,13 +3,13 @@ package cmd
 import (
 	"bytes"
 	"errors"
+	"os"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/charmbracelet/fang"
 
-	pluginpkg "github.com/duplicateguid/golem/projects/golem/internal/plugin"
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
 )
 
@@ -51,8 +51,18 @@ func TestWithPluginHint(t *testing.T) {
 // Every relocated command must be installable by the bare name the hint gives,
 // and must no longer be a core command, or the hint could never appear.
 func TestRelocatedCommandsAreFirstPartyPlugins(t *testing.T) {
+	// The built-in names once the plugin manager, which the seed lists, is
+	// installed.
+	shipped, err := os.ReadFile("../../golem-plugin-manager/" + index.ManagerFileName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	builtIn, err := index.ListedBy(shipped, index.TrackCore)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, name := range relocatedToPlugin {
-		if !slices.Contains(pluginpkg.BuiltInPlugins(index.TrackCore), name) {
+		if !slices.Contains(builtIn, name) {
 			t.Errorf("%q is not a first-party plugin, so `gol plugin install %s` cannot install it", name, name)
 		}
 		for _, c := range rootCmd.Commands() {

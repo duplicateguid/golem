@@ -1,5 +1,5 @@
-// Package generators — theme.go defines a Tokyo Night–inspired color
-// palette and a custom huh theme for the init wizard.
+// Package generators — theme.go takes the init wizard's colours from the
+// shared palette and defines its custom huh theme.
 package generators
 
 import (
@@ -9,9 +9,11 @@ import (
 	"charm.land/huh/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/term"
+
+	"github.com/duplicateguid/golem/projects/golem/internal/palette"
 )
 
-// ── Tokyo Night color palette ──────────────────────────────────────────────
+// ── Color palette ──────────────────────────────────────────────────────────
 
 // DefaultPanelWidth is the preferred width used for all styled panels and boxes.
 // The actual width is clamped to the terminal width at runtime via GetPanelWidth().
@@ -45,31 +47,32 @@ func GetPanelWidth() int {
 	return cachedPanelWidth
 }
 
+// The package-level colours are the palette's values for a dark terminal.
 var (
-	// Primary — soft blue; headers, active selections.
-	ColorPrimary = lipgloss.Color("#7aa2f7")
-	// Secondary — muted purple; borders, focused elements.
-	ColorSecondary = lipgloss.Color("#bb9af7")
-	// Accent — sky cyan; highlights, step counters.
-	ColorAccent = lipgloss.Color("#7dcfff")
-	// Success — soft green; completed checks.
-	ColorSuccess = lipgloss.Color("#9ece6a")
-	// Warning — warm amber; warnings, partial status.
-	ColorWarning = lipgloss.Color("#e0af68")
-	// Error — soft red; missing / not configured.
-	ColorError = lipgloss.Color("#f7768e")
-	// Muted — dim grey-blue; skipped, not applicable, dimmed borders.
-	ColorMuted = lipgloss.Color("#565f89")
-	// Text — soft white; body text.
-	ColorText = lipgloss.Color("#c0caf5")
+	// Primary — headers, active selections.
+	ColorPrimary = palette.Brand.Color(true)
+	// Secondary — borders, focused elements.
+	ColorSecondary = palette.Accent.Color(true)
+	// Accent — highlights, step counters.
+	ColorAccent = palette.Info.Color(true)
+	// Success — completed checks.
+	ColorSuccess = palette.Success.Color(true)
+	// Warning — warnings, partial status.
+	ColorWarning = palette.Warning.Color(true)
+	// Error — missing / not configured.
+	ColorError = palette.Danger.Color(true)
+	// Muted — skipped, not applicable, dimmed borders.
+	ColorMuted = palette.Muted.Color(true)
+	// Text — body text.
+	ColorText = palette.Text.Color(true)
 	// Surface — dark background.
-	ColorSurface = lipgloss.Color("#1a1b26")
-	// SubText — muted lavender; descriptions.
-	ColorSubText = lipgloss.Color("#a9b1d6")
-	// Detail — dim blue-grey; status descriptions, secondary detail lines.
-	ColorDetail = lipgloss.Color("#737aa2")
-	// KeyHint — soft blue; keybinding hints.
-	ColorKeyHint = lipgloss.Color("#7aa2f7")
+	ColorSurface = palette.Surface.Color(true)
+	// SubText — descriptions.
+	ColorSubText = palette.SubText.Color(true)
+	// Detail — status descriptions, secondary detail lines.
+	ColorDetail = palette.Muted.Color(true)
+	// KeyHint — keybinding hints.
+	ColorKeyHint = palette.Muted.Color(true)
 )
 
 // ── Lipgloss styles (replace the old ad-hoc variables) ─────────────────────
@@ -155,38 +158,43 @@ var (
 
 // ── Custom huh theme ───────────────────────────────────────────────────────
 
-// GolemTheme returns a huh.Theme styled with the Tokyo Night palette.
+// GolemTheme returns a huh.Theme styled with the shared palette.
 //
 // huh v2 models a theme as a function of the terminal's light/dark mode, so we
 // return a huh.ThemeFunc that derives its base styles from huh.ThemeCharm and
-// then overrides the relevant field styles with the Tokyo Night palette.
+// then overrides the relevant field styles with the palette's dark or light
+// values.
 func GolemTheme() huh.Theme {
 	return huh.ThemeFunc(func(isDark bool) *huh.Styles {
 		s := huh.ThemeCharm(isDark)
+		primary, secondary := palette.Brand.Color(isDark), palette.Accent.Color(isDark)
+		success, muted := palette.Success.Color(isDark), palette.Muted.Color(isDark)
+		text, subText := palette.Text.Color(isDark), palette.SubText.Color(isDark)
 
 		// Focused state
-		s.Focused.Base = s.Focused.Base.BorderForeground(ColorSecondary)
-		s.Focused.Title = s.Focused.Title.Foreground(ColorPrimary).Bold(true)
-		s.Focused.Description = s.Focused.Description.Foreground(ColorSubText)
-		s.Focused.SelectedOption = s.Focused.SelectedOption.Foreground(ColorSuccess)
-		s.Focused.UnselectedOption = s.Focused.UnselectedOption.Foreground(ColorText)
-		s.Focused.SelectSelector = s.Focused.SelectSelector.Foreground(ColorSecondary)
-		s.Focused.MultiSelectSelector = s.Focused.MultiSelectSelector.Foreground(ColorSecondary)
-		s.Focused.SelectedPrefix = s.Focused.SelectedPrefix.Foreground(ColorSuccess)
-		s.Focused.UnselectedPrefix = s.Focused.UnselectedPrefix.Foreground(ColorMuted)
-		s.Focused.FocusedButton = s.Focused.FocusedButton.Background(ColorPrimary).Foreground(ColorSurface)
-		s.Focused.BlurredButton = s.Focused.BlurredButton.Foreground(ColorMuted)
+		s.Focused.Base = s.Focused.Base.BorderForeground(secondary)
+		s.Focused.Title = s.Focused.Title.Foreground(primary).Bold(true)
+		s.Focused.Description = s.Focused.Description.Foreground(subText)
+		s.Focused.SelectedOption = s.Focused.SelectedOption.Foreground(success)
+		s.Focused.UnselectedOption = s.Focused.UnselectedOption.Foreground(text)
+		s.Focused.SelectSelector = s.Focused.SelectSelector.Foreground(secondary)
+		s.Focused.MultiSelectSelector = s.Focused.MultiSelectSelector.Foreground(secondary)
+		s.Focused.SelectedPrefix = s.Focused.SelectedPrefix.Foreground(success)
+		s.Focused.UnselectedPrefix = s.Focused.UnselectedPrefix.Foreground(muted)
+		s.Focused.FocusedButton = s.Focused.FocusedButton.Background(primary).
+			Foreground(palette.PillText(isDark))
+		s.Focused.BlurredButton = s.Focused.BlurredButton.Foreground(muted)
 
 		// Blurred state — same but slightly muted
-		s.Blurred.Base = s.Blurred.Base.BorderForeground(ColorMuted)
-		s.Blurred.Title = s.Blurred.Title.Foreground(ColorPrimary)
-		s.Blurred.Description = s.Blurred.Description.Foreground(ColorMuted)
-		s.Blurred.SelectedOption = s.Blurred.SelectedOption.Foreground(ColorSuccess)
-		s.Blurred.UnselectedOption = s.Blurred.UnselectedOption.Foreground(ColorMuted)
-		s.Blurred.SelectSelector = s.Blurred.SelectSelector.Foreground(ColorMuted)
-		s.Blurred.MultiSelectSelector = s.Blurred.MultiSelectSelector.Foreground(ColorMuted)
-		s.Blurred.SelectedPrefix = s.Blurred.SelectedPrefix.Foreground(ColorSuccess)
-		s.Blurred.UnselectedPrefix = s.Blurred.UnselectedPrefix.Foreground(ColorMuted)
+		s.Blurred.Base = s.Blurred.Base.BorderForeground(muted)
+		s.Blurred.Title = s.Blurred.Title.Foreground(primary)
+		s.Blurred.Description = s.Blurred.Description.Foreground(muted)
+		s.Blurred.SelectedOption = s.Blurred.SelectedOption.Foreground(success)
+		s.Blurred.UnselectedOption = s.Blurred.UnselectedOption.Foreground(muted)
+		s.Blurred.SelectSelector = s.Blurred.SelectSelector.Foreground(muted)
+		s.Blurred.MultiSelectSelector = s.Blurred.MultiSelectSelector.Foreground(muted)
+		s.Blurred.SelectedPrefix = s.Blurred.SelectedPrefix.Foreground(success)
+		s.Blurred.UnselectedPrefix = s.Blurred.UnselectedPrefix.Foreground(muted)
 
 		return s
 	})

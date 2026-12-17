@@ -30,12 +30,22 @@ const (
 	refreshError   = "error"
 	refreshSkipped = "skipped"
 
+	layerWarning = "warning" // a layer that is in use, but not all of it
+
+	// managerIndexName is what a failed fetch of the manager index is called
+	// beside the repos that failed.
+	managerIndexName = "the plugin manager's index"
+
 	flagNoRefresh = "no-refresh"
 	flagIfStale   = "if-stale"
 )
 
-// refreshFn refreshes repos. A seam: it reaches the network.
-var refreshFn = index.Refresh
+// refreshFn refreshes repos, and refreshManagerFn fetches the plugin manager's
+// index. Seams: they reach the network.
+var (
+	refreshFn        = index.Refresh
+	refreshManagerFn = index.RefreshManager
+)
 
 var (
 	errRefreshFailed = errors.New("some repos could not be refreshed")
@@ -96,8 +106,8 @@ type refreshRow struct {
 	Error     string `json:"error"`
 }
 
-// managerIndexDoc is the outcome of fetching the plugin manager's index,
-// which a later block adds; until then it is skipped.
+// managerIndexDoc is the outcome of fetching the plugin manager's index. It is
+// skipped when repos are named, or there is no built-in source to fetch from.
 type managerIndexDoc struct {
 	Status  string `json:"status"`
 	Serial  *int   `json:"serial,omitempty"`
@@ -333,7 +343,7 @@ func newRepoListCmd() *cobra.Command {
 
 func runRepoList(cmd *cobra.Command, jsonOutput bool) error {
 	c := loadCatalog()
-	layers := layerDocs(config.ConfigDir(), "", c)
+	layers := layerDocs(config.ConfigDir(), pluginpkg.ManagerIndexPath(), c)
 	plugins := c.pluginsByRepo()
 	repos := []repoDoc{}
 	for _, e := range c.ix.Repos() {
@@ -347,7 +357,7 @@ func runRepoList(cmd *cobra.Command, jsonOutput bool) error {
 }
 
 // layerDocs reports each layer of the index. managerPath is the file the
-// plugin manager ships, "" while it is not read; the manager layer is listed
+// plugin manager ships, "" when there is none; the manager layer is listed
 // only when there is one.
 func layerDocs(configDir, managerPath string, c catalog) []layerDoc {
 	layers := []layerDoc{{Layer: string(index.LayerSeed), Path: seedPath, Status: refreshOK}}
@@ -356,17 +366,28 @@ func layerDocs(configDir, managerPath string, c catalog) []layerDoc {
 	user := layerDoc{Layer: string(index.LayerUser), Path: filepath.Join(configDir, index.UserFileName),
 		Status: refreshOK}
 	for _, e := range c.layerErrs {
-		broken := &user
 		if e.Layer == index.LayerManager {
-			broken = &manager
-			broken.Path = e.Path
+			manager.report(e)
+			continue
 		}
-		broken.Status, broken.Error = refreshError, cleanLine(e.Err.Error())
+		user.report(e)
 	}
 	if manager.Path != "" {
 		layers = append(layers, manager)
 	}
 	return append(layers, user)
+}
+
+// report records e on its layer. A broken file is named over a warning.
+func (d *layerDoc) report(e index.LayerError) {
+	msg := cleanLine(e.Err.Error())
+	if !e.Warning {
+		d.Path, d.Status, d.Error = e.Path, refreshError, msg
+		return
+	}
+	if d.Status == refreshOK {
+		d.Status, d.Error = layerWarning, msg
+	}
 }
 
 func printRepos(w io.Writer, layers []layerDoc, repos []repoDoc) error {
@@ -408,7 +429,9 @@ func newRepoRefreshCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "refresh [owner/name...]",
 		Short: "Fetch what the indexed repos offer",
-		Long: "Fetch what the named repos, or every indexed repo, offer.\n\n" +
+		Long: "Fetch what the named repos, or every indexed repo, offer. Refreshing every repo\n" +
+			"also fetches a newer copy of the plugin manager's index, when the installed\n" +
+			"plugin manager came from a built-in repo.\n\n" +
 			"Exits 5 when some repos were refreshed and some failed, and 1 when all failed.",
 		ValidArgsFunction: completeRepos,
 		RunE: pluginRunE(func(cmd *cobra.Command, args []string) error {
@@ -422,16 +445,25 @@ func newRepoRefreshCmd() *cobra.Command {
 
 func runRepoRefresh(cmd *cobra.Command, repos []string, ifStale, jsonOutput bool) error {
 	c := loadCatalog()
+	// Before the repos: with --if-stale it goes by how old its source's entry
+	// is, which refreshing that repo would change.
+	manager := index.ManagerResult{Skipped: true, Serial: c.ix.ManagerSerial}
+	if len(repos) == 0 {
+		manager = refreshManagerFn(commandContext(cmd), c.ix, c.cache, ifStale)
+	}
+	if manager.Updated {
+		c = loadCatalog() // the newer index may list repos the old one did not
+	}
 	results := refreshFn(commandContext(cmd), c.ix, c.cache, repos, ifStale)
-	doc := refreshDoc{Schema: jsonSchema, Results: []refreshRow{},
-		ManagerIndex: managerIndexDoc{Status: refreshSkipped}}
+	doc := refreshDoc{Schema: jsonSchema, Results: []refreshRow{}, ManagerIndex: managerDocOf(manager)}
 	for _, r := range results {
 		doc.Results = append(doc.Results, c.refreshRowOf(r))
 	}
-	err := refreshFailure(doc.Results)
+	err := refreshFailure(doc.Results, doc.ManagerIndex)
 	stderr := cmd.ErrOrStderr()
 	pluginpkg.WarnBeforeUpgrade(stderr, c.cache, failedRepos(doc.Results)...)
-	if ghMissing(results) {
+	noGH := ghMissing(results, manager)
+	if noGH {
 		_, _ = fmt.Fprintln(stderr, index.ErrGHMissing)
 	}
 	if jsonOutput {
@@ -440,14 +472,40 @@ func runRepoRefresh(cmd *cobra.Command, repos []string, ifStale, jsonOutput bool
 		}
 		return emit(cmd.OutOrStdout(), doc, err)
 	}
-	printRefresh(cmd.OutOrStdout(), doc.Results, ghMissing(results))
+	printRefresh(cmd.OutOrStdout(), doc.Results, noGH)
+	printManagerRefresh(cmd.OutOrStdout(), doc.ManagerIndex, noGH)
 	return err
 }
 
-func ghMissing(results []index.RefreshResult) bool {
-	return slices.ContainsFunc(results, func(r index.RefreshResult) bool {
-		return errors.Is(r.Err, index.ErrGHMissing)
-	})
+func ghMissing(results []index.RefreshResult, manager index.ManagerResult) bool {
+	return errors.Is(manager.Err, index.ErrGHMissing) ||
+		slices.ContainsFunc(results, func(r index.RefreshResult) bool {
+			return errors.Is(r.Err, index.ErrGHMissing)
+		})
+}
+
+func managerDocOf(r index.ManagerResult) managerIndexDoc {
+	doc := managerIndexDoc{Status: refreshOK, Serial: r.Serial, Updated: r.Updated}
+	switch {
+	case r.Err != nil:
+		doc.Status, doc.Error = refreshError, index.CleanLine(r.Err.Error())
+	case r.Skipped:
+		doc.Status = refreshSkipped
+	}
+	return doc
+}
+
+// printManagerRefresh says how the fetch of the manager index went, when one
+// was tried. A missing gh has been said already.
+func printManagerRefresh(w io.Writer, m managerIndexDoc, noGH bool) {
+	switch {
+	case m.Status == refreshOK && m.Updated:
+		_, _ = fmt.Fprintf(w, "✓ %s: updated\n", managerIndexName)
+	case m.Status == refreshOK:
+		_, _ = fmt.Fprintf(w, "✓ %s: already up to date\n", managerIndexName)
+	case m.Status == refreshError && !noGH:
+		_, _ = fmt.Fprintf(w, "✗ %s: %s\n", managerIndexName, m.Error)
+	}
 }
 
 func (c catalog) refreshRowOf(r index.RefreshResult) refreshRow {
@@ -474,15 +532,22 @@ func failedRepos(rows []refreshRow) []string {
 	return failed
 }
 
-// refreshFailure is the failure of a refresh (§3.5): exit 5 when some repos
-// failed and some did not, 1 when all did.
-func refreshFailure(rows []refreshRow) error {
-	failed := failedRepos(rows)
+// refreshFailure is the failure of a refresh (§3.5): exit 5 when some sources
+// (the repos, and the manager index when it was fetched) failed and some did
+// not, 1 when all did.
+func refreshFailure(rows []refreshRow, manager managerIndexDoc) error {
+	failed, sources := failedRepos(rows), len(rows)
+	if manager.Status != refreshSkipped {
+		sources++
+	}
+	if manager.Status == refreshError {
+		failed = append(failed, managerIndexName)
+	}
 	if len(failed) == 0 {
 		return nil
 	}
 	err := withCode(codeRefreshFailed, fmt.Errorf("%w: %s", errRefreshFailed, strings.Join(failed, ", ")))
-	if len(failed) == len(rows) {
+	if len(failed) == sources {
 		return err
 	}
 	return exitAs(cmdutil.ExitPartial, err)

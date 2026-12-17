@@ -15,13 +15,13 @@ const (
 	semverOld   = "duplicateguid/golem-semver"
 )
 
-// loadFixture loads an index from a shipped manager file, an optional fetched
-// copy and an optional user file, each given as the body after the header.
+// loadFixture loads an index from the shipped file of a plugin manager released
+// by the seed repo, an optional fetched copy and an optional user file, each
+// given as the body after the header.
 func loadFixture(t *testing.T, shipped, fetched, user string) *Index {
 	t.Helper()
 	cfg := t.TempDir()
-	mgr := filepath.Join(t.TempDir(), "m.yaml")
-	write(t, mgr, header+shipped)
+	mgr := installedManager(t, header+shipped)
 	if fetched != "" {
 		write(t, filepath.Join(cfg, FetchedManagerSubdir, FetchedManagerName), header+fetched)
 	}
@@ -44,7 +44,7 @@ func cached(names map[string][]string) OffersFunc {
 
 func resolveFixture(t *testing.T) *Index {
 	t.Helper()
-	return loadFixture(t, "serial: 1\nrepos:\n  - repo: acme/mgr\n    provides: [m1, shared]\n", "",
+	return loadFixture(t, "serial: 1\nrepos:\n"+coreShipped+"  - repo: acme/mgr\n    provides: [m1, shared]\n", "",
 		"repos:\n"+
 			"  - repo: acme/alpha\n    track: own\n    tagPattern: \"v{version}\"\n    provides: [dup, tools, shared, solo]\n"+
 			"  - repo: acme/beta\n    provides: [dup]\n")
@@ -61,7 +61,8 @@ func TestResolve(t *testing.T) {
 		opts                   ResolveOpts
 		wantErr                error
 	}{
-		{"seed", "tools", coreRepo, ResolveOpts{}, nil},
+		{"seed", "plugin-manager", coreRepo, ResolveOpts{}, nil},
+		{"shipped", "tools", coreRepo, ResolveOpts{}, nil},
 		{"seed semver", "semver", pluginsRepo, ResolveOpts{}, nil},
 		{"manager beats user", "shared", acmeMgr, ResolveOpts{}, nil},
 		{"user only", "solo", acmeA, ResolveOpts{}, nil},

@@ -42,11 +42,15 @@ func WarnBeforeUpgrade(w io.Writer, c *index.Cache, repos ...string) {
 }
 
 // LoadIndexWithErrors is [LoadIndex] for a caller that reports the layers
-// that could not be read.
+// that could not be read, and the warnings of those that were, which are not
+// printed here.
 func LoadIndexWithErrors() (*index.Index, *index.Cache, []index.LayerError) {
 	dir := indexConfigDirFn()
-	ix, errs := indexLoadFn(dir, "")
+	ix, errs := indexLoadFn(dir, ManagerIndexPath())
 	for _, e := range errs {
+		if e.Warning {
+			continue
+		}
 		if _, seen := reportedLayerErrors.LoadOrStore(e.Error(), true); !seen {
 			_, _ = fmt.Fprintf(indexStderr, "warning: %v\n", e)
 		}

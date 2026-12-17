@@ -34,8 +34,10 @@ func TestSeedParsesAndListsCoreRepo(t *testing.T) {
 	if len(f.Repos) != 2 || f.Repos[0].Repo != coreRepo || f.Repos[0].Track != TrackCore {
 		t.Fatalf("seed = %+v", f.Repos)
 	}
-	if got := len(f.Repos[0].Provides); got != 7 {
-		t.Fatalf("seed provides %d names, want 7", got)
+	// The seed holds what is needed before any other index exists (§1.3); the
+	// plugin manager's shipped index lists the rest.
+	if got := f.Repos[0].Provides; !slices.Equal(got, []string{"plugin-manager"}) {
+		t.Fatalf("seed provides %v, want the plugin manager alone", got)
 	}
 	plugins := f.Repos[1]
 	if plugins.Repo != pluginsRepo || plugins.Track != TrackOwn || !slices.Equal(plugins.Provides, []string{"semver"}) ||
@@ -141,8 +143,7 @@ func checkParsed(t *testing.T, f *File, err error, wantErr string) {
 
 func TestLoadMergeAndPrecedence(t *testing.T) {
 	cfg := t.TempDir()
-	mgr := filepath.Join(t.TempDir(), "golem-plugin-index.yaml")
-	write(t, mgr, header+"serial: 1\nrepos:\n"+
+	mgr := installedManager(t, header+"serial: 1\nrepos:\n"+
 		"  - repo: duplicateguid/golem\n    track: own\n    provides: [extra]\n"+
 		"  - repo: acme/alpha\n    track: core\n    provides: [a1]\n")
 	write(t, filepath.Join(cfg, UserFileName), header+"repos:\n"+
@@ -157,7 +158,7 @@ func TestLoadMergeAndPrecedence(t *testing.T) {
 		t.Fatalf("repos = %+v", repos)
 	}
 	core, _ := ix.Repo(coreRepo)
-	if core.Track != TrackCore || core.Layer != LayerSeed || !core.Trusted || len(core.Provides) != 8 {
+	if core.Track != TrackCore || core.Layer != LayerSeed || !core.Trusted || len(core.Provides) != 2 {
 		t.Fatalf("core = %+v", core)
 	}
 	a, _ := ix.Repo(acmeA)
@@ -230,13 +231,15 @@ func TestManagerFetchedCopy(t *testing.T) {
 		{"older", header + "serial: 1\nrepos:\n  - repo: acme/beta\n", 2, false, 0},
 		{"equal", header + "serial: 2\nrepos:\n  - repo: acme/beta\n", 2, false, 0},
 		{"newer", header + "serial: 3\nrepos:\n  - repo: acme/alpha\n  - repo: acme/beta\n", 3, true, 0},
-		{"broken", header + "bogus: 1\n", 2, false, 1},
+		{"broken", header + "serial: nine\n", 2, false, 1},
+		{"unknown keys", header + "serial: 3\nbogus: 1\nrepos:\n  - repo: acme/beta\n    later: true\n", 3, true, 0},
+		{"unknown apiVersion", "apiVersion: golem.udit.ca/v9\nkind: PluginIndex\nserial: 3\n", 2, false, 1},
+		{"wrong kind", "apiVersion: golem.udit.ca/v1\nkind: Other\nserial: 3\n", 2, false, 1},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := t.TempDir()
-			mgr := filepath.Join(t.TempDir(), "m.yaml")
-			write(t, mgr, shipped)
+			mgr := installedManager(t, shipped)
 			if tc.fetched != "" {
 				write(t, filepath.Join(cfg, FetchedManagerSubdir, FetchedManagerName), tc.fetched)
 			}

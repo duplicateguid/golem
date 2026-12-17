@@ -4,6 +4,8 @@ import (
 	"image/color"
 	"strings"
 	"testing"
+
+	"github.com/duplicateguid/golem/projects/golem/internal/palette"
 )
 
 func TestGetPanelWidthMinimum(t *testing.T) {
@@ -140,5 +142,14 @@ func TestGolemTheme(t *testing.T) {
 	theme := GolemTheme()
 	if theme == nil {
 		t.Fatal("GolemTheme() returned nil")
+	}
+}
+
+func TestGolemThemeFollowsTheBackground(t *testing.T) {
+	for _, isDark := range []bool{true, false} {
+		got := GolemTheme().Theme(isDark).Focused.Title.GetForeground()
+		if want := palette.Brand.Color(isDark); got != want {
+			t.Errorf("isDark=%v: title is %v, want %v", isDark, got, want)
+		}
 	}
 }

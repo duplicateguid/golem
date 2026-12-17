@@ -223,13 +223,39 @@ func compareSemver(a, b string) int {
 	}
 }
 
-// isLocalPath returns true when source looks like a local filesystem path.
+// isLocalPath returns true when source is written as a local filesystem path.
+// Only the text decides, never what the current directory holds: a bare name
+// is the index's and "owner/name" is a repo, even where a folder of that name
+// exists (§1.9 point 9).
 func isLocalPath(source string) bool {
-	if strings.HasPrefix(source, ".") || strings.HasPrefix(source, "/") || strings.HasPrefix(source, "~") {
+	return hasPathSyntax(source, filepath.Separator == '\\')
+}
+
+// hasPathSyntax reports whether source is ".", "..", or starts with "./",
+// "../", "/" or "~"; on Windows '\' counts as '/', and a drive letter is a path
+// too.
+func hasPathSyntax(source string, windows bool) bool {
+	if windows {
+		if hasDriveLetter(source) {
+			return true
+		}
+		source = strings.ReplaceAll(source, `\`, "/")
+	}
+	if source == "." || source == ".." {
 		return true
 	}
-	info, err := osStat(source)
-	return err == nil && info.IsDir()
+	return slices.ContainsFunc([]string{"./", "../", "/", "~"}, func(prefix string) bool {
+		return strings.HasPrefix(source, prefix)
+	})
+}
+
+// hasDriveLetter reports whether path starts as "C:" does.
+func hasDriveLetter(path string) bool {
+	if len(path) < 2 || path[1] != ':' {
+		return false
+	}
+	letter := path[0] | 0x20 // ASCII lower case
+	return letter >= 'a' && letter <= 'z'
 }
 
 // pluginNameRe is what a plugin name may be: letters, digits, '_' and '-',
@@ -323,6 +349,10 @@ func installFromSource(pluginName, pluginDir string, opts InstallOpts) (manifest
 	if err != nil {
 		return nil, err
 	}
+	// --from-source names both the plugin and the repo.
+	if err := refuseReservedName(manifest.Name, url, pluginName); err != nil {
+		return nil, err
+	}
 	if err := checkInstallHook(manifest, ConsentRepo(url), destDir, opts); err != nil {
 		return nil, err
 	}
@@ -389,6 +419,11 @@ func downloadAndInstallRelease(asset releaseAsset, url, ref, pluginDir string, o
 
 	destDir, err := pluginDestDir(pluginDir, manifest.Name)
 	if err != nil {
+		return InstallResult{}, err
+	}
+	// An indexed install holds the name it was resolved for; a direct one
+	// names none.
+	if err := refuseReservedName(manifest.Name, url, wantName); err != nil {
 		return InstallResult{}, err
 	}
 	if want != nil && !opts.Force {
@@ -464,6 +499,9 @@ func installFromGitLegacy(url, ref, pluginDir string, opts InstallOpts) (manifes
 
 	destDir, err := pluginDestDir(pluginDir, manifest.Name)
 	if err != nil {
+		return nil, err
+	}
+	if err := refuseReservedName(manifest.Name, url, ""); err != nil {
 		return nil, err
 	}
 	if err := checkInstallHook(manifest, ConsentRepo(url), destDir, opts); err != nil {

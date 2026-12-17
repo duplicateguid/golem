@@ -11,6 +11,7 @@ import (
 const (
 	CodeAmbiguousPlugin = "ambiguous-plugin"
 	CodeUnknownPlugin   = "unknown-plugin"
+	CodeReservedName    = "reserved-name"
 )
 
 var (
@@ -18,6 +19,8 @@ var (
 	ErrUnknownPlugin = errors.New(CodeUnknownPlugin)
 	// ErrAmbiguousPlugin: two user-layer repos offer the name and no built-in layer does.
 	ErrAmbiguousPlugin = errors.New(CodeAmbiguousPlugin)
+	// ErrReservedName: a first-party name would go to a repo that is not built in.
+	ErrReservedName = errors.New(CodeReservedName)
 )
 
 // OffersFunc is the cache seam: it returns the names a repo offers and true
@@ -69,9 +72,30 @@ func (ix *Index) Shadowed(name string, offers OffersFunc) (winner string, losers
 	return won.Repo, losers
 }
 
-// matches returns every entry offering name: those a built-in file lists it
-// for first, then the others, each group in precedence order.
+// Offered reports whether repo, indexed or not, offers name, by the rule
+// Resolve applies to it.
+func (ix *Index) Offered(repo, name string, offers OffersFunc) bool {
+	e, ok := ix.Repo(repo)
+	if !ok {
+		e = RepoEntry{Repo: repo}
+	}
+	return ix.offers(e, name, offers)
+}
+
+// matches returns the offerers a lookup of name may choose between: none for a
+// reserved name that no built-in repo offers.
 func (ix *Index) matches(name string, offers OffersFunc) []RepoEntry {
+	found := ix.offerers(name, offers)
+	builtIn := func(e RepoEntry) bool { return e.Trusted }
+	if ix.Reserved(name) && !slices.ContainsFunc(found, builtIn) {
+		return nil
+	}
+	return found
+}
+
+// offerers returns every entry offering name: those a built-in file lists it
+// for first, then the others, each group in precedence order.
+func (ix *Index) offerers(name string, offers OffersFunc) []RepoEntry {
 	var claimed, others []RepoEntry
 	for _, e := range ix.entries {
 		if !ix.offers(e, name, offers) {
@@ -95,7 +119,7 @@ func (ix *Index) claims(repo, name string) bool {
 func (ix *Index) indexed(name string, offers OffersFunc) (RepoEntry, error) {
 	found := ix.matches(name, offers)
 	if len(found) == 0 {
-		return RepoEntry{}, fmt.Errorf("%w: no indexed repo offers %q; run gol plugin search", ErrUnknownPlugin, name)
+		return RepoEntry{}, ix.notFound(name, offers)
 	}
 	if found[0].Layer == LayerUser && len(found) > 1 {
 		repos := make([]string, len(found))
@@ -106,6 +130,16 @@ func (ix *Index) indexed(name string, offers OffersFunc) (RepoEntry, error) {
 			ErrAmbiguousPlugin, name, strings.Join(repos, ", "))
 	}
 	return found[0], nil
+}
+
+// notFound says why a lookup of name has nothing to choose from.
+func (ix *Index) notFound(name string, offers OffersFunc) error {
+	if len(ix.offerers(name, offers)) == 0 {
+		return fmt.Errorf("%w: no indexed repo offers %q; run gol plugin search", ErrUnknownPlugin, name)
+	}
+	return fmt.Errorf("%w: %q is a first-party plugin name and no built-in repo is known to offer it yet; "+
+		"run gol plugin repo refresh, or install the plugin manager (gol plugin install plugin-manager)",
+		ErrReservedName, name)
 }
 
 // recorded follows an installed plugin's source. Only built-in entries rename

@@ -191,102 +191,10 @@ func TestMergeState(t *testing.T) {
 	}
 }
 
-func TestPluginItem_Description(t *testing.T) {
-	tests := []struct {
-		name     string
-		item     PluginItem
-		wantSubs []string
-	}{
-		{
-			name: "installed_enabled",
-			item: PluginItem{
-				Desc: "A plugin", Installed: true, Enabled: true,
-				InstalledVersion: "1.0.0",
-			},
-			wantSubs: []string{"A plugin", "installed v1.0.0"},
-		},
-		{
-			name: "installed_disabled",
-			item: PluginItem{
-				Desc: "A plugin", Installed: true, Enabled: false,
-				InstalledVersion: "1.0.0",
-			},
-			wantSubs: []string{"installed v1.0.0", "(disabled)"},
-		},
-		{
-			name: "installed_from_release",
-			item: PluginItem{
-				Desc: "A plugin", Installed: true, Enabled: true,
-				InstalledVersion: "1.0.0", SourceType: "release",
-			},
-			wantSubs: []string{"installed v1.0.0", "(release)"},
-		},
-		{
-			name: "installed_from_git_no_release_tag",
-			item: PluginItem{
-				Desc: "A plugin", Installed: true, Enabled: true,
-				InstalledVersion: "1.0.0", SourceType: "git",
-			},
-			wantSubs: []string{"installed v1.0.0"},
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			got := tc.item.Description()
-			for _, sub := range tc.wantSubs {
-				if !strings.Contains(got, sub) {
-					t.Errorf("Description() = %q, missing %q", got, sub)
-				}
-			}
-		})
-	}
-}
-
 func TestPluginItem_FilterValue(t *testing.T) {
 	pi := PluginItem{Name: "test-plugin"}
 	if got := pi.FilterValue(); got != "test-plugin" {
 		t.Errorf("FilterValue() = %q, want %q", got, "test-plugin")
-	}
-}
-
-func TestPluginItem_Title(t *testing.T) {
-	pi := PluginItem{Name: "my-plugin"}
-	if got := pi.Title(); got != "my-plugin" {
-		t.Errorf("Title() = %q, want %q", got, "my-plugin")
-	}
-}
-
-func TestPluginIcon(t *testing.T) {
-	tests := []struct {
-		name string
-		item PluginItem
-		want string
-	}{
-		{
-			name: "installed_enabled",
-			item: PluginItem{Installed: true, Enabled: true},
-			want: enabledIcon,
-		},
-		{
-			name: "installed_disabled",
-			item: PluginItem{Installed: true, Enabled: false},
-			want: disabledIcon,
-		},
-		{
-			name: "not_installed",
-			item: PluginItem{Installed: false},
-			want: availableIcon,
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			got := pluginIcon(tc.item)
-			if got != tc.want {
-				t.Errorf("pluginIcon() = %q, want %q", got, tc.want)
-			}
-		})
 	}
 }
 

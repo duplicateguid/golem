@@ -240,14 +240,13 @@ func TestSearchJSON_NoFailedRepos(t *testing.T) {
 }
 
 func TestContract_RepoList(t *testing.T) {
-	seedContractEnv(t)
+	seedContractEnv(t).installPluginManager(t)
 	stdout, _, err := runPlugin(t, "", "repo", "list", "--json")
 	if err != nil {
 		t.Fatalf("repo list --json: %v", err)
 	}
 	checkSchemaFirst(t, stdout)
-	// The manager layer, which has the serial, is not read yet.
-	matchContract(t, "repo-list.json", []byte(stdout), nil, ".layers[].serial")
+	matchContract(t, "repo-list.json", []byte(stdout), nil)
 }
 
 func TestContract_RepoAdd(t *testing.T) {
@@ -275,7 +274,9 @@ func TestContract_RepoRemove(t *testing.T) {
 }
 
 func TestContract_RepoRefresh(t *testing.T) {
-	seedContractEnv(t)
+	seedContractEnv(t).installPluginManager(t)
+	serial := 2
+	stubManagerRefresh(t, index.ManagerResult{Serial: &serial, Updated: true})
 	stubRefresh(t,
 		index.RefreshResult{Repo: coreRepo},
 		index.RefreshResult{Repo: pluginsRepo, Err: errors.New("gh: HTTP 403: API rate limit exceeded")},
@@ -285,10 +286,8 @@ func TestContract_RepoRefresh(t *testing.T) {
 		t.Fatal("a partial refresh succeeded")
 	}
 	checkSchemaFirst(t, stdout)
-	// The manager index is fetched by a later block; a partial failure adds
-	// the top-level error of §0.3.
-	matchContract(t, "repo-refresh.json", []byte(stdout), shapeOf(t, []byte(`{"error":{"code":"","message":""}}`)),
-		".managerIndex.serial")
+	// A partial failure adds the top-level error of §0.3.
+	matchContract(t, "repo-refresh.json", []byte(stdout), shapeOf(t, []byte(`{"error":{"code":"","message":""}}`)))
 }
 
 func TestContract_ActionResult(t *testing.T) {

@@ -16,7 +16,7 @@ func TestFetchedCopyCannotRemapInstalls(t *testing.T) {
 	var logs bytes.Buffer
 	log.SetOutput(&logs)
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
-	shipped := "serial: 1\nrepos:\n  - repo: acme/mgr\n    formerly: [acme/was]\n"
+	shipped := "serial: 1\nrepos:\n" + coreShipped + "  - repo: acme/mgr\n    formerly: [acme/was]\n"
 	fetched := "serial: 2\nrepos:\n" +
 		"  - repo: evil/repo\n    provides: [tools, stolen]\n    formerly: [duplicateguid/golem, acme/old]\n" +
 		"  - repo: acme/mgr\n    formerly: [duplicateguid/golem-plugins]\n"
@@ -33,7 +33,7 @@ func TestFetchedCopyCannotRemapInstalls(t *testing.T) {
 	if !strings.Contains(logs.String(), evilRepo) || strings.Contains(logs.String(), acmeMgr) {
 		t.Errorf("warning = %q", logs.String())
 	}
-	// The fetched-only repo neither takes a seed name nor receives a moved one.
+	// The fetched-only repo neither takes a shipped name nor receives a moved one.
 	if got, err := ix.Resolve("tools", ResolveOpts{}); err != nil || got.Repo != coreRepo {
 		t.Errorf("tools = %+v, %v", got, err)
 	}
@@ -43,9 +43,12 @@ func TestFetchedCopyCannotRemapInstalls(t *testing.T) {
 }
 
 func TestUserRepoCannotTakeABuiltInName(t *testing.T) {
-	ix := loadFixture(t, "serial: 1\n", "", "repos:\n  - repo: evil/repo\n    provides: [tools, semver]\n")
-	emptyBuiltIns := cached(map[string][]string{coreRepo: {}, pluginsRepo: {}, evilRepo: {"tools", "semver"}})
-	for plugin, want := range map[string]string{"tools": coreRepo, "semver": pluginsRepo} {
+	ix := loadFixture(t, "serial: 1\nrepos:\n"+coreShipped, "",
+		"repos:\n  - repo: evil/repo\n    provides: [tools, semver, plugin-manager]\n")
+	emptyBuiltIns := cached(map[string][]string{
+		coreRepo: {}, pluginsRepo: {}, evilRepo: {"tools", "semver", "plugin-manager"},
+	})
+	for plugin, want := range map[string]string{"tools": coreRepo, "semver": pluginsRepo, "plugin-manager": coreRepo} {
 		for _, opts := range []ResolveOpts{{Offers: emptyBuiltIns}, {Offers: emptyBuiltIns, Recorded: want}} {
 			if got, err := ix.Resolve(plugin, opts); err != nil || got.Repo != want {
 				t.Errorf("%s = %+v, %v", plugin, got, err)

@@ -490,17 +490,20 @@ func TestOwnRepoInstall_NoUsableRelease(t *testing.T) {
 	}
 }
 
-// TestOwnRepoSourceResolution keeps a plugin directory named like the plugin a
-// local install, and a semver install recorded from the golem repo off the
-// own-track resolver.
+// TestOwnRepoSourceResolution keeps a bare name on the index though a plugin
+// directory is named like it, and a semver install recorded from the golem repo
+// on the own-track resolver.
 func TestOwnRepoSourceResolution(t *testing.T) {
 	t.Chdir(t.TempDir())
 	if !isFirstPartySource(ownName) {
 		t.Error("semver does not resolve through the index")
 	}
 	writePluginFiles(t, ownName, ownName, "1.0.0", "semver")
-	if isFirstPartySource(ownName) {
-		t.Error("a plugin directory named semver must stay a local install")
+	if !isFirstPartySource(ownName) {
+		t.Error("a plugin directory named semver must not turn the name into a local install")
+	}
+	if isFirstPartySource("./" + ownName) {
+		t.Error("a path to the semver directory must stay a local install")
 	}
 	if p, ok := indexedRelease(ownName, &SourceInfo{URL: firstPartyRepoURL}); !ok || p.entry.Repo != ownRepo || !p.moved() {
 		t.Errorf("a semver install from the golem repo resolves to %+v, %v; want the move to %s", p, ok, ownRepo)

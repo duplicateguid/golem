@@ -27,7 +27,18 @@ func TestRepoDescriptorListsEveryFirstPartyPlugin(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, name := range plugin.BuiltInPlugins(index.TrackCore) {
+	// The names the golem release is asked for: the seed's and the plugin
+	// manager's.
+	shipped, err := os.ReadFile(filepath.Join(repoRoot, "projects/golem-plugin-manager", index.ManagerFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	names, err := index.ListedBy(shipped, index.TrackCore)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, name := range names {
 		t.Run(name, func(t *testing.T) {
 			entry, ok := repo.Find(name)
 			if !ok {

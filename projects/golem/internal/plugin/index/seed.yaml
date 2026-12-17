@@ -1,10 +1,12 @@
 # golem plugin index
 apiVersion: golem.udit.ca/v1
 kind: PluginIndex
+# First-party names: only a built-in repo is ever looked up for one of them.
+reservedNames: [cluster, plugin-manager, repo-health, report, semver, setup-dev, tools, update-branches]
 repos:
   - repo: duplicateguid/golem
     track: core
-    provides: [cluster, plugin-manager, repo-health, report, setup-dev, tools, update-branches]
+    provides: [plugin-manager]
     description: Golem's own plugins
   - repo: duplicateguid/golem-plugins
     track: own

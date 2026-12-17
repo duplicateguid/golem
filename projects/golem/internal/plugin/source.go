@@ -33,7 +33,7 @@ func SendHookOutput(w io.Writer) (restore func()) {
 // name is then the source unchanged.
 func splitSource(source, repoFlag string) (name, repo string, err error) {
 	name, repo = source, repoFlag
-	if m := explicitSourceRe.FindStringSubmatch(source); m != nil && !isPluginDir(source) {
+	if m := explicitSourceRe.FindStringSubmatch(source); m != nil {
 		if repoFlag != "" && !strings.EqualFold(repoFlag, m[1]) {
 			return "", "", fmt.Errorf("%q names the repo %s, but --repo names %s", source, m[1], repoFlag)
 		}
@@ -79,8 +79,12 @@ func SourceName(source string) string {
 	return name
 }
 
-// isPluginDir reports whether source is a directory holding a plugin.
+// isPluginDir reports whether source is the path of a directory holding a
+// plugin; a bare name is not a path.
 func isPluginDir(source string) bool {
+	if !isLocalPath(source) {
+		return false
+	}
 	_, err := osStat(filepath.Join(source, ManifestFileName))
 	return err == nil
 }

@@ -26,6 +26,8 @@ const (
 	sourceTypeRelease = "release"
 	githubURLPrefix   = "https://github.com/"
 	gitSuffix         = ".git"
+	// pluginManagerName is the plugin whose index is the manager layer.
+	pluginManagerName = "plugin-manager"
 )
 
 var (
@@ -46,31 +48,56 @@ var (
 	refreshIndexFn = func(ix *index.Index, c *index.Cache) {
 		_ = index.Refresh(context.Background(), ix, c, nil, true)
 	}
+
+	// refreshBuiltInFn refreshes the stale built-in repos once, for a reserved
+	// name none of them is known to offer (§1.9 point 7). A seam likewise.
+	refreshBuiltInFn = func(ix *index.Index, c *index.Cache) {
+		_ = index.Refresh(context.Background(), ix, c, builtInRepos(ix), true)
+	}
 )
+
+// builtInRepos lists the built-in repos of ix; the seed's are always among
+// them.
+func builtInRepos(ix *index.Index) []string {
+	var repos []string
+	for _, e := range ix.Repos() {
+		if e.Trusted {
+			repos = append(repos, e.Repo)
+		}
+	}
+	return repos
+}
 
 // LoadIndex reads the plugin index of the current config directory and opens
 // its cache. Each layer that could not be read is reported once on stderr;
 // the index then holds the remaining layers.
-//
-// The manager layer is not read yet: the path of the active plugin-manager
-// version's shipped index is passed as "" until block P5 wires it (spec §1.9
-// point 5), in LoadIndexWithErrors and nowhere else.
 func LoadIndex() (*index.Index, *index.Cache) {
 	ix, c, _ := LoadIndexWithErrors()
 	return ix, c
 }
 
-// BuiltInPlugins returns the names the embedded seed lists for repos of the
-// given track, sorted. It needs no config and reads no file.
-func BuiltInPlugins(track index.Track) []string {
-	var names []string
-	for _, e := range index.Seed() {
-		if e.Track == track {
-			names = append(names, e.Provides...)
-		}
+// ManagerIndexPath is the index file shipped by the plugin manager that runs
+// here, "" when none is installed or it ships none. Whether that file is built
+// in is for [index.Load] to decide (spec §1.9 point 5).
+func ManagerIndexPath() string {
+	l, err := Locate(pluginManagerName)
+	if err != nil {
+		return ""
 	}
-	slices.Sort(names)
-	return slices.Compact(names)
+	path := filepath.Join(l.Dir, index.ManagerFileName)
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return ""
+	}
+	return path
+}
+
+// BuiltInPlugins returns the names a built-in layer lists for repos of the
+// given track, sorted: the seed's, and those of the plugin manager's index
+// when it is built in. It reads files, so it must not run while the process
+// is still starting.
+func BuiltInPlugins(track index.Track) []string {
+	ix, _ := indexLoadFn(indexConfigDirFn(), ManagerIndexPath())
+	return ix.Listed(track)
 }
 
 // repoURL is the install record of a release from repo.
@@ -99,13 +126,36 @@ func releaseTagForVersion(cliVersion string) string {
 }
 
 // namedSource reports whether source is a bare plugin name rather than a path
-// or a repo: a plugin directory named like the plugin stays a local install.
+// or a repo. A bare name always means the index, whatever is in the current
+// directory (§1.9 point 9).
 func namedSource(source string) bool {
-	if !pluginNameRe.MatchString(source) {
-		return false
+	return pluginNameRe.MatchString(source)
+}
+
+// refuseReservedName refuses a plugin fetched from url whose manifest takes a
+// first-party name, unless url is of a built-in repo or asked, the name the
+// user gave together with that source, is that very name (§1.9 point 8).
+func refuseReservedName(name, url, asked string) error {
+	if name == asked {
+		return nil
 	}
-	_, err := osStat(filepath.Join(source, ManifestFileName))
-	return err != nil
+	ix, _ := LoadIndex()
+	if !ix.Reserved(name) {
+		return nil
+	}
+	repo, err := githubSource(url)
+	if err != nil {
+		return err
+	}
+	if current, _ := ix.CurrentRepo(repo); ix.Trusted(current) {
+		return nil
+	}
+	form := "it can be named only for a github.com repo, as `gol plugin install owner/repo:" + name + "`"
+	if repo != "" {
+		form = fmt.Sprintf("to install it from there, name it: `gol plugin install %s:%s`", repo, name)
+	}
+	return fmt.Errorf("refusing to install the plugin: %w: %q is a first-party plugin name and %s is not built in; %s",
+		index.ErrReservedName, name, index.CleanLine(url), form)
 }
 
 // indexedPlugin is a plugin name and the index entry it resolved to.
@@ -149,9 +199,9 @@ func (p *indexedPlugin) moved() bool {
 }
 
 // resolveIndexed resolves a bare name through the index (§1.5). ok is false
-// when source is not a name, or is a name no layer offers but a directory of
-// that name exists (a local install). A name still unknown after one refresh
-// of the stale repos is an error wrapping index.ErrUnknownPlugin.
+// when source is not a name. A name still unknown after one refresh of the
+// stale repos is an error wrapping index.ErrUnknownPlugin, and a reserved one
+// that still goes to no built-in repo wraps index.ErrReservedName.
 func resolveIndexed(source, pluginDir string) (*indexedPlugin, bool, error) {
 	if !namedSource(source) {
 		return nil, false, nil
@@ -160,18 +210,28 @@ func resolveIndexed(source, pluginDir string) (*indexedPlugin, bool, error) {
 	recorded := installedReleaseRepo(ix, pluginDir, source)
 	opts := index.ResolveOpts{Recorded: recorded, Offers: c.Offers}
 	e, err := ix.Resolve(source, opts)
-	if errors.Is(err, index.ErrUnknownPlugin) {
-		refreshIndexFn(ix, c)
+	if refresh := refreshFor(err); refresh != nil {
+		refresh(ix, c)
 		e, err = ix.Resolve(source, opts)
-	}
-	if errors.Is(err, index.ErrUnknownPlugin) && isLocalPath(source) {
-		return nil, false, nil
 	}
 	if err != nil {
 		return nil, false, err
 	}
 	refreshResolved(ix, c, e.Repo)
 	return newIndexedPlugin(ix, c, source, e, recorded), true, nil
+}
+
+// refreshFor is the refresh that might make a failed lookup succeed, nil when
+// none would.
+func refreshFor(err error) func(*index.Index, *index.Cache) {
+	switch {
+	case errors.Is(err, index.ErrUnknownPlugin):
+		return refreshIndexFn
+	case errors.Is(err, index.ErrReservedName):
+		return refreshBuiltInFn
+	default:
+		return nil
+	}
 }
 
 // resolveExplicit resolves name in the repo the user named, whatever is

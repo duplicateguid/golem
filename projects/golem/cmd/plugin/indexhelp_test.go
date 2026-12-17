@@ -65,20 +65,33 @@ func TestRequiredPluginIsNotDisabledOrRemoved(t *testing.T) {
 }
 
 func TestHelpIsGeneratedFromTheIndex(t *testing.T) {
-	install := newInstallCmd(func() string { return "" }).Long
-	for _, part := range []string{
-		"cluster, plugin-manager, repo-health, report, setup-dev, tools, update-branches",
+	const allCore = "cluster, plugin-manager, repo-health, report, setup-dev, tools, update-branches."
+	installHelp := func(t *testing.T) string {
+		t.Helper()
+		stdout, _, err := runPlugin(t, "", "install", "--help")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return stdout
+	}
+
+	e := newTestEnv(t)
+	before := installHelp(t)
+	assertContains(t, before, "\n  plugin-manager.\n")
+	if strings.Contains(before, allCore) || strings.Contains(before, corePluginsMarker) {
+		t.Errorf("help without the plugin manager = %s", before)
+	}
+
+	e.installPluginManager(t)
+	assertContains(t, installHelp(t),
+		allCore,
 		"semver, required for version resolution",
 		"duplicateguid/golem-plugins (track own",
 		"tags projects/golem-semver/v<version>",
 		"in range ^1.0.0",
 		"gol plugin install <golem-plugins checkout>/projects/golem-semver",
 		"gol plugin install semver --from-source duplicateguid/golem-plugins",
-	} {
-		if !strings.Contains(install, part) {
-			t.Errorf("install help lacks %q:\n%s", part, install)
-		}
-	}
+	)
 	if update := newUpdateCmd(func() string { return "" }).Long; !strings.Contains(update,
 		"newest stable duplicateguid/golem-plugins release in range ^1.0.0") {
 		t.Errorf("update help = %q", update)

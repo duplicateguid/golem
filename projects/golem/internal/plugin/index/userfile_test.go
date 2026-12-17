@@ -195,12 +195,12 @@ func TestOfferingAndCleanLine(t *testing.T) {
 	}
 	offers := func(repo string) ([]string, bool) {
 		if repo == addedRepo {
-			return []string{"cluster"}, true
+			return []string{"plugin-manager"}, true
 		}
 		return nil, false
 	}
 	var repos []string
-	for _, e := range ix.Offering("cluster", offers) {
+	for _, e := range ix.Offering("plugin-manager", offers) {
 		repos = append(repos, e.Repo)
 	}
 	if !slices.Equal(repos, []string{"duplicateguid/golem", addedRepo}) {

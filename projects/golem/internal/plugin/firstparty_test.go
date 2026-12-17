@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
 )
 
 // ---------------------------------------------------------------------------
@@ -91,14 +93,15 @@ func TestFirstPartySourceResolution(t *testing.T) {
 			want: true,
 		},
 		{
-			name:   "plugin directory of that name stays a local install",
+			name:   "plugin directory of that name does not make the name a local install",
 			source: "tools",
 			setup: func(t *testing.T) {
 				writePluginFiles(t, "tools", "tools", "1.0.0", "tools")
 			},
-			want: false,
+			want: true,
 		},
 	}
+	useShippedIndex(t)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Chdir(t.TempDir())
@@ -126,10 +129,11 @@ func TestFirstPartyPluginsList(t *testing.T) {
 		{name: "unknown", want: false},
 		{name: "", want: false},
 	}
+	useShippedIndex(t)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := slices.Contains(corePlugins(), tt.name); got != tt.want {
-				t.Errorf("core-track seed list contains %q = %v, want %v", tt.name, got, tt.want)
+			if got := slices.Contains(BuiltInPlugins(index.TrackCore), tt.name); got != tt.want {
+				t.Errorf("core-track built-in list contains %q = %v, want %v", tt.name, got, tt.want)
 			}
 		})
 	}
@@ -137,13 +141,13 @@ func TestFirstPartyPluginsList(t *testing.T) {
 
 func TestSelectReleaseAssetResolvesEachFirstPartyPlugin(t *testing.T) {
 	var lines []string
-	for _, n := range corePlugins() {
+	for _, n := range corePlugins(t) {
 		asset := pluginAssetName(n, runtime.GOOS, runtime.GOARCH)
 		lines = append(lines, fpListingLine(asset, "https://example.com/"+asset, "", "5.3.1"))
 	}
 	listing := []byte(strings.Join(lines, "\n"))
 
-	names := append(corePlugins(), "plugin")
+	names := append(corePlugins(t), "plugin")
 	for _, name := range names {
 		t.Run(name, func(t *testing.T) {
 			got, err := selectReleaseAsset(listing, name, true)
@@ -164,9 +168,10 @@ func TestSelectReleaseAssetResolvesEachFirstPartyPlugin(t *testing.T) {
 }
 
 func TestBuiltInPluginsReturnsCopy(t *testing.T) {
-	got := corePlugins()
+	useShippedIndex(t)
+	got := BuiltInPlugins(index.TrackCore)
 	got[0] = "mutated"
-	if slices.Contains(corePlugins(), "mutated") {
+	if slices.Contains(BuiltInPlugins(index.TrackCore), "mutated") {
 		t.Error("BuiltInPlugins() returned a shared slice; callers can change the list")
 	}
 }
@@ -372,8 +377,11 @@ type fpRelease struct {
 	endpoints []string
 }
 
+// newFPRelease fakes the core release for a machine with the plugin manager
+// installed, whose index lists the plugins the release holds.
 func newFPRelease(t *testing.T) *fpRelease {
 	t.Helper()
+	useShippedIndex(t)
 	r := &fpRelease{tags: map[string][]string{}, bodies: map[string][]byte{}}
 	stubRunCommand(t, r.gh)
 	stubDownloadFile(t, r.download)
