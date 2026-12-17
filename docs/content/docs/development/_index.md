@@ -99,13 +99,13 @@ warns and names the reason; the compiler stays installed. The plugin goes in the
 plugin directory of your Golem configuration, as any `gol plugin install` does.
 
 Installing by name downloads the newest major 1 release of
-`duplicateguid/golem-semver`, which needs network access and `gh`, installed and
+`duplicateguid/golem-plugins` (tags `projects/golem-semver/v1.x.y`), which needs network access and `gh`, installed and
 authenticated (`gh auth login`). That repository has no release yet, so set
 `GOLEM_SEMVER_SOURCE` to the `projects/golem-semver` directory of a
-golem-semver checkout:
+golem-plugins checkout:
 
 ```bash
-GOLEM_SEMVER_SOURCE=<golem-semver checkout>/projects/golem-semver task bootstrap
+GOLEM_SEMVER_SOURCE=<golem-plugins checkout>/projects/golem-semver task bootstrap
 ```
 
 A local install copies that directory and runs the plugin's build hook, so it

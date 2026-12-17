@@ -24,7 +24,8 @@ the wrong floating tags.
 ## Decision
 
 - **Golem computes no repository version.** The `semver` plugin, `golem-semver`
-  (`duplicateguid/golem-semver`, released on its own version line), owns version
+  (`duplicateguid/golem-plugins`, released on its own version line with tags
+  `projects/golem-semver/v<version>`), owns version
   resolution from `version.yaml` and git tags, together with its own
   conflict-resolution and bump commands. It is a plugin rather than a core
   package so that it can be used and released without Golem's release line.

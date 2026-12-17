@@ -75,6 +75,11 @@ func TestOperationsForCommand(t *testing.T) {
 			want: []toolreq.Operation{toolreq.OpSBOM, toolreq.OpVersion},
 		},
 		{
+			name: "merging plugin descriptors needs no tool",
+			path: "build plugin-descriptor",
+			want: []toolreq.Operation{},
+		},
+		{
 			name: "chart build needs nothing beyond the build toolchain",
 			path: "build charts",
 			want: []toolreq.Operation{toolreq.OpBuild, toolreq.OpVersion},

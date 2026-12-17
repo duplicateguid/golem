@@ -15,6 +15,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin"
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/descriptor"
 )
 
 // PluginBuildOptions configures a plugin build.
@@ -29,6 +30,9 @@ type PluginBuildOptions struct {
 	SkipBuild bool
 	// SkipValidation passes --skip-validation to build commands (skip tests/vet).
 	SkipValidation bool
+	// NoDescriptor writes neither the repository's golem-plugins.yaml nor the
+	// release fragment in the artifact dir.
+	NoDescriptor bool
 }
 
 // Viper / map-literal keys extracted to avoid duplicate string literals
@@ -53,6 +57,8 @@ var pluginExcludePatterns = []string{
 	"go.sum",
 	"*.go",
 	"artifacts",
+	// The repo descriptor, present when the plugin is at the repository root.
+	descriptor.FileName,
 }
 
 // Package-level function variables for test stubbing.
@@ -85,6 +91,9 @@ func BuildPlugin(opts PluginBuildOptions) error {
 	if err := stampPluginVersion(manifestPath, version); err != nil {
 		return fmt.Errorf("stamping plugin version: %w", err)
 	}
+	if err := checkManifestName(manifestPath, opts.PluginName); err != nil {
+		return err
+	}
 
 	if err := os.MkdirAll(opts.ArtifactDir, 0755); err != nil {
 		return fmt.Errorf("creating artifact dir: %w", err)
@@ -109,7 +118,16 @@ func BuildPlugin(opts PluginBuildOptions) error {
 
 	copyTestResults(opts.ProjectDir, opts.ArtifactDir)
 
-	if err := recordPluginArtifacts(opts.ArtifactDir, tarName); err != nil {
+	artifacts := []string{tarName}
+	if !opts.NoDescriptor {
+		written, err := writePluginDescriptors(opts, version)
+		if err != nil {
+			return fmt.Errorf("writing plugin descriptors: %w", err)
+		}
+		artifacts = append(artifacts, written...)
+	}
+
+	if err := recordPluginArtifacts(opts.ArtifactDir, artifacts); err != nil {
 		return err
 	}
 
@@ -141,8 +159,7 @@ func validatePluginOpts(opts PluginBuildOptions) error {
 
 // recordPluginArtifacts records what this plugin build placed in the artifact
 // dir, so the next build removes exactly these entries and nothing else.
-func recordPluginArtifacts(artifactDir, tarName string) error {
-	entries := []string{tarName}
+func recordPluginArtifacts(artifactDir string, entries []string) error {
 	if _, err := os.Stat(filepath.Join(artifactDir, dirTestResults)); err == nil {
 		entries = append(entries, dirTestResults)
 	}

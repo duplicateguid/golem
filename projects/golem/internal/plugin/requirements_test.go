@@ -1,6 +1,11 @@
 package plugin
 
-import "testing"
+import (
+	"slices"
+	"testing"
+
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
+)
 
 // boolPtr returns a pointer to b, mirroring how manifests express the
 // tri-state enabled field (nil/absent = enabled).
@@ -12,26 +17,44 @@ func discovered(name string, enabled *bool) *DiscoveredPlugin {
 	return &DiscoveredPlugin{Manifest: &PluginManifest{Name: name, Enabled: enabled}}
 }
 
-func TestRegistrySetsAreEmpty(t *testing.T) {
-	if got := MandatoryPlugins(); len(got) != 0 {
-		t.Fatalf("MandatoryPlugins() should be empty in F0, got %d: %+v", len(got), got)
+// TestRegistrySets: semver is the one mandatory plugin (spec §6.1), and
+// nothing is recommended.
+func TestRegistrySets(t *testing.T) {
+	got := MandatoryPlugins()
+	if len(got) != 1 || got[0].Name != "semver" || !got[0].Mandatory || got[0].Range != "^1.0.0" {
+		t.Fatalf("MandatoryPlugins() = %+v, want semver ^1.0.0", got)
 	}
 	if got := RecommendedPlugins(); len(got) != 0 {
-		t.Fatalf("RecommendedPlugins() should be empty in F0, got %d: %+v", len(got), got)
+		t.Fatalf("RecommendedPlugins() should be empty, got %d: %+v", len(got), got)
 	}
-	if got := AllRequirements(); len(got) != 0 {
-		t.Fatalf("AllRequirements() should be empty in F0, got %d: %+v", len(got), got)
+	if got := AllRequirements(); len(got) != 1 {
+		t.Fatalf("AllRequirements() = %+v, want semver alone", got)
+	}
+}
+
+// TestMandatoryRepoIsSeeded: every mandatory plugin's repo is a seed repo
+// that provides it, so a fresh install can resolve it by name.
+func TestMandatoryRepoIsSeeded(t *testing.T) {
+	for _, req := range MandatoryPlugins() {
+		found := false
+		for _, e := range index.Seed() {
+			if e.Repo == req.Repo && slices.Contains(e.Provides, req.Name) {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("%s: seed has no %s entry providing it", req.Name, req.Repo)
+		}
 	}
 }
 
 func TestAccessorsReturnCopies(t *testing.T) {
 	// Mutating the returned slice must not affect subsequent reads.
 	got := MandatoryPlugins()
-	got = append(got, PluginRequirement{Name: "intruder", Mandatory: true})
-	if len(MandatoryPlugins()) != 0 {
+	got[0].Name = "intruder"
+	if MandatoryPlugins()[0].Name == "intruder" {
 		t.Fatal("MandatoryPlugins() leaked a mutable alias to the registry")
 	}
-	_ = got
 }
 
 func TestAllRequirementsUnionAndOrder(t *testing.T) {
@@ -74,15 +97,16 @@ func TestFindRequirement(t *testing.T) {
 	}
 }
 
-func TestCheckPluginsEmptyRegistry(t *testing.T) {
-	// The exported entry point uses the empty compiled-in registry, so it
-	// reports nothing regardless of what is discovered.
-	report := CheckPlugins([]*DiscoveredPlugin{
-		discovered("generate", boolPtr(false)),
-		discovered("report", nil),
-	})
-	if report.HasFindings() || len(report.Warnings) != 0 {
-		t.Fatalf("empty registry must yield an empty report, got %+v", report)
+func TestCheckPluginsRegistry(t *testing.T) {
+	// The exported entry point uses the compiled-in registry: only semver is
+	// checked, whatever else is discovered.
+	others := []*DiscoveredPlugin{discovered("generate", boolPtr(false)), discovered("report", nil)}
+	if report := CheckPlugins(append(others, discovered("semver", nil))); report.HasFindings() {
+		t.Fatalf("with semver installed, report = %+v, want no findings", report)
+	}
+	report := CheckPlugins(others)
+	if len(report.Missing) != 1 || report.Missing[0].Name != "semver" {
+		t.Fatalf("without semver, report = %+v, want semver missing", report)
 	}
 }
 

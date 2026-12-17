@@ -311,7 +311,7 @@ func TestBootstrapFreshInstallInstallsTheSemverPlugin(t *testing.T) {
 func TestBootstrapInstallsTheSemverPlugin(t *testing.T) {
 	const (
 		install = "gol plugin install "
-		local   = "/checkouts/golem-semver/projects/golem-semver"
+		local   = "/checkouts/golem-plugins/projects/golem-semver"
 	)
 	tests := []struct {
 		name, state, source string

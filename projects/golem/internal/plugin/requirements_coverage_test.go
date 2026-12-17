@@ -15,10 +15,10 @@ func TestFindRequirement_Table(t *testing.T) {
 	})
 
 	mandatoryRequirements = []PluginRequirement{
-		{Name: "generate", Repo: "duplicateguid/golem", TagPrefix: "plugin-generate/", Mandatory: true},
+		{Name: "generate", Repo: "duplicateguid/golem", Range: "^1.0.0", Mandatory: true},
 	}
 	recommendedRequirements = []PluginRequirement{
-		{Name: "lint", Repo: "duplicateguid/golem", TagPrefix: "plugin-lint/", Mandatory: false},
+		{Name: "lint", Repo: "duplicateguid/golem", Mandatory: false},
 	}
 
 	tests := []struct {

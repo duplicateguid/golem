@@ -226,7 +226,7 @@ func TestRecordPluginArtifacts(t *testing.T) {
 				}
 			}
 
-			if err := recordPluginArtifacts(dir, "golem-plugin-demo.tar.gz"); err != nil {
+			if err := recordPluginArtifacts(dir, []string{"golem-plugin-demo.tar.gz"}); err != nil {
 				t.Fatalf("recordPluginArtifacts() error = %v", err)
 			}
 

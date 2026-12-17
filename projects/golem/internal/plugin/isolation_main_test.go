@@ -5,10 +5,15 @@ import (
 	"testing"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
 )
 
 // TestMain runs the tests with a temp HOME and XDG directories, so default
 // config resolution cannot reach the real configuration (see IsolateForTests).
+// It also keeps a name no index layer offers, and a resolved repo with a stale
+// cache, from refreshing over the network.
 func TestMain(m *testing.M) {
+	refreshIndexFn = func(*index.Index, *index.Cache) {}
+	refreshRepoFn = func(*index.Index, *index.Cache, string) []index.RefreshResult { return nil }
 	os.Exit(config.RunIsolated(m))
 }

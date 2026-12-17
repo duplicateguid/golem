@@ -1,0 +1,27 @@
+# The plugins this repository publishes. `gol build plugin <name>` keeps each
+# entry's name, path and shortDescription in step with its plugin.yaml. Versions
+# are not recorded here: the release carries its own descriptor.
+apiVersion: golem.udit.ca/v1
+kind: PluginRepo
+plugins:
+  - name: cluster
+    path: projects/golem-cluster
+    shortDescription: "Manage clusters and switch the kubectl context between them"
+  - name: plugin-manager
+    path: projects/golem-plugin-manager
+    shortDescription: "TUI for managing golem plugins"
+  - name: repo-health
+    path: projects/golem-repo-health
+    shortDescription: "Run repository hygiene and health checks"
+  - name: report
+    path: projects/golem-report
+    shortDescription: "File bug reports, feature requests, and questions with environment diagnostics"
+  - name: setup-dev
+    path: projects/golem-setup-dev
+    shortDescription: "Bootstrap and verify developer workstation setup"
+  - name: tools
+    path: projects/golem-tools
+    shortDescription: "Install the external tools Golem works with, at the pinned versions"
+  - name: update-branches
+    path: projects/golem-update-branches
+    shortDescription: "Update all local git branches from remote"

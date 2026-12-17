@@ -3,22 +3,26 @@ package plugin
 import (
 	"fmt"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
 	pluginpkg "github.com/duplicateguid/golem/projects/golem/internal/plugin"
 	"github.com/spf13/cobra"
 )
 
 func newEnableCmd() *cobra.Command {
+	var jsonOutput bool
 	cmd := &cobra.Command{
 		Use:               "enable <name>",
 		Short:             "Enable a disabled plugin",
-		Args:              cobra.ExactArgs(1),
+		Args:              nameArgs(cobra.ExactArgs(1), actionEnable, &jsonOutput, runnableName),
 		ValidArgsFunction: completePluginNames,
-		RunE: cmdlog.WrapRunE("plugin", nil, func(cmd *cobra.Command, args []string) error {
+		RunE: pluginRunE(func(cmd *cobra.Command, args []string) error {
+			if jsonOutput {
+				return setEnabledJSON(cmd, args[0], true)
+			}
 			return runEnable(cmd, args[0])
 		}),
 	}
+	cmd.Flags().BoolVar(&jsonOutput, jsonFlag, false, jsonFlagUsage)
 	return cmd
 }
 

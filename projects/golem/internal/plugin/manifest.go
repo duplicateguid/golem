@@ -200,7 +200,11 @@ func (m *PluginManifest) IsEnabled() bool {
 // state it claims, and forcing a boolean tag onto a sequence or a mapping
 // produces a manifest that no longer parses at all.
 func SetEnabled(pluginDir, name string, enabled bool) error {
-	manifestPath := filepath.Join(pluginDir, name, ManifestFileName)
+	dir, err := ChildDir(pluginDir, name)
+	if err != nil {
+		return err
+	}
+	manifestPath := filepath.Join(dir, ManifestFileName)
 
 	data, err := os.ReadFile(manifestPath)
 	if err != nil {

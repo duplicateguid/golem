@@ -17,7 +17,7 @@ func TestNewPluginCmd(t *testing.T) {
 		t.Error("Long should not be empty")
 	}
 
-	wantSubs := []string{"list", "install", "update", "remove", "info", "enable", "disable"}
+	wantSubs := []string{"list", "install", "update", "remove", "info", "enable", "disable", "repo", "search"}
 	subs := cmd.Commands()
 	got := make(map[string]bool, len(subs))
 	for _, s := range subs {

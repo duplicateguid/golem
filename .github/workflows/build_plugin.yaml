@@ -98,6 +98,16 @@ jobs:
           name: build-golem-${{ inputs.plugin-name }}
           path: artifacts/projects/golem-${{ inputs.plugin-name }}/
 
+      # The release descriptor fragment `gol build plugin` wrote, again, as its
+      # own artifact: every plugin's fragment has the same file name, so the
+      # release collects each into its own directory before merging them.
+      - name: Upload plugin descriptor fragment
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: descriptor-golem-${{ inputs.plugin-name }}
+          path: artifacts/projects/golem-${{ inputs.plugin-name }}/golem-plugins.yaml
+          if-no-files-found: error
+
       - name: Upload coverage artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: ${{ !cancelled() }}

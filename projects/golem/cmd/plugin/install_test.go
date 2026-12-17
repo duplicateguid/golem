@@ -139,6 +139,17 @@ func TestPrintInstallResult(t *testing.T) {
 				InstalledRelease: "5.1.0", ResolvedRelease: "5.1.0"},
 			wantStdout: "✓ Plugin \"tools\" (v0.1.0) already installed\n",
 		},
+		{
+			name: "remote text is cleaned",
+			res: pluginpkg.InstallResult{
+				Manifest:         &pluginpkg.PluginManifest{Name: "tools\x1b", Version: "0.1.0\x1b[2J\r"},
+				AlreadyInstalled: true, InstalledRelease: "5.0.0\x07", ResolvedRelease: "5.1.0\x1b",
+				ReleasedBy: "acme/x\x1b",
+			},
+			wantStdout: "✓ Plugin \"tools\" (v0.1.0[2J) already installed\n",
+			wantStderr: "note: plugin \"tools\" was installed from acme/x 5.0.0; run `gol plugin update tools` " +
+				"to switch to the plugin shipped with acme/x 5.1.0\n",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

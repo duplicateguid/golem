@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "repo": {
+    "repo": "acme/golem-extras",
+    "layer": "user",
+    "builtin": false,
+    "removable": true,
+    "track": "own",
+    "hooks": "ask",
+    "plugins": ["lint", "notes"],
+    "cache": {"status": "ok", "fetchedAt": "2026-12-17T09:20:03Z", "stale": false, "error": ""}
+  },
+  "alreadyPresent": false
+}

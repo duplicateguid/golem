@@ -3,10 +3,12 @@ package plugin
 import (
 	"archive/tar"
 	"compress/gzip"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -76,6 +78,12 @@ command: %s
 examples:
   - "gol %s"
 `, name, version, command, name)
+}
+
+// gitSourceYAML is the install record golem wrote into a clone's plugin.yaml,
+// which a pull leaves in place.
+func gitSourceYAML(name string) string {
+	return "source:\n  type: git\n  url: https://github.com/myorg/" + name + ".git\n"
 }
 
 // writePluginFiles creates a plugin.yaml and a dummy executable in dir.
@@ -265,7 +273,7 @@ hooks:
 			return nil
 		})
 
-		manifest, err := Install("myorg/hooked-plugin", pluginDir, InstallOpts{})
+		manifest, err := Install("myorg/hooked-plugin", pluginDir, InstallOpts{Hooks: allowHooks})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -390,7 +398,7 @@ hooks:
 			return fmt.Errorf("hook execution failed")
 		})
 
-		_, err := Install("myorg/hook-fail", pluginDir, InstallOpts{})
+		_, err := Install("myorg/hook-fail", pluginDir, InstallOpts{Hooks: allowHooks})
 		if err == nil {
 			t.Fatal("expected error, got nil")
 		}
@@ -454,7 +462,7 @@ func TestUpdate(t *testing.T) {
 			gitCallCount++
 			// On pull, update the manifest version to simulate an update.
 			if args[len(args)-1] == "--ff-only" {
-				content := validManifestYAML("update-plugin", "1.1.0", "update-plugin")
+				content := validManifestYAML("update-plugin", "1.1.0", "update-plugin") + gitSourceYAML("update-plugin")
 				if err := os.WriteFile(filepath.Join(pluginPath, ManifestFileName), []byte(content), 0644); err != nil {
 					return "", err
 				}
@@ -482,8 +490,8 @@ func TestUpdate(t *testing.T) {
 		if result.Skipped {
 			t.Error("expected Skipped = false")
 		}
-		if gitCallCount != 2 {
-			t.Errorf("expected 2 git calls (fetch + pull), got %d", gitCallCount)
+		if gitCallCount != 5 {
+			t.Errorf("expected 5 git calls (show-cdup, config, fetch, rev-parse, pull), got %d", gitCallCount)
 		}
 	})
 
@@ -542,7 +550,10 @@ func TestUpdate(t *testing.T) {
 		}
 
 		stubRunGit(t, func(args ...string) (string, error) {
-			return "", fmt.Errorf("git fetch: network error: exit status 1")
+			if slices.Contains(args, "fetch") {
+				return "", fmt.Errorf("git fetch: network error: exit status 1")
+			}
+			return "", nil
 		})
 
 		_, err = Update("fail-plugin", pluginDir)
@@ -582,7 +593,7 @@ examples:
   - "golem hooked-update"
 hooks:
   update: make post-update
-`
+` + gitSourceYAML("hooked-update")
 				if writeErr := os.WriteFile(filepath.Join(pluginPath, ManifestFileName), []byte(content), 0644); writeErr != nil {
 					return "", writeErr
 				}
@@ -597,7 +608,7 @@ hooks:
 			return nil
 		})
 
-		result, err := Update("hooked-update", pluginDir)
+		result, err := UpdateWithOpts("hooked-update", pluginDir, UpdateOpts{Hooks: allowHooks})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -1235,7 +1246,7 @@ func TestUpdateFromRelease(t *testing.T) {
 		}
 	})
 
-	t.Run("update_release_no_asset_skipped", func(t *testing.T) {
+	t.Run("update_release_fetch_failure_fails", func(t *testing.T) {
 		pluginDir := t.TempDir()
 		pluginPath := filepath.Join(pluginDir, "norel-plugin")
 		writePluginFiles(t, pluginPath, "norel-plugin", "1.0.0", "norel-plugin")
@@ -1255,11 +1266,44 @@ func TestUpdateFromRelease(t *testing.T) {
 		stubRunCommandFail(t)
 
 		result, err := Update("norel-plugin", pluginDir)
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		if result != nil || !errors.Is(err, ErrDownloadFailed) {
+			t.Fatalf("Update = %+v, %v, want ErrDownloadFailed", result, err)
 		}
-		if !result.Skipped {
-			t.Error("expected Skipped = true when no release asset available")
+	})
+
+	t.Run("update_release_skips", func(t *testing.T) {
+		tests := []struct {
+			name, listing string
+			want          error
+		}{
+			{name: "no matching release", listing: "", want: ErrNoRelease},
+			{name: "release with no asset", listing: "plugins/noasset/1.1.0\n", want: ErrNoAsset},
+			{name: "release with another file", want: ErrNoAsset,
+				listing: "plugins/noasset/1.1.0\nnotes.txt https://example.com/notes - plugins/noasset/1.1.0\n"},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				pluginDir := t.TempDir()
+				pluginPath := filepath.Join(pluginDir, "noasset")
+				writePluginFiles(t, pluginPath, "noasset", "1.0.0", "noasset")
+				manifest, err := ParseManifest(filepath.Join(pluginPath, ManifestFileName))
+				if err != nil {
+					t.Fatalf("parsing manifest: %v", err)
+				}
+				manifest.Source = &SourceInfo{Type: "release", URL: "https://github.com/myorg/noasset.git"}
+				if err := WriteManifest(filepath.Join(pluginPath, ManifestFileName), manifest); err != nil {
+					t.Fatalf("writing manifest: %v", err)
+				}
+				stubRunCommand(t, func(string, ...string) ([]byte, error) { return []byte(tt.listing), nil })
+
+				result, err := Update("noasset", pluginDir)
+				if err != nil || !result.Skipped || !errors.Is(result.Error, tt.want) {
+					t.Fatalf("Update = %+v, %v, want skipped with %v", result, err, tt.want)
+				}
+				if tt.want == ErrNoRelease && errors.Is(result.Error, ErrNoAsset) {
+					t.Errorf("error = %v, want no ErrNoAsset", result.Error)
+				}
+			})
 		}
 	})
 }
@@ -1593,7 +1637,7 @@ func TestInstallFromRelease(t *testing.T) {
 			return nil
 		})
 
-		manifest, err := Install("myorg/hooked-rel", pluginDir, InstallOpts{})
+		manifest, err := Install("myorg/hooked-rel", pluginDir, InstallOpts{Hooks: allowHooks})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -1786,7 +1830,7 @@ examples:
   - "golem hook-fail"
 hooks:
   update: make post-update
-`
+` + gitSourceYAML("hook-fail")
 				if writeErr := os.WriteFile(filepath.Join(pluginPath, ManifestFileName), []byte(content), 0644); writeErr != nil {
 					return "", writeErr
 				}
@@ -1797,7 +1841,7 @@ hooks:
 			return fmt.Errorf("hook execution failed")
 		})
 
-		_, err = Update("hook-fail", pluginDir)
+		_, err = UpdateWithOpts("hook-fail", pluginDir, UpdateOpts{Hooks: allowHooks})
 		if err == nil {
 			t.Fatal("expected error, got nil")
 		}
@@ -2075,11 +2119,8 @@ func TestFetchReleaseAssetWithPluginName(t *testing.T) {
 		})
 
 		_, err := fetchReleaseAsset("myorg", "repo", "", "nonexistent")
-		if err == nil {
-			t.Fatal("expected error, got nil")
-		}
-		if !strings.Contains(err.Error(), "no matching release asset") {
-			t.Errorf("error %q should contain 'no matching release asset'", err.Error())
+		if !errors.Is(err, ErrNoRelease) {
+			t.Fatalf("error = %v, want ErrNoRelease", err)
 		}
 	})
 }
@@ -2124,7 +2165,7 @@ func TestUpdateFromReleaseWithUpdateHook(t *testing.T) {
 		return nil
 	})
 
-	result, err := Update("hook-upd", pluginDir)
+	result, err := UpdateWithOpts("hook-upd", pluginDir, UpdateOpts{Hooks: allowHooks})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

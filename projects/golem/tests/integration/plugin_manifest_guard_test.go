@@ -12,6 +12,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin"
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
 )
 
 const versionFileName = "version.yaml"
@@ -74,7 +75,7 @@ func TestFirstPartyPluginManifestsMatchCore(t *testing.T) {
 		}
 	}
 
-	want := plugin.FirstPartyPlugins()
+	want := plugin.BuiltInPlugins(index.TrackCore)
 	slices.Sort(want)
 	slices.Sort(names)
 	if !slices.Equal(names, want) {

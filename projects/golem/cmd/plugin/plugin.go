@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
 	"github.com/spf13/cobra"
 )
 
@@ -40,6 +41,12 @@ executable installed in the golem plugin directory with a plugin.yaml manifest.`
 		RunE: cmdutil.GroupCommandRunE,
 	}
 
+	// The cache records which gol fetched it, and a core-track repo's
+	// releases are kept for this version (spec §3.1, §3.9): nothing else
+	// sets it, and an unset version would silently treat every core-track
+	// entry as fetched by another gol.
+	index.CLIVersion = d.cliVersion()
+
 	cmd.AddCommand(newListCmd())
 	cmd.AddCommand(newInstallCmd(d.cliVersion))
 	cmd.AddCommand(newUpdateCmd(d.cliVersion))
@@ -47,6 +54,8 @@ executable installed in the golem plugin directory with a plugin.yaml manifest.`
 	cmd.AddCommand(newInfoCmd())
 	cmd.AddCommand(newEnableCmd())
 	cmd.AddCommand(newDisableCmd())
+	cmd.AddCommand(newRepoCmd())
+	cmd.AddCommand(newSearchCmd())
 
 	return cmd
 }

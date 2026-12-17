@@ -1,11 +1,10 @@
 package plugin
 
 import (
+	"errors"
 	"fmt"
 	"io"
-	"strconv"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
 	pluginpkg "github.com/duplicateguid/golem/projects/golem/internal/plugin"
 	"github.com/spf13/cobra"
@@ -15,7 +14,11 @@ import (
 const flagAcceptAssetChange = "accept-asset-change"
 
 func newUpdateCmd(cliVersion func() string) *cobra.Command {
-	var opts pluginpkg.UpdateOpts
+	var (
+		opts       pluginpkg.UpdateOpts
+		jsonOutput bool
+		hooks      hookFlags
+	)
 	cmd := &cobra.Command{
 		Use:   "update [name]",
 		Short: "Update installed plugins",
@@ -24,42 +27,67 @@ func newUpdateCmd(cliVersion func() string) *cobra.Command {
 			"release tag and platform — different bytes, or the same release now serving it under " +
 			"another asset name — is refused: a published asset should never change. A new release " +
 			"tag updates normally. If the change is a legitimate re-release, accept it for one " +
-			"plugin with --" + flagAcceptAssetChange + ".\n\n" +
-			"A release install of semver follows the newest stable duplicateguid/golem-semver release " +
-			"of major " + strconv.Itoa(pluginpkg.SemverCompatibleMajor) + ", the one this golem is built against.",
-		Args:              cobra.MaximumNArgs(1),
+			"plugin with --" + flagAcceptAssetChange + "." + requiredUpdateHelp() + "\n" + hookHelp,
+		Args:              nameArgs(cobra.MaximumNArgs(1), actionUpdate, &jsonOutput, runnableName),
 		ValidArgsFunction: completePluginNames,
-		RunE: cmdlog.WrapRunE("plugin", nil, func(cmd *cobra.Command, args []string) error {
+		RunE: pluginRunE(func(cmd *cobra.Command, args []string) error {
 			opts.CLIVersion = cliVersion()
-			if len(args) > 0 {
+			policy, err := hooks.policy(cmd, jsonOutput)
+			if err != nil {
+				return fail(cmd.OutOrStdout(), jsonOutput, err)
+			}
+			opts.Hooks = policy
+			switch {
+			case len(args) == 0 && opts.AcceptAssetChange:
+				return fail(cmd.OutOrStdout(), jsonOutput,
+					fmt.Errorf("--%s must name the plugin whose change you accept: "+
+						"`gol plugin update <name> --%s`", flagAcceptAssetChange, flagAcceptAssetChange))
+			case len(args) == 0 && jsonOutput:
+				return updateAllJSON(cmd, opts)
+			case len(args) == 0:
+				return runUpdateAll(cmd, opts)
+			case jsonOutput:
+				return updateSingleJSON(cmd, args[0], opts)
+			default:
 				return runUpdateSingle(cmd, args[0], opts)
 			}
-			if opts.AcceptAssetChange {
-				return fmt.Errorf("--%s must name the plugin whose change you accept: "+
-					"`gol plugin update <name> --%s`", flagAcceptAssetChange, flagAcceptAssetChange)
-			}
-			return runUpdateAll(cmd, opts)
 		}),
 	}
 	cmd.Flags().BoolVar(&opts.AcceptAssetChange, flagAcceptAssetChange, false,
 		"accept a release asset that changed since it was installed from the same release tag (requires a plugin name)")
+	cmd.Flags().BoolVar(&jsonOutput, jsonFlag, false, jsonFlagUsage)
+	hooks.register(cmd)
 	return cmd
 }
 
 func runUpdateSingle(cmd *cobra.Command, name string, opts pluginpkg.UpdateOpts) error {
 	result, err := pluginpkg.UpdateWithOpts(name, config.PluginDir(), opts)
 	if err != nil {
-		return err
+		return exitAs(exitCodeFor(err), err)
 	}
 
+	warnNoAsset(cmd.ErrOrStderr(), result)
 	printUpdateResult(cmd.OutOrStdout(), result)
 	return nil
+}
+
+// noAsset reports an update skipped because the release holds no package of
+// the plugin.
+func noAsset(r *pluginpkg.UpdateResult) bool {
+	return r.Skipped && errors.Is(r.Error, pluginpkg.ErrNoAsset)
+}
+
+// warnNoAsset warns of such a skip, with what the release does hold.
+func warnNoAsset(w io.Writer, r *pluginpkg.UpdateResult) {
+	if noAsset(r) {
+		_, _ = fmt.Fprintf(w, "warning: %s: %s\n", r.Name, cleanLine(r.Error.Error()))
+	}
 }
 
 func runUpdateAll(cmd *cobra.Command, opts pluginpkg.UpdateOpts) error {
 	plugins, err := pluginpkg.Discover(config.PluginDir())
 	if err != nil {
-		return fmt.Errorf("discovering plugins: %w", err)
+		return fmt.Errorf(errFmtDiscovering, err)
 	}
 
 	if len(plugins) == 0 {
@@ -67,34 +95,45 @@ func runUpdateAll(cmd *cobra.Command, opts pluginpkg.UpdateOpts) error {
 		return nil
 	}
 
-	var hadError bool
+	var failed failures
 	for _, p := range plugins {
 		result, updateErr := pluginpkg.UpdateWithOpts(p.Manifest.Name, config.PluginDir(), opts)
 		if updateErr != nil {
-			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "✗ %s: %v\n", p.Manifest.Name, updateErr)
-			hadError = true
+			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "✗ %s: %s\n", p.Manifest.Name, cleanText(updateErr.Error()))
+			failed.add(updateErr)
 			continue
 		}
+		warnNoAsset(cmd.ErrOrStderr(), result)
 		printUpdateResult(cmd.OutOrStdout(), result)
 	}
 
-	if hadError {
-		return fmt.Errorf("one or more plugins failed to update")
-	}
-	return nil
+	return failed.result()
 }
 
 func printUpdateResult(w io.Writer, r *pluginpkg.UpdateResult) {
+	mark := "✓"
+	if r.Skipped {
+		mark = "⊘"
+	}
+	_, _ = fmt.Fprintf(w, "%s %s: %s\n", mark, r.Name, cleanText(updateMessage(r)))
+}
+
+// updateMessage says what an update did to one plugin.
+func updateMessage(r *pluginpkg.UpdateResult) string {
 	switch {
+	case noAsset(r):
+		return "skipped (" + codeNoAsset + ")"
+	case r.Skipped && errors.Is(r.Error, pluginpkg.ErrNoRelease):
+		return "skipped (" + pluginpkg.ErrNoRelease.Error() + ")"
 	case r.Skipped:
-		_, _ = fmt.Fprintf(w, "⊘ %s: skipped (no updatable source)\n", r.Name)
+		return "skipped (no updatable source)"
 	case r.AssetChanged:
-		_, _ = fmt.Fprintf(w, "✓ %s: installed v%s → v%s from a changed release asset (%s)%s\n",
-			r.Name, r.OldVersion, r.NewVersion, assetChangeDetail(r), disabledNote(r))
+		return fmt.Sprintf("installed v%s → v%s from a changed release asset (%s)%s",
+			r.OldVersion, r.NewVersion, assetChangeDetail(r), disabledNote(r))
 	case r.UpToDate:
-		_, _ = fmt.Fprintf(w, "✓ %s: already up-to-date (v%s)%s\n", r.Name, r.OldVersion, disabledNote(r))
+		return fmt.Sprintf("already up-to-date (v%s)%s", r.OldVersion, disabledNote(r))
 	default:
-		_, _ = fmt.Fprintf(w, "✓ %s: updated v%s → v%s%s\n", r.Name, r.OldVersion, r.NewVersion, disabledNote(r))
+		return fmt.Sprintf("updated v%s → v%s%s", r.OldVersion, r.NewVersion, disabledNote(r))
 	}
 }
 

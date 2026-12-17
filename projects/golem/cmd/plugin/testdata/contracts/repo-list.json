@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "layers": [
+    {"layer": "seed", "path": "(built in)", "status": "ok", "error": ""},
+    {"layer": "manager", "path": "/home/u/.config/golem/plugin-store/plugin-manager/1.1.0/golem-plugin-index.yaml", "serial": 1, "status": "ok", "error": ""},
+    {"layer": "user", "path": "/home/u/.config/golem/plugin-repos.yaml", "status": "ok", "error": ""}
+  ],
+  "repos": [
+    {"repo": "duplicateguid/golem", "layer": "seed", "builtin": true, "removable": false, "track": "core", "hooks": "trusted",
+     "plugins": ["cluster", "plugin-manager", "repo-health", "report", "setup-dev", "tools", "update-branches"],
+     "cache": {"status": "ok", "fetchedAt": "2026-12-17T09:12:44Z", "stale": false, "error": ""}},
+    {"repo": "duplicateguid/golem-plugins", "layer": "seed", "builtin": true, "removable": false, "track": "own", "hooks": "trusted",
+     "plugins": ["semver"],
+     "cache": {"status": "error", "fetchedAt": "2026-12-15T08:00:00Z", "stale": true, "error": "gh: HTTP 403: API rate limit exceeded"}},
+    {"repo": "acme/golem-extras", "layer": "user", "builtin": false, "removable": true, "track": "own", "hooks": "ask",
+     "plugins": ["lint", "notes"],
+     "cache": {"status": "ok", "fetchedAt": "2026-12-17T09:20:03Z", "stale": false, "error": ""}}
+  ]
+}

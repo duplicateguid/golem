@@ -40,6 +40,9 @@ var commandOperations = map[string][]toolreq.Operation{
 	"build": {toolreq.OpBuild, toolreq.OpVersion},
 	// `build sbom` shells out to syft; it compiles nothing.
 	"build sbom": {toolreq.OpSBOM, toolreq.OpVersion},
+	// `build plugin-descriptor` only merges YAML files: it compiles nothing and
+	// resolves no version, so the release job needs no toolchain to run it.
+	"build plugin-descriptor": {},
 
 	// Tests exercise deployed charts through task; `gol test` resolves no
 	// version of its own.

@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"archive/tar"
+	"bytes"
 	"compress/gzip"
 	"errors"
 	"fmt"
@@ -59,6 +60,11 @@ type InstallOpts struct {
 	// by bare name comes from the core release tagged with it, or from the
 	// latest release when it is not a release version.
 	CLIVersion string
+	// Repo is the "owner/name" to install a plugin name from (--repo),
+	// whatever the plugin index says.
+	Repo string
+	// Hooks says what to do about an install hook that needs consent (§5).
+	Hooks HookPolicy
 }
 
 // UpdateResult describes the outcome of a plugin update.
@@ -98,6 +104,8 @@ type UpdateOpts struct {
 	// from the core release tagged with it, or from the latest release when
 	// it is not a release version.
 	CLIVersion string
+	// Hooks says what to do about an update hook that needs consent (§5).
+	Hooks HookPolicy
 }
 
 // InstallResult describes what an install did.
@@ -130,11 +138,22 @@ func InstallDetailed(source, pluginDir string, opts InstallOpts) (InstallResult,
 	if err := validateChecksumOpt(source, opts); err != nil {
 		return InstallResult{}, err
 	}
+	name, repo, err := splitSource(source, opts.Repo)
+	if err != nil {
+		return InstallResult{}, err
+	}
 	if opts.FromSource != "" {
+		if repo != "" {
+			return InstallResult{}, errors.New("--from-source already names the repo; omit --repo and " + repo + ":")
+		}
 		return newInstallResult(installFromSource(source, pluginDir, opts))
 	}
-	if isFirstPartySource(source) {
-		return installFirstParty(source, pluginDir, opts)
+	named, ok, err := resolveSource(name, repo, pluginDir)
+	if err != nil {
+		return InstallResult{}, err
+	}
+	if ok {
+		return installIndexed(named, pluginDir, opts)
 	}
 	if isLocalPath(source) {
 		return newInstallResult(installFromLocal(source, pluginDir, opts))
@@ -220,15 +239,19 @@ func isLocalPath(source string) bool {
 var pluginNameRe = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9_-])?$`)
 
 // pluginDestDir is where plugin name is installed under pluginDir. The name
-// comes from the manifest of whatever is being installed, so it is refused
-// unless it is a plain directory name: a name such as "../x" would otherwise
-// place the plugin, and the directories created for it, outside pluginDir.
-// filepath.IsLocal also rejects names reserved on Windows, such as "NUL".
+// comes from the manifest of whatever is being installed, so it is refused,
+// before anything is written, unless [ValidateName] accepts it: a name such as
+// "../x" would otherwise place the plugin, and the directories created for it,
+// outside pluginDir. filepath.IsLocal also rejects names reserved on Windows,
+// such as "nul".
 func pluginDestDir(pluginDir, name string) (string, error) {
-	if !pluginNameRe.MatchString(name) || !filepath.IsLocal(name) {
-		return "", fmt.Errorf("plugin name %q is not a valid directory name; refusing to install it", name)
+	if err := ValidateName(name); err != nil {
+		return "", fmt.Errorf("refusing to install the plugin: %w", err)
 	}
-	return filepath.Join(pluginDir, name), nil
+	if !filepath.IsLocal(name) {
+		return "", fmt.Errorf("refusing to install the plugin: %w %q: the name is reserved", ErrInvalidName, name)
+	}
+	return ChildDir(pluginDir, name)
 }
 
 // installFromLocal copies a plugin from a local directory.
@@ -258,6 +281,10 @@ func installFromLocal(source, pluginDir string, opts InstallOpts) (manifest *Plu
 		return nil, fmt.Errorf("copying plugin from %s: %w", absSource, err)
 	}
 
+	// A local path is the user's own directory: its hook runs unasked (§5.2).
+	if err = checkHookConsent(hookRun{manifest: manifest, kind: HookInstall, local: true}); err != nil {
+		return nil, err
+	}
 	manifest.Source = &SourceInfo{Type: "local", LocalPath: absSource}
 	return finalizeInstall(manifest, destDir)
 }
@@ -267,6 +294,9 @@ func installFromSource(pluginName, pluginDir string, opts InstallOpts) (manifest
 	url, _, err := parseSource(opts.FromSource)
 	if err != nil {
 		return nil, fmt.Errorf("parsing source repo: %w", err)
+	}
+	if _, err := githubSource(url); err != nil {
+		return nil, err
 	}
 
 	tmpDir, err := os.MkdirTemp("", "golem-plugin-source-*")
@@ -293,6 +323,9 @@ func installFromSource(pluginName, pluginDir string, opts InstallOpts) (manifest
 	if err != nil {
 		return nil, err
 	}
+	if err := checkInstallHook(manifest, ConsentRepo(url), destDir, opts); err != nil {
+		return nil, err
+	}
 	dest, err := prepareDestination(destDir, opts.Force)
 	if err != nil {
 		return nil, err
@@ -314,22 +347,35 @@ func installFromRelease(source, pluginDir string, opts InstallOpts) (InstallResu
 		return InstallResult{}, fmt.Errorf("parsing source: %w", err)
 	}
 
-	org, repo := extractOrgRepo(url)
-
-	asset, err := fetchReleaseAsset(org, repo, ref, opts.Name)
+	// Read once: the release is fetched from this repo, and consent is asked
+	// of the repo the asset came from.
+	repo, err := githubSource(url)
+	if err != nil {
+		return InstallResult{}, err
+	}
+	// Only a GitHub URL has releases to look for.
+	if repo == "" {
+		return newInstallResult(installFromGitLegacy(url, ref, pluginDir, opts))
+	}
+	org, name, _ := strings.Cut(repo, "/")
+	asset, err := fetchReleaseAsset(org, name, ref, opts.Name)
 	if err != nil {
 		log.Warn("no release assets found, falling back to git clone", "source", source, "err", err)
 		return newInstallResult(installFromGitLegacy(url, ref, pluginDir, opts))
 	}
 
-	return downloadAndInstallRelease(asset, url, ref, pluginDir, opts, "")
+	return downloadAndInstallRelease(asset, url, ref, pluginDir, opts, nil)
 }
 
 // downloadAndInstallRelease fetches a release tarball and installs it. A
-// non-empty wantName is the first-party plugin the asset was selected for: the
+// non-nil want is the indexed plugin the asset was selected for: the
 // tarball's manifest must name it, and without --force an install of it
-// already in place is settled by keepFirstPartyInstall instead of refused.
-func downloadAndInstallRelease(asset releaseAsset, url, ref, pluginDir string, opts InstallOpts, wantName string) (res InstallResult, err error) {
+// already in place is settled by keepIndexedInstall instead of refused.
+func downloadAndInstallRelease(asset releaseAsset, url, ref, pluginDir string, opts InstallOpts, want *indexedPlugin) (res InstallResult, err error) {
+	var wantName string
+	if want != nil {
+		wantName = want.name
+	}
 	tmpDir, err := os.MkdirTemp("", "golem-plugin-release-*")
 	if err != nil {
 		return InstallResult{}, fmt.Errorf(errFmtCreatingTempDir, err)
@@ -345,10 +391,13 @@ func downloadAndInstallRelease(asset releaseAsset, url, ref, pluginDir string, o
 	if err != nil {
 		return InstallResult{}, err
 	}
-	if wantName != "" && !opts.Force {
-		if kept, done, keepErr := keepFirstPartyInstall(wantName, destDir, manifest, asset, sha, opts.Checksum); done || keepErr != nil {
+	if want != nil && !opts.Force {
+		if kept, done, keepErr := keepIndexedInstall(want, destDir, manifest, asset, sha, opts.Checksum); done || keepErr != nil {
 			return kept, keepErr
 		}
+	}
+	if err := checkInstallHook(manifest, asset.Repo, destDir, opts); err != nil {
+		return InstallResult{}, err
 	}
 	dest, err := prepareDestination(destDir, opts.Force)
 	if err != nil {
@@ -370,7 +419,7 @@ func downloadAndInstallRelease(asset releaseAsset, url, ref, pluginDir string, o
 func unpackReleaseAsset(asset releaseAsset, tmpDir, checksum, wantName string) (*PluginManifest, string, string, error) {
 	tarPath := filepath.Join(tmpDir, asset.Name)
 	if err := fetchAsset(asset, tarPath); err != nil {
-		return nil, "", "", fmt.Errorf("downloading release asset: %w", err)
+		return nil, "", "", asKind(fmt.Errorf("downloading release asset: %w", err), ErrDownloadFailed)
 	}
 
 	// Before anything is unpacked and before any hook runs: the archive is
@@ -417,6 +466,9 @@ func installFromGitLegacy(url, ref, pluginDir string, opts InstallOpts) (manifes
 	if err != nil {
 		return nil, err
 	}
+	if err := checkInstallHook(manifest, ConsentRepo(url), destDir, opts); err != nil {
+		return nil, err
+	}
 	dest, err := prepareDestination(destDir, opts.Force)
 	if err != nil {
 		return nil, err
@@ -438,7 +490,14 @@ func Update(name, pluginDir string) (*UpdateResult, error) {
 
 // UpdateWithOpts is Update with explicit options.
 func UpdateWithOpts(name, pluginDir string, opts UpdateOpts) (*UpdateResult, error) {
-	pluginPath := filepath.Join(pluginDir, name)
+	pluginPath, err := ChildDir(pluginDir, name)
+	if err != nil {
+		return nil, err
+	}
+	// An update of every plugin comes here with the names on disk.
+	if err := ValidateRunnableName(pluginDir, name); err != nil {
+		return nil, err
+	}
 	manifest, err := ParseManifest(filepath.Join(pluginPath, ManifestFileName))
 	if err != nil {
 		return nil, fmt.Errorf("reading manifest for %s: %w", name, err)
@@ -457,8 +516,8 @@ func UpdateWithOpts(name, pluginDir string, opts UpdateOpts) (*UpdateResult, err
 
 	switch manifest.Source.Type {
 	case "git":
-		return updateFromGit(name, pluginPath, manifest, result)
-	case "release":
+		return updateFromGit(name, pluginPath, manifest, result, opts.Hooks)
+	case sourceTypeRelease:
 		return updateFromRelease(name, pluginDir, manifest, result, opts)
 	case "local":
 		return updateFromLocal(name, pluginDir, manifest, result)
@@ -468,12 +527,46 @@ func UpdateWithOpts(name, pluginDir string, opts UpdateOpts) (*UpdateResult, err
 	}
 }
 
+// gitOrigin is the consent key of the clone at pluginPath, read from its own
+// git config: plugin.yaml is tracked, so upstream can write what it says of
+// its source. The directory must be a work tree root, or git would act on
+// whatever repository happens to hold the plugin directory.
+func gitOrigin(name, pluginPath string) (string, error) {
+	up, err := runGitFn("-C", pluginPath, "rev-parse", "--show-cdup")
+	if err != nil || strings.TrimSpace(up) != "" {
+		return "", fmt.Errorf("cannot update %s: %s is not a git checkout of its own; "+
+			"reinstall it with `gol plugin install --force`", name, pluginPath)
+	}
+	// A clone with no origin has no known repo, which needs consent.
+	origin, _ := runGitFn("-C", pluginPath, "config", "--get", "remote.origin.url")
+	origin = strings.TrimSpace(origin)
+	if _, err := githubSource(origin); err != nil {
+		return "", fmt.Errorf("cannot update %s: %w", name, err)
+	}
+	return ConsentRepo(origin), nil
+}
+
+// sameSource reports whether two install records say the same.
+func sameSource(a, b *SourceInfo) bool {
+	return a != nil && b != nil && *a == *b
+}
+
 // updateFromGit fetches and pulls the latest changes for a git-cloned plugin.
-func updateFromGit(name, pluginPath string, manifest *PluginManifest, result *UpdateResult) (*UpdateResult, error) {
+func updateFromGit(name, pluginPath string, manifest *PluginManifest, result *UpdateResult, hooks HookPolicy) (*UpdateResult, error) {
+	repo, err := gitOrigin(name, pluginPath)
+	if err != nil {
+		return nil, err
+	}
 	if _, err := runGitFn("-C", pluginPath, "fetch", "--tags", "origin"); err != nil {
 		return nil, fmt.Errorf("fetching updates for %s: %w", name, err)
 	}
 
+	// The pull happens in place, so the commit before it is what a refused
+	// update goes back to.
+	head, err := runGitFn("-C", pluginPath, "rev-parse", "--verify", "-q", "HEAD")
+	if err != nil {
+		return nil, fmt.Errorf("reading the current commit of %s: %w", name, err)
+	}
 	if _, err := runGitFn("-C", pluginPath, "pull", "--ff-only"); err != nil {
 		return nil, fmt.Errorf("pulling updates for %s: %w", name, err)
 	}
@@ -486,9 +579,20 @@ func updateFromGit(name, pluginPath string, manifest *PluginManifest, result *Up
 	result.NewVersion = updated.Version
 	result.UpToDate = result.OldVersion == result.NewVersion
 
+	// The record of where a plugin came from is golem's, not upstream's.
+	if !sameSource(manifest.Source, updated.Source) {
+		restoreGitHead(pluginPath, head)
+		return nil, fmt.Errorf("updating %s: the new commit changes the install source in plugin.yaml; "+
+			"the update is refused", name)
+	}
 	// The pull happened in place, so this can only report the breakage.
 	if err := requirePrebuiltCommand(updated, pluginPath); err != nil {
 		return nil, fmt.Errorf("updating %s: %w", name, err)
+	}
+	run := hookRun{manifest: updated, kind: HookUpdate, repo: repo, dir: pluginPath, policy: hooks}
+	if err := checkHookConsent(run); err != nil {
+		restoreGitHead(pluginPath, head)
+		return nil, err
 	}
 	if err := runUpdateHook(updated, pluginPath); err != nil {
 		return nil, fmt.Errorf("running update hook for %s: %w", name, err)
@@ -497,12 +601,45 @@ func updateFromGit(name, pluginPath string, manifest *PluginManifest, result *Up
 	return result, nil
 }
 
+// restoreGitHead moves a plugin pulled in place back to head, the commit it
+// was at, when the update is refused. --keep refuses to touch a file changed
+// locally, so nothing of the user's is lost; a failure leaves the pulled tree,
+// whose hook did not run, and says so.
+func restoreGitHead(pluginPath, head string) {
+	head = strings.TrimSpace(head)
+	if head == "" {
+		return
+	}
+	if _, err := runGitFn("-C", pluginPath, "reset", "--keep", head); err != nil {
+		log.Warn("could not return the plugin to the commit it was at; its update hook did not run",
+			"dir", pluginPath, "commit", head, "err", err)
+	}
+}
+
+// checkInstallHook decides whether the install hook of manifest, from the
+// repo the package was fetched from, may run in destDir (§5.2).
+func checkInstallHook(manifest *PluginManifest, repo, destDir string, opts InstallOpts) error {
+	return checkHookConsent(hookRun{
+		manifest: manifest, kind: HookInstall, repo: repo, dir: destDir, policy: opts.Hooks,
+	})
+}
+
 // updateFromRelease checks for a newer release and installs it if available.
 func updateFromRelease(name, pluginDir string, manifest *PluginManifest, result *UpdateResult, opts UpdateOpts) (*UpdateResult, error) {
-	asset, err := fetchUpdateAsset(name, manifest.Source, opts.CLIVersion)
+	// A record naming two repos is refused, not read as either.
+	if _, err := githubSource(manifest.Source.URL); err != nil {
+		return nil, fmt.Errorf("cannot update %s: %w", name, err)
+	}
+	target, err := fetchUpdateAsset(name, manifest.Source, opts.CLIVersion)
+	asset := target.asset
+	// A fetch that failed says nothing about the installed plugin, so it is a
+	// failed update and not a skipped one.
+	if errors.Is(err, ErrDownloadFailed) {
+		return nil, fmt.Errorf("fetching the release to update %s from: %w", name, err)
+	}
 	if err != nil {
 		log.Debug("no release asset to update from", "plugin", name, "err", err)
-		result.Skipped = true
+		result.Skipped, result.Error = true, err
 		return result, nil
 	}
 
@@ -512,7 +649,7 @@ func updateFromRelease(name, pluginDir string, manifest *PluginManifest, result 
 	}
 	defer func() { _ = osRemoveAll(tmpDir) }()
 
-	sha, changed, err := downloadVerifiedUpdate(name, tmpDir, asset, manifest.Source, opts)
+	sha, changed, err := downloadVerifiedUpdate(name, tmpDir, asset, manifest.Source, target.renamedFrom(), opts)
 	if err != nil {
 		return nil, err
 	}
@@ -541,7 +678,7 @@ func updateFromRelease(name, pluginDir string, manifest *PluginManifest, result 
 	// left in place, it would keep the check off until a new release. And so
 	// is a first-party plugin whose release moved (see followsAnotherRelease).
 	if result.NewVersion == result.OldVersion && !changed && !recordedForAnotherPlatform(manifest.Source) &&
-		!followsAnotherRelease(name, manifest.Source, asset) {
+		!target.followsAnotherRelease(manifest.Source) {
 		result.UpToDate = true
 		return result, nil
 	}
@@ -553,35 +690,83 @@ func updateFromRelease(name, pluginDir string, manifest *PluginManifest, result 
 		result.NewAssetURL = asset.URL
 	}
 
-	source := releaseSource(manifest.Source.URL, "", asset, sha)
+	source := releaseSource(target.url(manifest.Source), "", asset, sha)
+	if err := checkUpdateHook(updated, asset.Repo, pluginDir, opts); err != nil {
+		return nil, err
+	}
+	if target.indexed != nil && target.indexed.moved() {
+		_, _ = fmt.Fprintf(indexStderr, "%s: %s is now %s\n", name, target.indexed.recorded, target.indexed.entry.Repo)
+	}
 	return applyReleaseUpdate(name, pluginDir, manifest, updated, extractDir, source, result)
 }
 
+// checkUpdateHook decides whether the update hook of updated, a release from
+// repo it was fetched from, may run in its plugin directory (§5.2).
+func checkUpdateHook(updated *PluginManifest, repo, pluginDir string, opts UpdateOpts) error {
+	dir, err := ChildDir(pluginDir, updated.Name)
+	if err != nil {
+		return err
+	}
+	return checkHookConsent(hookRun{
+		manifest: updated, kind: HookUpdate, repo: repo, dir: dir, policy: opts.Hooks,
+	})
+}
+
+// updateTarget is the asset an installed plugin updates to, and the index
+// entry that chose it (nil for a repo the index does not cover).
+type updateTarget struct {
+	asset   releaseAsset
+	indexed *indexedPlugin
+}
+
+// url is the repo URL the update records: the resolved repo for an indexed
+// plugin (so a renamed repo or a moved plugin is recorded), else the old one.
+func (t updateTarget) url(installed *SourceInfo) string {
+	if t.indexed == nil {
+		return installed.URL
+	}
+	return repoURL(t.indexed.entry.Repo)
+}
+
 // fetchUpdateAsset resolves the release asset an installed plugin updates to.
-// A plugin golem knows by name follows the release its install resolved (see
-// fetchKnownAsset); any other plugin follows its repository's newest
+// A plugin whose recorded repo the index covers follows that repo's track
+// (§1.5 point 1); any other plugin follows its repository's newest
 // "plugins/<name>/*" release.
-func fetchUpdateAsset(name string, source *SourceInfo, cliVersion string) (releaseAsset, error) {
-	if isFirstPartyRelease(name, source) {
-		return fetchKnownAsset(name, cliVersion)
+func fetchUpdateAsset(name string, source *SourceInfo, cliVersion string) (updateTarget, error) {
+	if p, ok := indexedRelease(name, source); ok {
+		asset, _, err := resolveIndexedAsset(p, cliVersion, false)
+		return updateTarget{asset: asset, indexed: p}, err
 	}
 	org, repo := extractOrgRepo(source.URL)
 	if org == "" || repo == "" {
-		return releaseAsset{}, fmt.Errorf("no GitHub repository in source URL %q", source.URL)
+		return updateTarget{}, fmt.Errorf("no GitHub repository in source URL %q", source.URL)
 	}
-	return fetchReleaseAsset(org, repo, "", name)
+	asset, err := fetchReleaseAsset(org, repo, "", name)
+	return updateTarget{asset: asset}, err
 }
 
-// followsAnotherRelease reports whether a first-party plugin's update resolved
-// a different release than the one it was installed from. A plugin's version
-// can stay the same across releases, so the version alone would keep the
-// previous release's package and record after `gol update`.
-func followsAnotherRelease(name string, installed *SourceInfo, asset releaseAsset) bool {
-	if !isFirstPartyRelease(name, installed) {
+// renamedFrom is the former name of the repo the update resolved to, when the
+// install records it, and "" for any other change of repo.
+func (t updateTarget) renamedFrom() string {
+	if t.indexed == nil || !t.indexed.renamed {
+		return ""
+	}
+	return t.indexed.recorded
+}
+
+// followsAnotherRelease reports whether an indexed plugin's update resolved a
+// different release, or another repo, than the one it was installed from. A
+// plugin's version can stay the same across releases, so the version alone
+// would keep the previous release's package and record after `gol update`.
+func (t updateTarget) followsAnotherRelease(installed *SourceInfo) bool {
+	if t.indexed == nil {
 		return false
 	}
+	if t.indexed.moved() {
+		return true
+	}
 	was, wasKnown := installedSlot(installed)
-	now, nowKnown := resolvedSlot(asset)
+	now, nowKnown := resolvedSlot(t.asset)
 	return wasKnown && nowKnown && was.tag != now.tag
 }
 
@@ -594,10 +779,10 @@ func followsAnotherRelease(name string, installed *SourceInfo, asset releaseAsse
 // verifying only at install time would leave the same hole one command over.
 // There is no --checksum here: an update resolves a version the user has not
 // seen, so there is nothing for them to have pinned.
-func downloadVerifiedUpdate(name, tmpDir string, asset releaseAsset, installed *SourceInfo, opts UpdateOpts) (string, bool, error) {
+func downloadVerifiedUpdate(name, tmpDir string, asset releaseAsset, installed *SourceInfo, renamedFrom string, opts UpdateOpts) (string, bool, error) {
 	tarPath := filepath.Join(tmpDir, asset.Name)
 	if err := fetchAsset(asset, tarPath); err != nil {
-		return "", false, fmt.Errorf("downloading release: %w", err)
+		return "", false, asKind(fmt.Errorf("downloading release: %w", err), ErrDownloadFailed)
 	}
 
 	sha, err := verifyAsset(tarPath, asset, "")
@@ -605,7 +790,7 @@ func downloadVerifiedUpdate(name, tmpDir string, asset releaseAsset, installed *
 		return "", false, err
 	}
 
-	changed, err := checkAssetProvenance(name, installed, asset, sha, opts.AcceptAssetChange)
+	changed, err := checkAssetProvenance(name, installed, asset, sha, renamedFrom, opts.AcceptAssetChange)
 	if err != nil {
 		return "", false, err
 	}
@@ -616,7 +801,7 @@ func downloadVerifiedUpdate(name, tmpDir string, asset releaseAsset, installed *
 // came from, and exactly which bytes were installed.
 func releaseSource(repoURL, ref string, asset releaseAsset, sha string) *SourceInfo {
 	return &SourceInfo{
-		Type:       "release",
+		Type:       sourceTypeRelease,
 		URL:        repoURL,
 		Ref:        ref,
 		AssetName:  asset.Name,
@@ -632,7 +817,10 @@ func applyReleaseUpdate(name, pluginDir string, manifest, updated *PluginManifes
 	if err := requirePrebuiltCommand(updated, extractDir); err != nil {
 		return nil, err
 	}
-	destDir := filepath.Join(pluginDir, name)
+	destDir, err := ChildDir(pluginDir, name)
+	if err != nil {
+		return nil, err
+	}
 	if err := osRemoveAll(destDir); err != nil {
 		return nil, fmt.Errorf("removing old plugin: %w", err)
 	}
@@ -662,7 +850,7 @@ func updateFromLocal(name, pluginDir string, manifest *PluginManifest, result *U
 	}
 
 	if _, err := osStat(sourcePath); err != nil {
-		log.Warn("local source path no longer exists", "plugin", name, "path", sourcePath)
+		log.Warn("local source path no longer exists"+requiredLocalHint(name), "plugin", name, "path", sourcePath)
 		result.Skipped = true
 		return result, nil
 	}
@@ -681,7 +869,14 @@ func updateFromLocal(name, pluginDir string, manifest *PluginManifest, result *U
 		return nil, err
 	}
 
-	destDir := filepath.Join(pluginDir, name)
+	destDir, err := ChildDir(pluginDir, name)
+	if err != nil {
+		return nil, err
+	}
+	// A local path is the user's own directory: its hook runs unasked (§5.2).
+	if err := checkHookConsent(hookRun{manifest: sourceManifest, kind: HookUpdate, local: true}); err != nil {
+		return nil, err
+	}
 	if err := osRemoveAll(destDir); err != nil {
 		return nil, fmt.Errorf("removing old plugin: %w", err)
 	}
@@ -704,7 +899,10 @@ func updateFromLocal(name, pluginDir string, manifest *PluginManifest, result *U
 
 // Remove deletes a plugin directory.
 func Remove(name, pluginDir string) error {
-	path := filepath.Join(pluginDir, name)
+	path, err := ChildDir(pluginDir, name)
+	if err != nil {
+		return err
+	}
 	if _, err := osStat(path); err != nil {
 		return fmt.Errorf("plugin %q not found: %w", name, err)
 	}
@@ -752,15 +950,15 @@ func splitURLRef(source string) (string, string, error) {
 		return source, "", nil
 	}
 
-	// For https:// URLs, split on last @ that isn't part of the scheme
+	// For https:// URLs, split on the last @ of the path: one before it is
+	// the URL's user ("ssh://git@host/…"), not a ref.
 	schemeEnd := strings.Index(source, "://")
 	if schemeEnd < 0 {
 		return source, "", nil
 	}
-	afterScheme := source[schemeEnd+3:]
-	if idx := strings.LastIndex(afterScheme, "@"); idx > 0 {
-		splitAt := schemeEnd + 3 + idx
-		return source[:splitAt], source[splitAt+1:], nil
+	slash := strings.Index(source[schemeEnd+3:], "/")
+	if idx := strings.LastIndex(source, "@"); slash >= 0 && idx > schemeEnd+3+slash {
+		return source[:idx], source[idx+1:], nil
 	}
 
 	return source, "", nil
@@ -913,7 +1111,7 @@ func finalizeInstall(manifest *PluginManifest, destDir string) (*PluginManifest,
 }
 
 func runHook(pluginPath, hook string) error {
-	log.Info("running hook", "dir", pluginPath, "cmd", hook)
+	log.Info("running hook", "dir", pluginPath, "cmd", Printable(hook))
 	return runShellFn(pluginPath, hook)
 }
 
@@ -955,11 +1153,16 @@ func gitCredentialArgs() []string {
 	}
 }
 
+// runGit returns what git printed on stdout alone, so that a warning on stderr
+// is never read as a commit or a URL.
 func runGit(args ...string) (string, error) {
 	cmd := exec.Command("git", append(gitCredentialArgs(), args...)...)
-	out, err := cmd.CombinedOutput()
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
 	if err != nil {
-		return string(out), fmt.Errorf("git %s: %s: %w", args[0], strings.TrimSpace(string(out)), err)
+		said := strings.TrimSpace(stderr.String() + string(out))
+		return string(out), fmt.Errorf("git %s: %s: %w", args[0], said, err)
 	}
 	return string(out), nil
 }
@@ -979,7 +1182,7 @@ func runShell(dir, command string) error {
 	}
 	cmd.Dir = dir
 	cmd.Env = env
-	cmd.Stdout = os.Stdout
+	cmd.Stdout = hookStdout
 	cmd.Stderr = os.Stderr
 	return cmd.Run()
 }
@@ -1029,26 +1232,15 @@ func runCommand(name string, args ...string) ([]byte, error) {
 	return out, toolexec.Explain(name, err)
 }
 
-// extractOrgRepo extracts org and repo from a git URL.
+// extractOrgRepo extracts org and repo from a GitHub URL, "" for any other
+// URL and for one [githubSource] refuses.
 func extractOrgRepo(gitURL string) (string, string) {
-	u := strings.TrimSuffix(gitURL, ".git")
-	if strings.Contains(u, "://") {
-		parts := strings.Split(u, "/")
-		if len(parts) >= 2 {
-			return parts[len(parts)-2], parts[len(parts)-1]
-		}
+	repo, err := githubSource(gitURL)
+	if err != nil || repo == "" {
+		return "", ""
 	}
-	if strings.HasPrefix(u, "git@") {
-		colonIdx := strings.Index(u, ":")
-		if colonIdx >= 0 {
-			path := u[colonIdx+1:]
-			parts := strings.Split(path, "/")
-			if len(parts) >= 2 {
-				return parts[0], parts[1]
-			}
-		}
-	}
-	return "", ""
+	org, name, _ := strings.Cut(repo, "/")
+	return org, name
 }
 
 // releaseAsset is a resolved GitHub release asset. Digest is the digest GitHub
@@ -1076,7 +1268,12 @@ const noDigest = "-"
 func fetchReleaseAsset(org, repo, tag, pluginName string) (releaseAsset, error) {
 	out, err := queryReleaseAssets(org, repo, tag, pluginName)
 	if err != nil {
-		return releaseAsset{}, fmt.Errorf("fetching release: %w", err)
+		return releaseAsset{}, asKind(fmt.Errorf("fetching release: %w", err), ErrDownloadFailed)
+	}
+	// The release list names every matching release, so nothing at all means
+	// none matched; a named or latest release was read, however empty.
+	if listsReleases(tag, pluginName) && len(bytes.TrimSpace(out)) == 0 {
+		return releaseAsset{}, fmt.Errorf("%w: %s/%s has no plugins/%s/ release", ErrNoRelease, org, repo, pluginName)
 	}
 	asset, err := selectReleaseAsset(out, pluginName, false)
 	if err != nil {
@@ -1112,9 +1309,14 @@ func pluginAssetName(name, goos, goarch string) string {
 // When the name is not known (an "org/repo" install, whose manifest is inside
 // the asset), the first plugin asset for this platform is taken, as before.
 func selectReleaseAsset(listing []byte, pluginName string, strict bool) (releaseAsset, error) {
-	assets := parseReleaseListing(listing)
+	return selectAsset(parseReleaseListing(listing), pluginName, strict)
+}
+
+// selectAsset is selectReleaseAsset over assets already read.
+func selectAsset(assets []releaseAsset, pluginName string, strict bool) (releaseAsset, error) {
 	if pluginName != "" {
-		return selectNamedAsset(assets, pluginName, strict)
+		asset, err := selectNamedAsset(assets, pluginName, strict)
+		return asset, asKind(err, ErrNoAsset)
 	}
 	if candidates := platformAssets(assets); len(candidates) > 0 {
 		return candidates[0], nil
@@ -1165,8 +1367,8 @@ func selectNamedAsset(assets []releaseAsset, name string, strict bool) (releaseA
 	}
 	if len(platforms) > 0 {
 		slices.Sort(platforms)
-		return releaseAsset{}, fmt.Errorf("no matching release asset found: plugin %q is published for %s, not %s",
-			name, strings.Join(slices.Compact(platforms), ", "), currentPlatform())
+		return releaseAsset{}, asKind(fmt.Errorf("no matching release asset found: plugin %q is published for %s, not %s",
+			name, strings.Join(slices.Compact(platforms), ", "), currentPlatform()), ErrIncompatiblePlatform)
 	}
 	if len(candidates) > 1 {
 		return releaseAsset{}, fmt.Errorf("no matching release asset found: the release publishes %d plugin assets for %s "+
@@ -1220,12 +1422,19 @@ func parseReleaseListing(listing []byte) []releaseAsset {
 	var assets []releaseAsset
 	for _, line := range strings.Split(strings.TrimSpace(string(listing)), "\n") {
 		parts := strings.Fields(line)
-		if len(parts) < 2 {
+		// The name becomes a file name under a temp directory: a remote
+		// listing must not name a path.
+		if len(parts) < 2 || !safeAssetName(parts[0]) {
 			continue
 		}
 		assets = append(assets, parseReleaseAsset(parts))
 	}
 	return assets
+}
+
+// safeAssetName reports whether a release asset name is a plain file name.
+func safeAssetName(name string) bool {
+	return filepath.IsLocal(name) && !strings.ContainsAny(name, `/\`) && !strings.HasPrefix(name, "-")
 }
 
 // parseReleaseAsset reads one "<name> <url> [<digest> [<tag>]]" listing line
@@ -1247,19 +1456,50 @@ func queryReleaseAssets(org, repo, tag, pluginName string) ([]byte, error) {
 	const jqTail = `.tag_name as $tag | .assets[] | ` +
 		`.name + " " + .browser_download_url + " " + (.digest // "` + noDigest + `") + " " + $tag`
 
+	endpoint, filter := fmt.Sprintf("repos/%s/%s/releases/latest", org, repo), jqTail
 	switch {
 	case tag != "":
-		endpoint := fmt.Sprintf("repos/%s/%s/releases/tags/%s", org, repo, tag)
-		return runCommandFn("gh", "api", endpoint, "--jq", jqTail)
-	case pluginName != "":
-		endpoint := fmt.Sprintf("repos/%s/%s/releases", org, repo)
-		jqFilter := fmt.Sprintf(
-			`.[] | select(.tag_name | startswith("plugins/%s/")) | %s`, pluginName, jqTail)
-		return runCommandFn("gh", "api", endpoint, "--jq", jqFilter)
-	default:
-		endpoint := fmt.Sprintf("repos/%s/%s/releases/latest", org, repo)
-		return runCommandFn("gh", "api", endpoint, "--jq", jqTail)
+		endpoint = fmt.Sprintf("repos/%s/%s/releases/tags/%s", org, repo, tag)
+	case listsReleases(tag, pluginName):
+		endpoint = fmt.Sprintf("repos/%s/%s/releases", org, repo)
+		// The tag alone on a line, which the listing parser skips, shows a
+		// matching release that has no asset.
+		filter = fmt.Sprintf(`.[] | select(.tag_name | startswith("plugins/%s/")) | .tag_name, (%s)`, pluginName, jqTail)
 	}
+	out, err := runCommandFn("gh", "api", endpoint, "--jq", filter)
+	return out, withReason(out, err)
+}
+
+// listsReleases reports whether the query is for every release of a plugin,
+// rather than for one release.
+func listsReleases(tag, pluginName string) bool {
+	return tag == "" && pluginName != ""
+}
+
+// ghMessagePrefix starts the line on which gh says why it failed.
+const ghMessagePrefix = "gh: "
+
+// withReason adds to a failed gh run the reason gh printed: the line it
+// labels as its own, else the first that is not the API's JSON body.
+func withReason(out []byte, err error) error {
+	if err == nil {
+		return nil
+	}
+	reason := ""
+	for line := range strings.Lines(string(out)) {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, ghMessagePrefix) {
+			reason = line
+			break
+		}
+		if reason == "" && !strings.HasPrefix(line, "{") {
+			reason = line
+		}
+	}
+	if reason == "" {
+		return err
+	}
+	return fmt.Errorf("%w: %s", err, reason)
 }
 
 // downloadAsset downloads a release asset to a local file path. It is a

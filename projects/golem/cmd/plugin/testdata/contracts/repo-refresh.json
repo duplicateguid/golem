@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "results": [
+    {"repo": "duplicateguid/golem", "status": "ok", "fetchedAt": "2026-12-17T09:30:00Z", "plugins": 7, "error": ""},
+    {"repo": "duplicateguid/golem-plugins", "status": "error", "fetchedAt": "2026-12-15T08:00:00Z", "plugins": 1, "error": "gh: HTTP 403: API rate limit exceeded"},
+    {"repo": "acme/golem-extras", "status": "skipped", "fetchedAt": "2026-12-17T09:20:03Z", "plugins": 2, "error": ""}
+  ],
+  "managerIndex": {"status": "ok", "serial": 1, "updated": false, "error": ""}
+}

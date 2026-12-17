@@ -1,0 +1,13 @@
+# golem plugin index
+apiVersion: golem.udit.ca/v1
+kind: PluginIndex
+repos:
+  - repo: duplicateguid/golem
+    track: core
+    provides: [cluster, plugin-manager, repo-health, report, setup-dev, tools, update-branches]
+    description: Golem's own plugins
+  - repo: duplicateguid/golem-plugins
+    track: own
+    provides: [semver]
+    tagPattern: "projects/golem-{name}/v{version}"
+    formerly: [duplicateguid/golem-semver]

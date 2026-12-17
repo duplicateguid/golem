@@ -1,6 +1,10 @@
 package plugin
 
-import "fmt"
+import (
+	"fmt"
+	"strconv"
+	"strings"
+)
 
 // PluginRequirement declares a plugin that Golem expects to be installed.
 //
@@ -15,15 +19,17 @@ type PluginRequirement struct {
 	// against the Name of each discovered plugin's manifest.
 	Name string
 
-	// Repo is the GitHub owner/repo the plugin ships from, e.g.
-	// "duplicateguid/golem". It is inert metadata retained for display and a
-	// future install path; it is not consulted by [CheckPlugins].
+	// Repo is the GitHub owner/repo the plugin ships from. It must be a seed
+	// repo that provides Name (a unit test checks it); the seed entry's track
+	// and tag pattern say where its releases are and how tags read (§6.1).
 	Repo string
 
-	// TagPrefix is the plugin's release tag prefix, e.g. "plugin-generate/".
-	// It is inert metadata for display and future install; it is not
-	// consulted by [CheckPlugins].
-	TagPrefix string
+	// Range constrains which releases an install or update may choose. Until
+	// the range grammar lands only "^N.0.0" is accepted, checked by major.
+	Range string
+
+	// Purpose says what gol needs the plugin for; shown as requiredBy.
+	Purpose string
 
 	// Mandatory reports whether Golem considers the plugin required. A
 	// mandatory plugin that is missing or disabled is *reported* by
@@ -34,10 +40,62 @@ type PluginRequirement struct {
 }
 
 // mandatoryRequirements is the authoritative, compiled-in set of plugins that
-// Golem requires. It is intentionally empty in F0: F2–F5 append the plugin
-// they own as each is hardened. Keep this the single source of truth for the
-// mandatory set.
-var mandatoryRequirements = []PluginRequirement{}
+// Golem requires. Keep this the single source of truth for the mandatory set.
+// Being mandatory does not change when preflight demands a plugin (§6.1): the
+// check of the operation that needs it reports its absence (§6.9), so a new
+// entry needs one. It does protect the plugin against disable and remove.
+var mandatoryRequirements = []PluginRequirement{
+	{
+		Name: "semver", Repo: "duplicateguid/golem-plugins",
+		Range:     "^" + strconv.Itoa(SemverCompatibleMajor) + ".0.0",
+		Purpose:   "version resolution (gol repo-version, build, publish)",
+		Mandatory: true,
+	},
+}
+
+// requiredLocalHint is what a required plugin installed from a local path
+// that is gone can do (§1.8.5), "" for any other plugin. Running it keeps
+// working: the installed copy does not depend on the checkout.
+func requiredLocalHint(name string) string {
+	req, ok := FindRequirement(name)
+	if !ok || !req.Mandatory {
+		return ""
+	}
+	_, short, _ := strings.Cut(req.Repo, "/")
+	return fmt.Sprintf("; %s is required by gol, so reinstall it with `gol plugin install %s --force` "+
+		"(from a release, once one exists) or `gol plugin install <%s checkout>/projects/golem-%s --force`",
+		name, name, short, name)
+}
+
+// RequiredPluginCode is the error code of a refusal to disable or remove a
+// plugin gol requires (spec §6.2).
+const RequiredPluginCode = "required-plugin"
+
+// RequiredPluginError refuses to disable or remove a plugin gol requires.
+type RequiredPluginError struct {
+	Name, Purpose string
+	Verb          string // "disabled" or "removed"
+}
+
+func (e *RequiredPluginError) Error() string {
+	return fmt.Sprintf("%s is required by gol for %s and cannot be %s. "+
+		"To change its version use `gol plugin update %s` or `gol plugin rollback %s`",
+		e.Name, e.Purpose, e.Verb, e.Name, e.Name)
+}
+
+// Code is the error code a --json error reports.
+func (e *RequiredPluginError) Code() string { return RequiredPluginCode }
+
+// RefuseRequired returns the refusal to disable or remove (verb "disabled" or
+// "removed") a plugin gol requires, nil for any other plugin. There is no
+// override (spec §6.2).
+func RefuseRequired(name, verb string) error {
+	req, ok := FindRequirement(name)
+	if !ok || !req.Mandatory {
+		return nil
+	}
+	return &RequiredPluginError{Name: name, Purpose: req.Purpose, Verb: verb}
+}
 
 // recommendedRequirements is the compiled-in set of plugins Golem recommends
 // but does not require. It is intentionally empty in F0: later features append

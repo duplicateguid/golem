@@ -11,9 +11,10 @@ import (
 // ── seams for testing ─────────────────────────────────────────────────────
 
 // pluginDiscoverFn scans a directory for installed plugins. It is the real
-// plugin-discovery source ([plugin.Discover]); it is a seam so tests exercise
-// the reporting logic without any plugins on disk.
-var pluginDiscoverFn = plugin.Discover
+// plugin-discovery source ([plugin.DiscoverLocated], the copies Locate
+// chooses); it is a seam so tests exercise the reporting logic without any
+// plugins on disk.
+var pluginDiscoverFn = plugin.DiscoverLocated
 
 // pluginRequirementCountFn reports how many plugin requirements are registered
 // (mandatory + recommended). It gates the empty-registry short-circuit; a seam
@@ -49,8 +50,7 @@ type PluginCheck struct {
 	CI bool
 
 	// PluginDir is the directory scanned for installed plugins, typically
-	// config.PluginDir(). An empty or missing directory discovers no plugins,
-	// so every mandatory requirement is reported as missing.
+	// config.PluginDir(). An empty or missing directory discovers no plugins.
 	PluginDir string
 
 	// CLIMajor is the running Golem CLI major version. When > 0 the check also
@@ -71,8 +71,8 @@ func (c PluginCheck) AsCheckFunc() CheckFunc {
 // Check runs the plugin verification.
 //
 // It discovers the installed plugins once and, when the compiled-in registry
-// declares requirements, reports missing/disabled mandatory plugins via
-// [plugin.CheckPlugins]. When CLIMajor > 0 it additionally warns about any
+// declares requirements, reports disabled mandatory plugins and recommended
+// ones via [plugin.CheckPlugins]. When CLIMajor > 0 it additionally warns about any
 // plugin whose manifest golemMajor differs from the running CLI major.
 // When there are neither requirements nor a CLI major to compare against it
 // returns immediately without discovering anything. It always returns nil: F1
@@ -109,21 +109,13 @@ func (c PluginCheck) reportGolemMajor(discovered []*plugin.DiscoveredPlugin) {
 	}
 }
 
-// report emits every finding in r: missing and disabled mandatory plugins each
-// get an actionable line, and recommended-plugin warnings are surfaced as-is.
+// report emits each disabled mandatory plugin as an actionable line, and
+// recommended-plugin warnings as-is. A mandatory plugin that is absent is not
+// reported here: the check of the operation that needs it does that
+// (spec §6.9; [SemverCheck] for semver).
 func (c PluginCheck) report(r plugin.PluginReport) {
-	c.reportMissing(r.Missing)
 	c.reportDisabled(r.Disabled)
 	c.reportWarnings(r.Warnings)
-}
-
-// reportMissing warns about each missing mandatory plugin with an actionable
-// install instruction. Nothing is installed.
-func (c PluginCheck) reportMissing(missing []plugin.PluginRequirement) {
-	for _, req := range missing {
-		c.warnf("mandatory plugin %q is not installed — run: gol plugin install %s",
-			req.Name, installTarget(req))
-	}
 }
 
 // reportDisabled warns about each mandatory plugin that is present but disabled.
@@ -171,14 +163,4 @@ func (c PluginCheck) stderr() io.Writer {
 		return os.Stderr
 	}
 	return c.Stderr
-}
-
-// installTarget returns the argument to suggest for `gol plugin install`.
-// It prefers the requirement's Repo (org/repo, the recommended install source)
-// and falls back to the plugin name when no repo is declared.
-func installTarget(req plugin.PluginRequirement) string {
-	if req.Repo != "" {
-		return req.Repo
-	}
-	return req.Name
 }

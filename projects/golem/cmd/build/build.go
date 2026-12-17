@@ -230,6 +230,7 @@ To take ownership of a step, use the 'gol eject' subcommands.`,
 	cmd.AddCommand(newChartsCmd())
 	cmd.AddCommand(newJavaCmd())
 	cmd.AddCommand(newPluginCmd())
+	cmd.AddCommand(newPluginDescriptorCmd())
 	cmd.AddCommand(newProjectsCmd())
 	cmd.AddCommand(newPnpmCmd())
 	cmd.AddCommand(newPythonCmd())

@@ -157,7 +157,7 @@ func TestBuildPlugin(t *testing.T) {
 
 		err := BuildPlugin(PluginBuildOptions{
 			ProjectDir:  projectDir,
-			PluginName:  "test",
+			PluginName:  "test-plugin",
 			ArtifactDir: artifactDir,
 			SkipBuild:   true,
 		})
@@ -185,7 +185,7 @@ func TestBuildPlugin(t *testing.T) {
 
 		err := BuildPlugin(PluginBuildOptions{
 			ProjectDir:  projectDir,
-			PluginName:  "test",
+			PluginName:  "test-plugin",
 			ArtifactDir: artifactDir,
 		})
 		if err != nil {
@@ -227,7 +227,7 @@ func TestBuildPlugin(t *testing.T) {
 
 		err := BuildPlugin(PluginBuildOptions{
 			ProjectDir:  projectDir,
-			PluginName:  "test",
+			PluginName:  "test-plugin",
 			ArtifactDir: artifactDir,
 		})
 		if err != nil {

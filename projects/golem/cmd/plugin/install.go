@@ -4,12 +4,11 @@ import (
 	"cmp"
 	"fmt"
 	"io"
-	"strconv"
 	"strings"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
 	pluginpkg "github.com/duplicateguid/golem/projects/golem/internal/plugin"
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
 	"github.com/spf13/cobra"
 )
 
@@ -19,43 +18,45 @@ func newInstallCmd(cliVersion func() string) *cobra.Command {
 		fromSource string
 		branch     string
 		checksum   string
+		repo       string
+		jsonOutput bool
+		hooks      hookFlags
 	)
 	cmd := &cobra.Command{
 		Use:   "install <source>",
 		Short: "Install a plugin",
-		Long: `Install a first-party plugin by name, or a plugin from a local path, GitHub
+		Long: `Install a plugin by name through the plugin index, or a plugin from a local path, GitHub
 release, or git repository.
 
 Supported source formats:
-  <name>                        First-party plugin by name (prebuilt, from the golem release)
-  ./path/to/plugin              Local directory (copies plugin files)
+  <name>                        Plugin by name, from the repo the plugin index names
+  org/repo:<name>               Plugin by name, from that repo (as --repo org/repo)
+  ./path/to/plugin             Local directory (copies plugin files)
   org/repo                      GitHub release asset (recommended)
   org/repo@v1.2.0               Specific release version
   https://host/repo.git         Full HTTPS URL
   git@host:org/repo.git         SSH URL
 
-First-party plugins (` + strings.Join(pluginpkg.FirstPartyPlugins(), ", ") + `):
-  A bare first-party name installs the prebuilt plugin attached to the
-  duplicateguid/golem release whose tag is this golem's version, so the plugin
-  matches the CLI and needs no Go or task. A build that is not a release
-  ("dev", a prerelease) uses the latest release instead and says so. Prebuilt
-  plugins are published for linux/amd64; on another platform, build from
-  source with --from-source.
+Plugins by name:
+  A bare name is looked up in the plugin index: golem's built-in repos, then
+  the repos added with gol plugin repo add. A repo on the core track follows
+  the gol release:
+  ` + strings.Join(pluginpkg.BuiltInPlugins(index.TrackCore), ", ") + `.
+  Such a name installs the prebuilt plugin attached to the release whose tag
+  is this golem's version, so the plugin matches the CLI and needs no Go or task. A
+  build that is not a release ("dev", a prerelease) uses the latest release
+  instead and says so. Prebuilt plugins are published for linux/amd64; on
+  another platform, build from source with --from-source.
+  --repo or the org/repo:<name> form installs a name from that repo, whether
+  or not the index lists it.
 
-  semver, which computes repository versions, has a repository of its own: a
-  bare "semver" installs the newest duplicateguid/golem-semver release of major
-  ` + strconv.Itoa(pluginpkg.SemverCompatibleMajor) + `, the one this golem is built against, whatever this golem's version is.
-  Drafts and prereleases are passed over. While that repository has no such
-  release, install it from a checkout or with --from-source:
-  gol plugin install <golem-semver checkout>/projects/golem-semver
-  gol plugin install semver --from-source duplicateguid/golem-semver
-
+` + requiredPluginsHelp() + `
 From-source mode (builds from a monorepo's projects/ directory):
   gol plugin install <name> --from-source <org/repo> [--branch <branch>]
 
 Already installed:
-  Installing a first-party plugin that is already installed at the version
-  this golem would install succeeds without changing anything, so
+  Installing a plugin by name that is already installed at the version the
+  index resolves succeeds without changing anything, so
   ` + "`gol plugin install tools && gol tools install <tool>`" + ` is safe to run
   again. A different installed version is refused with a pointer to
   ` + "`gol plugin update <name>`" + `, and a disabled one with a pointer to
@@ -68,7 +69,7 @@ Integrity:
   it is extracted or its install hook runs. Pass --checksum to pin the asset to
   a digest you obtained separately; that is the only check that still holds if
   the release itself is compromised. Installs that cannot be verified say so.
-
+` + hookHelp + `
 Examples:
   gol plugin install tools
   gol plugin install ./projects/golem-setup-dev
@@ -77,13 +78,22 @@ Examples:
   gol plugin install duplicateguid/golem-scan --checksum sha256:<hex>
   gol plugin install setup-dev --from-source duplicateguid/golem
   gol plugin install setup-dev --from-source duplicateguid/golem --branch feature/new-plugin`,
-		Args: cobra.ExactArgs(1),
-		RunE: cmdlog.WrapRunE("plugin", nil, func(cmd *cobra.Command, args []string) error {
+		Args: nameArgs(cobra.ExactArgs(1), actionInstall, &jsonOutput, func(source string) error {
+			return pluginpkg.ValidateSource(source, pluginpkg.InstallOpts{FromSource: fromSource, Repo: repo})
+		}),
+		RunE: pluginRunE(func(cmd *cobra.Command, args []string) error {
+			policy, err := hooks.policy(cmd, jsonOutput)
+			if err != nil {
+				return fail(cmd.OutOrStdout(), jsonOutput, err)
+			}
 			return runInstall(cmd, args[0], installFlags{
+				hooks:      policy,
 				force:      force,
 				fromSource: fromSource,
 				branch:     branch,
 				checksum:   checksum,
+				repo:       repo,
+				jsonOutput: jsonOutput,
 				cliVersion: cliVersion(),
 			})
 		}),
@@ -94,6 +104,10 @@ Examples:
 		"Git branch or tag to clone when using --from-source (default: the repository's default branch)")
 	cmd.Flags().StringVar(&checksum, "checksum", "",
 		"Expected SHA-256 of the release asset (bare hex or sha256:<hex>); the install fails if it does not match")
+	cmd.Flags().StringVar(&repo, "repo", "",
+		"Repo (owner/name) to install the named plugin from, instead of the one the plugin index names")
+	cmd.Flags().BoolVar(&jsonOutput, jsonFlag, false, jsonFlagUsage)
+	hooks.register(cmd)
 	return cmd
 }
 
@@ -104,7 +118,10 @@ type installFlags struct {
 	fromSource string
 	branch     string
 	checksum   string
+	repo       string
+	jsonOutput bool
 	cliVersion string
+	hooks      pluginpkg.HookPolicy
 }
 
 func runInstall(cmd *cobra.Command, source string, flags installFlags) error {
@@ -114,37 +131,48 @@ func runInstall(cmd *cobra.Command, source string, flags installFlags) error {
 		Branch:     flags.branch,
 		Checksum:   flags.checksum,
 		CLIVersion: flags.cliVersion,
+		Repo:       flags.repo,
+		Hooks:      flags.hooks,
 	}
-	// The plugin dir sits inside the config dir, which must be created with its
-	// own permissions rather than as a parent of the plugin's files.
-	if err := config.MakeDir(config.ConfigDir()); err != nil {
-		return fmt.Errorf("create config directory: %w", err)
+	if flags.jsonOutput {
+		return installJSON(cmd, source, opts)
 	}
-	res, err := pluginpkg.InstallDetailed(source, config.PluginDir(), opts)
+	res, err := install(source, opts)
 	if err != nil {
-		return err
+		return exitAs(exitCodeFor(err), err)
 	}
 
 	printInstallResult(cmd.OutOrStdout(), cmd.ErrOrStderr(), res)
 	return nil
 }
 
+func install(source string, opts pluginpkg.InstallOpts) (pluginpkg.InstallResult, error) {
+	// The plugin dir sits inside the config dir, which must be created with its
+	// own permissions rather than as a parent of the plugin's files.
+	if err := config.MakeDir(config.ConfigDir()); err != nil {
+		return pluginpkg.InstallResult{}, fmt.Errorf(errFmtCreateConfigDir, err)
+	}
+	return pluginpkg.InstallDetailed(source, config.PluginDir(), opts)
+}
+
 // printInstallResult reports an install on stdout. A plugin that was already
 // installed from another release than the one this golem resolves gets a note
 // on stderr pointing at the update that switches it over.
 func printInstallResult(stdout, stderr io.Writer, res pluginpkg.InstallResult) {
-	m := res.Manifest
+	// Every one of these is a manifest's or a release listing's text.
+	name, version := cleanLine(res.Manifest.Name), cleanLine(res.Manifest.Version)
 	if !res.AlreadyInstalled {
-		_, _ = fmt.Fprintf(stdout, "✓ Plugin %q (v%s) installed successfully\n", m.Name, m.Version)
+		_, _ = fmt.Fprintf(stdout, "✓ Plugin %q (v%s) installed successfully\n", name, version)
 		return
 	}
 
-	_, _ = fmt.Fprintf(stdout, "✓ Plugin %q (v%s) already installed\n", m.Name, m.Version)
-	if res.InstalledRelease == "" || res.ResolvedRelease == "" || res.InstalledRelease == res.ResolvedRelease {
+	_, _ = fmt.Fprintf(stdout, "✓ Plugin %q (v%s) already installed\n", name, version)
+	installed, resolved := cleanLine(res.InstalledRelease), cleanLine(res.ResolvedRelease)
+	if installed == "" || resolved == "" || installed == resolved {
 		return
 	}
-	publisher := cmp.Or(res.ReleasedBy, "golem")
+	publisher := cmp.Or(cleanLine(res.ReleasedBy), "golem")
 	_, _ = fmt.Fprintf(stderr,
 		"note: plugin %q was installed from %s %s; run `gol plugin update %s` to switch to the plugin shipped with %s %s\n",
-		m.Name, publisher, res.InstalledRelease, m.Name, publisher, res.ResolvedRelease)
+		name, publisher, installed, name, publisher, resolved)
 }

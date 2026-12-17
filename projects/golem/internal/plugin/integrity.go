@@ -189,10 +189,10 @@ func verifyAsset(path string, asset releaseAsset, userChecksum string) (string, 
 	}
 
 	if got != expected {
-		return "", fmt.Errorf(
+		return "", asKind(fmt.Errorf(
 			"integrity check failed for release asset %q: its sha256 is %s but %s is %s; "+
 				"refusing to extract or execute it",
-			asset.Name, got, source, expected)
+			asset.Name, got, source, expected), ErrChecksumMismatch)
 	}
 
 	log.Debug("release asset verified", "asset", asset.Name, "sha256", got, "expected-from", source)
@@ -306,6 +306,27 @@ func isAssetChange(installed *SourceInfo, asset releaseAsset, got string) bool {
 	return installed.AssetURL != asset.URL || installed.SHA256 != got
 }
 
+// movedByRename reports whether asset is the installed one after its repo was
+// renamed from renamedFrom: the same bytes, at the recorded URL with only the
+// repo's name replaced. A repo change that is no rename passes "".
+func movedByRename(installed *SourceInfo, asset releaseAsset, got, renamedFrom string) bool {
+	if renamedFrom == "" || installed.SHA256 != got {
+		return false
+	}
+	was := githubURLPrefix + renamedFrom + releaseDownloadSegment
+	path, ok := cutPrefixFold(installed.AssetURL, was)
+	return ok && strings.EqualFold(asset.URL, githubURLPrefix+asset.Repo+releaseDownloadSegment+path)
+}
+
+// cutPrefixFold is strings.CutPrefix ignoring case, as GitHub does for owner
+// and repo names.
+func cutPrefixFold(s, prefix string) (string, bool) {
+	if len(s) < len(prefix) || !strings.EqualFold(s[:len(prefix)], prefix) {
+		return "", false
+	}
+	return s[len(prefix):], true
+}
+
 // checkAssetProvenance compares a re-resolved release asset against the record
 // of what was installed, answering "is this the asset I installed from this
 // release?".
@@ -320,15 +341,16 @@ func isAssetChange(installed *SourceInfo, asset releaseAsset, got string) bool {
 // — in its bytes or its URL — is either a re-release with rebuilt artifacts or
 // a substitution, and nothing on this side can tell which, so it is refused
 // unless the user accepts that specific change. It reports whether an accepted
-// change occurred.
-func checkAssetProvenance(name string, installed *SourceInfo, asset releaseAsset, got string, accept bool) (bool, error) {
+// change occurred. The one difference that is no change is a renamed repo
+// (renamedFrom) serving the same bytes, see movedByRename.
+func checkAssetProvenance(name string, installed *SourceInfo, asset releaseAsset, got, renamedFrom string, accept bool) (bool, error) {
 	if installed == nil || installed.SHA256 == "" {
 		log.Warn("no record of the release asset this plugin was installed from, so a change "+
 			"to it since installation cannot be detected; one is recorded on its next "+
 			"update or reinstall", "plugin", name)
 		return false, nil
 	}
-	if !isAssetChange(installed, asset, got) {
+	if !isAssetChange(installed, asset, got) || movedByRename(installed, asset, got, renamedFrom) {
 		return false, nil
 	}
 	if !accept {
@@ -390,7 +412,7 @@ func validateChecksumOpt(source string, opts InstallOpts) error {
 	if opts.Checksum == "" {
 		return nil
 	}
-	if opts.FromSource != "" || (!isFirstPartySource(source) && isLocalPath(source)) {
+	if opts.FromSource != "" || (!namedSource(source) && isLocalPath(source)) {
 		return fmt.Errorf(
 			"--checksum verifies a downloaded release asset and does not apply to %q; omit it",
 			source)

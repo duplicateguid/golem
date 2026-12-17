@@ -38,6 +38,12 @@ func badTmpDir(t *testing.T) {
 	if err := os.WriteFile(f, []byte("x"), 0644); err != nil {
 		t.Fatalf("writing sentinel file: %v", err)
 	}
+	// The plugin index is read from the config dir, which the test isolation
+	// guard requires inside the temp dir this breaks: pin it first.
+	configDir := t.TempDir()
+	orig := indexConfigDirFn
+	indexConfigDirFn = func() string { return configDir }
+	t.Cleanup(func() { indexConfigDirFn = orig })
 	t.Setenv("TMPDIR", f)
 }
 

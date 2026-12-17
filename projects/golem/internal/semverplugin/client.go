@@ -13,10 +13,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -54,18 +52,21 @@ var ErrNotInstalled = errors.New("the " + PluginName + " plugin is not installed
 
 // Find returns the usable semver plugin under pluginDir. The error wraps
 // [ErrNotInstalled] and says what to run.
+//
+// The copy is the one [plugin.LocateIn] says runs here, so the versioned
+// store and a workspace lock decide it in one place (spec §13.2).
 func Find(pluginDir string) (*plugin.DiscoveredPlugin, error) {
-	if pluginDir == "" {
+	loc, err := plugin.LocateIn(pluginDir, PluginName)
+	if errors.Is(err, plugin.ErrNotInstalled) {
 		return nil, fmt.Errorf("%w: %s", ErrNotInstalled, InstallHint)
 	}
-	dir := filepath.Join(pluginDir, PluginName)
-	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("%w: %s", ErrNotInstalled, InstallHint)
+	var p *plugin.DiscoveredPlugin
+	if err == nil {
+		p, err = plugin.DiscoverOne(loc.Dir)
 	}
-	p, err := plugin.DiscoverOne(dir)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %s cannot be loaded (%v); reinstall it with `gol plugin install %s --force`",
-			ErrNotInstalled, dir, err, PluginName)
+		return nil, fmt.Errorf("%w: %v; reinstall it with `gol plugin install %s --force`",
+			ErrNotInstalled, err, PluginName)
 	}
 	if !p.Manifest.IsEnabled() {
 		return nil, fmt.Errorf("%w: it is disabled; run `gol plugin enable %s`", ErrNotInstalled, PluginName)

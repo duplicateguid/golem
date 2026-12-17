@@ -1,118 +1,273 @@
 package plugin
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/charmbracelet/log"
+
+	"github.com/duplicateguid/golem/projects/golem/internal/config"
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
 )
 
-// First-party plugins are published as assets of the golem core release, so
-// `gol plugin install <name>` can install them by bare name.
+// A plugin golem knows by name is one a repo in the plugin index offers
+// (spec §1). The index decides which repo serves it and the repo's track how
+// its release is chosen: track core follows the gol release (B8), track own
+// takes the newest release matching the repo's tag pattern (§1.4).
+
 const (
-	firstPartyOrg  = "duplicateguid"
-	firstPartyRepo = "golem"
+	sourceTypeRelease = "release"
+	githubURLPrefix   = "https://github.com/"
+	gitSuffix         = ".git"
 )
 
-// firstPartyRepoURL is the repository a first-party plugin install records as
-// its source, in the form parseSource produces for "org/repo".
-var firstPartyRepoURL = fmt.Sprintf("https://github.com/%s/%s.git", firstPartyOrg, firstPartyRepo)
+var (
+	// indexConfigDirFn is the config directory the index and cache are read
+	// from; a seam for tests that break the temp directory.
+	indexConfigDirFn = config.ConfigDir
+	// indexLoadFn reads the index layers; a seam for what LoadIndex passes.
+	indexLoadFn = index.Load
 
-// firstPartyPlugins are the plugins whose prebuilt tarballs the core release
-// publishes. Adding one is a single entry here plus its asset in
-// .github/workflows/publish_release.yml.
-var firstPartyPlugins = []string{
-	"cluster",
-	"plugin-manager",
-	"repo-health",
-	"report",
-	"setup-dev",
-	"tools",
-	"update-branches",
+	// indexStderr receives one line per index layer that could not be read.
+	indexStderr io.Writer = os.Stderr
+	// reportedLayerErrors keeps a layer error from being printed twice in
+	// one command, which may load the index more than once.
+	reportedLayerErrors sync.Map
+
+	// refreshIndexFn refreshes the stale repos of the index once, for a name
+	// no layer offers (§1.5). A seam: it reaches the network.
+	refreshIndexFn = func(ix *index.Index, c *index.Cache) {
+		_ = index.Refresh(context.Background(), ix, c, nil, true)
+	}
+)
+
+// LoadIndex reads the plugin index of the current config directory and opens
+// its cache. Each layer that could not be read is reported once on stderr;
+// the index then holds the remaining layers.
+//
+// The manager layer is not read yet: the path of the active plugin-manager
+// version's shipped index is passed as "" until block P5 wires it (spec §1.9
+// point 5), in LoadIndexWithErrors and nowhere else.
+func LoadIndex() (*index.Index, *index.Cache) {
+	ix, c, _ := LoadIndexWithErrors()
+	return ix, c
 }
 
-// releaseVersionRe matches a CLI version that is also a core release tag. The
-// release tag and the binary's `gol version` are the same string (see
-// TestReleaseTagIsTheBinarysVersion), so a matching version is used verbatim.
-var releaseVersionRe = regexp.MustCompile(`^v?\d+\.\d+\.\d+$`)
-
-// IsFirstParty reports whether name is a first-party plugin published on the
-// core release.
-func IsFirstParty(name string) bool {
-	return slices.Contains(firstPartyPlugins, name)
+// BuiltInPlugins returns the names the embedded seed lists for repos of the
+// given track, sorted. It needs no config and reads no file.
+func BuiltInPlugins(track index.Track) []string {
+	var names []string
+	for _, e := range index.Seed() {
+		if e.Track == track {
+			names = append(names, e.Provides...)
+		}
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
 }
 
-// FirstPartyPlugins returns the first-party plugin names.
-func FirstPartyPlugins() []string {
-	return slices.Clone(firstPartyPlugins)
+// repoURL is the install record of a release from repo.
+func repoURL(repo string) string {
+	return githubURLPrefix + repo + gitSuffix
 }
 
-// releaseTagForVersion returns the core release tag for a CLI version, or ""
-// when the version is not a release (a "dev" build, a prerelease, or anything
-// unparsable), in which case the latest release is used.
+// recordedRepo is the "owner/name" an install record names, "" when it names
+// none (a local path, an unknown host).
+func recordedRepo(source *SourceInfo) string {
+	if source == nil {
+		return ""
+	}
+	org, repo := extractOrgRepo(source.URL)
+	if org == "" || repo == "" {
+		return ""
+	}
+	return org + "/" + repo
+}
+
 func releaseTagForVersion(cliVersion string) string {
-	if releaseVersionRe.MatchString(cliVersion) {
+	if index.IsReleaseVersion(cliVersion) {
 		return cliVersion
 	}
 	return ""
 }
 
-// isFirstPartySource reports whether source is the bare name of a plugin golem
-// knows: a first-party plugin of the golem release, or one with a repository of
-// its own. A directory of that name holding a plugin manifest is still a local
-// install, as it always was; any other directory of that name is not a plugin
-// and does not shadow the named one.
-func isFirstPartySource(source string) bool {
-	if _, known := releaseRepo(source); !known {
+// namedSource reports whether source is a bare plugin name rather than a path
+// or a repo: a plugin directory named like the plugin stays a local install.
+func namedSource(source string) bool {
+	if !pluginNameRe.MatchString(source) {
 		return false
 	}
-	if _, err := osStat(filepath.Join(source, ManifestFileName)); err == nil {
-		return false
-	}
-	return true
+	_, err := osStat(filepath.Join(source, ManifestFileName))
+	return err != nil
 }
 
-// installFirstParty installs a first-party plugin from the core release that
-// matches the running CLI, or from the latest release when the CLI is not a
-// release build. It never falls back to a git clone: the repository root is
-// not a plugin, so a clone could only fail later and less clearly. A plugin
-// with a repository of its own comes from there instead.
-func installFirstParty(name, pluginDir string, opts InstallOpts) (InstallResult, error) {
-	if _, own := ownRepoPlugins[name]; own {
-		return installFromOwnRepo(name, pluginDir, opts)
-	}
-	tag := releaseTagForVersion(opts.CLIVersion)
-	if tag == "" {
-		log.Warn("this golem is not a release build, so the plugin comes from the latest golem release; "+
-			"to build it from source instead, run "+fromSourceHint(name, ""),
-			"plugin", name, "version", displayVersion(opts.CLIVersion))
-	}
+// indexedPlugin is a plugin name and the index entry it resolved to.
+type indexedPlugin struct {
+	name  string
+	entry index.RepoEntry
+	// recorded is the repo the installed copy records, "" when none.
+	recorded string
+	// renamed reports that recorded is a former name of entry.Repo.
+	renamed bool
+	// tagPattern is the plugin's own pattern from the cached repo entry, ""
+	// when the cache has none (§1.1).
+	tagPattern string
+}
 
-	asset, err := fetchFirstPartyAsset(name, tag)
+func newIndexedPlugin(ix *index.Index, c *index.Cache, name string, e index.RepoEntry, recorded string) *indexedPlugin {
+	current, renamed := ix.CurrentRepo(recorded)
+	return &indexedPlugin{
+		name: name, entry: e, recorded: recorded,
+		renamed:    renamed && strings.EqualFold(current, e.Repo),
+		tagPattern: cachedTagPattern(c, e.Repo, name),
+	}
+}
+
+func cachedTagPattern(c *index.Cache, repo, name string) string {
+	cr, ok := c.Repo(repo)
+	if !ok {
+		return ""
+	}
+	i := slices.IndexFunc(cr.Plugins, func(p index.CachedPlugin) bool { return p.Name == name })
+	if i < 0 {
+		return ""
+	}
+	return cr.Plugins[i].TagPattern
+}
+
+// moved reports whether the plugin resolved to another repo than the one its
+// install records (a renamed repo or a moved plugin, §1.5 point 1).
+func (p *indexedPlugin) moved() bool {
+	return index.Moved(p.recorded, p.entry)
+}
+
+// resolveIndexed resolves a bare name through the index (§1.5). ok is false
+// when source is not a name, or is a name no layer offers but a directory of
+// that name exists (a local install). A name still unknown after one refresh
+// of the stale repos is an error wrapping index.ErrUnknownPlugin.
+func resolveIndexed(source, pluginDir string) (*indexedPlugin, bool, error) {
+	if !namedSource(source) {
+		return nil, false, nil
+	}
+	ix, c := LoadIndex()
+	recorded := installedReleaseRepo(ix, pluginDir, source)
+	opts := index.ResolveOpts{Recorded: recorded, Offers: c.Offers}
+	e, err := ix.Resolve(source, opts)
+	if errors.Is(err, index.ErrUnknownPlugin) {
+		refreshIndexFn(ix, c)
+		e, err = ix.Resolve(source, opts)
+	}
+	if errors.Is(err, index.ErrUnknownPlugin) && isLocalPath(source) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	refreshResolved(ix, c, e.Repo)
+	return newIndexedPlugin(ix, c, source, e, recorded), true, nil
+}
+
+// resolveExplicit resolves name in the repo the user named, whatever is
+// indexed. The repo of the installed copy counts only when it is that repo
+// under a former name: asking for another repo must not quietly keep the old
+// one, so the install is then refused unless --force replaces it.
+func resolveExplicit(name, repo, pluginDir string) (*indexedPlugin, bool, error) {
+	ix, c := LoadIndex()
+	e, err := ix.Resolve(name, index.ResolveOpts{Repo: repo})
+	if err != nil {
+		return nil, false, err
+	}
+	recorded := installedReleaseRepo(ix, pluginDir, name)
+	if current, _ := ix.CurrentRepo(recorded); !strings.EqualFold(current, e.Repo) {
+		recorded = ""
+	}
+	refreshResolved(ix, c, e.Repo)
+	return newIndexedPlugin(ix, c, name, e, recorded), true, nil
+}
+
+// installedReleaseRepo is the indexed repo recorded by the release install of
+// name, "" when there is none: point 1 of §1.5 follows only installs whose
+// repo the index knows, so a direct install never redirects a name.
+func installedReleaseRepo(ix *index.Index, pluginDir, name string) string {
+	dir, err := ChildDir(pluginDir, name)
+	if err != nil {
+		return ""
+	}
+	m, err := ParseManifest(filepath.Join(dir, ManifestFileName))
+	if err != nil || m.Source == nil || m.Source.Type != sourceTypeRelease {
+		return ""
+	}
+	repo := recordedRepo(m.Source)
+	current, _ := ix.CurrentRepo(repo)
+	if _, ok := ix.Repo(current); !ok {
+		return ""
+	}
+	return repo
+}
+
+// indexedRelease resolves the release install of name recorded in source
+// through the index. ok is false for an install the index does not cover.
+func indexedRelease(name string, source *SourceInfo) (*indexedPlugin, bool) {
+	repo := recordedRepo(source)
+	if repo == "" {
+		return nil, false
+	}
+	ix, c := LoadIndex()
+	e, err := ix.Resolve(name, index.ResolveOpts{Recorded: repo, Offers: c.Offers})
+	if err != nil {
+		return nil, false
+	}
+	if _, indexed := ix.Repo(e.Repo); !indexed {
+		return nil, false
+	}
+	refreshResolved(ix, c, e.Repo)
+	return newIndexedPlugin(ix, c, name, e, repo), true
+}
+
+// installIndexed installs a plugin the index resolved.
+func installIndexed(p *indexedPlugin, pluginDir string, opts InstallOpts) (InstallResult, error) {
+	asset, ref, err := resolveIndexedAsset(p, opts.CLIVersion, true)
 	if err != nil {
 		return InstallResult{}, err
 	}
-	return downloadAndInstallRelease(asset, firstPartyRepoURL, tag, pluginDir, opts, name)
+	return downloadAndInstallRelease(asset, repoURL(p.entry.Repo), ref, pluginDir, opts, p)
 }
 
-// keepFirstPartyInstall settles a first-party install, without --force, of a
-// plugin already installed at destDir. It runs after the release has been
-// downloaded, verified and read, and before anything at destDir is touched.
-//
-// A healthy first-party install of the version the release holds is kept as
-// it is, so `gol plugin install tools && gol tools ...` can be run
-// again. The same version disabled, or another version, is refused with the
-// command that resolves it, and so is a copy whose recorded asset is not the
-// one just verified when that difference matters (see keptAssetMismatch).
-// done reports that the install is settled; when it is false and there is no
-// error, the copy at destDir is not one this install can vouch for, and the
-// general refusal of an existing install applies.
-func keepFirstPartyInstall(name, destDir string, release *PluginManifest, asset releaseAsset, sha, checksum string) (res InstallResult, done bool, err error) {
-	installed, ok := healthyFirstPartyInstall(name, destDir)
+// resolveIndexedAsset resolves the release asset of p by its repo's track,
+// with the release tag to record as the install's ref (core track only).
+func resolveIndexedAsset(p *indexedPlugin, cliVersion string, warnDev bool) (releaseAsset, string, error) {
+	switch p.entry.Track {
+	case index.TrackCore:
+		tag := releaseTagForVersion(cliVersion)
+		if tag == "" && warnDev {
+			log.Warn("this golem is not a release build, so the plugin comes from the latest "+p.entry.Repo+
+				" release; to build it from source instead, run "+fromSourceHint(p.name, p.entry.Repo, ""),
+				"plugin", p.name, "version", displayVersion(cliVersion))
+		}
+		asset, err := fetchCoreAsset(p.name, p.entry.Repo, tag)
+		return asset, tag, err
+	case index.TrackOwn:
+		asset, err := fetchOwnAsset(p)
+		return asset, "", err
+	default:
+		return releaseAsset{}, "", fmt.Errorf("plugin repo %s has unknown track %q", p.entry.Repo, p.entry.Track)
+	}
+}
+
+// keepIndexedInstall settles an install by name, without --force, of a plugin
+// already in place from the repo it resolved to. The same version is kept and
+// reported; another version, a disabled copy, or another asset is refused.
+// done is false when nothing healthy from that repo is installed.
+func keepIndexedInstall(p *indexedPlugin, destDir string, release *PluginManifest, asset releaseAsset, sha, checksum string) (res InstallResult, done bool, err error) {
+	name := p.name
+	installed, ok := healthyIndexedInstall(p, destDir)
 	if !ok {
 		return InstallResult{}, false, nil
 	}
@@ -120,7 +275,7 @@ func keepFirstPartyInstall(name, destDir string, release *PluginManifest, asset 
 		return InstallResult{}, false, fmt.Errorf(
 			"plugin %q v%s is already installed at %s, and %s v%s; "+
 				"update it with `gol plugin update %s`, or reinstall it with `gol plugin install %s --force`",
-			name, installed.Version, destDir, offeredBy(name), release.Version, name, name)
+			name, installed.Version, destDir, offeredBy(p), release.Version, name, name)
 	}
 	if !installed.IsEnabled() {
 		return InstallResult{}, false, fmt.Errorf(
@@ -131,28 +286,23 @@ func keepFirstPartyInstall(name, destDir string, release *PluginManifest, asset 
 		return InstallResult{}, false, err
 	}
 
-	res = InstallResult{Manifest: installed, AlreadyInstalled: true}
-	res.ReleasedBy, _ = releaseRepo(name)
+	res = InstallResult{Manifest: installed, AlreadyInstalled: true, ReleasedBy: p.entry.Repo}
 	res.InstalledRelease, res.ResolvedRelease = releaseDrift(installed.Source, asset)
 	return res, true, nil
 }
 
-// keptAssetMismatch refuses to report an existing install as installed when
-// the asset it records is not the one this install just verified, in the two
-// cases where that is not an ordinary move to another core release: the user
-// pinned the new asset with --checksum, so a success about other bytes would
-// misreport the pin; or the same release and platform now serve other bytes,
-// which `gol plugin update` would refuse as a changed asset.
+// keptAssetMismatch refuses to keep an install whose asset is not the one
+// just verified: another --checksum, or changed bytes on the same release.
 func keptAssetMismatch(name, destDir string, installed *PluginManifest, asset releaseAsset, sha, checksum string) error {
 	recorded := installed.Source.SHA256
 	if recorded == sha {
 		return nil
 	}
 	if checksum != "" {
-		return fmt.Errorf(
+		return asKind(fmt.Errorf(
 			"plugin %q (v%s) is already installed at %s, but not from the asset pinned with --checksum "+
 				"(installed sha256 %s); reinstall it with `gol plugin install %s --force --checksum <sha256>`",
-			name, installed.Version, destDir, displayDigest(recorded), name)
+			name, installed.Version, destDir, displayDigest(recorded), name), ErrChecksumMismatch)
 	}
 	if recorded == "" || !isAssetChange(installed.Source, asset, sha) {
 		return nil
@@ -163,7 +313,6 @@ func keptAssetMismatch(name, destDir string, installed *PluginManifest, asset re
 		ErrAssetChanged, name, installed.Version, destDir, describeSlot(asset), recorded, sha, name)
 }
 
-// displayDigest renders a recorded digest for a message, naming its absence.
 func displayDigest(sha string) string {
 	if sha == "" {
 		return "not recorded"
@@ -171,21 +320,20 @@ func displayDigest(sha string) string {
 	return sha
 }
 
-// healthyFirstPartyInstall reads the plugin installed at destDir and reports
-// whether it is plugin name installed from a core release with a usable
-// command. A missing or unreadable manifest, an install from anywhere else
-// (a local path, --from-source, another repository) or a broken command is
-// not, and neither is a destDir that is not a real directory: discovery skips
-// symlinked plugin dirs, so the plugin would not load.
-func healthyFirstPartyInstall(name, destDir string) (*PluginManifest, bool) {
+// healthyIndexedInstall reads the plugin installed at destDir and reports
+// whether it is a working release install of p from the repo p resolved to.
+func healthyIndexedInstall(p *indexedPlugin, destDir string) (*PluginManifest, bool) {
 	if info, err := os.Lstat(destDir); err != nil || !info.IsDir() {
 		return nil, false
 	}
 	installed, err := ParseManifest(filepath.Join(destDir, ManifestFileName))
-	if err != nil || installed.Name != name {
+	if err != nil || installed.Name != p.name {
 		return nil, false
 	}
-	if installed.Source == nil || installed.Source.Type != "release" || !isFirstPartyRelease(name, installed.Source) {
+	if installed.Source == nil || installed.Source.Type != sourceTypeRelease {
+		return nil, false
+	}
+	if !strings.EqualFold(recordedRepo(installed.Source), p.entry.Repo) && !p.moved() {
 		return nil, false
 	}
 	if requirePrebuiltCommand(installed, destDir) != nil {
@@ -197,10 +345,8 @@ func healthyFirstPartyInstall(name, destDir string) (*PluginManifest, bool) {
 	return installed, true
 }
 
-// releaseDrift returns the release tags an existing install came from and the
-// install resolved, when both are known and differ. A plugin's version can stay
-// the same across releases, so the same version may still be another release's
-// package.
+// releaseDrift returns the release tags of the installed copy and of asset
+// when they differ.
 func releaseDrift(installed *SourceInfo, asset releaseAsset) (was, now string) {
 	wasSlot, wasKnown := installedSlot(installed)
 	nowSlot, nowKnown := resolvedSlot(asset)
@@ -210,45 +356,30 @@ func releaseDrift(installed *SourceInfo, asset releaseAsset) (was, now string) {
 	return wasSlot.tag, nowSlot.tag
 }
 
-// fetchFirstPartyAsset resolves the asset of first-party plugin name on the
-// core release tagged tag, or on the latest release when tag is empty.
-func fetchFirstPartyAsset(name, tag string) (releaseAsset, error) {
-	out, err := queryReleaseAssets(firstPartyOrg, firstPartyRepo, tag, "")
+// fetchCoreAsset resolves name's asset on repo's release tagged tag, or on
+// its latest release when tag is empty (track core).
+func fetchCoreAsset(name, repo, tag string) (releaseAsset, error) {
+	org, short, _ := strings.Cut(repo, "/")
+	out, err := queryReleaseAssets(org, short, tag, "")
 	if err != nil {
-		return releaseAsset{}, fmt.Errorf("fetching %s release %s: %w", firstPartyFullName(), displayTag(tag), err)
+		return releaseAsset{}, asKind(fmt.Errorf("fetching %s release %s: %w", repo, displayTag(tag), err),
+			ErrDownloadFailed)
 	}
 	asset, err := selectReleaseAsset(out, name, true)
 	if err != nil {
-		return releaseAsset{}, fmt.Errorf("%w; to build it from source instead, run %s", err, fromSourceHint(name, tag))
+		return releaseAsset{}, fmt.Errorf("%w; to build it from source instead, run %s", err, fromSourceHint(name, repo, tag))
 	}
-	asset.Repo = firstPartyOrg + "/" + firstPartyRepo
+	asset.Repo = repo
 	return asset, nil
 }
 
-// isFirstPartyRelease reports whether an installed plugin was installed from
-// the release golem resolves its name to, and so updates from there: the golem
-// release matching the running CLI, or the latest release of its own
-// repository.
-func isFirstPartyRelease(name string, source *SourceInfo) bool {
-	want, known := releaseRepo(name)
-	if source == nil || !known {
-		return false
-	}
-	org, repo := extractOrgRepo(source.URL)
-	return org == firstPartyOrg && repo == want
-}
-
-// fromSourceHint is the command that builds a first-party plugin from source.
-func fromSourceHint(name, tag string) string {
-	hint := fmt.Sprintf("`gol plugin install %s --from-source %s", name, firstPartyFullName())
+// fromSourceHint is the command that builds name from source in repo.
+func fromSourceHint(name, repo, tag string) string {
+	hint := fmt.Sprintf("`gol plugin install %s --from-source %s", name, repo)
 	if tag != "" {
 		hint += " --branch " + tag
 	}
 	return hint + "` (needs Go and task)"
-}
-
-func firstPartyFullName() string {
-	return firstPartyOrg + "/" + firstPartyRepo
 }
 
 func displayTag(tag string) string {

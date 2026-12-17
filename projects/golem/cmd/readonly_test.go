@@ -23,7 +23,8 @@ func TestIsReadOnly(t *testing.T) {
 		"version", "preflight", "ci detect",
 		"completion", "config remote list", "config remote show",
 		"deploy profiles", "deploy profiles list", "plugin info", "plugin list",
-		"config", "config remote", "ci", "eject", "plugin",
+		"plugin search", "plugin repo list",
+		"config", "config remote", "ci", "eject", "plugin", "plugin repo",
 	}
 	for _, path := range readOnly {
 		if !isReadOnly(commandAtPath(t, path)) {
@@ -32,7 +33,8 @@ func TestIsReadOnly(t *testing.T) {
 	}
 	writing := []string{
 		"build", "build images", "config edit", "config remote add",
-		"deploy", "plugin install", "publish images", "update",
+		"deploy", "plugin install", "plugin repo add", "plugin repo refresh", "plugin repo remove",
+		"publish images", "update",
 	}
 	for _, path := range writing {
 		if isReadOnly(commandAtPath(t, path)) {

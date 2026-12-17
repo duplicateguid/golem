@@ -118,7 +118,7 @@ tasks:
 
           # Golem computes versions through the semver plugin, and `task
           # build-cli` resolves one through it, so bootstrap installs it too.
-          # GOLEM_SEMVER_SOURCE names a local plugin directory (a golem-semver
+          # GOLEM_SEMVER_SOURCE names a local plugin directory (a golem-plugins
           # checkout's projects/golem-semver) while that repository has no
           # release. The probe runs the plugin, which `plugin info` does not:
           # a corrupt or disabled install passes that. A failure only warns,
@@ -131,7 +131,7 @@ tasks:
             "$DEST" plugin install "${GOLEM_SEMVER_SOURCE:-semver}" || true
             PROBE_ERR="$(probe_semver)" && return 0
             echo "bootstrap: warning: the semver plugin does not work, so \`task build-cli\` will fail: $PROBE_ERR" >&2
-            echo "bootstrap: set GOLEM_SEMVER_SOURCE to a golem-semver checkout's projects/golem-semver and run \`task bootstrap\` again, or run \`$DEST plugin install semver --from-source duplicateguid/golem-semver\`. Add --force to \`plugin install\` to replace a broken copy; re-enable a disabled one with \`$DEST plugin enable semver\`" >&2
+            echo "bootstrap: set GOLEM_SEMVER_SOURCE to a golem-plugins checkout's projects/golem-semver and run \`task bootstrap\` again, or run \`$DEST plugin install semver --from-source duplicateguid/golem-plugins\`. Add --force to \`plugin install\` to replace a broken copy; re-enable a disabled one with \`$DEST plugin enable semver\`" >&2
           }
 
           if [ -x "$DEST" ]; then

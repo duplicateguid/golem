@@ -29,6 +29,7 @@ func TestPluginCheck_Reporting(t *testing.T) {
 		ci         bool
 		wantSubstr []string // every substring must appear on stderr
 		wantEmpty  bool     // stderr must be empty
+		wantAbsent string   // stderr must not contain it
 	}{
 		{
 			name:      "no findings is silent (local)",
@@ -43,22 +44,16 @@ func TestPluginCheck_Reporting(t *testing.T) {
 			wantEmpty: true,
 		},
 		{
-			name:       "missing mandatory nags with install instruction (local)",
-			report:     plugin.PluginReport{Missing: []plugin.PluginRequirement{req("generate", "duplicateguid/golem-generate")}},
-			ci:         false,
-			wantSubstr: []string{"⚠️", `"generate"`, "not installed", "gol plugin install duplicateguid/golem-generate"},
+			name:      "missing mandatory is left to the operation's check (local)",
+			report:    plugin.PluginReport{Missing: []plugin.PluginRequirement{req("generate", "duplicateguid/golem-generate")}},
+			ci:        false,
+			wantEmpty: true,
 		},
 		{
-			name:       "missing mandatory warns in CI",
-			report:     plugin.PluginReport{Missing: []plugin.PluginRequirement{req("generate", "duplicateguid/golem-generate")}},
-			ci:         true,
-			wantSubstr: []string{"warning: ", `"generate"`, "gol plugin install duplicateguid/golem-generate"},
-		},
-		{
-			name:       "missing mandatory without repo falls back to name",
-			report:     plugin.PluginReport{Missing: []plugin.PluginRequirement{req("eject", "")}},
-			ci:         false,
-			wantSubstr: []string{"gol plugin install eject"},
+			name:      "missing mandatory is left to the operation's check (CI)",
+			report:    plugin.PluginReport{Missing: []plugin.PluginRequirement{req("generate", "duplicateguid/golem-generate")}},
+			ci:        true,
+			wantEmpty: true,
 		},
 		{
 			name:       "disabled mandatory is a distinct not-re-enabled warning",
@@ -86,7 +81,8 @@ func TestPluginCheck_Reporting(t *testing.T) {
 				Warnings: []string{`recommended plugin "lint" is installed but disabled`},
 			},
 			ci:         true,
-			wantSubstr: []string{"gol plugin install duplicateguid/golem-generate", "gol plugin enable update", `recommended plugin "lint" is installed but disabled`},
+			wantSubstr: []string{"warning: ", "gol plugin enable update", `recommended plugin "lint" is installed but disabled`},
+			wantAbsent: "gol plugin install",
 		},
 	}
 
@@ -119,6 +115,9 @@ func TestPluginCheck_Reporting(t *testing.T) {
 					t.Fatalf("stderr = %q, want empty", got)
 				}
 				return
+			}
+			if tc.wantAbsent != "" && strings.Contains(got, tc.wantAbsent) {
+				t.Errorf("stderr = %q, must not contain %q", got, tc.wantAbsent)
 			}
 			for _, want := range tc.wantSubstr {
 				if !strings.Contains(got, want) {
@@ -202,17 +201,16 @@ func TestPluginCheck_GolemMajorWarnsOnly(t *testing.T) {
 }
 
 // TestPluginCheck_RealDiscovery exercises the real plugin.Discover seam against
-// plugin directories constructed under t.TempDir(). With F0's empty registry it
-// produces no findings, so it validates that discovery reads the temp dir
-// cleanly and reports nothing.
+// plugin directories constructed under t.TempDir(). With every required
+// plugin (semver) installed it produces no findings, so it validates that
+// discovery reads the temp dir cleanly and reports nothing.
 func TestPluginCheck_RealDiscovery(t *testing.T) {
 	dir := t.TempDir()
 	writeTempPlugin(t, dir, "enabled-plugin", true)
 	writeTempPlugin(t, dir, "disabled-plugin", false)
+	writeTempPlugin(t, dir, "semver", true)
 
-	// Force the non-empty path so discovery actually runs over dir, but keep
-	// the real classifier (empty registry ⇒ no findings).
-	swapVar(t, &pluginRequirementCountFn, func() int { return 1 })
+	// Keep the real registry and classifier.
 
 	var stderr bytes.Buffer
 	c := PluginCheck{PluginDir: dir, Stderr: &stderr}
@@ -220,7 +218,7 @@ func TestPluginCheck_RealDiscovery(t *testing.T) {
 		t.Fatalf("Check() = %v, want nil", err)
 	}
 	if stderr.Len() != 0 {
-		t.Fatalf("stderr = %q, want empty (empty registry ⇒ no findings)", stderr.String())
+		t.Fatalf("stderr = %q, want empty (every required plugin is installed)", stderr.String())
 	}
 }
 
@@ -244,13 +242,13 @@ func TestPluginCheck_DiscoveryErrorWarnsAndContinues(t *testing.T) {
 
 // TestPluginCheck_AsCheckFuncPluggableIntoRun confirms that plugin findings are
 // report-only when driven through Run: the run succeeds and writes a stamp even
-// though a mandatory plugin is reported missing.
+// though a mandatory plugin is reported disabled.
 func TestPluginCheck_AsCheckFuncPluggableIntoRun(t *testing.T) {
 	neutralizeEnv(t)
 	swapVar(t, &pluginRequirementCountFn, func() int { return 1 })
 	swapVar(t, &pluginDiscoverFn, func(string) ([]*plugin.DiscoveredPlugin, error) { return nil, nil })
 	swapVar(t, &pluginCheckFn, func([]*plugin.DiscoveredPlugin) plugin.PluginReport {
-		return plugin.PluginReport{Missing: []plugin.PluginRequirement{req("generate", "duplicateguid/golem")}}
+		return plugin.PluginReport{Disabled: []plugin.PluginRequirement{req("generate", "duplicateguid/golem")}}
 	})
 
 	var stderr bytes.Buffer
@@ -263,26 +261,8 @@ func TestPluginCheck_AsCheckFuncPluggableIntoRun(t *testing.T) {
 	if !IsFresh(dir, 24*time.Hour, Scope{}) {
 		t.Error("a report-only plugin check should leave a success stamp")
 	}
-	if !strings.Contains(stderr.String(), "gol plugin install") {
-		t.Errorf("expected the missing-plugin report on stderr, got %q", stderr.String())
-	}
-}
-
-func TestInstallTarget(t *testing.T) {
-	tests := []struct {
-		name string
-		req  plugin.PluginRequirement
-		want string
-	}{
-		{"repo preferred", plugin.PluginRequirement{Name: "generate", Repo: "duplicateguid/golem"}, "duplicateguid/golem"},
-		{"name fallback", plugin.PluginRequirement{Name: "generate"}, "generate"},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := installTarget(tc.req); got != tc.want {
-				t.Fatalf("installTarget() = %q, want %q", got, tc.want)
-			}
-		})
+	if !strings.Contains(stderr.String(), "gol plugin enable generate") {
+		t.Errorf("expected the disabled-plugin report on stderr, got %q", stderr.String())
 	}
 }
 
@@ -304,6 +284,7 @@ func writeTempPlugin(t *testing.T, parent, name string, enabled bool) {
 		Version:          "1.0.0",
 		ShortDescription: name + " plugin",
 		Command:          "run.sh",
+		Examples:         []string{"gol " + name},
 		Enabled:          &enabled,
 	}
 	if err := plugin.WriteManifest(filepath.Join(dir, plugin.ManifestFileName), manifest); err != nil {

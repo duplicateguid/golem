@@ -158,7 +158,7 @@ gol plugin install tools
 
 The release workflow (`.github/workflows/publish_release.yml`) downloads each first-party tarball, attests it with the same build-provenance step as the `gol` binaries, and attaches it to the release. Adding a first-party plugin means adding its name to the list in `internal/plugin/firstparty.go`, a `build_plugin.yaml` job for it in `ci.yaml`, and its tarball to `publish_release.yml`; the release guards in `tests/integration/release_guards_test.go` fail until all three agree.
 
-One plugin golem knows by name is released from its own repository instead: `semver`, from `duplicateguid/golem-semver`. A bare `gol plugin install semver` takes that repository's latest release, whatever the version of `gol`, and accepts only `golem-plugin-semver-<os>-<arch>.tar.gz`. That repository has no release yet, so until it has one, install the plugin from a checkout or with `--from-source duplicateguid/golem-semver`.
+One plugin golem knows by name is released from its own repository instead: `semver`, from `duplicateguid/golem-plugins` (tags `projects/golem-semver/v<version>`). A bare `gol plugin install semver` takes that repository's latest release, whatever the version of `gol`, and accepts only `golem-plugin-semver-<os>-<arch>.tar.gz`. That repository has no release yet, so until it has one, install the plugin from a checkout or with `--from-source duplicateguid/golem-plugins`.
 
 ## From-Source Distribution
 

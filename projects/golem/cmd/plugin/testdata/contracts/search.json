@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "query": "",
+  "cache": {"oldestFetchedAt": "2026-12-15T08:00:00Z", "stale": true, "failedRepos": ["duplicateguid/golem-plugins"]},
+  "results": [
+    {"name": "cluster", "repo": "duplicateguid/golem", "layer": "seed", "builtin": true, "described": true,
+     "shortDescription": "Manage local clusters", "latestVersion": "1.3.0", "releaseTag": "v1.5.0",
+     "platforms": ["linux/amd64"], "platformSupported": true,
+     "golemVersion": ">=1.0.0 <2.0.0", "compatibility": "compatible",
+     "installed": true, "installedVersion": "1.2.0", "updateAvailable": true, "shadowedBy": ""},
+    {"name": "lint", "repo": "acme/golem-extras", "layer": "user", "builtin": false, "described": false,
+     "shortDescription": "", "latestVersion": "", "releaseTag": "lint-v0.4.0",
+     "platforms": ["linux/amd64", "darwin/arm64"], "platformSupported": true,
+     "golemVersion": "", "compatibility": "unknown",
+     "installed": false, "installedVersion": "", "updateAvailable": false, "shadowedBy": ""},
+    {"name": "semver", "repo": "duplicateguid/golem-plugins", "layer": "seed", "builtin": true, "described": true,
+     "shortDescription": "Deterministic versioning: version.yaml, merge conflicts and release resolution",
+     "latestVersion": "1.0.3", "releaseTag": "projects/golem-semver/v1.0.3",
+     "platforms": ["linux/amd64", "darwin/arm64"], "platformSupported": true,
+     "golemVersion": ">=1.0.0 <2.0.0", "compatibility": "compatible",
+     "installed": true, "installedVersion": "1.0.3", "updateAvailable": false, "shadowedBy": ""}
+  ]
+}

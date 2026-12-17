@@ -8,22 +8,26 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
 	pluginpkg "github.com/duplicateguid/golem/projects/golem/internal/plugin"
 	"github.com/spf13/cobra"
 )
 
 func newInfoCmd() *cobra.Command {
+	var jsonOutput bool
 	cmd := &cobra.Command{
 		Use:               "info <name>",
 		Short:             "Show details about an installed plugin",
-		Args:              cobra.ExactArgs(1),
+		Args:              nameArgs(cobra.ExactArgs(1), "", &jsonOutput, installedName),
 		ValidArgsFunction: completePluginNames,
-		RunE: cmdlog.WrapRunE("plugin", nil, func(cmd *cobra.Command, args []string) error {
+		RunE: pluginRunE(func(cmd *cobra.Command, args []string) error {
+			if jsonOutput {
+				return runInfoJSON(cmd, args[0])
+			}
 			return runInfo(cmd, args[0])
 		}),
 	}
+	cmd.Flags().BoolVar(&jsonOutput, jsonFlag, false, jsonFlagUsage)
 	return cmd
 }
 
@@ -34,7 +38,10 @@ func newInfoCmd() *cobra.Command {
 // silence reached the one command a user runs to break it. Only a plugin that
 // is not installed at all is an error, because that is a different fact.
 func runInfo(cmd *cobra.Command, name string) error {
-	dir := filepath.Join(config.PluginDir(), name)
+	dir, err := pluginpkg.ChildDir(config.PluginDir(), name)
+	if err != nil {
+		return err
+	}
 	if _, err := os.Stat(dir); err != nil {
 		return fmt.Errorf("plugin %q is not installed at %s: %w", name, dir, err)
 	}
@@ -43,6 +50,8 @@ func runInfo(cmd *cobra.Command, name string) error {
 
 	p, discoverErr := pluginpkg.DiscoverOne(dir)
 	if discoverErr == nil {
+		c := loadCatalog()
+		c.warnBeforeUpgrade(cmd.ErrOrStderr(), c.currentRepo(p.Manifest.Source))
 		status, detail := pluginpkg.ResolveStatus(cmd.Root(), p)
 		printInfoFields(w, p.Manifest, dir, status, singleLine(detail))
 		return nil
@@ -92,16 +101,18 @@ func printInfoFields(w io.Writer, m *pluginpkg.PluginManifest, dir string, statu
 	if len(m.Examples) > 0 {
 		_, _ = fmt.Fprintf(w, "%-18s\n", "Examples:")
 		for _, ex := range m.Examples {
-			_, _ = fmt.Fprintf(w, "  %s\n", ex)
+			_, _ = fmt.Fprintf(w, "  %s\n", cleanText(ex))
 		}
 	}
 }
 
+// printField prints one field. A value is often a manifest's, so it is
+// cleaned.
 func printField(w io.Writer, label, value string) {
 	if value == "" {
 		return
 	}
-	_, _ = fmt.Fprintf(w, "%-18s %s\n", label+":", value)
+	_, _ = fmt.Fprintf(w, "%-18s %s\n", label+":", cleanText(value))
 }
 
 func formatSource(s *pluginpkg.SourceInfo) string {

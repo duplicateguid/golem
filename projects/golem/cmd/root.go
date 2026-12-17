@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/fang"
 	"github.com/charmbracelet/log"
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
+	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
 	"github.com/duplicateguid/golem/projects/golem/internal/passthrough"
 	pluginpkg "github.com/duplicateguid/golem/projects/golem/internal/plugin"
@@ -107,9 +108,16 @@ func Execute() {
 // golem would flatten both back to 1 on the way out, which is what the
 // taskfile-backed plugins' exit-code contract exists to prevent.
 //
+// A `gol plugin …` command that must exit with another code than 1 says so
+// with [cmdutil.ExitError].
+//
 // A signalled process reports -1, and 0 would claim success, so anything not
 // positive becomes the generic failure code.
 func pluginAwareExitCode(err error) int {
+	var exitErr *cmdutil.ExitError
+	if errors.As(err, &exitErr) && exitErr.Code > 0 {
+		return exitErr.Code
+	}
 	var pluginErr *pluginpkg.PluginExitError
 	if errors.As(err, &pluginErr) && pluginErr.ExitCode > 0 {
 		return pluginErr.ExitCode

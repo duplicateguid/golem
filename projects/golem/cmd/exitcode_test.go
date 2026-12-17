@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"testing"
 
+	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
 	pluginpkg "github.com/duplicateguid/golem/projects/golem/internal/plugin"
 )
 
@@ -61,6 +62,16 @@ func TestPluginAwareExitCode(t *testing.T) {
 			// 0 would claim success for something that reached the error path.
 			name: "a zero code never claims success",
 			err:  &pluginpkg.PluginExitError{PluginName: "x", ExitCode: 0},
+			want: 1,
+		},
+		{
+			name: "a plugin command's own exit code is honoured",
+			err:  fmt.Errorf("refreshing: %w", &cmdutil.ExitError{Code: cmdutil.ExitPartial, Err: errors.New("partial")}),
+			want: 5,
+		},
+		{
+			name: "an exit error without a code never claims success",
+			err:  &cmdutil.ExitError{Err: errors.New("no code")},
 			want: 1,
 		},
 	}

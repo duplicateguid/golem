@@ -17,8 +17,9 @@ var (
 
 func newPluginCmd() *cobra.Command {
 	var (
-		pluginProjectDir  string
-		pluginArtifactDir string
+		pluginProjectDir   string
+		pluginArtifactDir  string
+		pluginNoDescriptor bool
 	)
 
 	cmd := &cobra.Command{
@@ -32,6 +33,8 @@ This command orchestrates the full plugin build lifecycle:
   3. Stamps the computed version into plugin.yaml
   4. Creates a platform-specific tar.gz containing runtime files
   5. Places the tar.gz in the artifact directory
+  6. Records the plugin in the repository's golem-plugins.yaml and writes the
+     release descriptor to the artifact directory (skip with --no-descriptor)
 
 The tar.gz includes plugin.yaml, bin/, README.md, Taskfile.yml, and other
 runtime files. Source code (*.go), build files (go.mod, go.sum), and test
@@ -46,7 +49,7 @@ Examples:
 		Args: cobra.ExactArgs(1),
 		RunE: cmdlog.WrapRunE("build", wireRunners, func(cmd *cobra.Command, args []string) error {
 			name := args[0]
-			if err := executePluginBuild(name, pluginProjectDir, pluginArtifactDir); err != nil {
+			if err := executePluginBuild(name, pluginProjectDir, pluginArtifactDir, pluginNoDescriptor); err != nil {
 				return err
 			}
 			cmdlog.Println("Plugin build complete")
@@ -56,11 +59,12 @@ Examples:
 
 	cmd.Flags().StringVar(&pluginProjectDir, "project-dir", "", "Path to the plugin project directory (default: projects/golem-<name>)")
 	cmd.Flags().StringVar(&pluginArtifactDir, "artifact-dir", "", "Artifact output directory (default: artifacts/projects/golem-<name>)")
+	cmd.Flags().BoolVar(&pluginNoDescriptor, "no-descriptor", false, "Do not write the golem-plugins.yaml repository and release descriptors")
 
 	return cmd
 }
 
-func executePluginBuild(name, projectDir, artifactDir string) error {
+func executePluginBuild(name, projectDir, artifactDir string, noDescriptor bool) error {
 	if projectDir == "" {
 		projectDir = filepath.Join("projects", "golem-"+name)
 	}
@@ -73,6 +77,7 @@ func executePluginBuild(name, projectDir, artifactDir string) error {
 		PluginName:     name,
 		ArtifactDir:    artifactDir,
 		SkipValidation: skipBuildValidation,
+		NoDescriptor:   noDescriptor,
 	}
 
 	cmdlog.Printf("Building plugin %s from %s\n", name, projectDir)

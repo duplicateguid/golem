@@ -128,11 +128,8 @@ func TestFirstPartyPluginsList(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := IsFirstParty(tt.name); got != tt.want {
-				t.Errorf("IsFirstParty(%q) = %v, want %v", tt.name, got, tt.want)
-			}
-			if got := slices.Contains(FirstPartyPlugins(), tt.name); got != tt.want {
-				t.Errorf("FirstPartyPlugins() contains %q = %v, want %v", tt.name, got, tt.want)
+			if got := slices.Contains(corePlugins(), tt.name); got != tt.want {
+				t.Errorf("core-track seed list contains %q = %v, want %v", tt.name, got, tt.want)
 			}
 		})
 	}
@@ -140,13 +137,13 @@ func TestFirstPartyPluginsList(t *testing.T) {
 
 func TestSelectReleaseAssetResolvesEachFirstPartyPlugin(t *testing.T) {
 	var lines []string
-	for _, n := range FirstPartyPlugins() {
+	for _, n := range corePlugins() {
 		asset := pluginAssetName(n, runtime.GOOS, runtime.GOARCH)
 		lines = append(lines, fpListingLine(asset, "https://example.com/"+asset, "", "5.3.1"))
 	}
 	listing := []byte(strings.Join(lines, "\n"))
 
-	names := append(slices.Clone(FirstPartyPlugins()), "plugin")
+	names := append(corePlugins(), "plugin")
 	for _, name := range names {
 		t.Run(name, func(t *testing.T) {
 			got, err := selectReleaseAsset(listing, name, true)
@@ -166,11 +163,11 @@ func TestSelectReleaseAssetResolvesEachFirstPartyPlugin(t *testing.T) {
 	}
 }
 
-func TestFirstPartyPluginsReturnsCopy(t *testing.T) {
-	got := FirstPartyPlugins()
+func TestBuiltInPluginsReturnsCopy(t *testing.T) {
+	got := corePlugins()
 	got[0] = "mutated"
-	if slices.Contains(FirstPartyPlugins(), "mutated") {
-		t.Error("FirstPartyPlugins() returned the backing slice; callers can change the list")
+	if slices.Contains(corePlugins(), "mutated") {
+		t.Error("BuiltInPlugins() returned a shared slice; callers can change the list")
 	}
 }
 
@@ -1108,8 +1105,10 @@ func TestPluginDestDir(t *testing.T) {
 		{name: "dot", plugin: ".", wantErr: true},
 		{name: "dot dot", plugin: "..", wantErr: true},
 		{name: "absolute", plugin: "/etc/x", wantErr: true},
-		{name: "inner dot", plugin: "foo.bar"},
-		{name: "underscore", plugin: "my_plugin"},
+		{name: "digits", plugin: "a1"},
+		{name: "inner dot", plugin: "foo.bar", wantErr: true},
+		{name: "underscore", plugin: "my_plugin", wantErr: true},
+		{name: "upper case", plugin: "Tools", wantErr: true},
 		{name: "three dots", plugin: "...", wantErr: true},
 		{name: "trailing dot", plugin: "tools.", wantErr: true},
 		{name: "trailing space", plugin: "tools ", wantErr: true},
@@ -1123,8 +1122,8 @@ func TestPluginDestDir(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := pluginDestDir(pluginDir, tt.plugin)
 			if tt.wantErr {
-				if err == nil {
-					t.Fatalf("pluginDestDir(%q) = %q, want an error", tt.plugin, got)
+				if !errors.Is(err, ErrInvalidName) {
+					t.Fatalf("pluginDestDir(%q) = %q, %v, want ErrInvalidName", tt.plugin, got, err)
 				}
 				return
 			}
@@ -1152,7 +1151,7 @@ func TestReleaseInstall_RefusesAManifestNameOutsideThePluginDir(t *testing.T) {
 	ran := fpHooks(t)
 
 	_, err := Install("org/repo", pluginDir, InstallOpts{})
-	if err == nil || !strings.Contains(err.Error(), "not a valid directory name") {
+	if !errors.Is(err, ErrInvalidName) {
 		t.Fatalf("Install() error = %v, want the manifest name refused", err)
 	}
 	if _, statErr := os.Stat(filepath.Join(root, "outside")); !os.IsNotExist(statErr) {

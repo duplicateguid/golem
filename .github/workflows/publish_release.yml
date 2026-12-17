@@ -192,6 +192,25 @@ jobs:
           name: build-golem-update-branches
           path: ./artifacts/plugins
 
+      # ONE DESCRIPTOR FOR THE PLUGIN PACKAGES. The release carries
+      # golem-plugins.yaml, which names every plugin package on it with its
+      # version, supported golem range and platforms. Each build_plugin.yaml run
+      # uploaded a fragment, downloaded here into one directory per artifact, and
+      # the golem built by this run merges them onto the committed root
+      # golem-plugins.yaml.
+      - name: Download plugin descriptor fragments
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: descriptor-golem-*
+          path: ./artifacts/descriptors
+
+      - name: Merge the plugin descriptors
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x ./artifacts/gol
+          ./artifacts/gol build plugin-descriptor --out ./artifacts/plugins/golem-plugins.yaml ./artifacts/descriptors
+
       # REQUIRED ASSETS. golem-release refuses a release whose `files` match
       # nothing at all, but a release missing one asset still matches the rest
       # and would ship: a `golem` artifact without gol.exe, or a plugin artifact
@@ -213,6 +232,7 @@ jobs:
             ./artifacts/plugins/golem-plugin-setup-dev-linux-amd64.tar.gz
             ./artifacts/plugins/golem-plugin-tools-linux-amd64.tar.gz
             ./artifacts/plugins/golem-plugin-update-branches-linux-amd64.tar.gz
+            ./artifacts/plugins/golem-plugins.yaml
         run: |
           set -euo pipefail
           missing=0
@@ -301,6 +321,7 @@ jobs:
             ./artifacts/plugins/golem-plugin-setup-dev-linux-amd64.tar.gz
             ./artifacts/plugins/golem-plugin-tools-linux-amd64.tar.gz
             ./artifacts/plugins/golem-plugin-update-branches-linux-amd64.tar.gz
+            ./artifacts/plugins/golem-plugins.yaml
 
       - name: Publish release
         id: publish
@@ -319,6 +340,7 @@ jobs:
             ./artifacts/plugins/golem-plugin-setup-dev-linux-amd64.tar.gz
             ./artifacts/plugins/golem-plugin-tools-linux-amd64.tar.gz
             ./artifacts/plugins/golem-plugin-update-branches-linux-amd64.tar.gz
+            ./artifacts/plugins/golem-plugins.yaml
             ./artifacts/sboms/repo/*
             ./artifacts/sboms/images/*
 

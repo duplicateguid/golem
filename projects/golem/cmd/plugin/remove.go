@@ -6,28 +6,34 @@ import (
 	"io"
 	"strings"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
 	pluginpkg "github.com/duplicateguid/golem/projects/golem/internal/plugin"
 	"github.com/spf13/cobra"
 )
 
 func newRemoveCmd() *cobra.Command {
-	var yes bool
+	var yes, jsonOutput bool
 	cmd := &cobra.Command{
 		Use:               "remove <name>",
 		Short:             "Remove an installed plugin",
-		Args:              cobra.ExactArgs(1),
+		Args:              nameArgs(cobra.ExactArgs(1), actionRemove, &jsonOutput, installedName),
 		ValidArgsFunction: completePluginNames,
-		RunE: cmdlog.WrapRunE("plugin", nil, func(cmd *cobra.Command, args []string) error {
+		RunE: pluginRunE(func(cmd *cobra.Command, args []string) error {
+			if jsonOutput {
+				return removeJSON(cmd, args[0], yes)
+			}
 			return runRemove(cmd, args[0], yes)
 		}),
 	}
 	cmd.Flags().BoolVar(&yes, "yes", false, "Skip confirmation prompt")
+	cmd.Flags().BoolVar(&jsonOutput, jsonFlag, false, jsonFlagUsage+" (requires --yes)")
 	return cmd
 }
 
 func runRemove(cmd *cobra.Command, name string, yes bool) error {
+	if err := pluginpkg.RefuseRequired(name, resultRemoved); err != nil {
+		return err
+	}
 	if !yes {
 		confirmed, err := confirmRemoval(cmd, name)
 		if err != nil {

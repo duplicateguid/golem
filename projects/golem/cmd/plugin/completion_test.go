@@ -9,9 +9,12 @@ import (
 
 // stubDiscoverPlugins swaps both discovery seams so completion and `plugin
 // list` see the same fixture. Stubbing only one of them would let a test assert
-// against a list the other command never sees.
+// against a list the other command never sees. It also leaves no plugin
+// required, so `plugin list` shows the fixture alone; the rows of a missing
+// required plugin have their own tests.
 func stubDiscoverPlugins(t *testing.T, fn func() ([]*pluginpkg.DiscoveredPlugin, error)) {
 	t.Helper()
+	requireNone(t)
 	orig := discoverPluginsFn
 	discoverPluginsFn = fn
 	t.Cleanup(func() { discoverPluginsFn = orig })

@@ -36,6 +36,8 @@ var readOnlyCommands = map[string]bool{
 	"deploy profiles":         true,
 	"plugin info":             true,
 	"plugin list":             true,
+	"plugin repo list":        true,
+	"plugin search":           true,
 }
 
 // previewFlags make a command that otherwise acts only report what it would do.

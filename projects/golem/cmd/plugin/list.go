@@ -1,14 +1,13 @@
 package plugin
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 	"text/tabwriter"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
 	pluginpkg "github.com/duplicateguid/golem/projects/golem/internal/plugin"
 	"github.com/spf13/cobra"
@@ -26,45 +25,111 @@ var discoverAllFn = func() ([]*pluginpkg.DiscoveredPlugin, []pluginpkg.Unloadabl
 // could not be read.
 const missingCell = "-"
 
+// statusMissing is the row of a plugin gol requires that is not installed.
+// Only `plugin list` has it: there is no directory for a status to describe.
+const statusMissing pluginpkg.Status = "missing"
+
+const (
+	// useList names `plugin list` and `plugin repo list`.
+	useList = "list"
+	// sourceLocal is the source type of a plugin that records none.
+	sourceLocal = "local"
+)
+
 func newListCmd() *cobra.Command {
 	var jsonOutput bool
 	cmd := &cobra.Command{
-		Use:   "list",
+		Use:   useList,
 		Short: "List installed plugins",
-		RunE: cmdlog.WrapRunE("plugin", nil, func(cmd *cobra.Command, args []string) error {
+		RunE: pluginRunE(func(cmd *cobra.Command, args []string) error {
 			return runList(cmd, jsonOutput)
 		}),
 	}
-	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Output in JSON format")
+	cmd.Flags().BoolVar(&jsonOutput, jsonFlag, false, jsonFlagUsage)
 	return cmd
 }
 
 func runList(cmd *cobra.Command, jsonOutput bool) error {
 	plugins, unloadable, err := discoverAllFn()
 	if err != nil {
-		return fmt.Errorf("discovering plugins: %w", err)
+		return fail(cmd.OutOrStdout(), jsonOutput, fmt.Errorf(errFmtDiscovering, err))
 	}
 
-	rows := buildPluginRows(cmd.Root(), plugins, unloadable)
-	w := cmd.OutOrStdout()
+	installed := buildPluginRows(cmd.Root(), plugins, unloadable)
+	missing := missingRows(installed)
+	rows := append(slices.Clone(installed), missing...)
+	sortRows(rows)
 
-	if len(rows) == 0 {
-		if jsonOutput {
-			_, _ = fmt.Fprintln(w, "[]")
-			return nil
+	c := loadCatalog()
+	c.warnBeforeUpgrade(cmd.ErrOrStderr(), rowRepos(c, rows)...)
+	w := cmd.OutOrStdout()
+	if jsonOutput {
+		for i := range rows {
+			rows[i].facts = c.facts(rows[i])
 		}
+		return printPluginsJSON(w, rows)
+	}
+	if err := printInstalled(w, installed, rows); err != nil {
+		return err
+	}
+	printMissing(w, missing)
+	return nil
+}
+
+// printInstalled prints the table and the problems of what is installed. rows
+// also holds the missing required plugins, which the table shows as such.
+func printInstalled(w io.Writer, installed, rows []pluginRow) error {
+	if len(installed) == 0 {
 		_, _ = fmt.Fprintln(w, "No plugins installed.")
 		return nil
-	}
-
-	if jsonOutput {
-		return printPluginsJSON(w, rows)
 	}
 	if err := printPluginsTable(w, rows); err != nil {
 		return err
 	}
-	printPluginProblems(w, rows)
+	printPluginProblems(w, installed)
 	return nil
+}
+
+// missingRows is one row for each required plugin that has no directory.
+func missingRows(installed []pluginRow) []pluginRow {
+	var rows []pluginRow
+	for _, req := range mandatoryFn() {
+		if slices.ContainsFunc(installed, func(r pluginRow) bool { return r.name == req.Name }) {
+			continue
+		}
+		rows = append(rows, pluginRow{
+			name: req.Name, command: missingCell, version: missingCell, status: statusMissing,
+			desc: missingCell, source: missingCell,
+			problem: fmt.Sprintf("required by gol for %s, and not installed", req.Purpose),
+		})
+	}
+	return rows
+}
+
+// printMissing says how to get each missing required plugin.
+func printMissing(w io.Writer, missing []pluginRow) {
+	for _, r := range missing {
+		_, _ = fmt.Fprintf(w, "\nPlugin %s is missing: %s. Install it with `gol plugin install %s`.\n",
+			r.name, r.problem, r.name)
+	}
+}
+
+// rowRepos lists the repos the installed rows came from.
+func rowRepos(c catalog, rows []pluginRow) []string {
+	var repos []string
+	for _, r := range rows {
+		if r.manifest == nil {
+			continue
+		}
+		if repo := c.currentRepo(r.manifest.Source); repo != "" {
+			repos = append(repos, repo)
+		}
+	}
+	return repos
+}
+
+func sortRows(rows []pluginRow) {
+	sort.Slice(rows, func(i, j int) bool { return rows[i].name < rows[j].name })
 }
 
 // pluginRow is one directory in the plugin dir and what it actually does.
@@ -81,6 +146,8 @@ type pluginRow struct {
 	// manifest is nil for a directory that did not load.
 	manifest *pluginpkg.PluginManifest
 	path     string
+	// facts is filled for --json only.
+	facts pluginFacts
 }
 
 // buildPluginRows renders every discovered plugin and every unloadable
@@ -96,12 +163,12 @@ func buildPluginRows(
 		status, detail := pluginpkg.ResolveStatus(root, p)
 		rows = append(rows, pluginRow{
 			name:     p.Manifest.Name,
-			command:  pluginCommand(p.Manifest),
-			version:  p.Manifest.Version,
+			command:  cleanLine(pluginCommand(p.Manifest)),
+			version:  cleanText(p.Manifest.Version),
 			status:   status,
-			desc:     p.Manifest.ShortDescription,
-			source:   pluginSource(p.Manifest),
-			problem:  singleLine(detail),
+			desc:     cleanText(p.Manifest.ShortDescription),
+			source:   cleanText(pluginSource(p.Manifest)),
+			problem:  cleanLine(detail),
 			manifest: p.Manifest,
 			path:     p.Dir,
 		})
@@ -115,12 +182,12 @@ func buildPluginRows(
 			status:  pluginpkg.StatusInvalid,
 			desc:    missingCell,
 			source:  missingCell,
-			problem: singleLine(u.Reason.Error()),
+			problem: cleanLine(u.Reason.Error()),
 			path:    u.Path,
 		})
 	}
 
-	sort.Slice(rows, func(i, j int) bool { return rows[i].name < rows[j].name })
+	sortRows(rows)
 	return rows
 }
 
@@ -137,6 +204,7 @@ type pluginEntry struct {
 	SourceType       string `json:"sourceType"`
 	Parent           string `json:"parent,omitempty"`
 	Command          string `json:"command"`
+	pluginFacts
 }
 
 func printPluginsJSON(w io.Writer, rows []pluginRow) error {
@@ -144,36 +212,30 @@ func printPluginsJSON(w io.Writer, rows []pluginRow) error {
 	for _, r := range rows {
 		entries = append(entries, r.toEntry())
 	}
-
-	data, err := json.MarshalIndent(entries, "", "  ")
-	if err != nil {
-		return fmt.Errorf("marshaling JSON: %w", err)
-	}
-
-	_, _ = fmt.Fprintln(w, string(data))
-	return nil
+	return writeJSON(w, entries)
 }
 
 // toEntry renders a row for JSON. A directory that did not load has no manifest
 // to report, so only the facts that exist are emitted.
 func (r pluginRow) toEntry() pluginEntry {
 	entry := pluginEntry{
-		Name:    r.name,
-		Version: r.version,
-		Status:  string(r.status),
-		Problem: r.problem,
-		Path:    r.path,
-		Command: r.command,
+		Name:        r.name,
+		Version:     r.version,
+		Status:      string(r.status),
+		Problem:     r.problem,
+		Path:        r.path,
+		Command:     r.command,
+		pluginFacts: r.facts,
 	}
 	if r.manifest == nil {
 		return entry
 	}
 
-	entry.ShortDescription = r.manifest.ShortDescription
+	entry.ShortDescription = cleanText(r.manifest.ShortDescription)
 	entry.Enabled = r.manifest.IsEnabled()
-	entry.Source = pluginSource(r.manifest)
-	entry.SourceType = pluginSourceType(r.manifest)
-	entry.Parent = r.manifest.Parent
+	entry.Source = cleanText(pluginSource(r.manifest))
+	entry.SourceType = cleanLine(pluginSourceType(r.manifest))
+	entry.Parent = cleanLine(r.manifest.Parent)
 	return entry
 }
 
@@ -251,5 +313,5 @@ func pluginSourceType(m *pluginpkg.PluginManifest) string {
 	if m.Source != nil && m.Source.Type != "" {
 		return m.Source.Type
 	}
-	return "local"
+	return sourceLocal
 }

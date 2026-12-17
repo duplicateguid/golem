@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/fang"
 
 	pluginpkg "github.com/duplicateguid/golem/projects/golem/internal/plugin"
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
 )
 
 const clusterInstallHint = "gol plugin install cluster"
@@ -51,7 +52,7 @@ func TestWithPluginHint(t *testing.T) {
 // and must no longer be a core command, or the hint could never appear.
 func TestRelocatedCommandsAreFirstPartyPlugins(t *testing.T) {
 	for _, name := range relocatedToPlugin {
-		if !slices.Contains(pluginpkg.FirstPartyPlugins(), name) {
+		if !slices.Contains(pluginpkg.BuiltInPlugins(index.TrackCore), name) {
 			t.Errorf("%q is not a first-party plugin, so `gol plugin install %s` cannot install it", name, name)
 		}
 		for _, c := range rootCmd.Commands() {

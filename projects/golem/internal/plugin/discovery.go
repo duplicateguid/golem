@@ -422,7 +422,7 @@ func buildSubcommand(sub Subcommand, p *DiscoveredPlugin, envFn func() Execution
 // them as subcommands. It logs errors at debug level and never returns an error,
 // because plugin issues should not crash golem.
 func DiscoverAndRegister(root *cobra.Command, pluginDir string, envFn func() ExecutionEnv) {
-	plugins, err := Discover(pluginDir)
+	plugins, err := DiscoverLocated(pluginDir)
 	if err != nil {
 		log.Debug("plugin discovery failed", "error", err)
 		return

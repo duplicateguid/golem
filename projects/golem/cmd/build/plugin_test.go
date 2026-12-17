@@ -30,7 +30,7 @@ func TestExecutePluginBuild_DefaultPaths(t *testing.T) {
 	skipBuildValidation = true
 	t.Cleanup(func() { skipBuildValidation = origSkip })
 
-	err := executePluginBuild("setup-dev", "", "")
+	err := executePluginBuild("setup-dev", "", "", false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -69,7 +69,7 @@ func TestExecutePluginBuild_CustomPaths(t *testing.T) {
 	skipBuildValidation = false
 	t.Cleanup(func() { skipBuildValidation = origSkip })
 
-	err := executePluginBuild("repo-health", customProject, customArtifact)
+	err := executePluginBuild("repo-health", customProject, customArtifact, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -97,7 +97,7 @@ func TestExecutePluginBuild_Error(t *testing.T) {
 		return buildErr
 	})
 
-	err := executePluginBuild("bad-plugin", "", "")
+	err := executePluginBuild("bad-plugin", "", "", false)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
