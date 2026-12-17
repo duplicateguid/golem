@@ -335,6 +335,14 @@ func TestNameRewrite(t *testing.T) {
 				"run `gol update` or $(gol version)\ncmds: [gol build]\n- 'gol report'\n"),
 		},
 		{
+			name: "the previous version tool", rel: "a.yml",
+			content: inSection("sh: "+previousVersionTool+" repo-version\necho $("+previousVersionTool+
+				" repo-version)\n") + "  V: run-with " + previousVersionTool + " repo-version\n",
+			want: migratedSection("sh: gol repo-version\necho $(gol repo-version)\n") +
+				"  V: run-with " + previousVersionTool + " repo-version\n",
+			manual: []int{5},
+		},
+		{
 			name: "arguments and prose in a section", rel: "a.yml",
 			content: inSection("docker build -t {old} -f x\nkubectl -n {old} --context y\ndesc: {old} test suite\n" +
 				"path: projects/{old}/x\necho {old} is nice\nname: my-{old} build\n- {old} test-suite\n"),
@@ -477,6 +485,7 @@ func TestGeneratedLineRe(t *testing.T) {
 		{"      - {old} deploy chart my-app {{.CLUSTER_ARG}}", true},
 		{"      - cmd: {old} build images {{.GENERATE_SBOM_ARG | default \"\"}} {{.VERBOSE_ARG}}", true},
 		{"    sh: {old} repo-version", true},
+		{"    sh: " + previousVersionTool + " repo-version", true},
 		{"# {old}:keep ci-schema=2 — {old} will not overwrite this file", true},
 		{"      - cmd: {old} build go api --race {{.VERBOSE_ARG}}", false},
 		{"      - cmd: {old} build && ./deploy.sh", false},

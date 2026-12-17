@@ -25,7 +25,7 @@ func wizardManifest(t *testing.T) manifest.Manifest {
 	t.Helper()
 	m, err := manifest.Parse([]byte("registries:\n  - type: standard\n    ref: v4.320.0\npackages:\n"+
 		"  - name: cli/cli@v2.65.0\n    tags: [required]\n"+
-		"  - name: mintaka@v1.2.0\n    tags: [required]\n"+
+		"  - name: privtool@v1.2.0\n    tags: [required]\n"+
 		"  - name: jqlang/jq@jq-1.7.1\n    tags: [required]\n"+
 		"  - name: mikefarah/yq@v4.40.0\n    tags: [required]\n"+
 		"  - name: docker/cli@v27.5.1\n    tags: [required]\n"), "v2.60.1")
@@ -39,7 +39,7 @@ func wizardStatuses(t *testing.T, m manifest.Manifest) []status.ToolStatus {
 	t.Helper()
 	core := &status.CoreReport{SchemaVersion: 1, Tools: []status.CoreTool{
 		{Binary: "gh", Found: "2.70.0", Verdict: "in-range"},
-		{Binary: "mintaka", Found: "0.9.0", Verdict: "out-of-range"},
+		{Binary: "privtool", Found: "0.9.0", Verdict: "out-of-range"},
 		{Binary: "jq", Verdict: "missing"},
 		{Binary: "docker", Found: "27.5.1", Verdict: "in-range"},
 	}}
@@ -56,10 +56,10 @@ func TestBuildChoices(t *testing.T) {
 		key, label string
 		pre        bool
 	}{
-		{"gh", "gh       2.70.0 → 2.65.0  ok", false},
-		{"mintaka", "mintaka  0.9.0 → 1.2.0  below minimum", true},
-		{"jq", "jq       — → 1.7.1  missing", true},
-		{"yq", "yq       — → 4.40.0  not installed", true},
+		{"gh", "gh        2.70.0 → 2.65.0  ok", false},
+		{"privtool", "privtool  0.9.0 → 1.2.0  below minimum", true},
+		{"jq", "jq        — → 1.7.1  missing", true},
+		{"yq", "yq        — → 4.40.0  not installed", true},
 	}
 	for i, w := range want {
 		c := choices.Tools[i]
@@ -78,7 +78,7 @@ func TestBuildChoices(t *testing.T) {
 func TestAnswersAndSelectionToPlan(t *testing.T) {
 	m := wizardManifest(t)
 	a := NewAnswers(BuildChoices(wizardStatuses(t, m), m))
-	if got := a.All(); !slices.Equal(got, []string{"mintaka", "jq", "yq"}) {
+	if got := a.All(); !slices.Equal(got, []string{"privtool", "jq", "yq"}) {
 		t.Fatalf("preselected = %v", got)
 	}
 	cases := []struct {
@@ -88,7 +88,7 @@ func TestAnswersAndSelectionToPlan(t *testing.T) {
 		wantErr  bool
 	}{
 		{name: "nothing", selected: nil, want: []string{}},
-		{name: "manifest order", selected: []string{"yq", "jq", "mintaka"}, want: []string{"mintaka", "jq", "yq"}},
+		{name: "manifest order", selected: []string{"yq", "jq", "privtool"}, want: []string{"privtool", "jq", "yq"}},
 		{name: "docker is check-only", selected: []string{"docker"}, wantErr: true},
 		{name: "unknown", selected: []string{"nope"}, wantErr: true},
 	}
@@ -111,12 +111,12 @@ func TestFormTogglesBoundSelection(t *testing.T) {
 	a := NewAnswers(choices)
 	form := NewForm(choices, a).WithTheme(ui.Styler{}.FormTheme())
 	form.Init()
-	// The cursor starts on the first preselected option (mintaka); space
+	// The cursor starts on the first preselected option (privtool); space
 	// deselects it.
 	var model huh.Model = form
 	model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 	if got := a.Selected; !slices.Equal(got, []string{"jq", "yq"}) {
-		t.Fatalf("after toggling mintaka off: %v, want [jq yq]", got)
+		t.Fatalf("after toggling privtool off: %v, want [jq yq]", got)
 	}
 	// Up to gh and select it.
 	model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyUp})

@@ -14,24 +14,16 @@ import (
 	"github.com/duplicateguid/golem/projects/golem/tests/harness"
 )
 
-// smoke.sh used to print "mintaka runs offline (payload baked, no runtime
-// install)" whenever mintaka ran, including on hosts where the offline sandbox
-// was unavailable and the command had therefore run WITH network. A
-// shim that installs itself over the network satisfied the assertion and was
-// reported as the opposite of what happened.
+// The offline check must report only what the mode that ran proves: without the
+// sandbox or an already offline container it checks nothing, and
+// --require-offline turns that into a failure.
 //
 // These cases source the script, stub the sandbox and the tools, and assert
-// that each check's reported claim matches the mode that actually ran, and that
-// --require-offline turns the weaker fallback into a failure.
-//
-// Verified against MUTANT-FIXED-MESSAGE: reporting "mintaka runs offline"
-// regardless of OFFLINE_MODE fails both mintaka fallback cases.
+// each case's claim.
 func TestRunnerSmokeReportsTheModeThatRan(t *testing.T) {
 	const (
-		bakedClaim   = "mintaka runs offline (payload baked, no runtime install)"
-		weakerClaim  = "offline sandbox unavailable — not proof of a baked payload"
 		notChecked   = "offline resolution NOT checked"
-		mintakaCheck = "check_mintaka"
+		resolves     = "task resolves with no network"
 		offlineCheck = "check_offline_and_golem"
 
 		sandbox  = "sandbox"
@@ -41,33 +33,17 @@ func TestRunnerSmokeReportsTheModeThatRan(t *testing.T) {
 
 	cases := []struct {
 		name            string
-		check           string
 		mode            string
-		mintakaRuns     bool
 		requireOffline  bool
 		wantFailures    string
 		wantContains    string
 		wantNotContains string
 	}{
-		{name: "sandbox, mintaka runs", check: mintakaCheck, mode: sandbox, mintakaRuns: true,
-			wantFailures: "0", wantContains: bakedClaim},
-		{name: "fallback, mintaka runs", check: mintakaCheck, mode: fallback, mintakaRuns: true,
-			wantFailures: "0", wantContains: weakerClaim, wantNotContains: bakedClaim},
-		{name: "fallback, mintaka runs, offline required", check: mintakaCheck, mode: fallback, mintakaRuns: true, requireOffline: true,
-			wantFailures: "1", wantContains: "--require-offline", wantNotContains: bakedClaim},
-		{name: "sandbox, mintaka fails", check: mintakaCheck, mode: sandbox,
-			wantFailures: "1", wantContains: "mintaka did not run offline", wantNotContains: bakedClaim},
-		{name: "fallback, mintaka fails", check: mintakaCheck, mode: fallback,
-			wantFailures: "1", wantContains: "mintaka did not run offline", wantNotContains: weakerClaim},
-		{name: "no network, mintaka runs, offline required", check: mintakaCheck, mode: isolated, mintakaRuns: true, requireOffline: true,
-			wantFailures: "0", wantContains: bakedClaim},
-		{name: "no network, offline resolution, offline required", check: offlineCheck, mode: isolated, requireOffline: true,
-			wantFailures: "0", wantContains: "task resolves with no network"},
-		{name: "sandbox, offline resolution", check: offlineCheck, mode: sandbox,
-			wantFailures: "0", wantContains: "task resolves with no network"},
-		{name: "fallback, offline resolution", check: offlineCheck, mode: fallback,
-			wantFailures: "0", wantContains: notChecked},
-		{name: "fallback, offline resolution, offline required", check: offlineCheck, mode: fallback, requireOffline: true,
+		{name: "no network, offline required", mode: isolated, requireOffline: true,
+			wantFailures: "0", wantContains: resolves},
+		{name: "sandbox", mode: sandbox, wantFailures: "0", wantContains: resolves},
+		{name: "fallback", mode: fallback, wantFailures: "0", wantContains: notChecked, wantNotContains: resolves},
+		{name: "fallback, offline required", mode: fallback, requireOffline: true,
 			wantFailures: "1", wantContains: "--require-offline was given", wantNotContains: notChecked},
 	}
 
@@ -75,7 +51,7 @@ func TestRunnerSmokeReportsTheModeThatRan(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			out := runSmokeCheck(t, script, tc.check, tc.mode, tc.mintakaRuns, tc.requireOffline)
+			out := runSmokeCheck(t, script, offlineCheck, tc.mode, tc.requireOffline)
 			if !strings.Contains(out, "failures="+tc.wantFailures+"\n") {
 				t.Errorf("want failures=%s:\n%s", tc.wantFailures, out)
 			}
@@ -91,7 +67,7 @@ func TestRunnerSmokeReportsTheModeThatRan(t *testing.T) {
 
 // runSmokeCheck sources smoke.sh and runs one check against stubbed tools,
 // returning its combined output followed by a "failures=N" line.
-func runSmokeCheck(t *testing.T, script, check, mode string, mintakaRuns, requireOffline bool) string {
+func runSmokeCheck(t *testing.T, script, check, mode string, requireOffline bool) string {
 	t.Helper()
 
 	dir := t.TempDir()
@@ -99,15 +75,10 @@ func runSmokeCheck(t *testing.T, script, check, mode string, mintakaRuns, requir
 	if err := os.Mkdir(bin, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	mintakaExit := "1"
-	if mintakaRuns {
-		mintakaExit = "0"
-	}
 	stubs := map[string]string{
 		// `unshare -rn CMD...` runs CMD; the network isolation itself is not
 		// what is under test, only which branch the script took.
 		"unshare": "#!/bin/sh\nshift\nexec \"$@\"\n",
-		"mintaka": "#!/bin/sh\nexit " + mintakaExit + "\n",
 		"aqua":    "#!/bin/sh\nexit 0\n",
 		"gol":     "#!/bin/sh\necho golem-stub\n",
 	}
@@ -116,11 +87,6 @@ func runSmokeCheck(t *testing.T, script, check, mode string, mintakaRuns, requir
 			t.Fatal(err)
 		}
 	}
-	marker := filepath.Join(dir, ".mintaka-baked")
-	if err := os.WriteFile(marker, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-
 	// mode selects which offline mechanism is available: the unshare sandbox,
 	// a process that already has no network, or neither.
 	sandboxResult, isolatedResult := "1", "1"
@@ -132,8 +98,6 @@ func runSmokeCheck(t *testing.T, script, check, mode string, mintakaRuns, requir
 	}
 	driver := `set -euo pipefail
 source "$SMOKE_SCRIPT"
-MINTAKA_MARKER="$SMOKE_MARKER"
-REQUIRE_MINTAKA=true
 REQUIRE_OFFLINE="$SMOKE_REQUIRE_OFFLINE"
 offline_available() { return "$SMOKE_SANDBOX"; }
 network_absent() { return "$SMOKE_ISOLATED"; }
@@ -146,7 +110,6 @@ echo "failures=$failures"
 	cmd.Env = append(os.Environ(),
 		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"SMOKE_SCRIPT="+script,
-		"SMOKE_MARKER="+marker,
 		"SMOKE_SANDBOX="+sandboxResult,
 		"SMOKE_ISOLATED="+isolatedResult,
 		"SMOKE_CHECK="+check,
@@ -241,16 +204,14 @@ func TestRunnerSmokeParsesItsFlags(t *testing.T) {
 	cases := []struct {
 		name string
 		args []string
-		// want is "REQUIRE_MINTAKA REQUIRE_OFFLINE BUILD_MODE ALLOW_ROOT CONFIG_DIR_ONLY"; empty
+		// want is "REQUIRE_OFFLINE BUILD_MODE ALLOW_ROOT CONFIG_DIR_ONLY"; empty
 		// means the arguments must be refused.
 		want string
 	}{
-		{name: "no flags", want: "false false false false false"},
-		{name: "require offline", args: []string{"--require-offline"}, want: "false true false false false"},
-		{name: "require mintaka", args: []string{"--require-mintaka"}, want: "true false false false false"},
-		{name: "CI gate", args: []string{"--require-mintaka", "--require-offline"}, want: "true true false false false"},
-		{name: "build and allow root", args: []string{"--build", "--allow-root"}, want: "false false true true false"},
-		{name: "config dir only", args: []string{"--config-dir-only"}, want: "false false false false true"},
+		{name: "no flags", want: "false false false false"},
+		{name: "CI gate", args: []string{"--require-offline"}, want: "true false false false"},
+		{name: "build and allow root", args: []string{"--build", "--allow-root"}, want: "false true true false"},
+		{name: "config dir only", args: []string{"--config-dir-only"}, want: "false false false true"},
 		{name: "unknown flag", args: []string{"--bogus"}},
 		{name: "unknown flag after a known one", args: []string{"--require-offline", "--bogus"}},
 		{name: "flag with a value", args: []string{"--require-offline=true"}},
@@ -373,7 +334,7 @@ func runSmokeFunc(t *testing.T, body string, env ...string) smokeRun {
 // Check 4 derives the public mandatory tier from `gol preflight
 // --list-mandatory`. A listing that fails, or lists no public tool, must
 // fail the check: an empty list makes it pass having resolved nothing. Private
-// tools belong to check 5 and must not be resolved here. Field 2 of the listing
+// tools are not baked without a token and must not be resolved here. Field 2 of the listing
 // is the version range core supports; each tool is resolved with its
 // own range so the report can show it.
 func TestRunnerSmokeDerivesThePublicMandatoryTier(t *testing.T) {
@@ -388,10 +349,10 @@ func TestRunnerSmokeDerivesThePublicMandatoryTier(t *testing.T) {
 		{name: "listing fails", listing: `task\t>=3.40.0\tpublic\n`, listExit: "1",
 			wantFailures: "1", wantContains: "--list-mandatory failed"},
 		{name: "empty listing", wantFailures: "1", wantContains: "listed no public mandatory tool"},
-		{name: "only private tools", listing: `mintaka\t>=1.2.0\tprivate\n`,
+		{name: "only private tools", listing: `privtool\t>=1.2.0\tprivate\n`,
 			wantFailures: "1", wantContains: "listed no public mandatory tool"},
 		{name: "public and private tools",
-			listing:      `task\t>=3.40.0\tpublic\nmintaka\t>=1.2.0\tprivate\ndocker\t>=27.4.1\tpublic\n`,
+			listing:      `task\t>=3.40.0\tpublic\nprivtool\t>=1.2.0\tprivate\ndocker\t>=27.4.1\tpublic\n`,
 			wantFailures: "0", wantResolved: []string{"task|>=3.40.0", "docker|>=27.4.1"}},
 		{name: "a 0.x minimum is passed through unchanged", listing: `grype\t>=0.115.0\tpublic\n`,
 			wantFailures: "0", wantResolved: []string{"grype|>=0.115.0"}},
@@ -415,49 +376,36 @@ func TestRunnerSmokeDerivesThePublicMandatoryTier(t *testing.T) {
 	}
 }
 
-// Check 7 runs the CLI's own gate over the whole mandatory tier. It must run,
-// isolated from any real config, whenever mintaka is required (by flag or by a
-// published image), fail with the gate's output when the gate fails, and be
-// skipped only for an image that is not publishable.
+// Check 6 runs the CLI's own gate over the whole mandatory tier. It must run,
+// isolated from any real config, and fail with the gate's output when the gate
+// fails.
 func TestRunnerSmokeRunsThePreflightGate(t *testing.T) {
 	const gateOutput = "preflight failed: tool hauler is 1.1.0 but this CLI supports >=1.2.0"
 	cases := []struct {
-		name           string
-		requireMintaka bool
-		imageMode      string
-		checkExit      string
-		wantFailures   string
-		wantContains   string
-		wantCalls      string
+		name         string
+		checkExit    string
+		wantFailures string
+		wantContains string
 	}{
-		{name: "required by flag, gate passes", requireMintaka: true, imageMode: "dev", checkExit: "0",
-			wantFailures: "0", wantContains: "gol preflight --check passed", wantCalls: "isolated|preflight --check\n"},
-		{name: "required by flag, gate fails", requireMintaka: true, imageMode: "dev", checkExit: "1",
-			wantFailures: "1", wantContains: gateOutput, wantCalls: "isolated|preflight --check\n"},
-		{name: "published image, gate fails", imageMode: "published", checkExit: "1",
-			wantFailures: "1", wantContains: gateOutput, wantCalls: "isolated|preflight --check\n"},
-		{name: "unpublishable image is skipped", imageMode: "dev", checkExit: "1",
-			wantFailures: "0", wantContains: "skipped"},
-		{name: "unknown image mode is skipped", checkExit: "1",
-			wantFailures: "0", wantContains: "image mode 'unknown'"},
+		{name: "gate passes", checkExit: "0", wantFailures: "0", wantContains: "gol preflight --check passed"},
+		{name: "gate fails", checkExit: "1", wantFailures: "1", wantContains: gateOutput},
 	}
-
-	// An empty SMOKE_IMAGE_MODE leaves no mode file, as in an image that never
-	// recorded one.
-	body := `if [ -n "$SMOKE_IMAGE_MODE" ]; then printf '%s\n' "$SMOKE_IMAGE_MODE" > "$SMOKE_DIR/image-mode"; fi
-IMAGE_MODE_FILE="$SMOKE_DIR/image-mode"
-REQUIRE_MINTAKA="$SMOKE_REQUIRE_MINTAKA"
-check_golem_preflight 2>&1`
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			run := runSmokeFunc(t, body,
-				"SMOKE_REQUIRE_MINTAKA="+boolWord(tc.requireMintaka),
-				"SMOKE_IMAGE_MODE="+tc.imageMode,
+			run := runSmokeFunc(t, "check_golem_preflight 2>&1",
 				"STUB_CHECK_EXIT="+tc.checkExit,
 				"STUB_CHECK_OUT="+gateOutput)
-			run.require(t, tc.wantFailures, tc.wantContains, tc.wantCalls)
+			run.require(t, tc.wantFailures, tc.wantContains, "isolated|preflight --check\n")
 		})
 	}
+}
+
+// The gate's throwaway config dir carries a stand-in `semver` plugin, without
+// which preflight would fail an image that is otherwise complete.
+func TestRunnerSmokeConfigHasASemverStandIn(t *testing.T) {
+	run := runSmokeFunc(t, `p="$SMOKE_CONFIG_DIR/plugins/semver"
+grep -q '^name: semver$' "$p/plugin.yaml" && [ -x "$p/bin/golem-semver" ] && echo stand-in-installed`)
+	run.require(t, "0", "stand-in-installed", "")
 }
 
 // resolve_one reports each baked tool with the version range core supports for

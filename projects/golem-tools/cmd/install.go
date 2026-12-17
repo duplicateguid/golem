@@ -49,7 +49,7 @@ the file to add them to.
 
 On a terminal it asks for confirmation unless --yes is given; in CI it never
 asks.`,
-		Example: "  gol tools install\n  gol tools install mintaka gh\n  gol tools install --yes",
+		Example: "  gol tools install\n  gol tools install syft gh\n  gol tools install --yes",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.runInstall(cmd.Context(), f, args)
 		},

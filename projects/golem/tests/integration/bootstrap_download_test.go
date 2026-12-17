@@ -33,7 +33,8 @@ release)
   out=""; prev=""
   for a in "$@"; do [ "$prev" = "--output" ] && out="$a"; prev="$a"; done
   case "$FAKE_GH_DOWNLOAD" in
-  ok) printf '#!/bin/sh\necho ` + releasedGolOutput + `\n' > "$out"; exit 0 ;;
+  ok) if [ -n "$FAKE_RELEASED_FILE" ]; then cat "$FAKE_RELEASED_FILE" > "$out"; exit 0; fi
+    printf '#!/bin/sh\necho ` + releasedGolOutput + `\n' > "$out"; exit 0 ;;
   notfound) echo "release not found" >&2; exit 1 ;;
   *) echo "$FAKE_GH_DOWNLOAD" >&2; exit 1 ;;
   esac ;;
@@ -261,6 +262,102 @@ func TestBootstrapDownload(t *testing.T) {
 			}
 			if strings.Contains(run.log, "--output "+run.dest+" ") {
 				t.Errorf("gh downloaded straight to the live path:\n%s", run.log)
+			}
+		})
+	}
+}
+
+// pinnedGolFake is an already pinned bootstrap. It logs its argv, and its
+// repo-version works when $FAKE_SEMVER is "installed", or is "missing" and a
+// plugin install has run. An install fails when $FAKE_SEMVER is "unavailable",
+// and succeeds without giving a working plugin when it is "broken".
+const pinnedGolFake = `#!/bin/sh
+echo "gol $*" >> "$FAKE_LOG"
+case "$1 $2" in
+"repo-version --json")
+  [ "$FAKE_SEMVER" = installed ] && exit 0
+  [ "$FAKE_SEMVER" = missing ] && [ -f "$FAKE_LOG.installed" ] && exit 0
+  echo "` + probeError + `" >&2; exit 1 ;;
+"plugin install") [ "$FAKE_SEMVER" = unavailable ] && exit 1; : > "$FAKE_LOG.installed" ;;
+esac
+`
+
+// probeError is what pinnedGolFake's failing repo-version reports.
+const probeError = "semver plugin probe failed"
+
+// TestBootstrapFreshInstallInstallsTheSemverPlugin covers a machine with no
+// bootstrap yet: the one just downloaded installs the plugin and probes it.
+func TestBootstrapFreshInstallInstallsTheSemverPlugin(t *testing.T) {
+	released := filepath.Join(t.TempDir(), "released")
+	writeExecutable(t, released, pinnedGolFake)
+
+	run := runBootstrap(t, true, map[string]string{
+		"FAKE_GH_AUTH": "1", "FAKE_GH_DOWNLOAD": "ok",
+		"FAKE_RELEASED_FILE": released, "FAKE_SEMVER": "missing",
+	})
+
+	if run.err != nil {
+		t.Fatalf("bootstrap failed: %v\n%s", run.err, run.out)
+	}
+	installed := strings.Index(run.log, "gol plugin install semver")
+	if installed < 0 || !strings.Contains(run.log[installed:], "gol repo-version --json") {
+		t.Errorf("want an install followed by a probe:\n%s", run.log)
+	}
+	if strings.Contains(run.out, "warning") {
+		t.Errorf("unexpected warning:\n%s", run.out)
+	}
+}
+
+func TestBootstrapInstallsTheSemverPlugin(t *testing.T) {
+	const (
+		install = "gol plugin install "
+		local   = "/checkouts/golem-semver/projects/golem-semver"
+	)
+	tests := []struct {
+		name, state, source string
+		wantInstall         string
+		wantOut             string
+	}{
+		{name: "missing is installed by name", state: "missing", wantInstall: install + "semver"},
+		{name: "missing is installed from the named source", state: "missing", source: local, wantInstall: install + local},
+		{name: "installed is left alone", state: "installed"},
+		{
+			name: "a failed install only warns", state: "unavailable",
+			wantInstall: install + "semver", wantOut: "`task build-cli` will fail: " + probeError,
+		},
+		{
+			name: "an install that leaves no working plugin warns", state: "broken",
+			wantInstall: install + "semver", wantOut: "set GOLEM_SEMVER_SOURCE",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			dest := filepath.Join(root, "gol")
+			writeExecutable(t, dest, pinnedGolFake)
+			logFile := filepath.Join(root, "fake.log")
+			cmd := exec.Command("bash", "-c", bootstrapScript(t, dest))
+			cmd.Dir = root
+			cmd.Env = []string{
+				"PATH=" + os.Getenv("PATH"), "HOME=" + root, "FAKE_LOG=" + logFile,
+				"FAKE_SEMVER=" + tt.state, "GOLEM_SEMVER_SOURCE=" + tt.source,
+			}
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("bootstrap failed: %v\n%s", err, out)
+			}
+			log, err := os.ReadFile(logFile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tt.wantInstall == "" && strings.Contains(string(log), install) {
+				t.Errorf("unexpected install:\n%s", log)
+			}
+			if !strings.Contains(string(log), tt.wantInstall) {
+				t.Errorf("no call containing %q:\n%s", tt.wantInstall, log)
+			}
+			if !strings.Contains(string(out), tt.wantOut) {
+				t.Errorf("output lacks %q:\n%s", tt.wantOut, out)
 			}
 		})
 	}

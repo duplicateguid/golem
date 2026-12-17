@@ -6,18 +6,18 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/mintaka"
+	"github.com/duplicateguid/golem/projects/golem/internal/semverplugin"
 )
 
 func TestRepoVersionCmd_Wiring(t *testing.T) {
 	if repoVersionCmd == nil {
 		t.Fatal("repoVersionCmd should be defined")
 	}
-	if repoVersionCmd.Use != "repo-version [mintaka-args...]" {
+	if repoVersionCmd.Use != "repo-version [args...]" {
 		t.Errorf("unexpected Use %q", repoVersionCmd.Use)
 	}
 	if !repoVersionCmd.DisableFlagParsing {
-		t.Error("DisableFlagParsing must be true so flags forward to mintaka verbatim")
+		t.Error("DisableFlagParsing must be true so flags forward to the plugin verbatim")
 	}
 	if !repoVersionCmd.SilenceUsage {
 		t.Error("SilenceUsage should be true to keep passthrough output clean")
@@ -25,8 +25,8 @@ func TestRepoVersionCmd_Wiring(t *testing.T) {
 	if repoVersionCmd.Short == "" {
 		t.Error("repoVersionCmd should have a Short description")
 	}
-	if !strings.Contains(repoVersionCmd.Long, "mintaka repo-version") {
-		t.Error("Long help should make the mintaka forwarding explicit")
+	if !strings.Contains(repoVersionCmd.Long, "golem-semver") {
+		t.Error("Long help should make the plugin forwarding explicit")
 	}
 
 	var found bool
@@ -66,15 +66,15 @@ func TestRepoVersionCmd_RunE(t *testing.T) {
 		{
 			name:       "spawn failure surfaces actionable error",
 			args:       nil,
-			forwardErr: errors.New("mintaka not found on PATH: run `gol preflight`"),
-			wantErrSub: "mintaka not found on PATH",
+			forwardErr: errors.New("the semver plugin is not installed: run `gol plugin install semver`"),
+			wantErrSub: "the semver plugin is not installed",
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var gotArgs []string
-			swapFunc(t, &repoVersionForwardFn, func(args []string, s mintaka.Streams) (int, error) {
+			swapFunc(t, &repoVersionForwardFn, func(args []string, s semverplugin.Streams) (int, error) {
 				gotArgs = args
 				// --json is validated before emission, so a stub that emits
 				// nothing is now itself a contract violation. Emit a valid
@@ -121,28 +121,29 @@ func TestRepoVersionCmd_RunE(t *testing.T) {
 	}
 }
 
-// TestRepoVersion_AttributesMintakaFailures pins this: mintaka renders its
+// TestRepoVersion_AttributesPluginFailures pins this: the plugin renders its
 // errors in the same fang box as Golem, so a failed `gol repo-version` must
-// say which binary failed. The line goes to stderr only, after mintaka's own
-// output, so --json stdout stays mintaka's bytes.
-func TestRepoVersion_AttributesMintakaFailures(t *testing.T) {
-	const attribution = "Any error above was reported by mintaka, not by golem."
+// say which binary failed. The line goes to stderr only, after the plugin's own
+// output, so --json stdout stays the plugin's bytes.
+func TestRepoVersion_AttributesPluginFailures(t *testing.T) {
+	const attribution = "Any error above was reported by golem-semver, not by golem."
+	const prefix = "gol: golem-semver repo-version exited with status 4. "
 	tests := []struct {
 		name     string
 		args     []string
 		code     int
 		wantLine string
 	}{
-		{name: "passthrough failure", code: 4, wantLine: "gol: mintaka repo-version exited with status 4. " + attribution},
-		{name: "json failure", args: []string{"--json"}, code: 4, wantLine: "gol: mintaka repo-version exited with status 4. " + attribution},
+		{name: "passthrough failure", code: 4, wantLine: prefix + attribution},
+		{name: "json failure", args: []string{"--json"}, code: 4, wantLine: prefix + attribution},
 		{name: "success is not annotated", code: 0},
 		{name: "json success is not annotated", args: []string{"--json"}, code: 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			const mintakaErr = "ERROR\n  no version.yaml found\n"
-			swapFunc(t, &repoVersionForwardFn, func(_ []string, s mintaka.Streams) (int, error) {
-				_, _ = s.Stderr.Write([]byte(mintakaErr))
+			const pluginErr = "ERROR\n  no version.yaml found\n"
+			swapFunc(t, &repoVersionForwardFn, func(_ []string, s semverplugin.Streams) (int, error) {
+				_, _ = s.Stderr.Write([]byte(pluginErr))
 				if tt.code == 0 {
 					_, _ = s.Stdout.Write([]byte(`{"version_tag":"1.2.3","base_version":"1.2.3","is_release":true}`))
 				}
@@ -168,8 +169,8 @@ func TestRepoVersion_AttributesMintakaFailures(t *testing.T) {
 				}
 				return
 			}
-			if want := mintakaErr + tt.wantLine + "\n"; stderr != want {
-				t.Errorf("stderr = %q, want mintaka's output followed by the attribution %q", stderr, want)
+			if want := pluginErr + tt.wantLine + "\n"; stderr != want {
+				t.Errorf("stderr = %q, want the plugin's output followed by the attribution %q", stderr, want)
 			}
 			if strings.Contains(outBuf.String(), attribution) {
 				t.Errorf("attribution leaked onto stdout: %q", outBuf.String())

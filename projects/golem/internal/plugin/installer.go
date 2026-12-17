@@ -106,10 +106,12 @@ type InstallResult struct {
 	// AlreadyInstalled reports that the same version was already installed,
 	// so nothing changed.
 	AlreadyInstalled bool
-	// InstalledRelease and ResolvedRelease are the core release tags of the
+	// InstalledRelease and ResolvedRelease are the release tags of the
 	// existing install and of the release this install resolved, set when
-	// AlreadyInstalled and they differ.
+	// AlreadyInstalled and they differ. ReleasedBy names the repository those
+	// releases belong to.
 	InstalledRelease, ResolvedRelease string
+	ReleasedBy                        string
 }
 
 // Install routes to the appropriate install strategy based on opts and source,
@@ -537,10 +539,9 @@ func updateFromRelease(name, pluginDir string, manifest *PluginManifest, result 
 	// the ones installed would make the record a lie. So is a record made for
 	// another platform, which names an asset this machine never installed:
 	// left in place, it would keep the check off until a new release. And so
-	// is a first-party plugin whose core release moved (see
-	// followsAnotherCoreRelease).
+	// is a first-party plugin whose release moved (see followsAnotherRelease).
 	if result.NewVersion == result.OldVersion && !changed && !recordedForAnotherPlatform(manifest.Source) &&
-		!followsAnotherCoreRelease(name, manifest.Source, asset) {
+		!followsAnotherRelease(name, manifest.Source, asset) {
 		result.UpToDate = true
 		return result, nil
 	}
@@ -557,12 +558,12 @@ func updateFromRelease(name, pluginDir string, manifest *PluginManifest, result 
 }
 
 // fetchUpdateAsset resolves the release asset an installed plugin updates to.
-// A first-party plugin follows the core release of the running CLI, as its
-// install did; any other plugin follows its repository's newest
+// A plugin golem knows by name follows the release its install resolved (see
+// fetchKnownAsset); any other plugin follows its repository's newest
 // "plugins/<name>/*" release.
 func fetchUpdateAsset(name string, source *SourceInfo, cliVersion string) (releaseAsset, error) {
 	if isFirstPartyRelease(name, source) {
-		return fetchFirstPartyAsset(name, releaseTagForVersion(cliVersion))
+		return fetchKnownAsset(name, cliVersion)
 	}
 	org, repo := extractOrgRepo(source.URL)
 	if org == "" || repo == "" {
@@ -571,12 +572,11 @@ func fetchUpdateAsset(name string, source *SourceInfo, cliVersion string) (relea
 	return fetchReleaseAsset(org, repo, "", name)
 }
 
-// followsAnotherCoreRelease reports whether a first-party plugin's update
-// resolved a different core release than the one it was installed from. A
-// first-party plugin follows the CLI's release, and its own version can stay
-// the same across releases, so the version alone would keep the previous
-// release's package and record after `gol update`.
-func followsAnotherCoreRelease(name string, installed *SourceInfo, asset releaseAsset) bool {
+// followsAnotherRelease reports whether a first-party plugin's update resolved
+// a different release than the one it was installed from. A plugin's version
+// can stay the same across releases, so the version alone would keep the
+// previous release's package and record after `gol update`.
+func followsAnotherRelease(name string, installed *SourceInfo, asset releaseAsset) bool {
 	if !isFirstPartyRelease(name, installed) {
 		return false
 	}

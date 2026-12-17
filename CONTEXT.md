@@ -53,7 +53,7 @@ Validation checks that run before build or deploy operations — verifying tools
 _Avoid_: Pre-check, validation (overloaded with chart validation)
 
 **Required Tool**:
-An external binary (`task`, `syft`, `grype`, `mintaka`) that Golem core cannot work without, listed in core's `toolreq` table with its **Supported Range** (a minimum version) and operations, and checked by the **Preflight**. Spelled "mandatory" in some flags (`--list-mandatory`). Installed on request by the opt-in `tools` plugin (`gol tools`). Tools that only some commands call (`docker`, `helm`, `kubectl`, `gh`, `hauler`) are not Required Tools: nothing checks them up front, and the failing call names the one it needs. The manifest tags them, with `jq` and `yq`, `optional`.
+An external binary (`task`, `syft`, `grype`) that Golem core cannot work without, listed in core's `toolreq` table with its **Supported Range** (a minimum version) and operations, and checked by the **Preflight**. Spelled "mandatory" in some flags (`--list-mandatory`). Installed on request by the opt-in `tools` plugin (`gol tools`). Tools that only some commands call (`docker`, `helm`, `kubectl`, `gh`, `hauler`) are not Required Tools: nothing checks them up front, and the failing call names the one it needs. The manifest tags them, with `jq` and `yq`, `optional`.
 _Avoid_: Managed tool (Golem no longer manages tools)
 
 **Supported Range**:
@@ -92,20 +92,20 @@ _Avoid_: Rule, heuristic, detection pattern
 
 ### Versioning
 
-**Mintaka**:
-The external `mintaka` CLI (`duplicateguid/mintaka`) that owns all version-control operations — `mintaka repo-version` (resolve the repo version from `version.yaml` + git tags), `mintaka deconflict` (auto-resolve `version.yaml` merge conflicts), and `mintaka bump` (bump version components). It is versioned independently of Golem, which is built against one mintaka major. It is a **Required Tool** (supported range `>=1.2.0`) validated at preflight: a missing or below-minimum mintaka warns locally and fails fast in CI. Golem does not install it; the `tools` plugin or the CI runner image does. See the [Versioning Is Delegated to mintaka ADR](docs/content/docs/adrs/versioning-is-delegated-to-mintaka.md).
-_Avoid_: repo-version tool, versioner, gol repo-version (mintaka now owns this)
+**semver Plugin**:
+The `semver` **Plugin** (golem-semver) that owns version-control operations, starting with `repo-version` (resolve the repo version from `version.yaml` + git). It is versioned independently of Golem, which is built against one plugin major. The **Preflight** checks it: a command that resolves a version fails when it is not installed (`gol plugin install semver`), and a skewed major warns locally and fails in CI. Set-up and `task bootstrap` install it. See the [Versioning Is Delegated to the semver Plugin ADR](docs/content/docs/adrs/versioning-is-delegated-to-the-semver-plugin.md).
+_Avoid_: repo-version tool, versioner
 
 **Version Strategy**:
-The algorithm for computing a semantic version from `version.yaml` — reads `major`/`minor`/`patch` fields and optionally appends a prerelease suffix based on git history. This logic lives in **Mintaka**; the Golem `version` pipeline stage delegates version resolution to `mintaka repo-version`, invoking it as a subprocess.
+The algorithm for computing a semantic version from `version.yaml` — reads `major`/`minor`/`patch` fields and optionally appends a prerelease suffix based on git history. This logic lives in the **semver Plugin**; the Golem `version` pipeline stage delegates version resolution to its `repo-version`, invoking it as a subprocess.
 _Avoid_: Version scheme, version policy
 
 **version.yaml**:
-The file at a workspace root declaring `major`, `minor`, `patch`, and optional `name` fields. Source of truth for the computed version, consumed by **Mintaka** to resolve the version.
+The file at a workspace root declaring `major`, `minor`, `patch`, and optional `name` fields. Source of truth for the computed version, consumed by the **semver Plugin** to resolve the version.
 _Avoid_: Version file, version config
 
 **Prerelease Name**:
-The `name` field in `version.yaml` (or `--prerelease-name` flag) that triggers prerelease versioning. When present, **Mintaka** produces a version with a height+sha suffix. The platform convention uses the first 8 SHA characters (e.g., `1.2.3-dev.5.habcdef01`), but the pinned Mintaka release does not yet guarantee that width; see the [SHA width limitation](docs/content/docs/configuration/versioning.md#sha-width-limitation). When absent, versions are clean releases.
+The `name` field in `version.yaml` (or `--prerelease-name` flag) that triggers prerelease versioning. When present, the **semver Plugin** produces a version with a height+sha suffix. The platform convention uses the first 8 SHA characters (e.g., `1.2.3-dev.5.habcdef01`), but golem-semver does not yet guarantee that width; see the [SHA width limitation](docs/content/docs/configuration/versioning.md#sha-width-limitation). When absent, versions are clean releases.
 _Avoid_: Build identifier, version suffix, dev tag
 
 **Release**:
@@ -180,7 +180,7 @@ _Avoid_: Audit, vulnerability check
 - A **Chart** is deployed to a **Cluster** with optional **Chart Overrides**
 - A **Component Manifest** defines what goes into a **Haul** (single component, air-gapped)
 - **Generators** produce **Taskfiles** and GitHub Actions workflows marked with **golem:keep**
-- A **version.yaml** drives the **Version Strategy**, resolved by **Mintaka** (`mintaka repo-version`) — presence of a **Prerelease Name** distinguishes prereleases from **Releases**
+- A **version.yaml** drives the **Version Strategy**, resolved by the **semver Plugin** (`gol repo-version`) — presence of a **Prerelease Name** distinguishes prereleases from **Releases**
 - **Publish** sends images to a **Registry** chosen by `--registry`, `--cluster` or `registries.push`
 - **Remotes** name the **Chart Repository** used by `gol deploy chart --repo`, the Docker registry that command sets as `global.registry`, and the Docker registries written into generated workflows
 - **Plugins** extend Golem with commands; **Skills** extend the developer's AI assistant
@@ -194,10 +194,10 @@ _Avoid_: Audit, vulnerability check
 > **Domain expert:** "Create a **Chart Override** file at `chart-overrides/<cluster>/default/<chart>-overrides.yaml`. When you `gol deploy` to that **Cluster**, the override is applied automatically. For values that only apply to some runs, put them in a named profile — `chart-overrides/<cluster>/<profile>/` — and select it with `--profile`."
 
 > **Dev:** "What happens when I remove the `name` from version.yaml?"
-> **Domain expert:** "Without a **Prerelease Name**, the **Version Strategy** produces a clean **Release** version. `IS_RELEASE` becomes true, and images are tagged as a release. **Mintaka** does the resolution — Golem delegates to `mintaka repo-version`."
+> **Domain expert:** "Without a **Prerelease Name**, the **Version Strategy** produces a clean **Release** version. `IS_RELEASE` becomes true, and images are tagged as a release. The **semver Plugin** does the resolution — Golem delegates to its `repo-version`."
 
 > **Dev:** "How does Golem figure out the version now?"
-> **Domain expert:** "Golem delegates version resolution to **Mintaka**, the external `mintaka` CLI. The **version** pipeline stage shells out to `mintaka repo-version`, which reads **version.yaml** and git tags. `mintaka` is a **Required Tool** checked at **Preflight** — if it's missing or out of range, Golem warns locally with the install command and fails fast in CI."
+> **Domain expert:** "Golem delegates version resolution to the **semver Plugin**. The **version** pipeline stage runs its `repo-version`, which reads **version.yaml** and git. The **Preflight** checks the plugin — if it's not installed, a command that needs a version fails with `gol plugin install semver`."
 
 ## Flagged ambiguities
 

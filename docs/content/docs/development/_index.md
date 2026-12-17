@@ -17,6 +17,7 @@ This guide covers how to set up a development environment for contributing to th
 - **[Task](https://taskfile.dev/)** — task runner for build automation
 - **Docker** — for container image builds and validation
 - **Git** — for version control
+- **[GitHub CLI](https://cli.github.com/)** (`gh`) — `task bootstrap` installs the `semver` plugin with it, unless [`GOLEM_SEMVER_SOURCE`](#the-semver-plugin) names a local copy
 
 ### Installing Task
 
@@ -68,12 +69,14 @@ It does **not** install anything. To put your build on your `PATH`, run
 
 `build-cli` invokes `$GOLEM_BOOTSTRAP`, which defaults to
 `${XDG_DATA_HOME:-~/.local/share}/golem/bootstrap/gol`. `task bootstrap`
-installs it atomically and needs only anonymous public network access:
+installs it atomically, then installs the `semver` plugin (see
+[The semver plugin](#the-semver-plugin)):
 
 1. It downloads the release pinned by `BOOTSTRAP_VERSION` in `taskfile.yml` from
-   `BOOTSTRAP_REPO` over HTTPS (no `gh` login). This path is inactive for now:
+   `BOOTSTRAP_REPO`, with `gh` when it is logged in to github.com and over
+   anonymous HTTPS otherwise. This path is inactive for now:
    no release exists in `duplicateguid/golem` yet. No checksum is verified.
-2. When the download returns HTTP 404 (any other failure stops the task), it
+2. When there is no such release (any other failure stops the task), it
    builds this checkout with the Go
    version pinned in `mise.toml` (through `mise exec`, or `GOTOOLCHAIN` when
    mise is absent), stamped with the bare `version.yaml` release number so the
@@ -85,6 +88,30 @@ The new binary must answer `version` before it replaces the installed one.
 
 No sudo, and `/usr/bin/gol` is never written. Set `GOLEM_BOOTSTRAP` to use a
 compiler at another path.
+
+#### The semver plugin
+
+`build-cli` resolves the version it stamps through the `semver` plugin, so it
+fails without one. After installing the compiler (or finding it already
+installed), `task bootstrap` runs `repo-version` with it, and when that fails,
+runs `gol plugin install semver` and tries again. If it still fails, the task
+warns and names the reason; the compiler stays installed. The plugin goes in the
+plugin directory of your Golem configuration, as any `gol plugin install` does.
+
+Installing by name downloads the newest major 1 release of
+`duplicateguid/golem-semver`, which needs network access and `gh`, installed and
+authenticated (`gh auth login`). That repository has no release yet, so set
+`GOLEM_SEMVER_SOURCE` to the `projects/golem-semver` directory of a
+golem-semver checkout:
+
+```bash
+GOLEM_SEMVER_SOURCE=<golem-semver checkout>/projects/golem-semver task bootstrap
+```
+
+A local install copies that directory and runs the plugin's build hook, so it
+needs `task` and Go. A disabled or broken installed copy is not replaced: enable
+it with `gol plugin enable semver`, or reinstall it with
+`gol plugin install <source> --force`, using the bootstrap `gol`.
 
 There is **no `PATH` fallback**. If the bootstrap is missing the build fails and
 names the recovery command. This is deliberate: `PATH`'s `gol` is a single
@@ -163,10 +190,10 @@ golem/
 │       ├── builder/          # Docker build/push, Helm build, SBOM
 │       ├── config/           # config.yaml management (XDG dir on Linux, ~/.golem elsewhere, explicit overrides)
 │       ├── generators/       # gol generate wizard (presets, TUI, code gen) + read-only RenderPlan API
-│       ├── mintaka/          # thin client that shells out to `mintaka repo-version`
+│       ├── semverplugin/     # client of the semver plugin's `repo-version`
 │       ├── taskrunner/       # Task command execution
 │       ├── validate/         # Helm validation, Grype security scanning
-│       └── version/          # Git-height/tag helpers consumed by the mintaka client
+│       └── version/          # Git-height/tag helpers consumed by the semver plugin client
 ├── containers/               # Container image definitions
 │   ├── golem-helm-build/           # Helm chart validation and packaging
 │   ├── golem-runner/        # CI runner with Golem pre-installed
@@ -239,7 +266,7 @@ metadata and the current tree, not the tree's state at build time.
 
 | Task | Description |
 |------|-------------|
-| `task bootstrap` | Install the pinned release used to compile the CLI (one-time) |
+| `task bootstrap` | Install the compiler for the CLI and the `semver` plugin (one-time) |
 | `task build-cli` | Build the CLI into `artifacts/projects/golem/` |
 | `task verify-artifact` | Prove the built binary came from `HEAD` on a clean tree |
 | `task replace-cli` | Install built binary as `gol` (replaces PATH version, machine-wide) |

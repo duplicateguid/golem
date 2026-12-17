@@ -72,7 +72,7 @@ func TestRunPreflightReport_JSONDocument(t *testing.T) {
 				return preflight.Report{Tools: []preflight.ToolStatus{
 					rangeCmdTool(t, "grype", "", preflight.VerdictMissing),
 					rangeCmdTool(t, "syft", "", preflight.VerdictUnrecognized),
-					rangeCmdTool(t, "mintaka", "1.2.0", preflight.VerdictInRange),
+					rangeCmdTool(t, "task", "3.52.0", preflight.VerdictInRange),
 				}}
 			})
 
@@ -90,7 +90,7 @@ func TestRunPreflightReport_JSONDocument(t *testing.T) {
 			assertJSONMissingGrype(t, rangeCmdJSONTool(t, doc, "grype"), toolreq.HintOptions{
 				Platform: tc.platform, CI: tc.ci,
 			})
-			assertJSONInRangeMintaka(t, rangeCmdJSONTool(t, doc, "mintaka"))
+			assertJSONInRangeTask(t, rangeCmdJSONTool(t, doc, "task"))
 			if syft := rangeCmdJSONTool(t, doc, "syft"); syft.Verdict != "unrecognized" || syft.Error != "probe failed" {
 				t.Errorf("syft = %+v, want verdict unrecognized with the probe error", syft)
 			}
@@ -116,8 +116,8 @@ func assertJSONEnvelope(t *testing.T, doc preflight.JSONReport, p toolreq.Platfo
 	if doc.CI != ci {
 		t.Errorf("ci = %t, want %t", doc.CI, ci)
 	}
-	if len(doc.Tools) != 3 || doc.Tools[0].Binary != "grype" || doc.Tools[2].Binary != "mintaka" {
-		t.Errorf("tools = %+v, want grype, syft, mintaka in report order", doc.Tools)
+	if len(doc.Tools) != 3 || doc.Tools[0].Binary != "grype" || doc.Tools[2].Binary != "task" {
+		t.Errorf("tools = %+v, want grype, syft, task in report order", doc.Tools)
 	}
 }
 
@@ -151,16 +151,16 @@ func assertJSONMissingGrype(t *testing.T, grype preflight.JSONTool, opts toolreq
 	}
 }
 
-// assertJSONInRangeMintaka checks an in-range, private tool's row.
-func assertJSONInRangeMintaka(t *testing.T, m preflight.JSONTool) {
+// assertJSONInRangeTask checks an in-range tool's row.
+func assertJSONInRangeTask(t *testing.T, m preflight.JSONTool) {
 	t.Helper()
 	want := preflight.JSONTool{
-		Binary: "mintaka", Path: "/usr/local/bin/mintaka", Found: "1.2.0",
-		Range: ">=1.2.0", Min: "1.2.0", Below: "", Private: true,
-		Operations: []string{"version"}, Verdict: "in-range", OtherPaths: []string{},
+		Binary: "task", Path: "/usr/local/bin/task", Found: "3.52.0",
+		Range: ">=3.40.0", Min: "3.40.0", Below: "", Private: false,
+		Operations: []string{"build", "test", "deploy", "publish"}, Verdict: "in-range", OtherPaths: []string{},
 	}
 	if !reflect.DeepEqual(m, want) {
-		t.Errorf("mintaka = %+v, want %+v", m, want)
+		t.Errorf("task = %+v, want %+v", m, want)
 	}
 }
 

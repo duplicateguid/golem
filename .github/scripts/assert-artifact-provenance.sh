@@ -13,7 +13,7 @@
 # with uncommitted edits — produced a report indistinguishable from a true one.
 #
 # `gol version --json` reports the commit injected by the Go builder.
-# Unlike mintaka's prerelease-only .h<sha> suffix, this works for stable
+# Unlike a version tag's prerelease-only .h<sha> suffix, this works for stable
 # releases too. JSON is authoritative; a suffix never overrides missing,
 # unknown or mismatched commit metadata. jq is required to parse it.
 #

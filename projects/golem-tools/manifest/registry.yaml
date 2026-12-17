@@ -17,7 +17,7 @@
 # and then declares the packages against it, e.g.:
 #
 #   packages:
-#     - name: mintaka@v1.2.0
+#     - name: hauler-dev/hauler@v1.2.0
 #       registry: golem
 #
 # Supply-chain verification (checksum + keyless cosign) is expressed here, in the
@@ -27,75 +27,6 @@
 # To add a new internal package, append a `packages:` entry below and document
 # it in README.md in this directory.
 packages:
-  # The repository below is manifest.MintakaRepo; manifest_test.go fails when
-  # the two differ.
-  #
-  # ── mintaka ───────────────────────────────────────────────────────────────
-  # Release/version tool. Published by duplicateguid/mintaka via
-  # GoReleaser + keyless cosign, released only by release.yaml on vX.Y.Z tags
-  # (verified at v1.2.0); floating `v1` alias; no bare binary asset.
-  #
-  # GATING NOTE: the F0/F1 decision record originally gated mintaka until F6
-  # published it to a consumable location. That precondition is now
-  # SATISFIED — mintaka is published — so mintaka is fully resolvable here.
-  # The toolchain manifest declares it in the `required` tier at `mintaka@v1.2.0`.
-  #
-  # PRIVATE-REPO NOTE: duplicateguid/mintaka is an INTERNAL (non-public)
-  # repository, so `private: true` is required — aqua then downloads the
-  # release asset through the authenticated GitHub API (Accept:
-  # application/octet-stream) using AQUA_GITHUB_TOKEN, instead of the public
-  # browser-download URL. The checksum/cosign block below is correct metadata
-  # (checksums.txt, its keyless signature and the release.yaml identity all
-  # verify at v1.2.0), but aqua fetches the checksum + signature + certificate
-  # SIDECARS over the *unauthenticated* browser-download URL, which returns an
-  # HTML login page for a non-public repo, so checksum/cosign stay INERT.
-  # Re-verified at v1.2.0: with checksum enabled, `aqua update-checksum` fails
-  # with "error during PEM decoding". Consequently aqua-native checksum/cosign
-  # verification only works once the mintaka release assets are publicly
-  # downloadable. Until then keep aqua checksum enforcement OFF (the default:
-  # no `checksum.enabled` in aqua.yaml) — the binary still installs and
-  # verifies its own version. The block is retained so verification switches
-  # on automatically the moment the assets go public.
-  - type: github_release
-    name: mintaka
-    aliases:
-      - name: duplicateguid/mintaka
-    repo_owner: duplicateguid
-    repo_name: mintaka
-    private: true
-    description: Release, version-bump and de-conflict CLI (mintaka)
-    asset: mintaka_{{trimV .Version}}_{{.OS}}_{{.Arch}}.{{.Format}}
-    format: tar.gz
-    files:
-      - name: mintaka
-    supported_envs:
-      - darwin
-      - linux
-      - windows
-    overrides:
-      - goos: windows
-        format: zip
-    # GoReleaser publishes a single checksums.txt covering every asset, signed
-    # keyless with cosign (checksums.txt.sig + checksums.txt.pem). aqua verifies
-    # the cosign signature over checksums.txt, then checks each asset against it.
-    # (Inert while the repo is not public — see PRIVATE-REPO NOTE above.)
-    checksum:
-      type: github_release
-      asset: checksums.txt
-      algorithm: sha256
-      cosign:
-        signature:
-          type: github_release
-          asset: checksums.txt.sig
-        certificate:
-          type: github_release
-          asset: checksums.txt.pem
-        opts:
-          - --certificate-identity-regexp
-          - ^https://github\.com/duplicateguid/mintaka/\.github/workflows/release\.yaml@refs/tags/v\d.*$
-          - --certificate-oidc-issuer
-          - https://token.actions.githubusercontent.com
-
   # ── hauler ────────────────────────────────────────────────────────────────
   # Air-gap content CLI used by `gol build haul`.
   #
@@ -111,7 +42,7 @@ packages:
   # can be deleted and the `registry: golem` line dropped from aqua.yaml with no
   # rename anywhere else.
   #
-  # PUBLIC-REPO NOTE: unlike mintaka, hauler-dev/hauler is a PUBLIC repository.
+  # PUBLIC-REPO NOTE: hauler-dev/hauler is a PUBLIC repository.
   # No `private: true`, so no AQUA_GITHUB_TOKEN is needed — and because aqua can
   # fetch the checksum sidecar over the ordinary public download URL, the
   # checksum verification below is genuinely ACTIVE rather than inert. Upstream

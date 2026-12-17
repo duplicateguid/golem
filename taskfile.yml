@@ -3,13 +3,11 @@ version: "3"
 env:
   SEMVER:
     sh: |
-      # Priority: VERSION_TAG env var (CI) → mintaka repo-version (local)
+      # Priority: VERSION_TAG env var (CI) → the bootstrap's repo-version (local)
       if [ -n "$VERSION_TAG" ]; then
         echo "$VERSION_TAG"
-      elif command -v mintaka >/dev/null 2>&1; then
-        mintaka repo-version 2>/dev/null || echo "dev"
       else
-        echo "dev"
+        "{{.GOLEM_BOOTSTRAP}}" repo-version 2>/dev/null || echo "dev"
       fi
 vars:
   PROJECT_NAME: "golem"
@@ -72,9 +70,10 @@ vars:
     sh: if sha=$(git rev-parse HEAD 2>/dev/null); then echo "$sha" | cut -c1-8; else echo "unknown"; fi
   BUILD_DATE:
     sh: date -u +"%Y-%m-%dT%H:%M:%SZ"
-  # Required by golem for versioning.
+  # Required by golem for versioning. The bootstrap computes it, never PATH's
+  # `gol`; "dev" until `task bootstrap` has installed it and the semver plugin.
   SEMVER:
-    sh: mintaka repo-version 2>/dev/null || echo "dev"
+    sh: '"{{.GOLEM_BOOTSTRAP}}" repo-version 2>/dev/null || echo "dev"'
   # Required by golem for build control (drop-in CLI args).
   SKIP_VALIDATION_ARG: '{{if eq .SKIP_VALIDATION "true"}}--skip-validation{{else}}{{.SKIP_VALIDATION_ARG | default ""}}{{end}}'
   # Required by golem.
@@ -117,8 +116,27 @@ tasks:
           set -e
           DEST="{{.GOLEM_BOOTSTRAP}}"
 
+          # Golem computes versions through the semver plugin, and `task
+          # build-cli` resolves one through it, so bootstrap installs it too.
+          # GOLEM_SEMVER_SOURCE names a local plugin directory (a golem-semver
+          # checkout's projects/golem-semver) while that repository has no
+          # release. The probe runs the plugin, which `plugin info` does not:
+          # a corrupt or disabled install passes that. A failure only warns,
+          # because the compiler itself is installed.
+          probe_semver() {
+            "$DEST" repo-version --json 2>&1 >/dev/null
+          }
+          ensure_semver() {
+            probe_semver >/dev/null && return 0
+            "$DEST" plugin install "${GOLEM_SEMVER_SOURCE:-semver}" || true
+            PROBE_ERR="$(probe_semver)" && return 0
+            echo "bootstrap: warning: the semver plugin does not work, so \`task build-cli\` will fail: $PROBE_ERR" >&2
+            echo "bootstrap: set GOLEM_SEMVER_SOURCE to a golem-semver checkout's projects/golem-semver and run \`task bootstrap\` again, or run \`$DEST plugin install semver --from-source duplicateguid/golem-semver\`. Add --force to \`plugin install\` to replace a broken copy; re-enable a disabled one with \`$DEST plugin enable semver\`" >&2
+          }
+
           if [ -x "$DEST" ]; then
             echo "Bootstrap already pinned at $DEST ($("$DEST" version))"
+            ensure_semver
             exit 0
           fi
 
@@ -213,6 +231,7 @@ tasks:
           mv -f "$TMP" "$DEST"
           trap - EXIT
           echo "Bootstrap installed: $DEST ($("$DEST" version))"
+          ensure_semver
         silent: true
 
   # ─── Bootstrap compiler checks ──────────────────────────────
@@ -332,7 +351,7 @@ tasks:
     # Reads `version --json` with jq and checks the ldflags-injected `commit`.
     # Every compiler that can bootstrap this repo targets cmd.GitCommit. This
     # works for stable releases as well as prereleases;
-    # mintaka's .h<sha> suffix is neither required nor used as a fallback.
+    # a version tag's .h<sha> suffix is neither required nor used as a fallback.
     # The builder emits eight hex characters; the guard requires at least
     # eight and matches the whole reported prefix against full HEAD.
     #

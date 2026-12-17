@@ -20,9 +20,13 @@ import (
 // rangeTestJSONReport is a report with one row per verdict.
 func rangeTestJSONReport(t *testing.T) Report {
 	t.Helper()
+	// No required tool is private today, so one row is marked to pin that the
+	// flag reaches the document.
+	private := rangeTestReq(t, "syft")
+	private.Private = true
 	return Report{Tools: []ToolStatus{
-		{Requirement: rangeTestReq(t, "mintaka"), Name: "mintaka", Verdict: VerdictInRange,
-			ResolvedPath: "/home/u/.local/bin/mintaka", ResolvedVersion: "1.2.0"},
+		{Requirement: private, Name: "syft", Verdict: VerdictInRange,
+			ResolvedPath: "/home/u/.local/bin/syft", ResolvedVersion: "1.46.0"},
 		{Requirement: rangeTestReq(t, "helm"), Name: "helm", Verdict: VerdictMissing},
 		{Requirement: rangeTestReq(t, "task"), Name: "task", Verdict: VerdictOutOfRange,
 			ResolvedPath: "/usr/bin/task", ResolvedVersion: "3.12.0", OtherPaths: []string{"/opt/bin/task"}},
@@ -49,8 +53,8 @@ func TestNewJSONReport_Fields(t *testing.T) {
 	}
 
 	want := []JSONTool{
-		{Binary: "mintaka", Path: "/home/u/.local/bin/mintaka", Found: "1.2.0", Range: ">=1.2.0", Min: "1.2.0",
-			Private: true, Operations: []string{"version"}, Verdict: "in-range", OtherPaths: []string{}},
+		{Binary: "syft", Path: "/home/u/.local/bin/syft", Found: "1.46.0", Range: ">=1.46.0", Min: "1.46.0",
+			Private: true, Operations: []string{"sbom"}, Verdict: "in-range", OtherPaths: []string{}},
 		{Binary: "helm", Range: ">=3.16.3", Min: "3.16.3", Operations: []string{"deploy"},
 			Verdict: "missing", Hint: toolreq.Hint(rangeTestReqs(t, "helm"), opts), OtherPaths: []string{}},
 		{Binary: "task", Path: "/usr/bin/task", Found: "3.12.0", Range: ">=3.40.0", Min: "3.40.0",

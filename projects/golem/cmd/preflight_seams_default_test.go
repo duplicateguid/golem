@@ -5,8 +5,8 @@ import (
 	"io"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/mintaka"
 	"github.com/duplicateguid/golem/projects/golem/internal/preflight"
+	"github.com/duplicateguid/golem/projects/golem/internal/semverplugin"
 )
 
 // TestCommandPath_Nil covers the nil-guard: a nil command resolves to the empty
@@ -17,34 +17,32 @@ func TestCommandPath_Nil(t *testing.T) {
 	}
 }
 
-// TestNewMintakaClient_Default exercises the default client-constructor seam,
-// which builds a real mintaka client (no subprocess is spawned by construction).
-func TestNewMintakaClient_Default(t *testing.T) {
-	if newMintakaClient() == nil {
-		t.Fatal("newMintakaClient() returned nil; expected a real resolver")
+// TestNewSemverClient_Default exercises the default client-constructor seam,
+// which builds a real client (no subprocess is spawned by construction).
+func TestNewSemverClient_Default(t *testing.T) {
+	if newSemverClient() == nil {
+		t.Fatal("newSemverClient() returned nil; expected a real resolver")
 	}
 }
 
 // TestRepoVersionForwardFn_DefaultOffline exercises the default forward seam
-// with an empty PATH so mintaka is absent: forwarding fails deterministically
-// and offline rather than reaching a real binary.
+// against an empty config directory, so no plugin is installed: forwarding fails
+// without starting a process.
 func TestRepoVersionForwardFn_DefaultOffline(t *testing.T) {
-	t.Setenv("PATH", t.TempDir())
-	streams := mintaka.Streams{Stdin: nil, Stdout: io.Discard, Stderr: io.Discard}
+	t.Setenv("GOLEM_CONFIG_DIR", t.TempDir())
+	streams := semverplugin.Streams{Stdin: nil, Stdout: io.Discard, Stderr: io.Discard}
 	_, err := repoVersionForwardFn([]string{"--json"}, streams)
-	if err == nil {
-		t.Fatal("expected forwarding to fail with mintaka absent from PATH")
+	if !errors.Is(err, semverplugin.ErrNotInstalled) {
+		t.Fatalf("repoVersionForwardFn = %v, want ErrNotInstalled", err)
 	}
 }
 
-// TestMintakaSkewFn_DefaultOffline exercises the default mintaka-skew seam. With
-// mintaka absent from PATH the version cannot be resolved, which warns and
-// continues (a skew is never guessed) — a tolerated outcome, not a pass, so the
-// run writes no success stamp.
-func TestMintakaSkewFn_DefaultOffline(t *testing.T) {
-	t.Setenv("PATH", t.TempDir())
-	if err := mintakaSkewFn(false, io.Discard); !errors.Is(err, preflight.ErrTolerated) {
-		t.Errorf("mintakaSkewFn with mintaka absent = %v, want a tolerated local warn", err)
+// TestSemverCheckFn_DefaultOffline exercises the default semver-check seam
+// against an empty plugin directory. A command that only might need the plugin
+// warns and continues — a tolerated outcome, so the run writes no success stamp.
+func TestSemverCheckFn_DefaultOffline(t *testing.T) {
+	if err := semverCheckFn(false, false, t.TempDir(), io.Discard); !errors.Is(err, preflight.ErrTolerated) {
+		t.Errorf("semverCheckFn with no plugin = %v, want a tolerated warn", err)
 	}
 }
 

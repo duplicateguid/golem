@@ -36,8 +36,8 @@ const statusCoreJSON = `{
   "tools": [
     {"binary": "gh", "path": "/usr/bin/gh", "found": "2.70.0", "range": ">=2.65.0 <3", "min": "2.65.0", "below": "3.0.0",
      "private": false, "operations": ["publish"], "verdict": "in-range", "error": "", "hint": "", "otherPaths": []},
-    {"binary": "mintaka", "path": "/home/u/.local/bin/mintaka", "found": "0.9.0", "range": ">=1.2.0 <2", "min": "1.2.0", "below": "2.0.0",
-     "private": true, "operations": ["version"], "verdict": "out-of-range", "error": "", "hint": "→ gol plugin install tools && gol tools install mintaka", "otherPaths": []}
+    {"binary": "privtool", "path": "/home/u/.local/bin/privtool", "found": "0.9.0", "range": ">=1.2.0 <2", "min": "1.2.0", "below": "2.0.0",
+     "private": true, "operations": ["version"], "verdict": "out-of-range", "error": "", "hint": "→ gol plugin install tools && gol tools install privtool", "otherPaths": []}
   ]
 }`
 
@@ -96,8 +96,8 @@ func TestLoadCoreReportRunsPreflightJSON(t *testing.T) {
 	if len(fake.calls) != 1 || fake.calls[0].Name != "/opt/golem" || !slices.Equal(fake.calls[0].Args, []string{"preflight", "--json"}) {
 		t.Fatalf("calls = %+v, want one `/opt/gol preflight --json`", fake.calls)
 	}
-	if tool, ok := r.Tool("mintaka"); !ok || tool.Verdict != "out-of-range" {
-		t.Fatalf("mintaka = %+v, %v", tool, ok)
+	if tool, ok := r.Tool("privtool"); !ok || tool.Verdict != "out-of-range" {
+		t.Fatalf("privtool = %+v, %v", tool, ok)
 	}
 	if _, ok := r.Tool("nope"); ok {
 		t.Fatal("Tool(nope) found something")
@@ -192,7 +192,7 @@ func TestToolStatusNeedsInstallAndLabel(t *testing.T) {
 func TestCollect(t *testing.T) {
 	m, err := manifest.Parse([]byte("packages:\n"+
 		"  - name: cli/cli@v2.65.0\n    tags: [required]\n"+
-		"  - name: mintaka@v1.2.0\n    tags: [required]\n"+
+		"  - name: privtool@v1.2.0\n    tags: [required]\n"+
 		"  - name: mikefarah/yq@v4.40.0\n    tags: [required]\n"+
 		"  - name: stub\n    tags: [required]\n"), "v2.60.1")
 	if err != nil {
@@ -214,8 +214,8 @@ func TestCollect(t *testing.T) {
 	for _, s := range got {
 		byBin[s.Package.Binary] = s
 	}
-	if s := byBin["mintaka"]; s.Verdict != VerdictOutOfRange || s.Found != "0.9.0" || s.Target != "1.2.0" || s.Range != ">=1.2.0 <2" {
-		t.Errorf("mintaka = %+v", s)
+	if s := byBin["privtool"]; s.Verdict != VerdictOutOfRange || s.Found != "0.9.0" || s.Target != "1.2.0" || s.Range != ">=1.2.0 <2" {
+		t.Errorf("privtool = %+v", s)
 	}
 	if s := byBin["yq"]; s.Verdict != VerdictUnknown || s.Installed() != "" || s.Path != "/root/bin/yq" || s.Label() != "on PATH (unmanaged)" {
 		t.Errorf("yq = %+v", s)

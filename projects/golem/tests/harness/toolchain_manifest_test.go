@@ -18,10 +18,10 @@ func TestParseToolchainManifest(t *testing.T) {
 			name: "versioned, registry and tags",
 			manifest: "packages:\n" +
 				"  - name: helm/helm@v3.16.3\n    tags: [required, charts]\n" +
-				"  - name: mintaka@v1.2.0\n    registry: golem\n    tags: [required, version, private]\n",
+				"  - name: privtool@v1.2.0\n    registry: golem\n    tags: [required, version, private]\n",
 			want: []ManifestPackage{
 				{Name: "helm/helm", Version: "v3.16.3", Tags: []string{"required", "charts"}},
-				{Name: "mintaka", Version: "v1.2.0", Registry: "golem", Tags: []string{"required", "version", "private"}},
+				{Name: "privtool", Version: "v1.2.0", Registry: "golem", Tags: []string{"required", "version", "private"}},
 			},
 		},
 		{

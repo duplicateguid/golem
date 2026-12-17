@@ -58,15 +58,15 @@ Golem scans your repository and generates CI/CD workflows and taskfiles based on
 
 ## Step 2: Check Your Version
 
-Verify version computation works. Version resolution lives in the external
-[`mintaka`](https://github.com/duplicateguid/mintaka) CLI (a required
-Golem tool, supported range `>=1.2.0`):
+Verify version computation works. Version resolution lives in the `semver`
+plugin (golem-semver):
 
 ```bash
-mintaka repo-version
+gol plugin install semver
+gol repo-version
 ```
 
-Mintaka reads `version.yaml` in your project root to compute a semantic version:
+It reads `version.yaml` in your project root to compute a semantic version:
 
 ```yaml
 # version.yaml

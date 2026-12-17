@@ -15,7 +15,7 @@ that pins the **exact versions** of the tools Golem works with. It is what gets
 [CI runner image](../ci-runner-image/) bakes from it.
 
 Golem **core does not read it**. Core holds only a table of
-**minimum supported versions** (for example mintaka `>=1.2.0`; there is no
+**minimum supported versions** (for example syft `>=1.46.0`; there is no
 upper bound) for the few tools it cannot work without, and checks whatever is on
 `PATH` against them — see
 [mandatory tool preflight](../mandatory-tool-preflight/#supported-versions).
@@ -67,10 +67,10 @@ Every package carries exactly one tier tag, using aqua's native `tags` field:
 
 | Tier | Tools | Meaning |
 | --- | --- | --- |
-| `required` | task, syft, grype, mintaka | Core's preflight checks them against its own minimums. |
+| `required` | task, syft, grype | Core's preflight checks them against its own minimums. |
 | `optional` | docker, helm, kubectl, jq, yq, gh, hauler | Core does not check them. A command that needs docker, helm, kubectl, gh or hauler [says so](../mandatory-tool-preflight/#missing-binary-at-execution-time) when it cannot run it. |
 
-The runner image bakes both tiers (mintaka in its own, token-gated step), and
+The runner image bakes both tiers, and
 `gol tools install` installs every installable package of both into the
 user's aqua global config. `docker` stays in the manifest, so that the runner
 image bakes its CLI, but is **check-only** for the plugin: it is never installed
@@ -103,7 +103,6 @@ kept identical to that table by the guard described under
 | `go-task/task` | standard | required | build, test, deploy, publish |
 | `anchore/syft` | standard | required | sbom |
 | `anchore/grype` | standard | required | scan |
-| `mintaka@v1.2.0` | Golem | required (also tagged `private`) | version |
 | `docker/cli` | standard | optional | — |
 | `helm/helm` | standard | optional (also tagged `charts`) | — |
 | `kubernetes/kubernetes/kubectl` | standard | optional | — |
@@ -112,26 +111,8 @@ kept identical to that table by the guard described under
 | `cli/cli` (gh) | standard | optional | — |
 | `hauler-dev/hauler` | Golem | optional | — |
 
-> **mintaka checksum/cosign is intentionally OFF.** `duplicateguid/mintaka`
-> is an **internal** (non-public) repo, so aqua downloads the asset through the
-> authenticated GitHub API (`AQUA_GITHUB_TOKEN`) but fetches the checksum/cosign
-> **sidecars** over the *unauthenticated* public URL, which returns an HTML login
-> page (re-verified at v1.2.0: `aqua update-checksum` fails with "error during
-> PEM decoding"). aqua-native verification is therefore inert for now; the
-> manifest carries **no `checksum:` block** for mintaka (aqua's default-off).
-> The cosign metadata lives in `registry.yaml`, correct and ready, and switches
-> on automatically once the release assets are public/auth-fetchable (tracked
-> as a separate follow-up). See the inline comment
-> in `aqua.yaml` — do not silently enable it before the assets go public.
->
-> mintaka also carries an extra non-tier **`private`** tag (ignored by tier
-> resolution). It exists so the [CI runner image](../ci-runner-image/) build can bake
-> the public tools of both tiers without a token
-> (`aqua install --all --exclude-tags private`) and attempt the
-> private mintaka separately. The optional `aqua_github_token` secret is also
-> used by the public install when present, to authenticate
-> `gh attestation verify` and avoid GitHub API rate-limit 403s; builds
-> without it still work.
+Every package in the manifest is public. The `semver` plugin, which computes
+versions, is not in it: it is installed with `gol plugin install semver`.
 
 ## Pins and minimums
 
@@ -160,9 +141,7 @@ minimum moves too — which is a change to what Golem supports, and belongs in a
 Golem release.
 
 {{% alert context="info" %}}
-A minimum is the oldest version that works, not a pin: mintaka's minimum is **1.2.0**, the first
-release without background auto-update, which in 1.1.x overwrote aqua's pinned
-copy. gh is not one of core's tools, but `gol update` still needs
+A minimum is the oldest version that works, not a pin. gh is not one of core's tools, but `gol update` still needs
 **2.66.0** or newer: every earlier
 release panics in `gh attestation verify` on the bundles GitHub's API now
 returns. The updater enforces that floor itself, and a unit test keeps it from
@@ -263,8 +242,8 @@ Renovate does not bump the `go` (or `toolchain`) directive in any `go.mod`: it
 must follow the Go build image in `.github/go-build-image/Dockerfile`, and a
 directive newer than that image breaks CI.
 
-**The `golem` registry's packages are bumped by hand.** mintaka is private, and they have no `owner/` prefix, so the managers never
-extract them. hauler is public, but its definition is the hand-written
+**The `golem` registry's packages are bumped by hand.** They have no `owner/` prefix, so the managers never
+extract them. hauler's definition is the hand-written
 `registry.yaml` entry, whose asset templates must be re-verified against each
 release, so a package rule disables it.
 

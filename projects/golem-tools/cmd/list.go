@@ -78,7 +78,7 @@ func (a *app) runListHint(ctx context.Context) error {
 	}
 	a.writeListText(s)
 	a.println(a.stdout, "")
-	a.println(a.stdout, "Install with: gol tools install   (or name tools: gol tools install mintaka gh)")
+	a.println(a.stdout, "Install with: gol tools install   (or name tools: gol tools install syft gh)")
 	a.println(a.stdout, "Run `gol tools` in a terminal for the interactive wizard.")
 	return nil
 }

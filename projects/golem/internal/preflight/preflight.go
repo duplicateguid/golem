@@ -35,8 +35,8 @@ type CheckFunc func() error
 
 // ErrTolerated marks a check outcome the command may continue past even though
 // something the check covers was NOT verified as satisfied: a local
-// warn-and-continue (a tool at the wrong version, a missing tool, a mintaka
-// major skew), or a probe that never completed.
+// warn-and-continue (a tool at the wrong version, a missing tool, a semver
+// plugin major skew), or a probe that never completed.
 //
 // [Run] returns nil for it, so the command proceeds exactly as before, but it
 // writes no success stamp. A stamp is a claim that its scope was verified, and

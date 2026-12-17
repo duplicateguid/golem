@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/mintaka"
+	"github.com/duplicateguid/golem/projects/golem/internal/semverplugin"
 )
 
 // `gol repo-version --json` is a machine-read contract. Its stdout is piped
@@ -26,12 +26,12 @@ import (
 // including the ones outside this repository, which no amount of in-repo
 // grepping can enumerate.
 
-// repoVersionOut runs the command with a stubbed mintaka that writes payload to
+// repoVersionOut runs the command with a stubbed plugin that writes payload to
 // stdout and exits with code, returning what reached stdout and stderr.
 func repoVersionOut(t *testing.T, args []string, payload string, code int) (stdout, stderr string, err error) {
 	t.Helper()
 
-	swapFunc(t, &repoVersionForwardFn, func(_ []string, s mintaka.Streams) (int, error) {
+	swapFunc(t, &repoVersionForwardFn, func(_ []string, s semverplugin.Streams) (int, error) {
 		if s.Stdout != nil {
 			_, _ = s.Stdout.Write([]byte(payload))
 		}
@@ -71,15 +71,15 @@ func TestRepoVersionJSONIsValidatedBeforeEmission(t *testing.T) {
 			payload: valid,
 		},
 		{
-			name:    "seven-character mintaka prerelease is not rewritten",
+			name:    "seven-character plugin prerelease is not rewritten",
 			payload: `{"version_tag":"5.0.0-rc1.42.habcdef0","base_version":"5.0.0","is_release":false}`,
 		},
 		{
-			name:    "eight-character mintaka prerelease is forwarded unchanged",
+			name:    "eight-character plugin prerelease is forwarded unchanged",
 			payload: `{"version_tag":"5.0.0-rc1.42.habcdef01","base_version":"5.0.0","is_release":false}`,
 		},
 		{
-			name:    "longer mintaka prerelease is not truncated",
+			name:    "longer plugin prerelease is not truncated",
 			payload: `{"version_tag":"5.0.0-rc1.42.habcdef012345","base_version":"5.0.0","is_release":false}`,
 		},
 		{
@@ -103,18 +103,18 @@ func TestRepoVersionJSONIsValidatedBeforeEmission(t *testing.T) {
 		{
 			name:       "wrong type for is_release is rejected",
 			payload:    `{"version_tag":"1.2.3","base_version":"1.2.3","is_release":"yes"}`,
-			wantErrSub: "parsing mintaka repo-version output",
+			wantErrSub: "parsing golem-semver repo-version output",
 		},
 		{
 			// The real contamination mode: narration or HTML prepended to stdout.
 			name:       "non-JSON stdout is rejected",
 			payload:    "Task 'build' already exists, skipping\n" + valid,
-			wantErrSub: "parsing mintaka repo-version output",
+			wantErrSub: "parsing golem-semver repo-version output",
 		},
 		{
 			name:       "empty stdout is rejected",
 			payload:    "",
-			wantErrSub: "parsing mintaka repo-version output",
+			wantErrSub: "parsing golem-semver repo-version output",
 		},
 	}
 
@@ -145,7 +145,7 @@ func TestRepoVersionJSONIsValidatedBeforeEmission(t *testing.T) {
 				t.Errorf("stdout = %q, want nothing emitted for an invalid payload", stdout)
 			}
 			// ...but it must still be visible for diagnosis, or the failure is
-			// unactionable: the operator cannot see what mintaka actually said.
+			// unactionable: the operator cannot see what the plugin actually said.
 			if tt.payload != "" && !strings.Contains(stderr, tt.payload) {
 				t.Errorf("stderr = %q, want it to carry the raw stdout %q for diagnosis",
 					stderr, tt.payload)
@@ -161,7 +161,7 @@ func TestRepoVersionJSONIsValidatedBeforeEmission(t *testing.T) {
 //
 // `--help` is deliberately absent from this table. It is intercepted
 // before any forwarding (showRepoVersionHelp renders Golem's help above
-// mintaka's), so it is no longer a passthrough case at all and is covered there.
+// the plugin's), so it is no longer a passthrough case at all and is covered there.
 func TestRepoVersionPassthroughUnaffectedWithoutJSON(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -174,7 +174,7 @@ func TestRepoVersionPassthroughUnaffectedWithoutJSON(t *testing.T) {
 		{name: "longer prerelease", args: nil, payload: "5.0.0-rc1.42.habcdef012345\n"},
 		{name: "tag without json", args: []string{"--tag"}, payload: "created tag v1.2.3\n"},
 		{
-			// --prerelease-name is shared with mintaka, so it must survive
+			// --prerelease-name is shared with the plugin, so it must survive
 			// Forward and still not be mistaken for a JSON request.
 			name:    "prerelease-name is forwarded and is not json",
 			args:    []string{"--prerelease-name", "alpha"},
@@ -195,16 +195,16 @@ func TestRepoVersionPassthroughUnaffectedWithoutJSON(t *testing.T) {
 	}
 }
 
-// TestRepoVersionJSONFailureIsNotRevalidated covers the case where mintaka
+// TestRepoVersionJSONFailureIsNotRevalidated covers the case where the plugin
 // itself failed. Its exit code and whatever it printed are the answer, and
-// re-judging that output as a malformed payload would replace mintaka's own
+// re-judging that output as a malformed payload would replace the plugin's own
 // diagnosis with a less useful one.
 func TestRepoVersionJSONFailureIsNotRevalidated(t *testing.T) {
-	const notJSON = "mintaka: no version.yaml in this directory\n"
+	const notJSON = "golem-semver: no version.yaml in this directory\n"
 
 	var gotExit int
 	swapFunc(t, &repoVersionExitFn, func(code int) { gotExit = code })
-	swapFunc(t, &repoVersionForwardFn, func(_ []string, s mintaka.Streams) (int, error) {
+	swapFunc(t, &repoVersionForwardFn, func(_ []string, s semverplugin.Streams) (int, error) {
 		if s.Stdout != nil {
 			_, _ = s.Stdout.Write([]byte(notJSON))
 		}
@@ -223,20 +223,20 @@ func TestRepoVersionJSONFailureIsNotRevalidated(t *testing.T) {
 		t.Fatalf("RunE returned unexpected error: %v", err)
 	}
 	if gotExit != 3 {
-		t.Errorf("exit code = %d, want mintaka's 3 propagated verbatim", gotExit)
+		t.Errorf("exit code = %d, want the plugin's 3 propagated verbatim", gotExit)
 	}
 	if outBuf.String() != notJSON {
-		t.Errorf("stdout = %q, want mintaka's own output %q", outBuf.String(), notJSON)
+		t.Errorf("stdout = %q, want the plugin's own output %q", outBuf.String(), notJSON)
 	}
 }
 
 // TestRepoVersionJSONSurvivesGlobalFlagStripping pins the composition with
-// the rule that Golem's own global flags are removed before mintaka is invoked,
+// the rule that Golem's own global flags are removed before the plugin is invoked,
 // and the --json decision is made on what remains.
 //
 // Reading --json from the raw args instead would still work here, but would
 // diverge the moment the two lists differ. This asserts the vector that decides
-// validation is the same one mintaka receives.
+// validation is the same one the plugin receives.
 func TestRepoVersionJSONSurvivesGlobalFlagStripping(t *testing.T) {
 	const bad = `{"version_tag":"","base_version":"","is_release":false}`
 
@@ -252,7 +252,7 @@ func TestRepoVersionJSONSurvivesGlobalFlagStripping(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var gotArgs []string
-			swapFunc(t, &repoVersionForwardFn, func(args []string, s mintaka.Streams) (int, error) {
+			swapFunc(t, &repoVersionForwardFn, func(args []string, s semverplugin.Streams) (int, error) {
 				gotArgs = args
 				if s.Stdout != nil {
 					_, _ = s.Stdout.Write([]byte(bad))
@@ -273,7 +273,7 @@ func TestRepoVersionJSONSurvivesGlobalFlagStripping(t *testing.T) {
 			if err == nil {
 				t.Fatalf("an empty payload was emitted as valid; stdout = %q", outBuf.String())
 			}
-			// --json must have reached mintaka, or the guard fired for the
+			// --json must have reached the plugin, or the guard fired for the
 			// wrong reason and the case proves nothing.
 			if !slices.Contains(gotArgs, "--json") {
 				t.Errorf("forwarded args = %v, want --json among them", gotArgs)

@@ -31,7 +31,7 @@ These flags work with all commands:
 
 ### Global flags on commands that wrap another CLI
 
-`gol repo-version` forwards its command line verbatim to the `mintaka` CLI. The global flags
+`gol repo-version` forwards its command line verbatim to the `semver` plugin. The global flags
 above are **consumed by Golem** and are not passed on to the wrapped tool, in either position:
 
 ```bash
@@ -42,7 +42,7 @@ gol repo-version --json --skip-preflight
 The wrapped tool's own flags are forwarded untouched. When a wrapped tool defines a flag whose
 name collides with one of Golem's, use `--` to hand it over explicitly.
 
-`--prerelease-name` is the one exception: `mintaka repo-version` defines it with
+`--prerelease-name` is the one exception: the plugin's `repo-version` defines it with
 the same meaning, so Golem forwards it rather than consuming it.
 
 `--help` on this command shows Golem's own help first, then the wrapped
@@ -64,7 +64,7 @@ tool's flags below it.
 | [`plugin`](plugin/) | Manage Golem plugins (install, update, list, remove, enable/disable) |
 | [`preflight`](preflight/) | Check the toolchain against supported version ranges and report versions and shadowing |
 | [`publish`](publish/) | Publish container images to registries |
-| [`repo-version`](repo-version/) | Compute the repository version (forwards to `mintaka repo-version`) |
+| [`repo-version`](repo-version/) | Compute the repository version (forwards to the `semver` plugin) |
 | [`test`](test/) | Run Helm tests against deployed charts |
 | [`update`](update/) | Check for and install CLI updates |
 | [`validate`](validate/) | Validate Helm charts and run security scans |
@@ -113,8 +113,8 @@ gol preflight --check   # CI gate: non-zero if anything mandatory is missing
 # Publish container images to a cluster's registries
 gol publish --cluster staging
 
-# Compute project version (delegates to the mintaka CLI)
-mintaka repo-version --json
+# Compute project version (needs: gol plugin install semver)
+gol repo-version --json
 
 # Run Helm tests against deployed charts
 gol test charts

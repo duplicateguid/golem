@@ -35,8 +35,8 @@ var runnerBuildSteps = []string{"Build Docker images (PR)", "Build Docker images
 //
 // --network=none and --require-offline are part of the gate. Docker's
 // default seccomp profile denies the unshare sandbox, so without --network=none
-// the smoke test runs mintaka WITH network, where a shim that installs itself
-// passes; --require-offline turns that fallback into a failure.
+// offline resolution is not checked at all; --require-offline turns that into a
+// failure.
 func TestBuildDockerVerifiesRunnerImageBeforePublish(t *testing.T) {
 	where := buildDockerWorkflow + " build"
 	job := readWorkflowJob(t, buildDockerWorkflow, "build")
@@ -131,7 +131,7 @@ func requireStrictSmokeRun(t *testing.T, where string, cmds []string) []string {
 			t.Errorf("%s: the smoke test's docker run lacks %q before the image: %q", where, strings.Join(want, " "), cmds[i])
 		}
 	}
-	for _, flag := range []string{"--require-mintaka", "--require-offline"} {
+	for _, flag := range []string{"--require-offline"} {
 		if !slices.Contains(smokeArgs, flag) {
 			t.Errorf("%s: the smoke test runs without %s: %q", where, flag, cmds[i])
 		}
@@ -150,15 +150,15 @@ func requireSmokeParses(t *testing.T, args []string) {
 	if err != nil {
 		t.Fatalf("smoke.sh refuses the workflow's arguments %q: %v\n%s", args, err, out)
 	}
-	if got, want := strings.TrimSpace(string(out)), "true true false false false"; got != want {
-		t.Errorf("smoke.sh reads %q as REQUIRE_MINTAKA REQUIRE_OFFLINE BUILD_MODE ALLOW_ROOT CONFIG_DIR_ONLY = %q, want %q", args, got, want)
+	if got, want := strings.TrimSpace(string(out)), "true false false false"; got != want {
+		t.Errorf("smoke.sh reads %q as REQUIRE_OFFLINE BUILD_MODE ALLOW_ROOT CONFIG_DIR_ONLY = %q, want %q", args, got, want)
 	}
 }
 
 // sourceSmoke sources smoke.sh with args, which parses them without running
-// any check, and prints the five flags it sets.
+// any check, and prints the four flags it sets.
 func sourceSmoke(script string, args []string) ([]byte, error) {
-	driver := `source "$SMOKE_SCRIPT" "$@"; echo "$REQUIRE_MINTAKA $REQUIRE_OFFLINE $BUILD_MODE $ALLOW_ROOT $CONFIG_DIR_ONLY"`
+	driver := `source "$SMOKE_SCRIPT" "$@"; echo "$REQUIRE_OFFLINE $BUILD_MODE $ALLOW_ROOT $CONFIG_DIR_ONLY"`
 	cmd := exec.Command("bash", append([]string{"-c", driver, "smoke-driver"}, args...)...)
 	cmd.Env = append(os.Environ(), "SMOKE_SCRIPT="+script)
 	return cmd.CombinedOutput()

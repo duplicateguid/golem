@@ -14,4 +14,8 @@ const (
 	// series. Golem's own series restarted, so the migration moves a runner
 	// reference of this series to GolemVersionLine.
 	previousRunnerImageTag = "5-latest"
+	// previousVersionTool is the external binary the previous tool took versions
+	// from. Golem takes them from the semver plugin, so the migration moves its
+	// `repo-version` calls to `gol repo-version`.
+	previousVersionTool = "mintaka"
 )

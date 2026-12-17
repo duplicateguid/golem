@@ -71,7 +71,7 @@ func TestRequiredToolHint(t *testing.T) {
 		wantHint bool
 	}{
 		{name: "known binary gets the shared hint", binary: "grype", indent: "  ", wantHint: true},
-		{name: "known private binary gets the shared hint", binary: "mintaka", indent: "", wantHint: true},
+		{name: "unindented hint", binary: "syft", indent: "", wantHint: true},
 		{name: "unknown binary gets a generic line", binary: "definitely-not-a-binary-xyz", indent: "    "},
 	}
 	for _, tt := range tests {

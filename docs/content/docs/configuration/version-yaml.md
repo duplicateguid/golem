@@ -34,7 +34,7 @@ Where:
 - **sha** — platform convention: first 8 characters of the commit hash
 
 The examples below use that convention. Golem delegates version calculation to
-Mintaka, whose current pin uses Git's variable-length abbreviation instead.
+the `semver` plugin, which uses Git's variable-length abbreviation instead.
 See the [SHA width limitation](../versioning/#sha-width-limitation).
 
 ## Examples
@@ -53,7 +53,7 @@ patch: 3
 | `BASE_VERSION` | `1.2.3` |
 | `IS_RELEASE` | `true` |
 
-With `--tag`, Mintaka also creates the local git tag.
+With `--tag`, the plugin also creates the local git tag.
 
 ### Prerelease Version
 
@@ -95,4 +95,4 @@ name: dev
 ## See Also
 
 - [Versioning Guide](../versioning/) — Full versioning documentation
-- [`mintaka repo-version`](../../cli-reference/repo-version/) — View computed version
+- [`gol repo-version`](../../cli-reference/repo-version/) — View computed version

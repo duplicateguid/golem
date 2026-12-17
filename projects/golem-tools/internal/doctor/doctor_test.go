@@ -18,13 +18,13 @@ const (
 	aquaMin           = "v2.60.0"
 )
 
-func doctorManifest(t *testing.T, mintakaPin string) manifest.Manifest {
+func doctorManifest(t *testing.T, privtoolPin string) manifest.Manifest {
 	t.Helper()
 	m, err := manifest.Parse([]byte(fmt.Sprintf("packages:\n"+
 		"  - name: cli/cli@v2.65.0\n    tags: [required]\n"+
-		"  - name: mintaka@%s\n    tags: [required]\n"+
+		"  - name: privtool@%s\n    tags: [required]\n"+
 		"  - name: docker/cli@v27.5.1\n    tags: [required]\n"+
-		"  - name: helm/helm@v3.0.0\n    tags: [optional]\n", mintakaPin)), "v2.60.1")
+		"  - name: helm/helm@v3.0.0\n    tags: [optional]\n", privtoolPin)), "v2.60.1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,9 +36,9 @@ func doctorCore(tools ...status.CoreTool) *status.CoreReport {
 }
 
 var (
-	doctorGh      = status.CoreTool{Binary: "gh", Range: ">=2.65.0", Min: "2.65.0", Verdict: "in-range"}
-	doctorMintaka = status.CoreTool{Binary: "mintaka", Range: ">=1.2.0", Min: "1.2.0", Verdict: "in-range"}
-	doctorDocker  = status.CoreTool{Binary: "docker", Range: ">=27.4.1", Min: "27.4.1", Verdict: "in-range"}
+	doctorGh       = status.CoreTool{Binary: "gh", Range: ">=2.65.0", Min: "2.65.0", Verdict: "in-range"}
+	doctorPrivtool = status.CoreTool{Binary: "privtool", Range: ">=1.2.0", Min: "1.2.0", Verdict: "in-range"}
+	doctorDocker   = status.CoreTool{Binary: "docker", Range: ">=27.4.1", Min: "27.4.1", Verdict: "in-range"}
 )
 
 func doctorStatus(m manifest.Manifest, bin string, v status.Verdict) status.ToolStatus {
@@ -50,7 +50,7 @@ func healthyInput(t *testing.T) Input {
 	t.Helper()
 	return Input{
 		Manifest: doctorManifest(t, "v1.2.0"),
-		Core:     doctorCore(doctorGh, doctorMintaka, doctorDocker),
+		Core:     doctorCore(doctorGh, doctorPrivtool, doctorDocker),
 		Aqua:     AquaFacts{Binary: "/home/u/.local/share/aquaproj-aqua/bin/aqua", Version: "2.66.1", Min: aquaMin},
 		Paths:    globalcfg.Paths{GlobalConfig: "/c/aqua.yaml", Registry: "/c/golem-registry.yaml", Policy: "/c/aqua-policy.yaml"},
 		Config:   globalcfg.Inspection{ConfigExists: true, RegistryExists: true, PolicyExists: true, Packages: map[string]bool{}},
@@ -71,9 +71,9 @@ func TestDiagnose(t *testing.T) {
 		{name: "core schema too new", mutate: func(in *Input) { in.Core, in.CoreErr = nil, fmt.Errorf("%w: schemaVersion 2", status.ErrSchema) },
 			want: []string{"problem: cannot read core's tool report: unsupported", "schemaVersion 2 | gol plugin update tools"}},
 		{name: "missing and below minimum, with a combined fix", mutate: func(in *Input) {
-			in.Statuses = []status.ToolStatus{doctorStatus(in.Manifest, "gh", status.VerdictMissing), doctorStatus(in.Manifest, "mintaka", status.VerdictOutOfRange)}
-			in.Config.Packages = map[string]bool{"cli/cli": true, "mintaka": true}
-		}, want: []string{"problem: gh is missing", "problem: mintaka 0.9.0 at /usr/bin/mintaka is below core's minimum", "problem: fix every required tool at once"}},
+			in.Statuses = []status.ToolStatus{doctorStatus(in.Manifest, "gh", status.VerdictMissing), doctorStatus(in.Manifest, "privtool", status.VerdictOutOfRange)}
+			in.Config.Packages = map[string]bool{"cli/cli": true, "privtool": true}
+		}, want: []string{"problem: gh is missing", "problem: privtool 0.9.0 at /usr/bin/privtool is below core's minimum", "problem: fix every required tool at once"}},
 		{name: "docker missing points at the docs and is left out of the combined fix", mutate: func(in *Input) {
 			in.Statuses = []status.ToolStatus{doctorStatus(in.Manifest, "docker", status.VerdictMissing), doctorStatus(in.Manifest, "gh", status.VerdictMissing)}
 			in.Config.Packages = map[string]bool{"cli/cli": true}
@@ -82,16 +82,16 @@ func TestDiagnose(t *testing.T) {
 			in.Statuses = []status.ToolStatus{doctorStatus(in.Manifest, "docker", status.VerdictOutOfRange)}
 		}, want: []string{"problem: docker 0.9.0 at /usr/bin/docker is below core's minimum (>=1) | " + externalToolFix}},
 		{name: "unrecognized is a problem, unverifiable a warning", mutate: func(in *Input) {
-			in.Statuses = []status.ToolStatus{doctorStatus(in.Manifest, "gh", status.VerdictUnrecognized), doctorStatus(in.Manifest, "mintaka", status.VerdictUnverifiable)}
-			in.Config.Packages = map[string]bool{"cli/cli": true, "mintaka": true}
-		}, want: []string{"problem: gh at /usr/bin/gh reports a version core does not recognize", "warning: mintaka at /usr/bin/mintaka: core could not verify"}},
+			in.Statuses = []status.ToolStatus{doctorStatus(in.Manifest, "gh", status.VerdictUnrecognized), doctorStatus(in.Manifest, "privtool", status.VerdictUnverifiable)}
+			in.Config.Packages = map[string]bool{"cli/cli": true, "privtool": true}
+		}, want: []string{"problem: gh at /usr/bin/gh reports a version core does not recognize", "warning: privtool at /usr/bin/privtool: core could not verify"}},
 		{name: "skew: pin below core's minimum", mutate: func(in *Input) { in.Manifest = doctorManifest(t, "v1.0.0") },
-			want: []string{"problem: version skew: this plugin pins mintaka 1.0.0, below golem 5.1.0's minimum (>=1.2.0)"}},
+			want: []string{"problem: version skew: this plugin pins privtool 1.0.0, below golem 5.1.0's minimum (>=1.2.0)"}},
 		{name: "skew: core requires a tool the plugin lacks", mutate: func(in *Input) {
 			in.Core.Tools = append(in.Core.Tools, status.CoreTool{Binary: "newtool", Range: ">=1.0.0"})
 		}, want: []string{"problem: version skew: golem 5.1.0 requires newtool"}},
 		{name: "skew: plugin requires a tool core does not check", mutate: func(in *Input) { in.Core.Tools = in.Core.Tools[:1] },
-			healthy: true, want: []string{"warning: version skew: this plugin installs mintaka as required, but golem 5.1.0 does not check it"}},
+			healthy: true, want: []string{"warning: version skew: this plugin installs privtool as required, but golem 5.1.0 does not check it"}},
 		{name: "skew: a pin above core's minimum is fine, whatever core's legacy below says", healthy: true, wantNone: true, mutate: func(in *Input) {
 			in.Core.Tools[0].Below = "2.0.0"
 			in.Manifest = doctorManifest(t, "v9.0.0")
@@ -139,7 +139,7 @@ func TestDiagnoseEnvironment(t *testing.T) {
 		{name: "a tool neither configured nor satisfied on PATH", healthy: true, mutate: func(in *Input) {
 			gh := doctorStatus(in.Manifest, "gh", status.VerdictUnknown)
 			gh.Path = ""
-			in.Statuses = []status.ToolStatus{gh, doctorStatus(in.Manifest, "mintaka", status.VerdictInRange)}
+			in.Statuses = []status.ToolStatus{gh, doctorStatus(in.Manifest, "privtool", status.VerdictInRange)}
 		}, want: []string{"warning: " + cfg + " does not list gh, and no copy on PATH meets golem's minimum | " + ghInstallFix}},
 		{name: "an absent optional tool is not reported", healthy: true, wantNone: true, mutate: func(in *Input) {
 			helm := doctorStatus(in.Manifest, "helm", status.VerdictUnknown)
@@ -153,11 +153,11 @@ func TestDiagnoseEnvironment(t *testing.T) {
 		}, want: []string{"problem: helm is missing", "does not list helm, and no copy on PATH"}},
 		{name: "core could not judge a tool that resolves on PATH", healthy: true, wantNone: true, mutate: func(in *Input) {
 			in.Statuses = []status.ToolStatus{doctorStatus(in.Manifest, "gh", status.VerdictUnknown)}
-			in.Config.Packages = map[string]bool{"mintaka": true}
+			in.Config.Packages = map[string]bool{"privtool": true}
 		}},
 		{name: "a tool satisfied elsewhere or configured is fine", healthy: true, mutate: func(in *Input) {
-			in.Statuses = []status.ToolStatus{doctorStatus(in.Manifest, "gh", status.VerdictInRange), doctorStatus(in.Manifest, "mintaka", status.VerdictUnknown)}
-			in.Config.Packages = map[string]bool{"mintaka": true}
+			in.Statuses = []status.ToolStatus{doctorStatus(in.Manifest, "gh", status.VerdictInRange), doctorStatus(in.Manifest, "privtool", status.VerdictUnknown)}
+			in.Config.Packages = map[string]bool{"privtool": true}
 		}},
 		{name: "shell lacks aqua", healthy: true, mutate: func(in *Input) {
 			in.Shell = install.ShellSetup{File: "/home/u/.bashrc", Lines: []string{"export PATH=/a/bin:$PATH", "export AQUA_GLOBAL_CONFIG=/c/aqua.yaml"}}

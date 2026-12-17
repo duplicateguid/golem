@@ -67,6 +67,9 @@ func TestGoPluginsInstallFromLocalPath(t *testing.T) {
 			}
 			home := t.TempDir()
 			cfg := filepath.Join(home, "config")
+			// The build hook versions the plugin it builds, which needs the
+			// semver plugin in the config dir being installed into.
+			ensureSemverStub(t, cfg)
 
 			if out, err := runGolemPlugin(t, home, cfg, "plugin", "install", src, "--config", cfg); err != nil {
 				t.Fatalf("install from %s failed: %v\n%s", src, err, out)

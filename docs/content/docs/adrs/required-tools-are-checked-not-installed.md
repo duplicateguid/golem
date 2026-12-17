@@ -24,7 +24,7 @@ private root that is prepended to `PATH` shadows newer tools the developer alrea
 Core never installs a tool, bootstraps aqua, edits a shell file or exports aqua variables.
 
 `internal/preflight/toolreq` is a compiled-in Go table of the tools core cannot work without:
-`task`, `syft`, `grype` and `mintaka`. Each entry records the operations that need it, a
+`task`, `syft` and `grype`. Each entry records the operations that need it, a
 **minimum** version, the upstream repository, the tag format and the release-asset pattern. There
 is no upper bound: any newer version is accepted. The syft and grype minimums move together.
 
@@ -51,9 +51,10 @@ it instead of probing again. `gol preflight --list-mandatory` prints
 the failing call into an error naming the tool, the command that needed it and how to get it.
 Nothing in Golem installs docker; its hint points at Docker's install documentation.
 
-A separate mintaka major-compatibility check (a warning locally, a failure in CI) protects the
-repo-version JSON contract (see
-[Versioning Is Delegated to mintaka](../versioning-is-delegated-to-mintaka/)).
+Versions come from the `semver` plugin, not from a tool on `PATH`. A separate check requires it
+for commands that resolve a version, and its major-compatibility rule (a warning locally, a
+failure in CI) protects the repo-version JSON contract (see
+[Versioning Is Delegated to the semver Plugin](../versioning-is-delegated-to-the-semver-plugin/)).
 
 ### The opt-in tools plugin installs
 

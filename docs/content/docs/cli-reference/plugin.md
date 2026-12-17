@@ -74,6 +74,13 @@ gol plugin install tools --checksum sha256:<hex>
 - **Re-running it is safe.** If the plugin is already installed from a Golem release at the version the release ships, the install changes nothing and prints `✓ Plugin "tools" (v<version>) already installed`. If that copy came from another Golem release, it also suggests `gol plugin update tools`. This keeps `gol plugin install tools && gol tools install …`, the command the preflight prints, working on a machine that already has the plugin.
 - An installed copy at a **different** version is refused and left as it is. The error suggests `gol plugin update <name>` to upgrade it. An installed copy that is disabled is also refused, with a pointer to `gol plugin enable <name>`. A copy installed some other way, such as from a local directory or `--from-source`, is refused as for any existing plugin (below). The installed copy is also refused, and left as it is, when it does not match the asset this install just verified. That happens if `--checksum` pins a different asset, or if the same release now serves different bytes, which `gol plugin update` reports as a changed asset. `--force` always reinstalls.
 
+`semver`, which computes repository versions, has a repository of its own. `gol plugin install semver` installs the newest `duplicateguid/golem-semver` release of major 1, the one `gol` is built against, whatever the version of `gol`, and `gol plugin update semver` follows the same releases. Drafts, prereleases and other majors are passed over, even when GitHub marks one of them latest. That repository has no release yet, so until it has one, install it from a checkout or from source:
+
+```bash
+gol plugin install <golem-semver checkout>/projects/golem-semver
+gol plugin install semver --from-source duplicateguid/golem-semver
+```
+
 #### Local install
 
 Copy a plugin from a local directory:

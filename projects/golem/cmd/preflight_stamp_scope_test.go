@@ -25,7 +25,7 @@ import (
 // (`plugin list`, `config remote list` — correctly scoped to `{}`)
 // wrote the same global stamp as a command that had verified every required
 // tool. Every later command inside the TTL took the hit and skipped the entire
-// gate: tool ranges, mintaka skew and plugins.
+// gate: tool ranges, the semver plugin and plugins.
 //
 // The property these tests pin is one-directional: a stamp may satisfy a later
 // command only when that command's operations are a SUBSET of what the stamped
@@ -72,12 +72,14 @@ type gateRun struct {
 	cliVersion string
 	// ttl is the cache TTL for this invocation. Zero means one hour.
 	ttl time.Duration
+	// pluginDir is the plugin directory of this invocation. Empty means one
+	// with no plugin in it.
+	pluginDir string
 	// toolErr, when non-nil, is what the scoped required-tool check returns.
 	toolErr error
-	// mintakaErr and pluginErr are what the mintaka skew and plugin checks
-	// return.
-	mintakaErr error
-	pluginErr  error
+	// semverErr and pluginErr are what the semver and plugin checks return.
+	semverErr error
+	pluginErr error
 }
 
 // gateObservation records what a single gateRun actually executed.
@@ -89,9 +91,9 @@ type gateObservation struct {
 	toolRan bool
 	// toolOps is the operation scope that check was given.
 	toolOps []toolreq.Operation
-	// mintakaRan and pluginRan record which of the later checks executed.
-	mintakaRan bool
-	pluginRan  bool
+	// semverRan and pluginRan record which of the later checks executed.
+	semverRan bool
+	pluginRan bool
 	// err is what runPreflight returned.
 	err error
 }
@@ -105,6 +107,9 @@ func runGate(t *testing.T, dir string, r gateRun) gateObservation {
 
 	stubPreflightSeams(t)
 	swapFunc(t, &configDirFn, func() string { return dir })
+	if r.pluginDir != "" {
+		swapFunc(t, &pluginDirFn, func() string { return r.pluginDir })
+	}
 	swapFunc(t, &isCIFn, func() bool { return r.ci })
 	ttl := r.ttl
 	if ttl == 0 {
@@ -129,7 +134,7 @@ func runGate(t *testing.T, dir string, r gateRun) gateObservation {
 		obs.toolOps = ops
 		return r.toolErr
 	})
-	swapFunc(t, &mintakaSkewFn, func(bool, io.Writer) error { obs.mintakaRan = true; return r.mintakaErr })
+	swapFunc(t, &semverCheckFn, func(bool, bool, string, io.Writer) error { obs.semverRan = true; return r.semverErr })
 	swapFunc(t, &pluginCheckFn, func(bool, string, int, io.Writer) error { obs.pluginRan = true; return r.pluginErr })
 
 	obs.err = runPreflight(cmdAtPath(r.path))
@@ -168,6 +173,38 @@ func TestRunPreflight_ZeroOperationStampDoesNotVouchForAToolCheckingCommand(t *t
 	}
 }
 
+// TestRunPreflight_SwappedSemverPluginReverifies keys a stamp to the semver
+// plugin it verified: another version, or none, re-runs the check for a command
+// that resolves a version, and only for such a command.
+func TestRunPreflight_SwappedSemverPluginReverifies(t *testing.T) {
+	first := installStandInSemver(t, "1.0.0")
+	tests := []struct {
+		name, path, pluginDir string
+		wantVerify            bool
+	}{
+		{name: "same plugin takes the hit", path: "build go", pluginDir: first},
+		{name: "another version re-verifies", path: "build go",
+			pluginDir: installStandInSemver(t, "1.1.0"), wantVerify: true},
+		{name: "a removed plugin re-verifies", path: "build go", pluginDir: t.TempDir(), wantVerify: true},
+		{name: "a command resolving no version takes the hit", path: "test", pluginDir: t.TempDir()},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			seed := "build go"
+			if tt.path == "test" {
+				// `test` is covered only by a stamp that verified OpTest.
+				seed = tt.path
+			}
+			runGate(t, dir, gateRun{path: seed, pluginDir: first})
+			got := runGate(t, dir, gateRun{path: tt.path, pluginDir: tt.pluginDir})
+			if got.checkRan != tt.wantVerify {
+				t.Errorf("check ran = %t, want %t", got.checkRan, tt.wantVerify)
+			}
+		})
+	}
+}
+
 // TestRunPreflight_ScopedStampNeighbourhood walks the whole cache-hit
 // neighbourhood: what must still hit (so the fix does not destroy the cache
 // it exists for) and what must re-verify.
@@ -198,7 +235,7 @@ func TestRunPreflight_ScopedStampNeighbourhood(t *testing.T) {
 			seed:       gateRun{path: "repo-version", ci: true},
 			then:       gateRun{path: "build charts", ci: true},
 			wantVerify: true,
-			why:        "a run that verified only mintaka must not vouch for task",
+			why:        "a run that verified only the semver plugin must not vouch for task",
 		},
 		{
 			name:       "wider stamp legitimately covers a narrower command",
@@ -406,7 +443,7 @@ func TestPreflightScope_DerivedFromTheCheckInputs(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/ci=%t", path, ci), func(t *testing.T) {
 				stubPreflightSeams(t)
 				swapFunc(t, &isCIFn, func() bool { return ci })
-				swapFunc(t, &mintakaSkewFn, func(bool, io.Writer) error { return nil })
+				swapFunc(t, &semverCheckFn, func(bool, bool, string, io.Writer) error { return nil })
 				swapFunc(t, &pluginCheckFn, func(bool, string, int, io.Writer) error { return nil })
 				checkedOps := []toolreq.Operation{}
 				checkedCI := ci

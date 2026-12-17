@@ -139,13 +139,13 @@ type preflightCmdRun struct {
 
 // rangeCmdListingText is the exact --list-mandatory output for the controlled
 // requirement list executePreflight installs (see rangeCmdListing).
-const rangeCmdListingText = "task\t>=3.40.0\tpublic\nmintaka\t>=1.2.0\tprivate\n"
+const rangeCmdListingText = "task\t>=3.40.0\tpublic\ngrype\t>=0.115.0\tpublic\n"
 
 // rangeCmdListing resolves the two real requirements the listing is built from.
 func rangeCmdListing(t *testing.T) []toolreq.Requirement {
 	t.Helper()
 	out := make([]toolreq.Requirement, 0, 2)
-	for _, bin := range []string{"task", "mintaka"} {
+	for _, bin := range []string{"task", "grype"} {
 		req, ok := toolreq.Lookup(bin)
 		if !ok {
 			t.Fatalf("toolreq has no %q requirement", bin)
@@ -312,12 +312,12 @@ func setSkipPreflightFlag(t *testing.T) {
 
 // TestRunPreflight_ToleratedCheckOutcomesAreNotStamped extends the
 // no-stamp-on-warning rule to every composed check, not only the tool check: a
-// tolerated mintaka or plugin outcome must let the later checks run and the
+// tolerated semver or plugin outcome must let the later checks run and the
 // command continue, and must leave no stamp, so the next run checks and
 // warns again. A hard failure must still stop the sequence.
 func TestRunPreflight_ToleratedCheckOutcomesAreNotStamped(t *testing.T) {
 	tolerated := fmt.Errorf("%w: finding", preflight.ErrTolerated)
-	hard := errors.New("mintaka skew")
+	hard := errors.New("semver skew")
 	tests := []struct {
 		name       string
 		run        gateRun
@@ -327,11 +327,11 @@ func TestRunPreflight_ToleratedCheckOutcomesAreNotStamped(t *testing.T) {
 	}{
 		{name: "all verified stamps", run: gateRun{path: "build charts"},
 			wantPlugin: true, wantStamp: true},
-		{name: "tolerated mintaka skew", run: gateRun{path: "build charts", mintakaErr: tolerated},
+		{name: "tolerated semver skew", run: gateRun{path: "build charts", semverErr: tolerated},
 			wantPlugin: true},
 		{name: "tolerated plugin finding", run: gateRun{path: "build charts", pluginErr: tolerated},
 			wantPlugin: true},
-		{name: "hard mintaka failure stops before plugins", run: gateRun{path: "build charts", ci: true, mintakaErr: hard},
+		{name: "hard semver failure stops before plugins", run: gateRun{path: "build charts", ci: true, semverErr: hard},
 			wantErr: hard},
 	}
 	for _, tc := range tests {
@@ -344,8 +344,8 @@ func TestRunPreflight_ToleratedCheckOutcomesAreNotStamped(t *testing.T) {
 			if !errors.Is(obs.err, tc.wantErr) || (tc.wantErr == nil && obs.err != nil) {
 				t.Fatalf("runPreflight = %v, want %v", obs.err, tc.wantErr)
 			}
-			if !obs.mintakaRan || obs.pluginRan != tc.wantPlugin {
-				t.Errorf("ran mintaka=%t plugin=%t, want true/%t", obs.mintakaRan, obs.pluginRan, tc.wantPlugin)
+			if !obs.semverRan || obs.pluginRan != tc.wantPlugin {
+				t.Errorf("ran semver=%t plugin=%t, want true/%t", obs.semverRan, obs.pluginRan, tc.wantPlugin)
 			}
 			assertStampedThenHit(t, dir, tc.run, tc.wantStamp)
 		})
@@ -416,7 +416,7 @@ func TestRunPreflightReport_LeavesTheImplicitGateAlone(t *testing.T) {
 					ran = append(ran, "tool")
 					return nil
 				})
-				swapFunc(t, &mintakaSkewFn, func(bool, io.Writer) error { ran = append(ran, "mintaka"); return nil })
+				swapFunc(t, &semverCheckFn, func(bool, bool, string, io.Writer) error { ran = append(ran, "semver"); return nil })
 
 				cmd, _, _ := newPreflightTestCmd()
 				_ = runPreflightReport(cmd, mode.checkOnly)

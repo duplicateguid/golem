@@ -5,6 +5,7 @@ package integration
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -52,6 +53,9 @@ clusters:
 			}
 			cfgPath := filepath.Join(cfgDir, "config.yaml")
 			writeFile(t, cfgPath, original)
+			// The stand-in plugin the runner installs, put there first so that
+			// everything in the config dir before the run is accounted for.
+			ensureSemverStub(t, cfgDir)
 
 			out, exitCode := runGolemWithExit(t, dir, args...)
 
@@ -78,12 +82,12 @@ clusters:
 			if err != nil {
 				t.Fatalf("read %s: %v", cfgDir, err)
 			}
-			if len(entries) != 1 || entries[0].Name() != "config.yaml" {
-				names := make([]string, 0, len(entries))
-				for _, e := range entries {
-					names = append(names, e.Name())
-				}
-				t.Errorf("golem wrote to the config dir despite refusing to run: %v", names)
+			names := make([]string, 0, len(entries))
+			for _, e := range entries {
+				names = append(names, e.Name())
+			}
+			if want := []string{"config.yaml", "plugins"}; !slices.Equal(names, want) {
+				t.Errorf("golem wrote to the config dir despite refusing to run: %v, want %v", names, want)
 			}
 		})
 	}

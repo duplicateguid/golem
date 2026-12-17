@@ -1047,7 +1047,7 @@ func trimTrailingLineWhitespace(s string) string {
 const standardVarsYAML = `
 # Required by golem for versioning.
 SEMVER:
-  sh: mintaka repo-version
+  sh: gol repo-version
 
 # Required by golem for build control (drop-in CLI args).
 SKIP_VALIDATION_ARG: '{{.SKIP_VALIDATION_ARG | default ""}}'

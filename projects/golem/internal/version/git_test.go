@@ -10,7 +10,7 @@ import (
 
 // ---------------------------------------------------------------------------
 // GitClient tests — the slimmed OCI-label helpers (FullSHA, RemoteURL) and the
-// shared run() error path. Version-resolution git helpers now live in mintaka.
+// shared run() error path. Version-resolution git helpers live in the semver plugin.
 // ---------------------------------------------------------------------------
 
 func TestFullSHA(t *testing.T) {

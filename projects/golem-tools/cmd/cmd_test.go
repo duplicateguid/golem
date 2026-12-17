@@ -288,7 +288,7 @@ func (h *cmdHarness) exec(args ...string) error {
 
 func TestListJSON(t *testing.T) {
 	h := newCmdHarness(t, false)
-	h.fake.coreJSON = cmdCoreJSON(t, map[string]string{"mintaka": "out-of-range", "syft": "missing"})
+	h.fake.coreJSON = cmdCoreJSON(t, map[string]string{"task": "out-of-range", "syft": "missing"})
 	h.onPath = []string{"gh"}
 	if err := h.exec("list", "--json"); err != nil {
 		t.Fatalf("list --json: %v", err)
@@ -310,7 +310,7 @@ func TestListJSON(t *testing.T) {
 		needs, gated, private      bool
 		installable                bool
 	}{
-		{bin: "mintaka", tier: "required", verdict: "out-of-range", status: "below minimum", needs: true, private: true, installable: true},
+		{bin: "task", tier: "required", verdict: "out-of-range", status: "below minimum", needs: true, installable: true},
 		{bin: "syft", tier: "required", verdict: "missing", status: "missing", needs: true, installable: true},
 		{bin: "grype", tier: "required", verdict: "in-range", status: "ok", installable: true},
 		{bin: "gh", tier: "optional", verdict: "unknown", status: "on PATH (unmanaged)", installable: true},
@@ -331,7 +331,7 @@ func TestListTextWithoutCore(t *testing.T) {
 	if err := h.exec("list"); err != nil {
 		t.Fatalf("list: %v", err)
 	}
-	if !strings.HasPrefix(h.stdout.String(), "TOOL") || !strings.Contains(h.stdout.String(), "mintaka") {
+	if !strings.HasPrefix(h.stdout.String(), "TOOL") || !strings.Contains(h.stdout.String(), "syft") {
 		t.Errorf("stdout:\n%s", h.stdout)
 	}
 	if !strings.Contains(h.stderr.String(), "core's tool report is unavailable") {
@@ -401,8 +401,8 @@ type cmdWizardCase struct {
 
 func TestWizard(t *testing.T) {
 	cases := []cmdWizardCase{
-		{name: "installs the preselected tools", verdicts: map[string]string{"mintaka": "out-of-range", "syft": "missing"},
-			wantProgress: true, wantAdded: []string{"mintaka", "syft"}, wantStderr: "aqua installed every package in"},
+		{name: "installs the preselected tools", verdicts: map[string]string{"task": "out-of-range", "syft": "missing"},
+			wantProgress: true, wantAdded: []string{"syft", "task"}, wantStderr: "aqua installed every package in"},
 		{name: "accessible mode streams plain lines", accessible: true, verdicts: map[string]string{"syft": "missing"},
 			wantAdded: []string{"syft"}, wantStderr: "✓ Update the aqua global config"},
 		{name: "nothing preselected", wantStderr: "Nothing installed."},
@@ -463,7 +463,7 @@ type cmdInstallCase struct {
 }
 
 // cmdEveryInstallable is every installable tool, sorted: all but docker.
-var cmdEveryInstallable = []string{"gh", "grype", "hauler", "helm", "jq", "kubectl", "mintaka", "syft", "task", "yq"}
+var cmdEveryInstallable = []string{"gh", "grype", "hauler", "helm", "jq", "kubectl", "syft", "task", "yq"}
 
 func TestInstallCommand(t *testing.T) {
 	cases := []cmdInstallCase{

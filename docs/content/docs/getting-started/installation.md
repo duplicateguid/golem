@@ -106,7 +106,7 @@ sudo mv gol /usr/local/bin/
 ## Installing the Toolchain
 
 Golem drives external tools — `task`, `docker`, `syft`, `grype`, `helm`,
-`kubectl`, `jq`, `yq`, `gh`, `hauler` and `mintaka` — and checks each one
+`kubectl`, `jq`, `yq`, `gh` and `hauler` — and checks each one
 against a supported version range before a command that needs it runs. Golem
 **never installs them itself**. Install them however you like, or let the
 opt-in [`tools` plugin](/docs/plugins/tools/) install the pinned set (run
@@ -119,6 +119,17 @@ gol plugin install tools && gol tools install
 A missing or out-of-range tool is reported with a copy-pasteable fix; locally
 the command still runs, in CI it fails. See
 [Mandatory tool preflight](../../ci-cd/mandatory-tool-preflight/).
+
+---
+
+## Installing the semver Plugin
+
+Commands that resolve a version (build, deploy, publish, validate and
+`repo-version`) need the `semver` plugin:
+
+```bash
+gol plugin install semver
+```
 
 ---
 

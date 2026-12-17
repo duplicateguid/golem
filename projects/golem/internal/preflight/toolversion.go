@@ -17,7 +17,7 @@ import (
 // toolversion.go owns the required-tool VERSION verification.
 //
 // Presence alone is not the contract: a tool on PATH at a version this CLI was
-// never written against is how the mintaka 1.1.6-vs-1.0.0 incident happened.
+// never written against is how a silent version skew goes unnoticed.
 // So each PRESENT tool's actual version is read from the binary and checked
 // against the supported RANGE in [toolreq] — not against an exact pin. Core
 // declares what it supports; the exact versions an environment ships are that
@@ -189,14 +189,8 @@ func probePattern(anchor string) *regexp.Regexp {
 	return regexp.MustCompile(`(?m)^[ \t]*` + anchor + versionCorePattern)
 }
 
-// The two ways a probed tool is asked for its version. The split is not
-// cosmetic: mintaka takes a subcommand, so the table cannot use a single uniform
-// argument. Naming both forms makes the minority case visible at every call site
-// rather than hidden in a bare string.
-const (
-	versionFlag       = "--version"
-	versionSubcommand = "version"
-)
+// versionFlag is how a probed tool is asked for its version.
+const versionFlag = "--version"
 
 // toolVersionProbes maps a required binary name to its version-resolution
 // strategy. It is keyed by binary, so the table reads the way an operator would
@@ -221,11 +215,6 @@ var toolVersionProbes = map[string]versionProbe{
 
 	// "grype 1.2.3".
 	"grype": {args: []string{versionFlag}, pattern: probePattern(`grype\s+`)},
-
-	// "mintaka version: 1.2.3\ncommit: ...\nbuilt: ..." — deliberately the same
-	// subcommand and marker internal/mintaka parses, so this check and the
-	// major-skew check can never disagree about which version is installed.
-	"mintaka": {args: []string{versionSubcommand}, pattern: probePattern(`mintaka version:\s*`)},
 }
 
 // ── resolution ──────────────────────────────────────────────────────────────

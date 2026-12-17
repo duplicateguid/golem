@@ -3,7 +3,7 @@
 The opt-in `tools` plugin. It installs the external tools Golem works
 with at the exact versions the toolchain manifest in
 [`manifest/`](manifest/README.md) pins: the ones core's preflight requires
-(task, syft, grype, mintaka) and the optional ones (helm, kubectl, gh, hauler,
+(task, syft, grype) and the optional ones (helm, kubectl, gh, hauler,
 jq, yq). It only checks docker and never installs it. Core itself never
 installs anything.
 
@@ -14,7 +14,7 @@ User documentation: [docs/content/docs/plugins/tools.md](../../docs/content/docs
 ```bash
 gol plugin install tools
 gol tools                      # wizard on a terminal; list + hint otherwise
-gol tools install              # every installable tool, or name some: gh mintaka
+gol tools install              # every installable tool, or name some: syft gh
 gol tools list [--json]
 gol tools doctor
 ```

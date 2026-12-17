@@ -46,7 +46,10 @@ Each required tool has a **minimum supported version** and one or more
 | `task` | `>=3.40.0` | build, test, deploy, publish |
 | `syft` | `>=1.46.0` | sbom |
 | `grype` | `>=0.115.0` | scan |
-| `mintaka` | `>=1.2.0` | version |
+
+Versions come from the `semver` plugin rather than from a tool on `PATH`, so it
+is not a row of this table; the preflight checks it separately (see
+[semver plugin check](#semver-plugin-check)).
 
 `gol preflight --list-mandatory` prints the same table for scripts; see
 [`gol preflight`](/docs/cli-reference/preflight/#listing-the-mandatory-tier---list-mandatory).
@@ -65,11 +68,11 @@ or scans one, so demanding `syft` and `grype` would be enforcement without purpo
 for the right tools; it does not relax the policy below, which still applies in
 full to whatever is in scope.
 
-Note that `mintaka` is required by more than `repo-version`: build, test,
+Note that the `semver` plugin is required by more than `repo-version`: build,
 deploy, publish and validate all resolve the artifact version through it
 (`Deps.ResolveVersion`), so they declare `version` too. The scoping is therefore
 honest about that dependency and reports it in the preflight rather than deep
-inside the builder.
+inside the builder. `gol test` resolves no version, so it does not declare it.
 
 Commands are mapped to operations by **command path** in
 `cmd/preflight_operations.go`. Resolution walks the cobra parent chain from the
@@ -81,13 +84,13 @@ commands.
 
 Worked examples:
 
-| Command | Operations | Tools demanded |
+| Command | Operations | Demanded |
 | --- | --- | --- |
-| `gol build go <project>` | build, version | `task`, `mintaka` |
-| `gol repo-version --json` | version | `mintaka` |
-| `gol build sbom` | sbom, version | `syft`, `mintaka` |
-| `gol publish images` | publish, version | `task`, `mintaka` |
-| `gol deploy chart` | deploy, version | `task`, `mintaka` |
+| `gol build go <project>` | build, version | `task`, `semver` plugin |
+| `gol repo-version --json` | version | `semver` plugin |
+| `gol build sbom` | sbom, version | `syft`, `semver` plugin |
+| `gol publish images` | publish, version | `task`, `semver` plugin |
+| `gol deploy chart` | deploy, version | `task`, `semver` plugin |
 | `gol deploy profiles list` | *(none)* | *(none — it only reads `chart-overrides/`)* |
 | `gol config` | *(none)* | *(none — the toolchain checks are skipped)* |
 
@@ -99,9 +102,8 @@ Two safety properties keep the scoping from becoming a hole in the gate:
   it, so a tool can never be added to the table and then quietly excluded from
   every command.
 
-The mintaka version-skew check is gated on the same scoping
-(`toolreq.Requires(ops, "mintaka")`), so a command that needs no version does
-not run it.
+The semver plugin check is gated on the same scoping (the `version` operation),
+so a command that needs no version does not run it.
 
 Presence is resolved on **`PATH`** (`exec.LookPath`), exactly as your shell
 resolves it. Golem does not care how a tool got there — a package manager, a
@@ -119,9 +121,9 @@ syft 2, say) is never reported and never replaced:
   `>=1.2.0`).
 - **syft and grype stay coupled through their minimums**. grype links a
   specific syft and reads its SBOMs, so the two minimums move together.
-- **mintaka's contract major is checked separately.** The table has no upper
-  bound for mintaka either; the [mintaka version-skew check](#mintaka-version-skew-check)
-  is what rejects a major the CLI's repo-version JSON contract cannot parse.
+- **The semver plugin's contract major is checked separately.** The
+  [semver plugin check](#semver-plugin-check) is what rejects a major the CLI's
+  repo-version JSON contract cannot parse.
 
 Core holds **minimums, not pins**. The exact versions that get installed live in
 the [toolchain manifest](../aqua-manifest/), which the `tools` plugin and the
@@ -169,7 +171,6 @@ nor the output shape. Each required binary therefore has a documented strategy i
 | --- | --- | --- |
 | `task` | `--version` | Bare version on newer releases, `Task version: vX.Y.Z` on older ones. |
 | `syft`, `grype` | `--version` | `<name> X.Y.Z`. |
-| `mintaka` | `version` | The same subcommand and marker `internal/mintaka` parses. |
 
 Adding a required tool without a probe fails a test, so a tool can never join
 the table with an unenforceable range.
@@ -179,7 +180,7 @@ the table with an unenforceable range.
 Version resolution is the only part of the preflight that must **execute** the
 tools it checks, so it is confined to the **cache-miss path**: the preflight
 runs its checks only when no success stamp covering the running command is
-present or fresh (24h by default), exactly like the mintaka version-skew
+present or fresh (24h by default), exactly like the semver plugin
 check. The cache-hit path — every other invocation — still
 performs a single small file read and nothing else, and a perf-budget test
 counts the version-resolution seam so a regression onto the hot path fails the
@@ -189,7 +190,7 @@ Within the cache-miss path the phase is bounded twice: probes run concurrently
 (so the cost is roughly the slowest tool, not the sum), and the whole phase
 shares one 10s deadline, so a wedged binary degrades to `unverifiable` instead
 of hanging the CLI. Operation scoping shrinks it further — `gol build go`
-probes the two tools it needs, not all four.
+probes the one tool it needs, not all three.
 
 ## Policy: CI vs. local
 
@@ -231,9 +232,9 @@ On linux/amd64:
 
 ```text
 ⚠️  preflight: 1 required tool missing:
-    • mintaka (supported: >=1.2.0)
-    → gol plugin install tools && gol tools install mintaka
-      or download manually: gh release download v1.2.0 --repo duplicateguid/mintaka --pattern 'mintaka_1.2.0_linux_amd64.tar.gz' (then extract `mintaka` onto your PATH)
+    • syft (supported: >=1.46.0)
+    → gol plugin install tools && gol tools install syft
+      or download manually: gh release download v1.46.0 --repo anchore/syft --pattern 'syft_1.46.0_linux_amd64.tar.gz' (then extract `syft` onto your PATH)
 ```
 
 The hint has a fixed shape:
@@ -261,13 +262,9 @@ The hint has a fixed shape:
 - **On platforms other than linux/amd64** the prebuilt `tools` plugin is not
   published, so the plugin line is omitted and the first manual line starts
   `→ download manually: `. Asset names follow the platform (for example
-  `mintaka_1.2.0_darwin_arm64.tar.gz`).
+  `syft_1.46.0_darwin_arm64.tar.gz`).
 - **In CI** a final line is appended:
   `  → in CI: bake it into containers/golem-runner (CI never installs tools at runtime)`.
-
-`mintaka` lives in the **private** `duplicateguid/mintaka` repository, so its
-manual download needs a `gh` authenticated with access to that repository
-(`gh auth login`).
 
 ### Missing binary at execution time
 
@@ -279,8 +276,9 @@ For a required tool:
 
 - **`task`:** the error carries the same [hint](#the-remediation-hint) as the
   preflight warning.
-- **`mintaka`:** the error reads
-  ``mintaka not found on PATH: it is a required tool for version resolution; install it with `gol plugin install tools && gol tools install mintaka` (`gol preflight` also shows the manual download) and retry``.
+
+Without the `semver` plugin, a command that resolves a version fails with
+``the semver plugin is not installed: install it with `gol plugin install semver` ``.
 
 For a tool the preflight does not check, `internal/toolexec` turns the failed
 call into an error that names the tool, the Golem command that needs it and how
@@ -298,35 +296,33 @@ A docker command that runs and fails also asks the daemon whether it answers
 `docker daemon unreachable` and tells you to start Docker and check
 `DOCKER_HOST`. A command that succeeds is never probed.
 
-## mintaka version-skew check
+## semver plugin check
 
-After the tool check confirms `mintaka` is present, the preflight verifies its
-**major** matches the version Golem's `@v1` repo-version JSON contract requires.
-The policy mirrors the tool policy:
+Golem takes repository versions from the `semver` plugin (golem-semver). The
+preflight reads the installed plugin's manifest (it runs no subprocess) and
+verifies its **major** matches the version Golem's `@v1` repo-version JSON
+contract requires:
 
 | Situation | Behaviour |
 | --- | --- |
 | **Compatible major** | Silent. |
+| **Not installed or unusable, command that resolves a version** | **Fail**, locally and in CI, with the install command. |
+| **Not installed or unusable, any other command** | Warn and continue, so the command that installs the plugin is never blocked. |
 | **Skewed major, local** | Warn and continue. |
 | **Skewed major, CI** | **Fail fast** (non-zero exit). |
-| **mintaka version unresolvable/unparseable** | Warn and continue (a skew cannot be proven). |
+| **Version unparseable** | Warn and continue (a skew cannot be proven). |
 
-This check reads the compiled-in `mintaka.CompatibleMajor` — the wire contract
-this CLI parses — rather than the minimum-version table, which has no upper
-bound. It is therefore the only guard against a mintaka major this CLI cannot
-parse, and it runs even when the minimum is met. Its message names the major
-this Golem needs and **never** recommends `gol tools install mintaka`: that
-installs the manifest's pin, which never downgrades a copy you already have.
-Put a mintaka of the required major first on your `PATH`, or use a Golem
-release that supports the mintaka you have.
+Install the plugin with `gol plugin install semver` (see
+[`gol plugin install`](/docs/cli-reference/plugin/)). The check reads the
+compiled-in `semverplugin.CompatibleMajor`, the wire contract this CLI parses.
+For a skewed major, install a semver plugin of the required major, or use a
+Golem release that supports the one you have.
 
-The full installed mintaka version — and whether it is compatible — is also
-surfaced in the [`gol preflight`](/docs/cli-reference/preflight/) report,
-alongside the CLI version, the reusable CI ref the generated workflows call (`v1`), and
-each plugin's `golemMajor` (a plugin whose major differs from the CLI is warned
-about, report-only). `gol preflight --check` enforces the mintaka major the
-same way this policy does: it fails there and in CI, and warns in bare local
-mode.
+The installed plugin version, and whether it is compatible, is also shown in the
+[`gol preflight`](/docs/cli-reference/preflight/) report, alongside the CLI
+version, the reusable CI ref the generated workflows call (`v1`), and each
+plugin's `golemMajor` (a plugin whose major differs from the CLI is warned
+about, report-only).
 
 ## Output
 
@@ -359,7 +355,7 @@ never creates one.
 
 Every "warn and continue" outcome in the [policy table](#policy-ci-vs-local) —
 a tool that is missing or out of range, an unrecognised or incomplete version
-probe, a mintaka major skew or a mintaka version that could not be read — lets the command run but writes **no**
+probe, a missing semver plugin, a skewed major or a version that could not be read — lets the command run but writes **no**
 stamp (`preflight.ErrTolerated`). Something in scope was not verified as
 satisfied, so the next invocation checks again and warns again, until the
 environment is fixed. Before this, the warning printed once and then fell
@@ -374,12 +370,13 @@ The stamp is a JSON document:
 
 ```json
 {
-  "format": 3,
+  "format": 4,
   "stampedAt": "2026-10-02T12:25:40Z",
   "cliVersion": "1.0.0",
   "requirementsDigest": "sha256:…",
   "strict": true,
-  "operations": ["build", "version"]
+  "operations": ["build", "version"],
+  "semverVersion": "1.0.0"
 }
 ```
 
@@ -394,6 +391,7 @@ compared:
 | `requirementsDigest` | equal — a digest of the required-tool table, so a range change means what was verified is no longer what is required |
 | `strict` | the recorded policy is at least as strict as the current one: a CI stamp satisfies a local run, a local stamp never satisfies CI |
 | `operations` | a **superset** of the current command's scope |
+| `semverVersion` | equal to the installed `semver` plugin's manifest version, for a command scoped to `version`: installing another version, or removing or disabling the plugin, re-runs the check |
 
 The operation subset rule is the important one. It is one-directional: a run that
 verified `{build, version}` covers a later `repo-version` (`{version}`),
@@ -445,11 +443,11 @@ with the user's own `gh`, as resolved on `PATH` (see
 
 Auto-update runs **before** the preflight (a newer binary re-execs and then runs
 its own preflight). Inside the preflight the checks are composed into a single
-`CheckFunc` in dependency order — required tools → mintaka skew → plugins — via `preflight.RunAll`, which returns on the first hard failure. A
+`CheckFunc` in dependency order — required tools → semver plugin → plugins — via `preflight.RunAll`, which returns on the first hard failure. A
 warn-and-continue outcome (`preflight.ErrTolerated`) does not stop the
 sequence; it is returned once every check has run, and `Run` then continues the
 command without writing a stamp. Because `Run` invokes the composed check
-only on a cache miss, the tool, mintaka and plugin checks never run on the hot
+only on a cache miss, the tool, semver and plugin checks never run on the hot
 (cache-hit) path.
 
 The report-only workspace-drift nag runs on every invocation, even a

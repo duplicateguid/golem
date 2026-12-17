@@ -120,6 +120,14 @@ func TestPrintInstallResult(t *testing.T) {
 				"to switch to the plugin shipped with golem 5.2.0\n",
 		},
 		{
+			name: "already installed from another release of its own repository",
+			res: pluginpkg.InstallResult{Manifest: tools, AlreadyInstalled: true, ReleasedBy: "golem-semver",
+				InstalledRelease: "v1.0.0", ResolvedRelease: "v1.0.1"},
+			wantStdout: "✓ Plugin \"tools\" (v0.1.0) already installed\n",
+			wantStderr: "note: plugin \"tools\" was installed from golem-semver v1.0.0; run `gol plugin update tools` " +
+				"to switch to the plugin shipped with golem-semver v1.0.1\n",
+		},
+		{
 			name: "already installed with an unknown release",
 			res: pluginpkg.InstallResult{Manifest: tools, AlreadyInstalled: true,
 				InstalledRelease: "5.1.0"},

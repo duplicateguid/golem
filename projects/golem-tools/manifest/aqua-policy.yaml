@@ -7,8 +7,8 @@
 # Registry by default; every other registry (and its packages) is DENIED unless
 # a policy explicitly allows it. The toolchain manifest (aqua.yaml in this
 # directory) references a `local` registry named `golem` (registry.yaml, also in
-# this directory) to resolve the private toolchain (mintaka)
-# and hauler. Without a policy that allowlists that local registry, a clean
+# this directory) to resolve what the standard registry cannot
+# (hauler). Without a policy that allowlists that local registry, a clean
 # `aqua install` rejects it with:
 #
 #   FATA ... this package isn't allowed  code=002
@@ -38,7 +38,7 @@ registries:
   - type: standard
     ref: semver(">= 3.0.0")
   # The Golem custom registry (local). This is the entry that lifts the code-002
-  # rejection for mintaka and hauler.
+  # rejection for hauler.
   - name: golem
     type: local
     path: registry.yaml

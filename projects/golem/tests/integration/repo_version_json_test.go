@@ -5,6 +5,7 @@ package integration
 import (
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -13,28 +14,30 @@ import (
 // into jq to derive version.env, and the vendored pr-checks actions read it to
 // decide whether a version bump is required.
 //
-// It used to be an unexamined passthrough of mintaka's stdout, so a
+// It used to be an unexamined passthrough of the wrapped tool's stdout, so a
 // contaminated payload was indistinguishable from a valid one at the producer.
 // A downstream `jq -r` in a command substitution prints nothing and cannot fail
 // the step, so a broken payload once produced a version.env of three empty
 // values and nothing noticed until a release was cut with an empty tag.
 //
 // These cases mirror the reproduction table in that issue, driving the real
-// binary against a stub mintaka rather than a Go-level seam, so what is measured
-// is what a CI job would actually observe.
+// binary against a stand-in plugin rather than a Go-level seam, so what is
+// measured is what a CI job would actually observe.
 
-// mintakaPayloadStub returns a stub dir whose `mintaka repo-version` writes
-// stdout verbatim and exits with code. It is passed ahead of the framework's
-// default mintaka stub, which it therefore overrides.
-func mintakaPayloadStub(t *testing.T, stdout string, code int) string {
+// installPayloadStub installs, in the fixture at dir, a semver plugin whose
+// `repo-version` writes stdout verbatim and exits with code, in place of the
+// framework's default stand-in.
+func installPayloadStub(t *testing.T, dir, stdout string, code int) {
 	t.Helper()
-	script := fmt.Sprintf(`if [ "$1" = "repo-version" ]; then
+	script := fmt.Sprintf(`#!/bin/sh
+if [ "$1" = "repo-version" ]; then
   printf '%%s' %q
   exit %d
 fi
-printf 'mintaka stub: unexpected command %%s\n' "$1" >&2
-exit 64`, stdout, code)
-	return stubToolScript(t, "mintaka", script)
+printf 'semver stand-in: unexpected command %%s\n' "$1" >&2
+exit 64
+`, stdout, code)
+	installSemverStub(t, filepath.Join(dir, ".golem"), script)
 }
 
 // TestRepoVersionJSONValidatesBeforeEmitting covers the producer-side guard
@@ -48,12 +51,12 @@ func TestRepoVersionJSONValidatesBeforeEmitting(t *testing.T) {
 	const valid = `{"version_tag":"1.2.3-alpha.1.habc","base_version":"1.2.3","is_release":false}`
 
 	tests := []struct {
-		name        string
-		stdout      string
-		mintakaExit int
-		wantExit    int
-		wantStdout  string
-		wantErrSub  string
+		name       string
+		stdout     string
+		pluginExit int
+		wantExit   int
+		wantStdout string
+		wantErrSub string
 	}{
 		{
 			name:       "valid payload is emitted unchanged",
@@ -95,12 +98,12 @@ func TestRepoVersionJSONValidatesBeforeEmitting(t *testing.T) {
 			wantErrSub: "did not emit a usable version payload",
 		},
 		{
-			// mintaka's own failure is its own answer: the exit code is
+			// The plugin's own failure is its own answer: the exit code is
 			// propagated and the output is not re-judged as a bad payload.
-			name:        "mintaka failure propagates its exit code verbatim",
-			stdout:      "",
-			mintakaExit: 3,
-			wantExit:    3,
+			name:       "plugin failure propagates its exit code verbatim",
+			stdout:     "",
+			pluginExit: 3,
+			wantExit:   3,
 		},
 	}
 
@@ -110,16 +113,17 @@ func TestRepoVersionJSONValidatesBeforeEmitting(t *testing.T) {
 
 			fix := repoFixture{versionYAML: "major: 1\nminor: 2\npatch: 3\n"}
 			dir := fix.scaffold(t)
-			stub := mintakaPayloadStub(t, tt.stdout, tt.mintakaExit)
+			installPayloadStub(t, dir, tt.stdout, tt.pluginExit)
 
-			out, code := runGolemWithStubs(t, dir, []string{stub}, "repo-version", "--json")
+			out, code := runGolemWithStubs(t, dir, nil, "repo-version", "--json")
 
 			assertExitCode(t, code, tt.wantExit)
 
 			if tt.wantStdout != "" && !strings.Contains(out, tt.wantStdout) {
 				t.Errorf("stdout did not carry the payload verbatim; want %q in\n%s", tt.wantStdout, out)
 			}
-			if tt.wantErrSub != "" && !strings.Contains(out, tt.wantErrSub) {
+			// The error box wraps its text, so match on the unwrapped words.
+			if tt.wantErrSub != "" && !strings.Contains(strings.Join(strings.Fields(out), " "), tt.wantErrSub) {
 				t.Errorf("output did not name the specific defect; want %q in\n%s", tt.wantErrSub, out)
 			}
 		})
@@ -139,9 +143,9 @@ func TestRepoVersionJSONSatisfiesTheCIGuard(t *testing.T) {
 
 	fix := repoFixture{versionYAML: "major: 5\nminor: 0\npatch: 4\n"}
 	dir := fix.scaffold(t)
-	stub := mintakaPayloadStub(t, payload, 0)
+	installPayloadStub(t, dir, payload, 0)
 
-	out, code := runGolemWithStubs(t, dir, []string{stub}, "repo-version", "--json")
+	out, code := runGolemWithStubs(t, dir, nil, "repo-version", "--json")
 	assertExitCode(t, code, 0)
 
 	jsonText := extractJSONObject(t, out)

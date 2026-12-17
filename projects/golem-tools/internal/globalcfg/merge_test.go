@@ -22,14 +22,14 @@ func TestMergeConfigFixtureGolden(t *testing.T) {
 		from, to string
 		reason   string
 	}{
-		taskName:    {Bumped, "v3.40.0", "v3.54.0", "pinned v3.40.0 below minimum 3.50.0 -> bumped to v3.54.0"},
-		jqName:      {Bumped, "jq-1.6", "jq-1.8.2", "pinned jq-1.6 below minimum 1.7.0 -> bumped to jq-1.8.2"},
-		helmName:    {Untouched, "v4.9.9", "", reasonAtMin},
-		ghName:      {Untouched, "", "", "found 2.70.0 on PATH >= 2.0.0"},
-		syftName:    {Added, "", "v1.57.0", "not found on PATH"},
-		grypeName:   {Added, "", "v0.121.2", "every copy on PATH (0.50.0, 0.60.0) is below minimum 0.100.0"},
-		dockerName:  {Skipped, "", "", reasonCheckOnly},
-		mintakaName: {Added, "", "v1.0.0", "not found on PATH"},
+		taskName:     {Bumped, "v3.40.0", "v3.54.0", "pinned v3.40.0 below minimum 3.50.0 -> bumped to v3.54.0"},
+		jqName:       {Bumped, "jq-1.6", "jq-1.8.2", "pinned jq-1.6 below minimum 1.7.0 -> bumped to jq-1.8.2"},
+		helmName:     {Untouched, "v4.9.9", "", reasonAtMin},
+		ghName:       {Untouched, "", "", "found 2.70.0 on PATH >= 2.0.0"},
+		syftName:     {Added, "", "v1.57.0", "not found on PATH"},
+		grypeName:    {Added, "", "v0.121.2", "every copy on PATH (0.50.0, 0.60.0) is below minimum 0.100.0"},
+		dockerName:   {Skipped, "", "", reasonCheckOnly},
+		privtoolName: {Added, "", "v1.0.0", "not found on PATH"},
 	}
 	if len(res.Packages) != len(wantPkgs) {
 		t.Fatalf("got %d package changes, want %d", len(res.Packages), len(wantPkgs))
@@ -105,8 +105,8 @@ func TestMergeConfigPackages(t *testing.T) {
 			regs + "packages:\n  - name: go-task/task@latest\n", Skipped},
 		{"duplicates: all below min bumped", regs + "packages:\n  - name: go-task/task@v9.0.0\n  - name: go-task/task@v3.0.0\n", task, Probe{},
 			regs + "packages:\n  - name: go-task/task@v9.0.0\n  - name: go-task/task@v3.54.0\n", Bumped},
-		{"golem tool added with registry", regs + "packages:\n", Tool{Name: mintakaName, Version: "v1.0.0", Registry: RegistryLocal, Installable: true}, Probe{},
-			regs + "packages:\n  - name: mintaka@v1.0.0\n    registry: golem\n", Added},
+		{"golem tool added with registry", regs + "packages:\n", Tool{Name: privtoolName, Version: "v1.0.0", Registry: RegistryLocal, Installable: true}, Probe{},
+			regs + "packages:\n  - name: privtool@v1.0.0\n    registry: golem\n", Added},
 		{"explicit standard registry not written", regs + "packages:\n", Tool{Name: ghName, Version: "v2.65.0", Registry: RegistryStandard, Installable: true}, Probe{},
 			regs + "packages:\n  - name: cli/cli@v2.65.0\n", Added},
 		{"check-only tool never added", regs + "packages: []\n", Tool{Name: dockerName, Version: "v27.5.1", Min: "24.0.0"}, Probe{},

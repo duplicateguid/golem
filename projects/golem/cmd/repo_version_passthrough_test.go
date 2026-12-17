@@ -6,46 +6,46 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/mintaka"
+	"github.com/duplicateguid/golem/projects/golem/internal/semverplugin"
 )
 
-// mintakaCall records one forwarded invocation.
-type mintakaCall struct {
+// forwardCall records one forwarded invocation.
+type forwardCall struct {
 	args []string
 }
 
-// stubMintakaStdout returns what the stub mintaka should print for the given
+// stubPluginStdout returns what the stub plugin should print for the given
 // forwarded argument vector.
 //
 // A forwarded --json puts the command into its validating mode, so the
 // stub must emit a payload that satisfies the contract or every case would fail
 // on payload shape rather than on the property under test.
-func stubMintakaStdout(args []string) string {
+func stubPluginStdout(args []string) string {
 	if wantsJSONPayload(args) {
 		return `{"version_tag":"1.2.3","base_version":"1.2.3","is_release":true}`
 	}
-	return "mintaka-output\n"
+	return "plugin-output\n"
 }
 
 // runRepoVersion drives repoVersionCmd's RunE directly with the raw args cobra
 // would hand it (DisableFlagParsing means args arrive unparsed), returning the
-// recorded mintaka invocations and the command's combined output.
-func runRepoVersion(t *testing.T, args []string, forwardErr error) ([]mintakaCall, string, error) {
+// recorded plugin invocations and the command's combined output.
+func runRepoVersion(t *testing.T, args []string, forwardErr error) ([]forwardCall, string, error) {
 	t.Helper()
 
-	var calls []mintakaCall
+	var calls []forwardCall
 	var out bytes.Buffer
-	swapFunc(t, &repoVersionForwardFn, func(a []string, s mintaka.Streams) (int, error) {
-		calls = append(calls, mintakaCall{args: append([]string(nil), a...)})
+	swapFunc(t, &repoVersionForwardFn, func(a []string, s semverplugin.Streams) (int, error) {
+		calls = append(calls, forwardCall{args: append([]string(nil), a...)})
 		if forwardErr != nil {
 			return 0, forwardErr
 		}
-		// These cases are about which arguments reach mintaka, not about the
-		// payload. But a forwarded --json makes stdout a validated
+		// These cases are about which arguments reach the plugin, not about
+		// the payload. But a forwarded --json makes stdout a validated
 		// contract, so a placeholder would be rejected before the forwarding
 		// assertion is ever reached. Emit something the contract accepts when
 		// --json is requested, and the plain placeholder otherwise.
-		_, _ = s.Stdout.Write([]byte(stubMintakaStdout(a)))
+		_, _ = s.Stdout.Write([]byte(stubPluginStdout(a)))
 		return 0, nil
 	})
 	swapFunc(t, &repoVersionExitFn, func(int) {})
@@ -71,7 +71,7 @@ func TestRepoVersion_GlobalFlagsAreNotForwarded(t *testing.T) {
 		want []string
 	}{
 		{
-			name: "mintaka's own flags pass through untouched",
+			name: "the plugin's own flags pass through untouched",
 			args: []string{"--json"},
 			want: []string{"--json"},
 		},
@@ -81,7 +81,7 @@ func TestRepoVersion_GlobalFlagsAreNotForwarded(t *testing.T) {
 			want: []string{"--json"},
 		},
 		{
-			name: "skip-preflight after mintaka's flags",
+			name: "skip-preflight after the plugin's flags",
 			args: []string{"--json", "--skip-preflight"},
 			want: []string{"--json"},
 		},
@@ -96,16 +96,16 @@ func TestRepoVersion_GlobalFlagsAreNotForwarded(t *testing.T) {
 			want: []string{"--json"},
 		},
 		{
-			name: "no-sudo does not swallow the following mintaka flag",
+			name: "no-sudo does not swallow the following plugin flag",
 			args: []string{"--no-sudo", "--json"},
 			want: []string{"--json"},
 		},
 		{
 			// --prerelease-name is documented in this command's own Long as one
-			// of mintaka's flags, and mintaka is its only consumer here. Golem
-			// deliberately does NOT claim it: doing so would silently compute a
-			// version without the prerelease identifier.
-			name: "prerelease-name is shared with mintaka and reaches it",
+			// of the plugin's flags, and the plugin is its only consumer here.
+			// Golem deliberately does NOT claim it: doing so would silently
+			// compute a version without the prerelease identifier.
+			name: "prerelease-name is shared with the plugin and reaches it",
 			args: []string{"--prerelease-name", "pr42", "--json"},
 			want: []string{"--prerelease-name", "pr42", "--json"},
 		},
@@ -115,7 +115,7 @@ func TestRepoVersion_GlobalFlagsAreNotForwarded(t *testing.T) {
 			want: []string{"--prerelease-name", "pr42", "--json"},
 		},
 		{
-			name: "a double dash hands an ambiguous flag to mintaka",
+			name: "a double dash hands an ambiguous flag to the plugin",
 			args: []string{"--", "--verbose"},
 			want: []string{"--verbose"},
 		},
@@ -135,10 +135,10 @@ func TestRepoVersion_GlobalFlagsAreNotForwarded(t *testing.T) {
 				t.Fatalf("RunE(%q) = %v, want nil", tt.args, err)
 			}
 			if len(calls) != 1 {
-				t.Fatalf("mintaka invoked %d times, want exactly 1", len(calls))
+				t.Fatalf("plugin invoked %d times, want exactly 1", len(calls))
 			}
 			if !equalStrings(calls[0].args, tt.want) {
-				t.Errorf("forwarded to mintaka = %v, want %v", calls[0].args, tt.want)
+				t.Errorf("forwarded to the plugin = %v, want %v", calls[0].args, tt.want)
 			}
 		})
 	}
@@ -172,30 +172,30 @@ func TestRepoVersion_HelpShowsGolemHelpFirst(t *testing.T) {
 			if !strings.Contains(out, "8-character commit hash") {
 				t.Errorf("--help does not document the platform SHA convention:\n%s", out)
 			}
-			if !strings.Contains(out, "does not guarantee") {
-				t.Errorf("--help must disclose the pinned mintaka width limitation:\n%s", out)
+			if !strings.Contains(out, "does not\nguarantee") {
+				t.Errorf("--help must disclose the plugin's width limitation:\n%s", out)
 			}
-			if !strings.Contains(out, "Flags of the wrapped mintaka repo-version binary") {
-				t.Errorf("mintaka's flags are not labelled as the wrapped tool's:\n%s", out)
+			if !strings.Contains(out, "Flags of the wrapped golem-semver repo-version binary") {
+				t.Errorf("the plugin's flags are not labelled as the wrapped tool's:\n%s", out)
 			}
 			if len(calls) != 1 || !equalStrings(calls[0].args, []string{"--help"}) {
-				t.Errorf("mintaka help invocation = %v, want exactly one [--help]", calls)
+				t.Errorf("plugin help invocation = %v, want exactly one [--help]", calls)
 			}
 		})
 	}
 }
 
-// TestRepoVersion_HelpSurvivesAMissingMintaka keeps the help path usable in the
-// recovery scenario it exists for: mintaka absent or unprovisioned.
-func TestRepoVersion_HelpSurvivesAMissingMintaka(t *testing.T) {
+// TestRepoVersion_HelpSurvivesAMissingPlugin keeps the help path usable in the
+// recovery scenario it exists for: the plugin not installed.
+func TestRepoVersion_HelpSurvivesAMissingPlugin(t *testing.T) {
 	resetGlobalFlags(t)
 
-	_, out, err := runRepoVersion(t, []string{"--help"}, errors.New("mintaka: not found"))
+	_, out, err := runRepoVersion(t, []string{"--help"}, errors.New("the semver plugin is not installed"))
 	if err != nil {
-		t.Fatalf("`repo-version --help` = %v, want nil — help must not require mintaka", err)
+		t.Fatalf("`repo-version --help` = %v, want nil — help must not require the plugin", err)
 	}
 	if !strings.Contains(out, "Golem does not compute versions in-core") {
-		t.Errorf("gol's own help is missing when mintaka is absent:\n%s", out)
+		t.Errorf("gol's own help is missing when the plugin is absent:\n%s", out)
 	}
 	if !strings.Contains(out, "is unavailable") {
 		t.Errorf("the missing wrapped binary was not reported:\n%s", out)

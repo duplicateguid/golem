@@ -13,6 +13,9 @@
 #                                                           file names, message
 #                                                           and identities
 #
+# The old name of the versioning tool is held against the working tree and the
+# index only, not against commit ranges: earlier commits use it.
+#
 # Exit status: 0 clean, 1 a term was found, 2 the check could not run. It never
 # reports success for something it could not read.
 set -euo pipefail
@@ -20,7 +23,8 @@ set -euo pipefail
 # ─── The tables ─────────────────────────────────────────────────
 # Case-insensitive extended regular expressions. Each is written as two adjacent
 # strings so that this file does not match itself. Every term is held against
-# the working tree, the index and every commit of a range.
+# the working tree, the index and every commit of a range, except the old name of
+# the versioning tool (OLD_VERSION_TOOL), which is not checked in commit ranges.
 readonly RETIRED_TERMS=(
   "j""si"
   "4si""ght"
@@ -33,8 +37,11 @@ readonly RETIRED_TERMS=(
 )
 # The name this tool had before. The workspace migration has to spell it.
 readonly PREVIOUS_NAME="sir""ius"
-# The only files whose content may hold PREVIOUS_NAME: the constant the
-# migration reads and the fixture it is tested against. They are still held to
+# The old name of the versioning tool, replaced by the semver plugin. Held
+# against the working tree and the index, never a commit range.
+readonly OLD_VERSION_TOOL="mint""aka"
+# The only files whose content may hold PREVIOUS_NAME or OLD_VERSION_TOOL: the
+# constants the migration reads and the fixture it is tested against. They are still held to
 # RETIRED_TERMS, and no file name, commit message or identity is exempt. A false
 # positive anywhere else is fixed by changing the text that matched.
 readonly PREVIOUS_NAME_FILES=(
@@ -76,10 +83,25 @@ report() {
   printf '%s:\n%s\n' "$1" "$2" >&2
 }
 
-# match reads stdin and prints the matching lines. No match is not an error.
+# is_snapshot <target> tells the working tree and the index from a commit.
+is_snapshot() {
+  [ "$1" = "$MODE_WORKTREE" ] || [ "$1" = "$MODE_STAGED" ]
+}
+
+# pattern_for <target> prints the names and messages pattern of a target.
+pattern_for() {
+  if is_snapshot "$1"; then
+    join_terms "$PATTERN" "$OLD_VERSION_TOOL"
+  else
+    printf '%s' "$PATTERN"
+  fi
+}
+
+# match <pattern> reads stdin and prints the matching lines. No match is not an
+# error.
 match() {
   local status=0
-  grep -a -n -o -i -E "$PATTERN" || status=$?
+  grep -a -n -o -i -E -e "$1" || status=$?
   [ "$status" -le 1 ] || die "grep failed"
 }
 
@@ -139,21 +161,26 @@ check_contents() {
     allowed+=(":(exclude,literal)$path")
   done
   grep_tree "$target" "$label" "$RETIRED_PATTERN" "${checksums[@]}"
-  grep_tree "$target" "$label" "$PREVIOUS_NAME" "${checksums[@]}" "${allowed[@]}"
+  local kept="$PREVIOUS_NAME"
+  if is_snapshot "$target"; then
+    kept="$(join_terms "$PREVIOUS_NAME" "$OLD_VERSION_TOOL")"
+  fi
+  grep_tree "$target" "$label" "$kept" "${checksums[@]}" "${allowed[@]}"
 }
 
 # check_names_and_checksums <target> <label> matches every path, and the
 # non-hash columns of every checksum file.
 check_names_and_checksums() {
-  local target="$1" label="$2" path listing content
+  local target="$1" label="$2" path listing content pattern
+  pattern="$(pattern_for "$target")"
   listing="$(mktemp)"
   list_files "$target" >"$listing" || die "cannot list files for $label"
-  report "$label file names" "$(tr '\0' '\n' <"$listing" | match)"
+  report "$label file names" "$(tr '\0' '\n' <"$listing" | match "$pattern")"
   while IFS= read -r -d '' path; do
     is_checksum_file "$path" || continue
     content="$(read_file "$target" "$path" | sed -E "s@$HASH_PATTERN@@g")" ||
       die "cannot read $path in $label"
-    report "$label checksum file $path" "$(printf '%s' "$content" | match)"
+    report "$label checksum file $path" "$(printf '%s' "$content" | match "$pattern")"
   done <"$listing"
   rm -f "$listing"
 }
@@ -169,7 +196,7 @@ check_range() {
   for commit in $commits; do
     header="$(git log -1 --format='%an <%ae>%n%cn <%ce>%n%B' "$commit")" ||
       die "cannot read commit $commit"
-    report "commit $commit message" "$(printf '%s' "$header" | match)"
+    report "commit $commit message" "$(printf '%s' "$header" | match "$PATTERN")"
     check_target "$commit" "commit $commit"
   done
 }

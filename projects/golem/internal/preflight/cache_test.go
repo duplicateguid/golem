@@ -400,7 +400,7 @@ func TestStamp_RoundTripsWithTheRealRequirementsDigest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read stamp: %v", err)
 	}
-	// The field name is part of the file format (format 3).
+	// The field name is part of the file format (format 4).
 	if !strings.Contains(string(raw), `"requirementsDigest": "`+toolreq.Digest()+`"`) {
 		t.Errorf("stamp does not record requirementsDigest = %q; content:\n%s", toolreq.Digest(), raw)
 	}
@@ -408,8 +408,8 @@ func TestStamp_RoundTripsWithTheRealRequirementsDigest(t *testing.T) {
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		t.Fatalf("unmarshal stamp: %v", err)
 	}
-	if doc.Format != 3 {
-		t.Errorf("format = %d, want 3: the requirements digest replaced the manifest digest with the requirements digest", doc.Format)
+	if doc.Format != 4 {
+		t.Errorf("format = %d, want 4: the semver plugin's version joined the record", doc.Format)
 	}
 	if doc.RequirementsDigest != toolreq.Digest() {
 		t.Errorf("recorded digest = %q, want the range table's %q", doc.RequirementsDigest, toolreq.Digest())

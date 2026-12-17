@@ -11,16 +11,16 @@ import (
 var update = flag.Bool("update", false, "rewrite golden files")
 
 const (
-	stdRef      = "v4.583.0"
-	taskName    = "go-task/task"
-	jqName      = "jqlang/jq"
-	helmName    = "helm/helm"
-	ghName      = "cli/cli"
-	syftName    = "anchore/syft"
-	grypeName   = "anchore/grype"
-	dockerName  = "docker/cli"
-	mintakaName = "mintaka"
-	fixture     = "user-aqua.yaml"
+	stdRef       = "v4.583.0"
+	taskName     = "go-task/task"
+	jqName       = "jqlang/jq"
+	helmName     = "helm/helm"
+	ghName       = "cli/cli"
+	syftName     = "anchore/syft"
+	grypeName    = "anchore/grype"
+	dockerName   = "docker/cli"
+	privtoolName = "privtool"
+	fixture      = "user-aqua.yaml"
 )
 
 var std = StandardRegistry{Ref: stdRef}
@@ -35,7 +35,7 @@ func fixtureTools() []Tool {
 		{Name: syftName, Version: "v1.57.0", Min: "1.0.0", Installable: true},
 		{Name: grypeName, Version: "v0.121.2", Min: "0.100.0", Installable: true},
 		{Name: dockerName, Version: "v27.5.1", Min: "24.0.0"},
-		{Name: mintakaName, Version: "v1.0.0", Registry: RegistryLocal, Installable: true},
+		{Name: privtoolName, Version: "v1.0.0", Registry: RegistryLocal, Installable: true},
 	}
 }
 

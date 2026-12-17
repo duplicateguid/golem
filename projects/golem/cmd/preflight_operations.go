@@ -34,15 +34,16 @@ import (
 // command matching nothing falls back to [toolreq.AllOperations].
 var commandOperations = map[string][]toolreq.Operation{
 	// Building compiles sources and produces images with task. It also resolves
-	// the artifact version, which delegates to mintaka (cmd/version_resolve.go
+	// the artifact version, which the semver plugin computes (cmd/version_resolve.go
 	// is injected as Deps.ResolveVersion), so OpVersion rides along on every
 	// command wired with it.
 	"build": {toolreq.OpBuild, toolreq.OpVersion},
 	// `build sbom` shells out to syft; it compiles nothing.
 	"build sbom": {toolreq.OpSBOM, toolreq.OpVersion},
 
-	// Tests build and exercise artifacts.
-	"test": {toolreq.OpTest, toolreq.OpVersion},
+	// Tests exercise deployed charts through task; `gol test` resolves no
+	// version of its own.
+	"test": {toolreq.OpTest},
 
 	// Deploying applies workloads to a cluster. The kubectl and helm it runs are
 	// not preflight tools: the failing call reports them.
@@ -61,9 +62,9 @@ var commandOperations = map[string][]toolreq.Operation{
 	// version for the artifacts it validates.
 	"validate": {toolreq.OpScan, toolreq.OpVersion},
 
-	// `repo-version` is a transparent delegator to mintaka — it needs
-	// mintaka and nothing else. It is the command CI invokes first, and the one
-	// a flat mandatory tier wedged behind tools it never runs.
+	// `repo-version` is a transparent delegator to the semver plugin — it needs
+	// that plugin and nothing else. It is the command CI invokes first, and the
+	// one a flat mandatory tier wedged behind tools it never runs.
 	"repo-version": {toolreq.OpVersion},
 
 	// Metadata- and config-only commands perform no toolchain work. They are
@@ -85,15 +86,22 @@ var commandOperations = map[string][]toolreq.Operation{
 // exactly as before scoping — so forgetting to map a new command can only
 // over-gate, never silently skip enforcement.
 func operationsForCommand(cmd *cobra.Command) []toolreq.Operation {
+	ops, _ := mappedOperations(cmd)
+	return ops
+}
+
+// mappedOperations is [operationsForCommand] plus whether a
+// [commandOperations] entry matched.
+func mappedOperations(cmd *cobra.Command) ([]toolreq.Operation, bool) {
 	for c := cmd; c != nil; c = c.Parent() {
 		if ops, ok := commandOperations[commandPath(c)]; ok {
-			return ops
+			return ops, true
 		}
 		if !c.HasParent() {
 			break
 		}
 	}
-	return toolreq.AllOperations()
+	return toolreq.AllOperations(), false
 }
 
 // commandPath returns cmd's full path with the root command's name stripped and

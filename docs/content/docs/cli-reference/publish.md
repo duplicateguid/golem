@@ -92,7 +92,7 @@ gol publish images --registry docker.example.com team/base/go
 | `--artifactory-url` | string | `""` | Artifactory base URL for floating-tag refresh (overrides `floating-tags.artifactory-url` config) |
 | `--repo-key` | string | `""` | Artifactory repository key for floating-tag refresh (overrides channel-derived config) |
 | `--tag-pattern` | string | `""` | Regular expression matching floating tags (overrides `floating-tags.tag-pattern` config) |
-| `--target-tag` | string | `""` | Immutable source tag to re-point floating tags at (defaults to the resolved version, i.e. `mintaka repo-version`) |
+| `--target-tag` | string | `""` | Immutable source tag to re-point floating tags at (defaults to the resolved version, i.e. `gol repo-version`) |
 | `--dry-run` | bool | `false` | Print the planned delete + re-PUT operations without mutating the registry |
 | `--fail-fast` | bool | `false` | Abort on the first refresh failure instead of continuing and collecting all results |
 

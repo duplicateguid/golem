@@ -20,8 +20,7 @@ gh auth login
 gol plugin install tools && gol tools install
 ```
 
-The opt-in `tools` plugin installs every tool Golem checks — including the
-private `mintaka` — at the versions pinned in the
+The opt-in `tools` plugin installs every tool Golem checks at the versions pinned in the
 [toolchain manifest](../aqua-manifest/), using your [aqua](https://aquaproj.github.io)
 and your aqua **global config**. It adds a tool only when it is missing or
 below the minimum, and never downgrades one. `docker` is only checked: install
@@ -33,8 +32,12 @@ plugin prints the lines and the file to add them to. Then confirm:
 gol preflight
 ```
 
-`gh` has to be authenticated with access to the `duplicateguid` organisation
-because `mintaka` lives in the **private** `duplicateguid/mintaka` repository.
+`gol plugin install` downloads with `gh`, so authenticate it first. Commands
+that resolve a version also need the `semver` plugin:
+
+```bash
+gol plugin install semver
+```
 
 Core installs no tools: it only checks what is on your `PATH` against
 [minimum supported versions](../mandatory-tool-preflight/#supported-versions).
@@ -50,8 +53,8 @@ a manual download of the range's minimum version, which only fetches the
 archive as a starting point (you extract the binary onto your `PATH` yourself):
 
 ```text
-    → gol plugin install tools && gol tools install mintaka
-      or download manually: gh release download v1.2.0 --repo duplicateguid/mintaka --pattern 'mintaka_1.2.0_linux_amd64.tar.gz' (then extract `mintaka` onto your PATH)
+    → gol plugin install tools && gol tools install syft
+      or download manually: gh release download v1.46.0 --repo anchore/syft --pattern 'syft_1.46.0_linux_amd64.tar.gz' (then extract `syft` onto your PATH)
 ```
 
 The prebuilt `tools` plugin is published for linux/amd64. On other platforms the
@@ -120,11 +123,10 @@ the warning repeats until the tool is installed. Run the command the warning
 prints — typically:
 
 ```bash
-gol plugin install tools && gol tools install mintaka
+gol plugin install tools && gol tools install syft
 ```
 
-If installing or downloading `mintaka` fails with a not-found or authentication
-error, `gh` is probably not authenticated with access to the private repository;
+If installing or downloading fails with an authentication or rate-limit error,
 run `gh auth login`.
 
 **A tool resolves from an unexpected location**
@@ -143,7 +145,7 @@ lies inside the range.
 
 - [Mandatory tool preflight](../mandatory-tool-preflight/) — the check policy
   (CI fail-fast vs. local warn).
-- [Golem aqua registry](https://github.com/duplicateguid/golem/blob/main/projects/golem-tools/manifest/README.md) — how private packages like `mintaka`
+- [Golem aqua registry](https://github.com/duplicateguid/golem/blob/main/projects/golem-tools/manifest/README.md) — how its packages
   are resolved and why the aqua policy allowlist is required.
 - [Toolchain manifest](../aqua-manifest/) — the pinned versions the `tools` plugin
   and the runner image install.

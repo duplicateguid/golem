@@ -3,8 +3,6 @@ package toolreq
 import (
 	"strings"
 	"testing"
-
-	"github.com/duplicateguid/golem/projects/golem/internal/mintaka"
 )
 
 func TestToolreqNormalize(t *testing.T) {
@@ -73,11 +71,11 @@ func TestToolreqCompareRejectsNonVersions(t *testing.T) {
 }
 
 func TestToolreqRangeAndSatisfies(t *testing.T) {
-	mintakaReq := Requirement{Binary: "mintaka", Min: "1.2.0"}
+	stableReq := Requirement{Binary: "example", Min: "1.2.0"}
 	grypeReq := Requirement{Binary: "grype", Min: "0.115.0"}
 
-	if got, want := mintakaReq.Range(), ">=1.2.0"; got != want {
-		t.Errorf("mintaka Range() = %q, want %q", got, want)
+	if got, want := stableReq.Range(), ">=1.2.0"; got != want {
+		t.Errorf("Range() = %q, want %q", got, want)
 	}
 	if got, want := grypeReq.Range(), ">=0.115.0"; got != want {
 		t.Errorf("grype Range() = %q, want %q", got, want)
@@ -89,14 +87,14 @@ func TestToolreqRangeAndSatisfies(t *testing.T) {
 		found string
 		want  bool
 	}{
-		{"at min", mintakaReq, "1.2.0", true},
-		{"v-prefixed", mintakaReq, "v1.2.1", true},
-		{"next major is not flagged", mintakaReq, "2.0.0", true},
-		{"far future major is not flagged", mintakaReq, "99.1.0", true},
-		{"below min", mintakaReq, "1.1.6", false},
-		{"pre-release of min is below it", mintakaReq, "1.2.0-rc1", false},
-		{"pre-release of a later major is above min", mintakaReq, "2.0.0-rc1", true},
-		{"pre-release inside the range is in", mintakaReq, "1.5.0-rc1", true},
+		{"at min", stableReq, "1.2.0", true},
+		{"v-prefixed", stableReq, "v1.2.1", true},
+		{"next major is not flagged", stableReq, "2.0.0", true},
+		{"far future major is not flagged", stableReq, "99.1.0", true},
+		{"below min", stableReq, "1.1.6", false},
+		{"pre-release of min is below it", stableReq, "1.2.0-rc1", false},
+		{"pre-release of a later major is above min", stableReq, "2.0.0-rc1", true},
+		{"pre-release inside the range is in", stableReq, "1.5.0-rc1", true},
 		{"0.x minor bump", grypeReq, "0.116.0", true},
 		{"0.x reaching 1.0 is not flagged", grypeReq, "1.0.0", true},
 		{"0.x below min", grypeReq, "0.87.0", false},
@@ -112,7 +110,7 @@ func TestToolreqRangeAndSatisfies(t *testing.T) {
 			}
 		})
 	}
-	if _, err := mintakaReq.Satisfies("nonsense"); err == nil {
+	if _, err := stableReq.Satisfies("nonsense"); err == nil {
 		t.Error("Satisfies accepted a non-version")
 	}
 	if _, err := (Requirement{Min: "bad"}).Satisfies("1.0.0"); err == nil {
@@ -162,7 +160,7 @@ func TestToolreqTableIsWellFormed(t *testing.T) {
 // TestToolreqRequiredSet pins the binary set core checks up front: only the
 // tools core cannot work without.
 func TestToolreqRequiredSet(t *testing.T) {
-	want := []string{"task", "syft", "grype", "mintaka"}
+	want := []string{"task", "syft", "grype"}
 	all := All()
 	if len(all) != len(want) {
 		t.Fatalf("got %d requirements, want %d", len(all), len(want))
@@ -174,27 +172,6 @@ func TestToolreqRequiredSet(t *testing.T) {
 	}
 }
 
-// TestMintakaRequirementMatchesCompatibleMajor keeps mintaka's minimum on the
-// major internal/mintaka's repo-version JSON contract is built against. The
-// range itself has no upper bound, so MintakaSkewCheck is what rejects a major
-// the CLI cannot parse.
-func TestMintakaRequirementMatchesCompatibleMajor(t *testing.T) {
-	r, ok := Lookup("mintaka")
-	if !ok {
-		t.Fatal("mintaka is not a requirement")
-	}
-	minV, err := parseVersion(r.Min)
-	if err != nil {
-		t.Fatalf("mintaka Min %q: %v", r.Min, err)
-	}
-	if minV.core[0] != mintaka.CompatibleMajor {
-		t.Errorf("mintaka Min major = %d, want CompatibleMajor %d", minV.core[0], mintaka.CompatibleMajor)
-	}
-	if !r.Private {
-		t.Error("mintaka must be marked private: its repository needs a token to download")
-	}
-}
-
 func TestToolreqScoping(t *testing.T) {
 	if got := len(For(nil)); got != len(All()) {
 		t.Errorf("For(nil) = %d requirements, want all %d", got, len(All()))
@@ -203,21 +180,9 @@ func TestToolreqScoping(t *testing.T) {
 	if len(sbom) != 1 || sbom[0].Binary != "syft" {
 		t.Errorf("For(sbom) = %+v, want only syft", sbom)
 	}
-	tests := []struct {
-		ops    []Operation
-		binary string
-		want   bool
-	}{
-		{[]Operation{OpVersion}, "mintaka", true},
-		{[]Operation{OpVersion}, "task", false},
-		{[]Operation{OpBuild}, "task", true},
-		{nil, "grype", true},
-		{[]Operation{OpBuild}, "nonexistent", false},
-	}
-	for _, tc := range tests {
-		if got := Requires(tc.ops, tc.binary); got != tc.want {
-			t.Errorf("Requires(%v, %q) = %v, want %v", tc.ops, tc.binary, got, tc.want)
-		}
+	// Versions come from the semver plugin, so no tool serves OpVersion.
+	if got := For([]Operation{OpVersion}); len(got) != 0 {
+		t.Errorf("For(version) = %+v, want no requirement", got)
 	}
 	if _, ok := Lookup("nonexistent"); ok {
 		t.Error("Lookup found a nonexistent binary")
@@ -239,7 +204,7 @@ func TestToolreqOperationStrings(t *testing.T) {
 }
 
 func TestToolreqHint(t *testing.T) {
-	mintakaReq, _ := Lookup("mintaka")
+	grypeReq, _ := Lookup("grype")
 	syftReq, _ := Lookup("syft")
 	linux := Platform{OS: "linux", Arch: "amd64"}
 	mac := Platform{OS: "darwin", Arch: "arm64"}
@@ -253,16 +218,16 @@ func TestToolreqHint(t *testing.T) {
 		{name: "none", want: ""},
 		{
 			name: "linux offers the plugin first",
-			reqs: []Requirement{mintakaReq},
+			reqs: []Requirement{grypeReq},
 			opts: HintOptions{Platform: linux},
-			want: "→ gol plugin install tools && gol tools install mintaka\n" +
-				"  or download manually: gh release download v1.2.0 --repo duplicateguid/mintaka --pattern 'mintaka_1.2.0_linux_amd64.tar.gz' (then extract `mintaka` onto your PATH)",
+			want: "→ gol plugin install tools && gol tools install grype\n" +
+				"  or download manually: gh release download v0.115.0 --repo anchore/grype --pattern 'grype_0.115.0_linux_amd64.tar.gz' (then extract `grype` onto your PATH)",
 		},
 		{
 			name: "other platforms get only the manual download",
-			reqs: []Requirement{mintakaReq, syftReq},
+			reqs: []Requirement{grypeReq, syftReq},
 			opts: HintOptions{Platform: mac},
-			want: "→ download manually: gh release download v1.2.0 --repo duplicateguid/mintaka --pattern 'mintaka_1.2.0_darwin_arm64.tar.gz' (then extract `mintaka` onto your PATH)\n" +
+			want: "→ download manually: gh release download v0.115.0 --repo anchore/grype --pattern 'grype_0.115.0_darwin_arm64.tar.gz' (then extract `grype` onto your PATH)\n" +
 				"  or download manually: gh release download v1.46.0 --repo anchore/syft --pattern 'syft_1.46.0_darwin_arm64.tar.gz' (then extract `syft` onto your PATH)",
 		},
 		{
@@ -289,7 +254,7 @@ func TestToolreqPluginInstallCommand(t *testing.T) {
 		bins []string
 		want string
 	}{
-		{name: "one bin", bins: []string{"mintaka"}, want: "gol plugin install tools && gol tools install mintaka"},
+		{name: "one bin", bins: []string{"grype"}, want: "gol plugin install tools && gol tools install grype"},
 		{name: "several bins", bins: []string{"syft", "grype"}, want: "gol plugin install tools && gol tools install syft grype"},
 	}
 	for _, tc := range tests {

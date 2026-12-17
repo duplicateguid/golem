@@ -215,16 +215,16 @@ func TestComposedPreflightCheck_OrderAndShortCircuit(t *testing.T) {
 		wantErr       bool
 		wantTolerated bool
 	}{
-		{name: "all pass", failAt: "", wantOrder: []string{"tool", "mintaka", "plugin"}},
+		{name: "all pass", failAt: "", wantOrder: []string{"tool", "semver", "plugin"}},
 		{name: "tool fails first", failAt: "tool", wantOrder: []string{"tool"}, wantErr: true},
-		{name: "mintaka skew fails", failAt: "mintaka", wantOrder: []string{"tool", "mintaka"}, wantErr: true},
-		{name: "plugin fails", failAt: "plugin", wantOrder: []string{"tool", "mintaka", "plugin"}, wantErr: true},
+		{name: "semver check fails", failAt: "semver", wantOrder: []string{"tool", "semver"}, wantErr: true},
+		{name: "plugin fails", failAt: "plugin", wantOrder: []string{"tool", "semver", "plugin"}, wantErr: true},
 		// A tolerated outcome must not short-circuit: every later check
 		// still runs and warns, and the outcome surfaces at the end.
 		{name: "tool tolerated keeps going", tolerateAt: "tool",
-			wantOrder: []string{"tool", "mintaka", "plugin"}, wantTolerated: true},
-		{name: "mintaka tolerated keeps going", tolerateAt: "mintaka",
-			wantOrder: []string{"tool", "mintaka", "plugin"}, wantTolerated: true},
+			wantOrder: []string{"tool", "semver", "plugin"}, wantTolerated: true},
+		{name: "semver tolerated keeps going", tolerateAt: "semver",
+			wantOrder: []string{"tool", "semver", "plugin"}, wantTolerated: true},
 	}
 
 	for _, tt := range tests {
@@ -242,7 +242,7 @@ func TestComposedPreflightCheck_OrderAndShortCircuit(t *testing.T) {
 				return nil
 			}
 			swapFunc(t, &toolCheckFn, func(bool, []toolreq.Operation, io.Writer) error { return mk("tool") })
-			swapFunc(t, &mintakaSkewFn, func(bool, io.Writer) error { return mk("mintaka") })
+			swapFunc(t, &semverCheckFn, func(bool, bool, string, io.Writer) error { return mk("semver") })
 			swapFunc(t, &pluginCheckFn, func(bool, string, int, io.Writer) error { return mk("plugin") })
 
 			err := composedPreflightCheck(cmdAtPath("init"))()
@@ -282,17 +282,17 @@ func TestComposedPreflightCheck_PropagatesCIFlag(t *testing.T) {
 			stubPreflightSeams(t)
 			swapFunc(t, &isCIFn, func() bool { return tt.ci })
 
-			var toolCI, mintakaCI, pluginCI bool
+			var toolCI, semverCI, pluginCI bool
 			swapFunc(t, &toolCheckFn, func(ci bool, _ []toolreq.Operation, _ io.Writer) error { toolCI = ci; return nil })
-			swapFunc(t, &mintakaSkewFn, func(ci bool, _ io.Writer) error { mintakaCI = ci; return nil })
+			swapFunc(t, &semverCheckFn, func(ci, _ bool, _ string, _ io.Writer) error { semverCI = ci; return nil })
 			swapFunc(t, &pluginCheckFn, func(ci bool, _ string, _ int, _ io.Writer) error { pluginCI = ci; return nil })
 
 			if err := composedPreflightCheck(cmdAtPath("init"))(); err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			if toolCI != tt.ci || mintakaCI != tt.ci || pluginCI != tt.ci {
-				t.Errorf("CI flag not threaded: tool=%v mintaka=%v plugin=%v want %v",
-					toolCI, mintakaCI, pluginCI, tt.ci)
+			if toolCI != tt.ci || semverCI != tt.ci || pluginCI != tt.ci {
+				t.Errorf("CI flag not threaded: tool=%v semver=%v plugin=%v want %v",
+					toolCI, semverCI, pluginCI, tt.ci)
 			}
 		})
 	}
@@ -305,7 +305,7 @@ func TestRunPreflight_CacheHitDoesNotRunChecks(t *testing.T) {
 	checksRan := false
 	record := func() { checksRan = true }
 	swapFunc(t, &toolCheckFn, func(bool, []toolreq.Operation, io.Writer) error { record(); return nil })
-	swapFunc(t, &mintakaSkewFn, func(bool, io.Writer) error { record(); return nil })
+	swapFunc(t, &semverCheckFn, func(bool, bool, string, io.Writer) error { record(); return nil })
 	swapFunc(t, &pluginCheckFn, func(bool, string, int, io.Writer) error { record(); return nil })
 
 	// Cache hit: Run returns nil without calling opts.Check.
@@ -323,7 +323,7 @@ func TestRunPreflight_CacheMissRunsChecks(t *testing.T) {
 	stubPreflightSeams(t)
 	checksRan := false
 	swapFunc(t, &toolCheckFn, func(bool, []toolreq.Operation, io.Writer) error { checksRan = true; return nil })
-	swapFunc(t, &mintakaSkewFn, func(bool, io.Writer) error { return nil })
+	swapFunc(t, &semverCheckFn, func(bool, bool, string, io.Writer) error { return nil })
 	swapFunc(t, &pluginCheckFn, func(bool, string, int, io.Writer) error { return nil })
 
 	// Cache miss: Run invokes opts.Check.

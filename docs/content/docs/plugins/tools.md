@@ -12,7 +12,7 @@ weight = 5
 ## Overview
 
 Golem core never installs the external tools it drives. It
-**checks** the ones it cannot work without (`task`, `syft`, `grype`, `mintaka`)
+**checks** the ones it cannot work without (`task`, `syft`, `grype`)
 against a minimum supported version (see
 [Mandatory tool preflight](/docs/ci-cd/mandatory-tool-preflight/)). Some
 commands need others (`docker`, `helm`, `kubectl`, `gh`, `hauler`), which core
@@ -55,7 +55,7 @@ gol tools
 gol tools install
 
 # Specific tools, as core's hints and errors print it
-gol tools install mintaka helm
+gol tools install syft helm
 ```
 
 ## Commands
@@ -67,7 +67,7 @@ On a terminal (stdin and stdout are TTYs, and `CI` is not set) this runs the
 
 1. One multi-select of the installable tools (`docker` is check-only and not
    offered). Each option reads `name  installed → target  status`, for
-   example `mintaka  0.9.0 → 1.2.0  below minimum`. Required tools that core
+   example `syft  1.45.0 → 1.46.0  below minimum`. Required tools that core
    reports as missing, below the minimum or unrecognized are **preselected**,
    and so is an optional tool you have no copy of.
 2. A confirm step (defaults to *Install*).
@@ -117,10 +117,10 @@ plugin never installs (`docker`), and `true` for every tool
   "core": { "available": true, "cliVersion": "1.0.0", "error": "" },
   "tools": [
     {
-      "binary": "mintaka", "package": "mintaka", "tier": "required",
-      "target": "1.2.0", "installed": "0.9.0", "path": "/usr/local/bin/mintaka",
-      "range": ">=1.2.0", "verdict": "out-of-range", "status": "below minimum",
-      "private": true, "gated": false,
+      "binary": "syft", "package": "anchore/syft", "tier": "required",
+      "target": "1.46.0", "installed": "1.45.0", "path": "/usr/local/bin/syft",
+      "range": ">=1.46.0", "verdict": "out-of-range", "status": "below minimum",
+      "private": false, "gated": false,
       "installable": true, "needsInstall": true
     }
   ]
@@ -135,7 +135,7 @@ inspects aqua, its global config and your shell, and reports each finding as a
 disk.
 
 - **Required tools**: a tool that is missing or below core's minimum
-  (`mintaka 0.9.0 at /usr/bin/mintaka is below core's minimum (>=1.2.0)`), with
+  (`syft 1.45.0 at /usr/bin/syft is below core's minimum (>=1.46.0)`), with
   the `gol tools install …` command that fixes it, plus one command that
   fixes every required tool at once. A missing optional tool is not a finding:
   the command that needs it reports it.
@@ -164,7 +164,7 @@ It exits 1 when it finds a problem and 0 otherwise (warnings included).
 | Path | Contents |
 | --- | --- |
 | The **aqua global config**: the first `AQUA_GLOBAL_CONFIG` entry, else `${XDG_CONFIG_HOME:-~/.config}/aquaproj-aqua/aqua.yaml` | Your file. Golem adds missing tools, raises pins below its minimums, adds the `golem` registry, and adds the `standard` registry if it is missing or raises its `ref` to the manifest's when older (never lowering it). Comments, order and unknown keys are kept. |
-| `golem-registry.yaml` beside the global config | The Golem registry (`golem`, for mintaka and hauler). Owned by Golem and rewritten on every install. |
+| `golem-registry.yaml` beside the global config | The Golem registry (`golem`, for hauler). Owned by Golem and rewritten on every install. |
 | The **aqua policy**: the first `AQUA_POLICY_CONFIG` entry, else `aqua-policy.yaml` beside the global config | Allows the `golem` registry. A new policy also allows the whole standard registry and every registry your global config already uses; an existing policy that restricts the standard registry gets an allow entry for each Golem tool only, never a blanket one. |
 | aqua's root, `${AQUA_ROOT_DIR:-${XDG_DATA_HOME:-~/.local/share}/aquaproj-aqua}` | aqua itself (only when Golem installed it) and every package it installs. Its `bin/` must be on `PATH`. |
 | `${XDG_STATE_HOME:-~/.local/state}/golem/` | `tools.lock`, held during an install so two concurrent installs are refused, and `tools-logs/` with aqua's output of wizard installs. |
@@ -199,8 +199,8 @@ the next free `*.bak.N`).
 3. **Install packages.** `aqua -c <global config> install` runs with
    `AQUA_ROOT_DIR`, `AQUA_GLOBAL_CONFIG` and `AQUA_POLICY_CONFIG` set for that
    process only. When neither `AQUA_GITHUB_TOKEN` nor `GITHUB_TOKEN` is set,
-   `AQUA_GITHUB_TOKEN` comes from `gh auth token`. Private packages (mintaka)
-   need it.
+   `AQUA_GITHUB_TOKEN` comes from `gh auth token`, which avoids GitHub's
+   anonymous rate limit.
 4. **Shell setup (print only).** If the current shell lacks aqua's `bin/` on
    `PATH`, `AQUA_GLOBAL_CONFIG` naming the global config, or
    `AQUA_POLICY_CONFIG` naming the policy, the summary prints exactly the lines

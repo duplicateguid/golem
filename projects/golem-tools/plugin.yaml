@@ -3,8 +3,8 @@ name: tools
 version: 0.3.0
 shortDescription: "Install the external tools Golem works with, at the pinned versions"
 longDescription: |
-    Opt-in installer for the external tools Golem works with: task, syft,
-    grype and mintaka, which its preflight requires, and the optional helm,
+    Opt-in installer for the external tools Golem works with: task, syft
+    and grype, which its preflight requires, and the optional helm,
     kubectl, jq, yq, gh and hauler. docker is only reported on, never
     installed. Run with no arguments in a terminal for a wizard.
 
@@ -18,7 +18,7 @@ golemMajor: 1
 examples:
     - "gol tools"
     - "gol tools install"
-    - "gol tools install mintaka gh"
+    - "gol tools install syft gh"
     - "gol tools list --json"
     - "gol tools doctor"
 command: ./bin/golem-tools

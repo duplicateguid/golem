@@ -36,7 +36,7 @@ func TestToolCheckFn_DefaultNeverInstalls(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("PATH", t.TempDir())
 			var stderr strings.Builder
-			err := toolCheckFn(tc.ci, []toolreq.Operation{toolreq.OpVersion}, &stderr)
+			err := toolCheckFn(tc.ci, []toolreq.Operation{toolreq.OpSBOM}, &stderr)
 			// Pin the reason, not just the failure: any unrelated fault would
 			// also make err non-nil and leave this test green.
 			if !errors.Is(err, tc.wantIs) {
@@ -46,13 +46,13 @@ func TestToolCheckFn_DefaultNeverInstalls(t *testing.T) {
 			if !tc.inStderr {
 				reported = err.Error()
 			}
-			for _, want := range []string{"mintaka", ">=1.2.0"} {
+			for _, want := range []string{"syft", ">=1.46.0"} {
 				if !strings.Contains(reported, want) {
 					t.Errorf("finding lacks %q:\n%s", want, reported)
 				}
 			}
-			mintaka, _ := toolreq.Lookup("mintaka")
-			hint := toolreq.Hint([]toolreq.Requirement{mintaka},
+			syft, _ := toolreq.Lookup("syft")
+			hint := toolreq.Hint([]toolreq.Requirement{syft},
 				toolreq.HintOptions{Platform: toolreq.CurrentPlatform(), CI: tc.ci})
 			for _, line := range strings.Split(hint, "\n") {
 				if !strings.Contains(reported, strings.TrimSpace(line)) {

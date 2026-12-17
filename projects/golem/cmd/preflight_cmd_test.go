@@ -29,11 +29,20 @@ func stubPreflightReportSeams(t *testing.T) {
 	swapFunc(t, &pluginDirFn, func() string { return t.TempDir() })
 	swapFunc(t, &isCIFn, func() bool { return false })
 	swapFunc(t, &hintPlatformFn, func() toolreq.Platform { return rangeCmdLinuxAMD64 })
-	swapFunc(t, &reportMintakaVersionFn, func() (string, error) { return "1.0.0", nil })
+	swapFunc(t, &reportSemverVersionFn, func(string) (string, error) { return "1.0.0", nil })
 	swapFunc(t, &preflightJSON, false)
 	swapFunc(t, &buildReportFn, func(preflight.ReportOptions) preflight.Report {
-		return preflight.Report{}
+		return withSemver(preflight.Report{})
 	})
+}
+
+// withSemver gives a report that says nothing about versions a compatible
+// semver plugin, so it carries no finding of its own for a missing one.
+func withSemver(r preflight.Report) preflight.Report {
+	if r.Versions.SemverCompatibleMajor == 0 {
+		r.Versions = preflight.Versions{SemverVersion: "1.0.0", SemverCompatibleMajor: 1}
+	}
+	return r
 }
 
 // newPreflightTestCmd returns a cobra command with captured stdout/stderr for
@@ -86,13 +95,13 @@ func TestPreflightCommand_Registered(t *testing.T) {
 func TestRunPreflightReport_AllSatisfied(t *testing.T) {
 	stubPreflightReportSeams(t)
 	swapFunc(t, &buildReportFn, func(preflight.ReportOptions) preflight.Report {
-		return preflight.Report{
+		return withSemver(preflight.Report{
 			PluginRequirements: 2,
 			Tools: []preflight.ToolStatus{
 				rangeCmdTool(t, "grype", "0.115.0", preflight.VerdictInRange),
 				rangeCmdTool(t, "task", "3.52.0", preflight.VerdictInRange),
 			},
-		}
+		})
 	})
 
 	cmd, out, errBuf := newPreflightTestCmd()
@@ -120,11 +129,11 @@ func TestRunPreflightReport_AllSatisfied(t *testing.T) {
 }
 
 // TestRunPreflightReport_SurfacesVersions asserts the command threads the CLI
-// version, the resolved mintaka version, and the reusable CI ref into the
+// version, the resolved semver plugin version, and the reusable CI ref into the
 // report options and surfaces them in the rendered output.
 func TestRunPreflightReport_SurfacesVersions(t *testing.T) {
 	stubPreflightReportSeams(t)
-	swapFunc(t, &reportMintakaVersionFn, func() (string, error) { return "1.4.0", nil })
+	swapFunc(t, &reportSemverVersionFn, func(string) (string, error) { return "1.4.0", nil })
 
 	var gotOpts preflight.ReportOptions
 	swapFunc(t, &buildReportFn, func(o preflight.ReportOptions) preflight.Report {
@@ -132,11 +141,11 @@ func TestRunPreflightReport_SurfacesVersions(t *testing.T) {
 		// Echo the version coordinates back through a Report so the rendering
 		// path is exercised without any real tool on the machine.
 		return preflight.Report{Versions: preflight.Versions{
-			CLIVersion:             o.CLIVersion,
-			CLIMajor:               o.CLIMajor,
-			MintakaVersion:         o.MintakaVersion,
-			MintakaCompatibleMajor: 1,
-			ReusableCIRef:          o.ReusableCIRef,
+			CLIVersion:            o.CLIVersion,
+			CLIMajor:              o.CLIMajor,
+			SemverVersion:         o.SemverVersion,
+			SemverCompatibleMajor: 1,
+			ReusableCIRef:         o.ReusableCIRef,
 		}}
 	})
 
@@ -145,8 +154,8 @@ func TestRunPreflightReport_SurfacesVersions(t *testing.T) {
 		t.Fatalf("runPreflightReport: %v", err)
 	}
 
-	if gotOpts.MintakaVersion != "1.4.0" {
-		t.Errorf("ReportOptions.MintakaVersion = %q, want %q", gotOpts.MintakaVersion, "1.4.0")
+	if gotOpts.SemverVersion != "1.4.0" {
+		t.Errorf("ReportOptions.SemverVersion = %q, want %q", gotOpts.SemverVersion, "1.4.0")
 	}
 	if gotOpts.ReusableCIRef != generators.ReusableCIRef {
 		t.Errorf("ReportOptions.ReusableCIRef = %q, want %q",
@@ -155,7 +164,7 @@ func TestRunPreflightReport_SurfacesVersions(t *testing.T) {
 	if gotOpts.CLIVersion != Version {
 		t.Errorf("ReportOptions.CLIVersion = %q, want %q", gotOpts.CLIVersion, Version)
 	}
-	for _, want := range []string{"Versions", "mintaka: 1.4.0", "golem CI ref"} {
+	for _, want := range []string{"Versions", "semver plugin: 1.4.0", "golem CI ref"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("report output missing %q; got:\n%s", want, out.String())
 		}
@@ -173,7 +182,7 @@ func TestRunPreflightReport_ShadowedCopyIsANoteNotAFailure(t *testing.T) {
 			stubPreflightReportSeams(t)
 			swapFunc(t, &isCIFn, func() bool { return mode.ci })
 			swapFunc(t, &buildReportFn, func(preflight.ReportOptions) preflight.Report {
-				return preflight.Report{Tools: []preflight.ToolStatus{grype}}
+				return withSemver(preflight.Report{Tools: []preflight.ToolStatus{grype}})
 			})
 
 			cmd, out, _ := newPreflightTestCmd()
@@ -251,13 +260,15 @@ func TestNewPreflightVersionError(t *testing.T) {
 		{name: "unrecognized names the probe error", report: preflight.Report{Tools: []preflight.ToolStatus{
 			rangeCmdTool(t, "grype", "", preflight.VerdictUnrecognized)}},
 			want: []string{"tool grype", "did not recognise", ">=0.115.0", "probe failed"}},
-		{name: "mintaka skew", report: preflight.Report{Versions: preflight.Versions{
-			MintakaVersion: "2.0.0", MintakaCompatibleMajor: 1}},
-			want: []string{"mintaka is 2.0.0 but this CLI requires major 1"}},
+		{name: "semver skew", report: preflight.Report{Versions: preflight.Versions{
+			SemverVersion: "2.0.0", SemverCompatibleMajor: 1}},
+			want: []string{"the semver plugin is 2.0.0 but this CLI requires major 1"}},
+		{name: "no semver plugin", report: preflight.Report{Versions: preflight.Versions{SemverCompatibleMajor: 1}},
+			want: []string{"the semver plugin is not installed", "gol plugin install semver"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			err := newPreflightVersionError(tc.report)
+			err := newPreflightVersionError(withSemver(tc.report))
 			if tc.wantNil {
 				if err != nil {
 					t.Fatalf("err = %v, want nil", err)
@@ -297,9 +308,9 @@ func TestListMandatoryTools(t *testing.T) {
 			name: "public and private tools",
 			reqs: []toolreq.Requirement{
 				{Binary: "task", Min: "3.40.0"},
-				{Binary: "mintaka", Min: "1.2.0", Private: true},
+				{Binary: "hidden", Min: "1.2.0", Private: true},
 			},
-			want: "task\t>=3.40.0\tpublic\nmintaka\t>=1.2.0\tprivate\n",
+			want: "task\t>=3.40.0\tpublic\nhidden\t>=1.2.0\tprivate\n",
 		},
 		{
 			name: "a 0.x tool has no upper bound either",
@@ -336,8 +347,7 @@ func TestListMandatoryTools(t *testing.T) {
 
 // TestListMandatoryTools_RealRequirements runs the listing against the real
 // requirement table: one line per requirement in toolreq order, field 2 the
-// range, and mintaka — at `>=1.2.0` — as the only private entry, the split
-// the runner image's smoke test relies on.
+// range, and every entry public — no required tool needs a token to download.
 func TestListMandatoryTools_RealRequirements(t *testing.T) {
 	var buf bytes.Buffer
 	if err := listMandatoryTools(&buf); err != nil {
@@ -349,16 +359,9 @@ func TestListMandatoryTools_RealRequirements(t *testing.T) {
 		t.Fatalf("listed %d tools, want %d (one per requirement): %q", len(lines), len(reqs), buf.String())
 	}
 	for i, line := range lines {
-		wantVisibility := "public"
-		if reqs[i].Binary == "mintaka" {
-			wantVisibility = "private"
-		}
-		want := reqs[i].Binary + "\t" + reqs[i].Range() + "\t" + wantVisibility
+		want := reqs[i].Binary + "\t" + reqs[i].Range() + "\tpublic"
 		if line != want {
 			t.Errorf("line %d = %q, want %q", i, line, want)
 		}
-	}
-	if !strings.Contains(buf.String(), "mintaka\t>=1.2.0\tprivate\n") {
-		t.Errorf("listing lacks mintaka's private range line:\n%s", buf.String())
 	}
 }

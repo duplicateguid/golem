@@ -130,8 +130,8 @@ func TestConcurrentGoBuildsKeepEveryPlatform(t *testing.T) {
 	t.Parallel()
 
 	dir := standaloneGoAppFixture().scaffold(t)
-	// Resolved here, on the test goroutine, because mintakaStubDir uses t.TempDir.
-	stubDir := mintakaStubDir(t)
+	// Installed here, on the test goroutine, because the helper may call t.Fatalf.
+	ensureSemverStub(t, filepath.Join(dir, ".config", "golem"))
 	const rounds = 3
 
 	for round := 0; round < rounds; round++ {
@@ -143,7 +143,7 @@ func TestConcurrentGoBuildsKeepEveryPlatform(t *testing.T) {
 			}
 		}
 
-		results := runConcurrentBuilds(t, dir, stubDir, outA, outB)
+		results := runConcurrentBuilds(t, dir, outA, outB)
 		for i, res := range results {
 			if res.err != nil {
 				t.Fatalf("round %d build %d failed: %v\n%s", round, i, res.err, res.out)
@@ -168,7 +168,7 @@ type buildResult struct {
 // It drives exec directly rather than through runGolemWithExit because that
 // helper reports failures with t.Fatalf, which is not safe off the test
 // goroutine; every verdict here is reached on the caller's goroutine.
-func runConcurrentBuilds(t *testing.T, dir, stubDir string, artifactDirs ...string) []buildResult {
+func runConcurrentBuilds(t *testing.T, dir string, artifactDirs ...string) []buildResult {
 	t.Helper()
 	results := make([]buildResult, len(artifactDirs))
 	var wg sync.WaitGroup
@@ -176,7 +176,7 @@ func runConcurrentBuilds(t *testing.T, dir, stubDir string, artifactDirs ...stri
 		wg.Add(1)
 		go func(idx int, out string) {
 			defer wg.Done()
-			results[idx] = runBuildGo(dir, stubDir, out)
+			results[idx] = runBuildGo(dir, out)
 		}(i, artifactDir)
 	}
 	wg.Wait()
@@ -185,12 +185,10 @@ func runConcurrentBuilds(t *testing.T, dir, stubDir string, artifactDirs ...stri
 
 // runBuildGo runs one `gol build go --local` against the fixture project.
 //
-// The environment mirrors runGolemWithExit, including the mintaka stub on PATH:
-// golem delegates version resolution to mintaka, an external required tool and not
-// present in the CI integration image. Omitting it makes this fail on a missing
-// tool rather than on the property under test — and only in CI, where a
-// developer machine's real mintaka would have hidden it.
-func runBuildGo(dir, stubDir, artifactDir string) buildResult {
+// The environment mirrors runGolemWithExit; the caller has installed the
+// stand-in semver plugin in the config directory it pins, without which this
+// would fail on a missing plugin rather than on the property under test.
+func runBuildGo(dir, artifactDir string) buildResult {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, golemBin,
@@ -208,7 +206,6 @@ func runBuildGo(dir, stubDir, artifactDir string) buildResult {
 		"XDG_CONFIG_HOME="+filepath.Join(dir, ".config"),
 		// The XDG default above, pinned explicitly.
 		"GOLEM_CONFIG_DIR="+filepath.Join(dir, ".config", "golem"),
-		"PATH="+stubDir+string(filepath.ListSeparator)+os.Getenv("PATH"),
 		"GOLEM_SKIP_PREFLIGHT=1",
 	)
 	out, err := cmd.CombinedOutput()

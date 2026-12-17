@@ -175,9 +175,9 @@ below its minimum, is reported instead:
 
 ```text
 ⚠️  preflight: 1 required tool missing:
-    • mintaka (supported: >=1.2.0)
-    → gol plugin install tools && gol tools install mintaka
-      or download manually: gh release download v1.2.0 --repo duplicateguid/mintaka --pattern 'mintaka_1.2.0_linux_amd64.tar.gz' (then extract `mintaka` onto your PATH)
+    • syft (supported: >=1.46.0)
+    → gol plugin install tools && gol tools install syft
+      or download manually: gh release download v1.46.0 --repo anchore/syft --pattern 'syft_1.46.0_linux_amd64.tar.gz' (then extract `syft` onto your PATH)
 ```
 
 **Resolution:** run one of the commands the warning prints. The plugin line
@@ -271,6 +271,13 @@ gol build images team/base/go
 
 ## Version Issues
 
+### "the semver plugin is not installed"
+
+**Cause:** Versions come from the `semver` plugin, and it is missing or
+disabled in the config directory Golem is using.
+
+**Resolution:** run `gol plugin install semver` (or `gol plugin enable semver`).
+
 ### "VERSION_TAG shows 0.0.0"
 
 **Cause:** `version.yaml` is missing or has all zeros.
@@ -282,7 +289,7 @@ minor: 0
 patch: 0
 EOF
 
-mintaka repo-version
+gol repo-version
 ```
 
 ### "IS_RELEASE is always false"

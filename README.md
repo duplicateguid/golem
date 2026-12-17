@@ -80,9 +80,9 @@ task replace-cli
 | `gol cluster switch <name>` | Set the active cluster and switch the kubectl context (cluster plugin) |
 | `gol version` | Display CLI tool version |
 
-> **Version resolution lives in mintaka.** Repository version computation is done by the external
-> [`mintaka`](https://github.com/duplicateguid/mintaka) CLI; `gol repo-version` forwards to
-> `mintaka repo-version`. Golem also calls it for its own build and publish pipeline.
+> **Version resolution lives in the `semver` plugin.** Repository version computation is done by
+> golem-semver; `gol repo-version` forwards to it, and Golem also calls it for its own build and
+> publish pipeline. Install it with `gol plugin install semver`.
 
 ### Global Flags
 
@@ -191,7 +191,7 @@ Golem uses `version.yaml` to drive versioning. The `VERSION_TAG` and `IS_RELEASE
 | **Next cycle** | Bump version, add `name: dev` | `2.4.3-dev.1.h...` |
 
 These examples use the platform's eight-character SHA convention.
-repository versions are passed through from Mintaka; the pinned release does
+repository versions are passed through from the `semver` plugin, which does
 not yet guarantee that width. See the [SHA width limitation](docs/content/docs/configuration/versioning.md#sha-width-limitation).
 
 ### version.yaml

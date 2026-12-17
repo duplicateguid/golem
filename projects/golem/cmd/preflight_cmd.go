@@ -27,15 +27,16 @@ import (
 	"strings"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/generators"
-	"github.com/duplicateguid/golem/projects/golem/internal/mintaka"
 	"github.com/duplicateguid/golem/projects/golem/internal/preflight"
 	"github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq"
+	"github.com/duplicateguid/golem/projects/golem/internal/semverplugin"
 	"github.com/spf13/cobra"
 )
 
 // preflightCheckOnly is bound to `--check`: exit non-zero on any missing,
-// out-of-range or unrecognized required tool, a missing mandatory plugin or a
-// mintaka major skew. It suits CI gating and validating a runner image.
+// out-of-range or unrecognized required tool, a missing mandatory plugin, or a
+// missing or incompatible semver plugin. It suits CI gating and validating a
+// runner image.
 var preflightCheckOnly bool
 
 // Flag names, shared by registration and the mutual-exclusion rules.
@@ -64,10 +65,10 @@ var requirementsListFn = toolreq.All
 // hintPlatformFn is the seam for the platform hints are rendered for.
 var hintPlatformFn = toolreq.CurrentPlatform
 
-// reportMintakaVersionFn resolves the installed mintaka version for the report.
-// It is a seam so tests render the report without a real mintaka subprocess; a
-// resolution error is non-fatal (the report shows the version as unresolved).
-var reportMintakaVersionFn = func() (string, error) { return mintaka.NewClient().Version() }
+// reportSemverVersionFn resolves the installed semver plugin's version for the
+// report. It is a seam so tests render the report without an installed plugin;
+// a resolution error means the version shows as unresolved.
+var reportSemverVersionFn = semverplugin.InstalledVersion
 
 // preflightReportCmd is the explicit `gol preflight` command.
 var preflightReportCmd = &cobra.Command{
@@ -88,8 +89,8 @@ Mandatory plugin status is reported alongside the tools.
 Exit status: bare mode reports and exits 0 locally. The gating modes — --check
 or CI — exit non-zero when a required tool is missing, outside its supported
 range, or its version output is no longer recognised, when a mandatory plugin is
-missing or disabled, or when mintaka's major is incompatible. A version probe
-that did not complete never fails any mode.
+missing or disabled, or when the semver plugin is missing or its major is
+incompatible. A version probe that did not complete never fails any mode.
 
 --json prints the same findings as a stable JSON document (schemaVersion 1;
 see the CLI reference) and keeps the same exit status. --list-mandatory checks
@@ -141,12 +142,13 @@ func runPreflightReport(cmd *cobra.Command, checkOnly bool) error {
 	stderr := cmd.ErrOrStderr()
 	ci := isCIFn()
 
+	pluginDir := pluginDirFn()
 	report := buildReportFn(preflight.ReportOptions{
-		PluginDir:      pluginDirFn(),
-		CLIVersion:     Version,
-		CLIMajor:       cliMajor(),
-		MintakaVersion: resolveMintakaVersion(),
-		ReusableCIRef:  generators.ReusableCIRef,
+		PluginDir:     pluginDir,
+		CLIVersion:    Version,
+		CLIMajor:      cliMajor(),
+		SemverVersion: resolveSemverVersion(pluginDir),
+		ReusableCIRef: generators.ReusableCIRef,
 	})
 	hints := toolreq.HintOptions{Platform: hintPlatformFn(), CI: ci}
 
@@ -177,7 +179,7 @@ func writePreflightJSON(w io.Writer, r preflight.Report, hints toolreq.HintOptio
 // Bare local mode reports and never gates: the same findings the
 // implicit gate only warns about locally. The gating modes — --check and CI —
 // fail on a missing, out-of-range or unrecognized tool, a missing or disabled
-// mandatory plugin, and a mintaka major skew. A probe that never completed is
+// mandatory plugin, and a missing or skewed semver plugin. A probe that never completed is
 // deliberately not fatal in any mode: that fault is environmental and
 // transient. [errors.Join] returns nil when nothing fatal was collected.
 func preflightGateError(r preflight.Report, gating bool) error {
@@ -227,7 +229,7 @@ func newPreflightVersionError(r preflight.Report) error {
 
 // writeVersionFindings appends one actionable line per version finding: tools
 // outside their range, tools whose range this CLI has silently stopped
-// enforcing, and a mintaka major skew.
+// enforcing, and a missing or skewed semver plugin.
 func writeVersionFindings(b *strings.Builder, r preflight.Report) {
 	for _, t := range r.OutOfRangeTools() {
 		_, _ = fmt.Fprintf(b, "\n  • tool %s is %s but this CLI supports %s (resolved %s)",
@@ -238,17 +240,20 @@ func writeVersionFindings(b *strings.Builder, r preflight.Report) {
 			"\n  • tool %s reported a version this CLI did not recognise, so its %s range is no longer enforced (resolved %s): %v",
 			t.Name, t.Range(), t.DisplayPath(), t.VersionErr)
 	}
-	if r.Versions.MintakaSkewed() {
-		_, _ = fmt.Fprintf(b, "\n  • mintaka is %s but this CLI requires major %d",
-			r.Versions.MintakaVersion, r.Versions.MintakaCompatibleMajor)
+	switch {
+	case r.Versions.SemverVersion == "":
+		_, _ = fmt.Fprintf(b, "\n  • %v: %s", semverplugin.ErrNotInstalled, semverplugin.InstallHint)
+	case r.Versions.SemverSkewed():
+		_, _ = fmt.Fprintf(b, "\n  • the semver plugin is %s but this CLI requires major %d",
+			r.Versions.SemverVersion, r.Versions.SemverCompatibleMajor)
 	}
 }
 
-// resolveMintakaVersion best-effort resolves the installed mintaka version for
-// the report. A resolution failure is non-fatal: the report renders the version
-// as unresolved rather than aborting the command.
-func resolveMintakaVersion() string {
-	ver, err := reportMintakaVersionFn()
+// resolveSemverVersion best-effort resolves the installed semver plugin version
+// for the report. The report renders a failure as unresolved rather than
+// aborting the command.
+func resolveSemverVersion(pluginDir string) string {
+	ver, err := reportSemverVersionFn(pluginDir)
 	if err != nil {
 		return ""
 	}
@@ -276,27 +281,29 @@ func renderPreflightReport(cmd *cobra.Command, r preflight.Report, hints toolreq
 }
 
 // printVersions prints the styled version-coordinates block: the running CLI,
-// the installed mintaka (a warning when its major is skewed or unresolved), the
-// reusable CI ref, and each plugin's targeted Golem major.
+// the installed semver plugin (a warning when its major is skewed or
+// unresolved), the reusable CI ref, and each plugin's targeted Golem major.
 func printVersions(v preflight.Versions) {
 	generators.PrintInfo(fmt.Sprintf("golem CLI: %s", displayOrUnknown(v.CLIVersion)))
-	printMintakaVersion(v)
+	printSemverVersion(v)
 	generators.PrintInfo(fmt.Sprintf("golem CI ref: %s", displayOrUnknown(v.ReusableCIRef)))
 	printPluginVersions(v.Plugins)
 }
 
-// printMintakaVersion prints the mintaka line with the appropriate severity: a
-// warning when unresolved or major-skewed, informational when compatible.
-func printMintakaVersion(v preflight.Versions) {
+// printSemverVersion prints the semver plugin line with the appropriate
+// severity: a warning when unresolved or major-skewed, informational when
+// compatible.
+func printSemverVersion(v preflight.Versions) {
 	switch {
-	case v.MintakaVersion == "":
-		generators.PrintWarn(fmt.Sprintf("mintaka: unresolved (requires major %d)", v.MintakaCompatibleMajor))
-	case v.MintakaSkewed():
-		generators.PrintWarn(fmt.Sprintf("mintaka: %s — incompatible, requires major %d",
-			v.MintakaVersion, v.MintakaCompatibleMajor))
+	case v.SemverVersion == "":
+		generators.PrintWarn(fmt.Sprintf("semver plugin: unresolved (requires major %d) — %s",
+			v.SemverCompatibleMajor, semverplugin.InstallHint))
+	case v.SemverSkewed():
+		generators.PrintWarn(fmt.Sprintf("semver plugin: %s — incompatible, requires major %d",
+			v.SemverVersion, v.SemverCompatibleMajor))
 	default:
-		generators.PrintInfo(fmt.Sprintf("mintaka: %s (compatible major %d)",
-			v.MintakaVersion, v.MintakaCompatibleMajor))
+		generators.PrintInfo(fmt.Sprintf("semver plugin: %s (compatible major %d)",
+			v.SemverVersion, v.SemverCompatibleMajor))
 	}
 }
 

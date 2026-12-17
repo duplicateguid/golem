@@ -66,16 +66,6 @@ var requirements = []Requirement{
 		Min: "0.115.0", Repo: "anchore/grype", TagFormat: tagV,
 		AssetPattern: "grype_{{.Version}}_{{.OS}}_{{.Arch}}.tar.gz",
 	},
-	{
-		// Min is 1.2.0, the first release without background auto-update,
-		// which silently replaced aqua's pinned copy in 1.1.x. The
-		// repo-version JSON contract's major is checked separately, by
-		// MintakaSkewCheck.
-		Binary: "mintaka", Operations: []Operation{OpVersion},
-		Min: "1.2.0", Repo: "duplicateguid/mintaka", TagFormat: tagV,
-		AssetPattern: "mintaka_{{.Version}}_{{.OS}}_{{.Arch}}.tar.gz",
-		Private:      true,
-	},
 }
 
 // tagV is the TagFormat of every tool tagged "v<version>".
@@ -112,18 +102,6 @@ func For(ops []Operation) []Requirement {
 		}
 	}
 	return out
-}
-
-// Requires reports whether any requirement for binary is needed by ops, with
-// the same empty-means-everything rule as [For]. It lets a caller gate a
-// tool-specific check (mintaka skew) on the same scoping.
-func Requires(ops []Operation, binary string) bool {
-	for _, r := range For(ops) {
-		if r.Binary == binary {
-			return true
-		}
-	}
-	return false
 }
 
 // RequiredBy reports whether the requirement is needed for any of ops.

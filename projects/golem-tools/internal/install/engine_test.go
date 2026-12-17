@@ -60,24 +60,24 @@ type engineCase struct {
 	wantNote    string
 }
 
-// engineObserved: gh missing, yq below its minimum, mintaka in range.
+// engineObserved: gh missing, yq below its minimum, privtool in range.
 var engineObserved = &Observations{Available: true, Tools: map[string]Observation{
-	"gh": {Min: "2.60.0"}, "yq": {Found: "4.30.0", Min: "4.35.0"}, "mintaka": {Found: "1.3.0", Min: "1.0.0"}}}
+	"gh": {Min: "2.60.0"}, "yq": {Found: "4.30.0", Min: "4.35.0"}, "privtool": {Found: "1.3.0", Min: "1.0.0"}}}
 
 func TestEngineInstall(t *testing.T) {
 	cases := []engineCase{
 		{name: "fresh machine: bootstrap aqua, create the config, print every shell line", observed: engineObserved,
 			wantStates:  map[Step]string{StepAqua: "done", StepConfig: "done", StepPackages: "done"},
-			wantActions: map[string]globalcfg.Action{"cli/cli": globalcfg.Added, "mikefarah/yq": globalcfg.Added, "mintaka": globalcfg.Untouched},
+			wantActions: map[string]globalcfg.Action{"cli/cli": globalcfg.Added, "mikefarah/yq": globalcfg.Added, "privtool": globalcfg.Untouched},
 			wantInstall: true, wantLines: 3},
 		{name: "existing aqua and exported env: bump a pin below the minimum, print nothing", aqua: "aqua version 2.66.1", exported: true,
 			observed: engineObserved, userConfig: "packages:\n  - name: cli/cli@v2.10.0 # mine\n  - name: other/tool@v1.0.0\n",
-			wantActions: map[string]globalcfg.Action{"cli/cli": globalcfg.Bumped, "mikefarah/yq": globalcfg.Added, "mintaka": globalcfg.Untouched},
+			wantActions: map[string]globalcfg.Action{"cli/cli": globalcfg.Bumped, "mikefarah/yq": globalcfg.Added, "privtool": globalcfg.Untouched},
 			wantInstall: true, wantStates: map[Step]string{StepAqua: "done"}},
 		{name: "aqua below the minimum stops before any file is written", aqua: "aqua version 2.40.0", observed: engineObserved,
 			wantErr: "aqua update-aqua", wantStates: map[Step]string{StepAqua: "failed", StepConfig: ""}},
 		{name: "core unavailable: tools on PATH are left alone", aqua: "aqua version 2.66.1", observed: &Observations{}, onPath: []string{"gh"},
-			wantActions: map[string]globalcfg.Action{"cli/cli": globalcfg.Untouched, "mikefarah/yq": globalcfg.Added, "mintaka": globalcfg.Added},
+			wantActions: map[string]globalcfg.Action{"cli/cli": globalcfg.Untouched, "mikefarah/yq": globalcfg.Added, "privtool": globalcfg.Added},
 			wantInstall: true, wantLines: 3, wantNote: "report is unavailable"},
 		{name: "aqua install fails after the merge", aqua: "aqua version 2.66.1", observed: engineObserved, installErr: errors.New("exit status 1"),
 			wantErr: "aqua install: exit status 1", wantInstall: true,
@@ -292,7 +292,7 @@ func TestEngineRejects(t *testing.T) {
 
 func TestPrivateTokenNote(t *testing.T) {
 	m := installManifest(t)
-	plan, err := ResolvePlan(m, Selection{Names: []string{"mintaka"}})
+	plan, err := ResolvePlan(m, Selection{Names: []string{"privtool"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,7 +304,7 @@ func TestPrivateTokenNote(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.ContainsFunc(st.result.Notes, func(n string) bool { return strings.Contains(n, "mintaka download from a private repository") }) {
+	if !slices.ContainsFunc(st.result.Notes, func(n string) bool { return strings.Contains(n, "privtool download from a private repository") }) {
 		t.Errorf("notes = %q", st.result.Notes)
 	}
 }

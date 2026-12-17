@@ -20,7 +20,7 @@ Golem is a CLI tool that auto-detects your project structure and provides comman
 | `gol plugin`     | Manage Golem plugins                                                         |
 | `gol ci`         | CI helpers consumed by generated and meta workflows                          |
 | `gol preflight`  | Verify the Golem toolchain and report tool provenance and shadowing         |
-| `gol repo-version` | Compute the repository version (forwards to `mintaka repo-version`)         |
+| `gol repo-version` | Compute the repository version (forwards to the `semver` plugin)            |
 | `gol completion` | Generate shell completion scripts                                            |
 | `gol version`    | Display the Golem CLI version                                                |
 

@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/duplicateguid/golem/projects/golem-tools/internal/semver"
-	"gopkg.in/yaml.v3"
 )
 
 func TestLoadEmbeddedManifest(t *testing.T) {
@@ -29,7 +28,7 @@ func TestLoadEmbeddedManifest(t *testing.T) {
 		slices.Sort(out)
 		return out
 	}
-	required := []string{"grype", "mintaka", "syft", "task"}
+	required := []string{"grype", "syft", "task"}
 	if got := tierBinaries(TierRequired); !slices.Equal(got, required) {
 		t.Errorf("required binaries = %v, want %v (core's toolreq set; the range guard enforces the same)", got, required)
 	}
@@ -56,9 +55,11 @@ func TestLoadEmbeddedManifest(t *testing.T) {
 	if docker.Installable {
 		t.Error("docker must not be installable")
 	}
-	mintaka, _ := m.Lookup("mintaka")
-	if !mintaka.Private() {
-		t.Error("mintaka must carry the private marker")
+	// The runner image bakes without a token, so nothing may need one.
+	for _, p := range m.Packages {
+		if p.Private() {
+			t.Errorf("%s carries the private marker", p.Name)
+		}
 	}
 }
 
@@ -246,44 +247,4 @@ func TestStandardRef(t *testing.T) {
 	if m, err := Load(); err != nil || m.StandardRef() == "" {
 		t.Errorf("the embedded manifest must pin a standard registry ref (err %v)", err)
 	}
-}
-
-// TestMintakaRepoMatchesRegistry keeps registry.yaml's mintaka package, and
-// the signing identity it verifies, on the repository MintakaRepo names.
-func TestMintakaRepoMatchesRegistry(t *testing.T) {
-	var reg struct {
-		Packages []struct {
-			Name      string `yaml:"name"`
-			RepoOwner string `yaml:"repo_owner"`
-			RepoName  string `yaml:"repo_name"`
-			Aliases   []struct {
-				Name string `yaml:"name"`
-			} `yaml:"aliases"`
-			Checksum struct {
-				Cosign struct {
-					Opts []string `yaml:"opts"`
-				} `yaml:"cosign"`
-			} `yaml:"checksum"`
-		} `yaml:"packages"`
-	}
-	if err := yaml.Unmarshal(Files()[RegistryFile], &reg); err != nil {
-		t.Fatal(err)
-	}
-	for _, p := range reg.Packages {
-		if p.Name != "mintaka" {
-			continue
-		}
-		if got := p.RepoOwner + "/" + p.RepoName; got != MintakaRepo {
-			t.Errorf("repository = %q, want %q", got, MintakaRepo)
-		}
-		if len(p.Aliases) != 1 || p.Aliases[0].Name != MintakaRepo {
-			t.Errorf("aliases = %v, want %q", p.Aliases, MintakaRepo)
-		}
-		identity := `^https://github\.com/` + MintakaRepo + `/`
-		if !slices.ContainsFunc(p.Checksum.Cosign.Opts, func(o string) bool { return strings.HasPrefix(o, identity) }) {
-			t.Errorf("cosign opts %q do not pin the identity %s", p.Checksum.Cosign.Opts, identity)
-		}
-		return
-	}
-	t.Fatalf("%s declares no mintaka package", RegistryFile)
 }

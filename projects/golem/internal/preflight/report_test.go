@@ -158,7 +158,7 @@ func TestBuildReport_OtherPathsListsShadowedCopies(t *testing.T) {
 		t.Fatalf("mkdir: %v", err)
 	}
 	shadowE := touchExec(t, d[4], "grype")
-	mintaka := touchExec(t, d[0], "mintaka")
+	resolvedTask := touchExec(t, d[0], "task")
 	strayKubectl := touchExec(t, d[5], "syft")
 
 	// Empty and repeated entries are deliberate: neither may produce a row.
@@ -166,8 +166,8 @@ func TestBuildReport_OtherPathsListsShadowedCopies(t *testing.T) {
 	neutralizePlugins(t)
 	rangeTestStubTools(t, map[string]rangeTestProbe{
 		// An uncleaned resolved path must still be recognised as the winner.
-		"grype":   {path: d[0] + string(filepath.Separator) + "." + string(filepath.Separator) + "grype", version: "0.115.0"},
-		"mintaka": {path: mintaka, version: "1.1.6"},
+		"grype": {path: d[0] + string(filepath.Separator) + "." + string(filepath.Separator) + "grype", version: "0.115.0"},
+		"task":  {path: resolvedTask, version: "3.40.0"},
 	})
 
 	report := BuildReport(ReportOptions{})
@@ -180,7 +180,7 @@ func TestBuildReport_OtherPathsListsShadowedCopies(t *testing.T) {
 		{name: "grype", want: []string{shadowB, shadowE},
 			wantShadow: "also on PATH (shadowed by " + d[0] + string(filepath.Separator) + "." + string(filepath.Separator) +
 				"grype): " + shadowB + ", " + shadowE},
-		{name: "mintaka", want: []string{}},
+		{name: "task", want: []string{}},
 		// syft did not resolve, so every copy is "other" — but nothing is
 		// shadowed by a copy that does not exist, so no shadow line is drawn.
 		{name: "syft", want: []string{strayKubectl}},
@@ -300,12 +300,12 @@ func TestBuildReport_SurfacesVersions(t *testing.T) {
 	})
 
 	r := BuildReport(ReportOptions{
-		CLIVersion: "5.1.0", CLIMajor: 5, MintakaVersion: "1.1.6",
+		CLIVersion: "5.1.0", CLIMajor: 5, SemverVersion: "1.1.6",
 		ReusableCIRef: "v7",
 	})
 	v := r.Versions
-	if v.CLIVersion != "5.1.0" || v.CLIMajor != 5 || v.MintakaVersion != "1.1.6" ||
-		v.ReusableCIRef != "v7" || v.MintakaCompatibleMajor <= 0 {
+	if v.CLIVersion != "5.1.0" || v.CLIMajor != 5 || v.SemverVersion != "1.1.6" ||
+		v.ReusableCIRef != "v7" || v.SemverCompatibleMajor <= 0 {
 		t.Errorf("Versions = %+v, want the supplied coordinates", v)
 	}
 	if len(v.Plugins) != 1 || v.Plugins[0].Name != "tools" || !v.Plugins[0].CompatibleWithCLI {
@@ -325,11 +325,11 @@ func rangeTestReq(t *testing.T, bin string) toolreq.Requirement {
 func TestRenderReport_Golden(t *testing.T) {
 	report := Report{
 		Versions: Versions{
-			CLIVersion:             "5.1.0",
-			CLIMajor:               5,
-			MintakaVersion:         "1.2.0",
-			MintakaCompatibleMajor: 1,
-			ReusableCIRef:          "v1",
+			CLIVersion:            "5.1.0",
+			CLIMajor:              5,
+			SemverVersion:         "1.2.0",
+			SemverCompatibleMajor: 1,
+			ReusableCIRef:         "v1",
 			Plugins: []PluginVersion{
 				{Name: "generate", Version: "1.2.0", GolemMajor: 5, CompatibleWithCLI: true},
 				{Name: "legacy", Version: "0.9.0", GolemMajor: 4, CompatibleWithCLI: false},
@@ -356,8 +356,8 @@ func TestRenderReport_Golden(t *testing.T) {
 			},
 			{Requirement: rangeTestReq(t, "syft"), Name: "syft", Verdict: VerdictMissing},
 			{
-				Requirement: rangeTestReq(t, "mintaka"), Name: "mintaka", Verdict: VerdictInRange,
-				ResolvedVersion: "1.2.0", ResolvedPath: "/home/u/.local/bin/mintaka",
+				Requirement: rangeTestReq(t, "kubectx"), Name: "kubectx", Verdict: VerdictInRange,
+				ResolvedVersion: "1.2.0", ResolvedPath: "/home/u/.local/bin/kubectx",
 			},
 		},
 	}
@@ -368,8 +368,8 @@ func TestRenderReport_Golden(t *testing.T) {
 	want := "" +
 		"Versions:\n" +
 		"  golem CLI:         5.1.0\n" +
-		"  mintaka:            1.2.0  (compatible major 1)\n" +
-		"  golem CI ref:       v1\n" +
+		"  semver plugin:     1.2.0  (compatible major 1)\n" +
+		"  golem CI ref:      v1\n" +
 		"  plugins:\n" +
 		"    • generate 1.2.0 (golemMajor 5)\n" +
 		"    • legacy 0.9.0 (golemMajor 4)  ⚠ differs from CLI major\n" +
@@ -385,7 +385,7 @@ func TestRenderReport_Golden(t *testing.T) {
 		"  gh       (unverified)  >=2.66.0  /usr/bin/gh                 (version unrecognized)\n" +
 		// A missing tool has no version to state, so it states none.
 		"  syft     -             >=1.46.0  (not found)                 (missing)\n" +
-		"  mintaka  1.2.0         >=1.2.0   /home/u/.local/bin/mintaka  (in range)\n" +
+		"  kubectx  1.2.0         >=1.2.0   /home/u/.local/bin/kubectx  (in range)\n" +
 		"Plugins:\n" +
 		"  (all 2 registered plugin requirements satisfied)\n"
 
@@ -395,7 +395,7 @@ func TestRenderReport_Golden(t *testing.T) {
 }
 
 // TestRenderReport_EmptyAndSkewed covers the branches the golden does not: no
-// tools, an unresolved mintaka, a skewed mintaka and no installed plugins.
+// tools, an unresolved semver plugin, a skewed one and no installed plugins.
 func TestRenderReport_EmptyAndSkewed(t *testing.T) {
 	tests := []struct {
 		name string
@@ -404,18 +404,18 @@ func TestRenderReport_EmptyAndSkewed(t *testing.T) {
 	}{
 		{
 			name: "nothing known",
-			r:    Report{Versions: Versions{MintakaCompatibleMajor: 1}},
+			r:    Report{Versions: Versions{SemverCompatibleMajor: 1}},
 			want: []string{
 				"  golem CLI:         (unknown)\n",
-				"  mintaka:            (unresolved; requires major 1)\n",
-				"  plugins:            (none installed)\n",
+				"  semver plugin:     (unresolved; requires major 1)\n",
+				"  plugins:           (none installed)\n",
 				"Tools:\n  (none)\n",
 			},
 		},
 		{
-			name: "skewed mintaka",
-			r:    Report{Versions: Versions{MintakaVersion: "2.0.0", MintakaCompatibleMajor: 1}},
-			want: []string{"  mintaka:            2.0.0  ⚠ incompatible: requires major 1\n"},
+			name: "skewed semver plugin",
+			r:    Report{Versions: Versions{SemverVersion: "2.0.0", SemverCompatibleMajor: 1}},
+			want: []string{"  semver plugin:     2.0.0  ⚠ incompatible: requires major 1\n"},
 		},
 	}
 	for _, tc := range tests {

@@ -771,7 +771,7 @@ func TestTaskfileGeneratorInstallChartsUsesSEMVER(t *testing.T) {
 
 	// vars section should define SEMVER
 	assertContains(t, content, "SEMVER:")
-	assertContains(t, content, "mintaka repo-version")
+	assertContains(t, content, "gol repo-version")
 }
 
 func TestTaskfileGeneratorMergeInstallChartsUsesSEMVER(t *testing.T) {

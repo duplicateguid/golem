@@ -6,7 +6,7 @@ The exact versions of the external tools Golem works with, written as an
 | File | What it is |
 | --- | --- |
 | `aqua.yaml` | The manifest: every managed tool, pinned to an exact version and tagged `required` or `optional`. A required package also carries the operations it is needed for (`build`, `test`, `sbom`, `scan`, `deploy`, `publish`, `version`) and, for a token-gated tool, the `private` marker. helm's `charts` tag is the selector `.github/scripts/provision-helm.sh` installs by. |
-| `registry.yaml` | The Golem custom aqua registry (`golem`) for tools aqua's standard registry cannot resolve: mintaka and hauler. |
+| `registry.yaml` | The Golem custom aqua registry (`golem`) for tools aqua's standard registry cannot resolve: hauler. |
 | `aqua-policy.yaml` | The aqua policy that allowlists the local `golem` registry. aqua v2 rejects it otherwise ("this package isn't allowed", code 002). |
 | `aqua-version.txt` | The aqua version that installs this manifest — one `vX.Y.Z` line. It is the only aqua pin in the repository. |
 | `aqua-min-version.txt` | The oldest aqua the `tools` plugin accepts on a user's machine — one `vX.Y.Z` line. The plugin never replaces an existing aqua; an older one gets an `aqua update-aqua` instruction. The reasoning is in `manifest.go`; `manifest_test.go` fails if `aqua-version.txt` is below it. |
@@ -20,7 +20,7 @@ Every package carries exactly one tier tag:
 
 | Tier | Tools | Meaning |
 | --- | --- | --- |
-| `required` | task, syft, grype, mintaka | Core's preflight checks them (core says "mandatory" in `gol preflight --list-mandatory`). |
+| `required` | task, syft, grype | Core's preflight checks them (core says "mandatory" in `gol preflight --list-mandatory`). |
 | `optional` | docker, helm, kubectl, jq, yq, gh, hauler | Core does not check them. A command that needs docker, helm, kubectl, gh or hauler says so when it cannot run it. |
 
 The runner image bakes both tiers, and `gol tools install` installs both.

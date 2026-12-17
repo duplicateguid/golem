@@ -78,7 +78,7 @@
       "groupSlug": "toolchain"
     },
     {
-      "description": "The golem registry's packages are bumped by hand. mintaka is private and carries no `owner/` prefix, so the manifest manager never extracts it. hauler is public but its definition is the hand-written registry.yaml entry, whose asset templates must be re-verified against each release.",
+      "description": "The golem registry's packages are bumped by hand. hauler is public but its definition is the hand-written registry.yaml entry, whose asset templates must be re-verified against each release.",
       "matchManagers": ["custom.regex"],
       "matchFileNames": ["projects/golem-tools/manifest/aqua.yaml"],
       "matchDepNames": ["hauler-dev/hauler"],

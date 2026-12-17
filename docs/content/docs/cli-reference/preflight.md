@@ -21,7 +21,7 @@ gol preflight [flags]
 authoritative answer to **"what is Golem actually using?"**. 
 
 Golem checks every required tool against a **minimum supported version** (for
-example mintaka `>=1.2.0`) and runs whichever copy your `PATH` resolves first.
+example syft `>=1.46.0`) and runs whichever copy your `PATH` resolves first.
 There is no upper bound: a newer version is never flagged. This command shows,
 for each tool, which copy that is, what version it reports, whether that version
 meets the minimum, and which other copies it shadows.
@@ -36,8 +36,8 @@ reports is exactly what your shell runs. To install missing tools, use the
 gol plugin install tools && gol tools install
 ```
 
-The required tools are the ones core cannot work without: `task`, `syft`,
-`grype` and `mintaka`. docker, helm, kubectl, gh and hauler are not part of this
+The required tools are the ones core cannot work without: `task`, `syft` and
+`grype`. It also checks the `semver` plugin, which computes versions. docker, helm, kubectl, gh and hauler are not part of this
 command; the command that needs one reports it when it cannot run it (see
 [Missing binary at execution time](/docs/ci-cd/mandatory-tool-preflight/#missing-binary-at-execution-time)).
 
@@ -55,12 +55,12 @@ It has two modes:
   tools with the [remediation hint](/docs/ci-cd/mandatory-tool-preflight/#the-remediation-hint).
 - **`--check` (or CI, `CI=true`) gates.** It exits non-zero on any missing,
   out-of-range or unrecognized tool, a missing or disabled mandatory plugin, or a
-  mintaka major skew. See [Exit status](#exit-status).
+  missing or skewed `semver` plugin. See [Exit status](#exit-status).
 
 ### Versions report
 
 The report opens with a **Versions** section that answers "what versions is
-Golem using?" — the running CLI, the installed [mintaka](/docs/cli-reference/repo-version/)
+Golem using?" — the running CLI, the installed [semver plugin](/docs/cli-reference/repo-version/)
 (and the major Golem requires), the tag of the
 [reusable workflows](/docs/ci-cd/reusable-workflows/) the generated CI calls, and
 each installed plugin's targeted Golem major:
@@ -68,18 +68,19 @@ each installed plugin's targeted Golem major:
 ```text
 Versions:
   golem CLI:          1.0.0
-  mintaka:            1.2.0  (compatible major 1)
+  semver plugin:      1.0.0  (compatible major 1)
   golem CI ref:       v1
   plugins:
     • repo-health 1.2.0 (golemMajor 1)
 ```
 
-An installed mintaka whose **major** differs from the one Golem's `@v1`
+An installed semver plugin whose **major** differs from the one Golem's `@v1`
 repo-version JSON contract requires is flagged as incompatible, and a plugin
 whose `golemMajor` differs from the running CLI major is flagged too (report-only
-— it is never disabled). The implicit preflight enforces the mintaka contract
-harder: a mintaka major skew **warns locally and hard-fails in CI**, mirroring the
-required-tool policy.
+— it is never disabled). The implicit preflight
+[enforces the semver contract](/docs/ci-cd/mandatory-tool-preflight/#semver-plugin-check):
+a skewed major **warns locally and hard-fails in CI**, and a command that needs a
+version fails when the plugin is missing.
 
 ### Tools report
 
@@ -93,8 +94,10 @@ Tools:
     ⚠ syft also on PATH (shadowed by /usr/local/bin/syft): /usr/bin/syft
   task     3.12.0        >=3.40.0  /usr/local/bin/task         (OUT OF RANGE)
   grype    (unverified)  >=0.115.0 /home/you/.local/bin/grype  (version unverifiable)
-  mintaka  -             >=1.2.0   (not found)                 (missing)
 ```
+
+A tool that does not resolve on `PATH` shows `-` as its version,
+`(not found)` as its path and the verdict `(missing)`.
 
 The verdict is one of:
 
@@ -165,7 +168,7 @@ Plugins:
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--check` | bool | `false` | Gate: exit non-zero when a required tool is missing, out of range or unrecognized, a mandatory plugin is missing or disabled, or mintaka's major is skewed. Suitable for CI gating and for validating a runner image. Combinable with `--json`. |
+| `--check` | bool | `false` | Gate: exit non-zero when a required tool is missing, out of range or unrecognized, a mandatory plugin is missing or disabled, or the semver plugin is missing or its major is skewed. Suitable for CI gating and for validating a runner image. Combinable with `--json`. |
 | `--json` | bool | `false` | Print the [machine-readable document](#machine-readable-output---json) on stdout instead of the text report. The exit status is identical to text mode. |
 | `--list-mandatory` | bool | `false` | Print the required-tool table this CLI checks and exit **without checking anything**. Cannot be combined with `--check` or `--json`. See below. |
 
@@ -184,14 +187,14 @@ in text mode, so `gol preflight --check --json` gates and reports in one run.
   "ci": false,
   "tools": [
     {
-      "binary": "mintaka",
-      "path": "/home/u/.local/bin/mintaka",
-      "found": "1.2.0",
-      "range": ">=1.2.0",
-      "min": "1.2.0",
+      "binary": "syft",
+      "path": "/home/u/.local/bin/syft",
+      "found": "1.46.0",
+      "range": ">=1.46.0",
+      "min": "1.46.0",
       "below": "",
-      "private": true,
-      "operations": ["version"],
+      "private": false,
+      "operations": ["sbom"],
       "verdict": "in-range",
       "error": "",
       "hint": "",
@@ -234,7 +237,7 @@ changing `schemaVersion`, so consumers must ignore fields they do not know.
 bumps `schemaVersion`. Consumers should check `schemaVersion` before reading
 `tools`.
 
-The document covers the required tools; plugin and mintaka-skew findings are
+The document covers the required tools; plugin and semver-plugin findings are
 not part of it, but they still set the exit status and are still printed as
 warnings on stderr.
 
@@ -251,7 +254,6 @@ $ gol preflight --list-mandatory
 task	>=3.40.0	public
 syft	>=1.46.0	public
 grype	>=0.115.0	public
-mintaka	>=1.2.0	private
 ```
 
 Exact pins live in the [toolchain manifest](/docs/ci-cd/aqua-manifest/).
@@ -275,7 +277,7 @@ evidence of a skew — it is reported as `version unverifiable` and warned about
 | Required tool out of range | fail | warn |
 | Probe output not recognised | fail | warn |
 | Mandatory plugin missing or disabled | fail | warn |
-| mintaka major skew | fail | warn |
+| semver plugin missing or major skewed | fail | warn |
 | Probe did not complete | warn | warn |
 | Shadowing | note | note |
 

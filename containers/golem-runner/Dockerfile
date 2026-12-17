@@ -157,21 +157,19 @@ RUN curl -sSfL \
 # because aqua.yaml and aqua-policy.yaml name the local registry by a path
 # relative to themselves (`path: registry.yaml`). aqua-policy.yaml (referenced
 # by AQUA_POLICY_CONFIG above) allowlists the local `golem` registry so `aqua
-# install` of the private mintaka is not rejected with aqua's code-002 "this
-# package isn't allowed". See the layout note above for why this is not
+# install` of its packages is not rejected with aqua's code-002 "this package
+# isn't allowed". See the layout note above for why this is not
 # /opt/config/golem.
 COPY ./aqua.yaml        /opt/aqua/config/aqua.yaml
 COPY ./registry.yaml    /opt/aqua/config/registry.yaml
 COPY ./aqua-policy.yaml /opt/aqua/config/aqua-policy.yaml
 
-# Bake every PUBLIC tool in the manifest, required and optional alike.
-# `--exclude-tags private` drops mintaka (the one private, token-gated
-# package); everything else is public (hauler resolves through the local golem
-# registry, the rest through aqua's standard registry). A GitHub token is still used when present:
-# aqua verifies GitHub artifact attestations via the GitHub API, and the
-# unauthenticated rate limit 403s on shared runner IPs. The same
-# optional `aqua_github_token` BuildKit secret as the mintaka step below is
-# mounted and exported (AQUA_GITHUB_TOKEN for aqua) for this RUN only — never
+# Bake every tool in the manifest, required and optional alike. All of them are
+# public (hauler resolves through the local golem registry, the rest through
+# aqua's standard registry), but a GitHub token is used when present: aqua
+# verifies GitHub artifact attestations via the GitHub API, and the
+# unauthenticated rate limit 403s on shared runner IPs. The optional
+# `aqua_github_token` BuildKit secret is mounted and exported (AQUA_GITHUB_TOKEN for aqua) for this RUN only — never
 # an ARG/ENV. GITHUB_TOKEN/GH_TOKEN are exported explicitly as well so `gh` is
 # authenticated even if aqua's AQUA_GITHUB_TOKEN->GITHUB_TOKEN fallback changes. Local
 # builds without the secret still work, subject to the anonymous rate limit.
@@ -182,7 +180,7 @@ COPY ./aqua-policy.yaml /opt/aqua/config/aqua-policy.yaml
 # comes from the smoke test at the end of this file (`golem-runner-smoke
 # --build`), which derives the required set from the golem binary itself
 # (`gol preflight --list-mandatory`), adds its guarded list of the optional
-# tools, and fails the build unless every public tool resolves to an executable
+# tools, and fails the build unless every tool resolves to an executable
 # pinned binary.
 RUN --mount=type=secret,id=aqua_github_token,required=false \
     set -eu; \
@@ -191,88 +189,8 @@ RUN --mount=type=secret,id=aqua_github_token,required=false \
       GITHUB_TOKEN="$AQUA_GITHUB_TOKEN"; GH_TOKEN="$AQUA_GITHUB_TOKEN"; \
       export AQUA_GITHUB_TOKEN GITHUB_TOKEN GH_TOKEN; \
     fi; \
-    aqua install --all --exclude-tags private; \
+    aqua install --all; \
     unset AQUA_GITHUB_TOKEN GITHUB_TOKEN GH_TOKEN
-
-# ── mintaka: the PRIVATE mandatory tool ──────────────────────────────────────
-# duplicateguid/mintaka is a PRIVATE repo, so aqua needs AQUA_GITHUB_TOKEN to
-# download it. It is passed as a BuildKit secret (never an ARG/ENV, which would
-# bake the token into an image layer):
-#
-#   docker build --secret id=aqua_github_token,env=AQUA_GITHUB_TOKEN ...
-#
-# `gol build images` forwards it automatically from AQUA_GITHUB_TOKEN, and
-# LABEL golem.required-secrets below makes its absence FAIL a CI build rather
-# than degrade it.
-#
-# GOLEM_IMAGE_MODE decides how strict this step is:
-#
-#   auto       (default) published iff the secret is present. A developer build
-#              with no token skips mintaka; a build WITH a token must bake it.
-#   published  the secret is REQUIRED. No token, or a failed install, fails the
-#              build. This is the mode a publishing pipeline wants, and the mode
-#              the negative test uses to prove the gate has teeth.
-#   local      never require mintaka, even if a token is present.
-#
-# `gol build images` passes GOLEM_IMAGE_MODE=published for every CI build of
-# an image that declares this ARG, so a publishing build never relies on `auto`
-# guessing right. That is not belt-and-braces: a BuildKit secret is deliberately
-# excluded from the layer cache key, so a tokenless local build and a publishing
-# build of `auto` share one key. On a persistent builder the local build's
-# mintaka-less layer would be reused verbatim by the publishing build — the
-# original defect, restored by cache. Passing the mode makes it part of the key.
-
-# The mode is recorded in /opt/aqua/.image-mode BEFORE the install is attempted,
-# so it describes what the image CLAIMS to be, independently of whether the bake
-# worked. The smoke test keys its mintaka assertion off that, not off the
-# success marker — a check gated on the very thing that can fail reports green
-# on a broken image, which is exactly how a runner image shipped without mintaka
-# and 403'd in every consumer pipeline.
-#
-# Why this must be baked rather than left to install at runtime: in CI there is
-# no AQUA_GITHUB_TOKEN either, so "it will install on first authenticated run"
-# is an *unauthenticated* run that 403s on the shared runner IP. Same trap as
-# the unpinned AQUA_VERSION above, one layer down.
-#
-# `aqua install` exiting 0 is not proof the payload landed, so the step also
-# asserts the pinned binary exists and is executable. That absence is what
-# turned every runtime invocation into a network install.
-ARG GOLEM_IMAGE_MODE=auto
-
-RUN --mount=type=secret,id=aqua_github_token \
-    set -eu; \
-    case "${GOLEM_IMAGE_MODE}" in \
-      auto|published|local) : ;; \
-      *) echo "ERROR: invalid GOLEM_IMAGE_MODE '${GOLEM_IMAGE_MODE}' (want: auto|published|local)" >&2; exit 2 ;; \
-    esac; \
-    token=''; \
-    if [ -s /run/secrets/aqua_github_token ]; then \
-      token="$(cat /run/secrets/aqua_github_token)"; \
-    fi; \
-    mode="${GOLEM_IMAGE_MODE}"; \
-    if [ "$mode" = auto ]; then \
-      if [ -n "$token" ]; then mode=published; else mode=local; fi; \
-    fi; \
-    echo "$mode" > /opt/aqua/.image-mode; \
-    if [ "$mode" != published ]; then \
-      echo "WARNING: mintaka not baked (GOLEM_IMAGE_MODE=${mode}); this image is NOT publishable."; \
-      exit 0; \
-    fi; \
-    if [ -z "$token" ]; then \
-      echo "ERROR: GOLEM_IMAGE_MODE=published but no aqua_github_token secret was mounted." >&2; \
-      echo "       mintaka lives in the PRIVATE duplicateguid/mintaka and CANNOT install at" >&2; \
-      echo "       runtime in CI (no token there either — the unauthenticated GitHub API 403s on" >&2; \
-      echo "       shared runner IPs). Pass it:" >&2; \
-      echo "         docker build --secret id=aqua_github_token,env=AQUA_GITHUB_TOKEN ..." >&2; \
-      exit 1; \
-    fi; \
-    AQUA_GITHUB_TOKEN="$token"; export AQUA_GITHUB_TOKEN; \
-    aqua install --all --tags private; \
-    unset AQUA_GITHUB_TOKEN; \
-    mintaka_bin="$(aqua which mintaka)"; \
-    [ -x "$mintaka_bin" ] || { echo "ERROR: aqua install succeeded but mintaka payload is missing at '${mintaka_bin}'" >&2; exit 1; }; \
-    : > /opt/aqua/.mintaka-baked; \
-    echo "mintaka baked into image: $mintaka_bin"
 
 # Make the whole toolchain + its baked config (/opt/aqua/config) world-readable
 # / traversable so a non-root user can resolve and run every baked tool.
@@ -363,8 +281,8 @@ COPY --chmod=755 ./gol /usr/bin/gol
 
 # In-image smoke test: verifies aqua + the pinned toolchain of both tiers
 # (required, derived from `gol preflight --list-mandatory`; optional,
-# from the script's guarded list) resolve as a non-root user with no network and,
-# for a publishable image, that `gol preflight --check` passes. Runnable against the published image in CI and, below, as a
+# from the script's guarded list) resolve as a non-root user with no network and
+# that `gol preflight --check` passes. Runnable against the published image in CI and, below, as a
 # build-time self-check that gates publication.
 COPY --chmod=755 ./tests/smoke.sh /usr/local/bin/golem-runner-smoke
 
@@ -404,11 +322,6 @@ LABEL org.opencontainers.image.vendor="duplicateguid"
 LABEL org.opencontainers.image.url="https://github.com/duplicateguid/golem"
 LABEL org.opencontainers.image.authors="duplicateguid"
 LABEL golem.depends-on="golem"
-# The BuildKit secret this Dockerfile mounts is MANDATORY for a CI/publishing
-# build: without it mintaka is not baked and every consumer pipeline 403s trying
-# to install it at runtime. `gol build images` reads this label and refuses
-# to build in CI unless AQUA_GITHUB_TOKEN is set. See internal/builder/secrets.go.
-LABEL golem.required-secrets="aqua_github_token"
 # Dynamic labels (version, revision, source, created) are injected at
 # build time via docker build --label flags to avoid cache busting.
 

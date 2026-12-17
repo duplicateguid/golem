@@ -1,4 +1,4 @@
-package mintaka
+package semverplugin
 
 import (
 	"strings"
@@ -10,8 +10,8 @@ import (
 //
 // is_release selects the publish stream: release repositories
 // (helm-release-local, bin-release-local, the release docker remote) versus
-// their prerelease counterparts. Golem does not compute it — mintaka does,
-// and Golem reads it.
+// their prerelease counterparts. Golem does not compute it — the semver plugin
+// does, and Golem reads it.
 //
 // Decoded into a plain bool, four distinct broken payloads all produced
 // IsRelease=false, indistinguishable from a legitimate prerelease: the field
@@ -40,7 +40,7 @@ func TestParseRepoVersion_IsReleaseMustBeExplicit(t *testing.T) {
 			stdout: `{"version_tag":"1.2.3","base_version":"1.2.3","isRelease":true}`,
 		},
 		{
-			name:   "only the fields mintaka adds, none Golem consumes",
+			name:   "only the fields the plugin adds, none Golem consumes",
 			stdout: `{"version_tag":"1.2.3","base_version":"1.2.3","major":1,"minor":2,"patch":3}`,
 		},
 	}
@@ -65,7 +65,7 @@ func TestParseRepoVersion_IsReleaseMustBeExplicit(t *testing.T) {
 //
 // Without this, "reject when absent" could be satisfied by rejecting or
 // defaulting everything, and the release stream would be decided by the fix
-// rather than by mintaka.
+// rather than by the plugin.
 func TestParseRepoVersion_ExplicitValuesAreHonoured(t *testing.T) {
 	tests := []struct {
 		name   string

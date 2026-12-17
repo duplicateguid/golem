@@ -22,8 +22,8 @@
 # manifest pin would have been red on arrival; deriving the value cannot be,
 # because there is then only one authority left to disagree with.
 #
-# The contrast that proves it: in the SAME CI job on the SAME runner, mintaka
-# was provisioned from the toolchain manifest and verified clean, while `task`
+# The contrast that proves it: in the SAME CI job on the SAME runner, another
+# tool was provisioned from the toolchain manifest and verified clean, while `task`
 # came from the floating third-party action and drifted. One consulted the
 # source of truth; one did not.
 #

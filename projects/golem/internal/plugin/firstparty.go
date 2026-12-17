@@ -61,12 +61,13 @@ func releaseTagForVersion(cliVersion string) string {
 	return ""
 }
 
-// isFirstPartySource reports whether source is a bare first-party plugin
-// name. A directory of that name holding a plugin manifest is still a local
+// isFirstPartySource reports whether source is the bare name of a plugin golem
+// knows: a first-party plugin of the golem release, or one with a repository of
+// its own. A directory of that name holding a plugin manifest is still a local
 // install, as it always was; any other directory of that name is not a plugin
-// and does not shadow the first-party one.
+// and does not shadow the named one.
 func isFirstPartySource(source string) bool {
-	if !IsFirstParty(source) {
+	if _, known := releaseRepo(source); !known {
 		return false
 	}
 	if _, err := osStat(filepath.Join(source, ManifestFileName)); err == nil {
@@ -78,8 +79,12 @@ func isFirstPartySource(source string) bool {
 // installFirstParty installs a first-party plugin from the core release that
 // matches the running CLI, or from the latest release when the CLI is not a
 // release build. It never falls back to a git clone: the repository root is
-// not a plugin, so a clone could only fail later and less clearly.
+// not a plugin, so a clone could only fail later and less clearly. A plugin
+// with a repository of its own comes from there instead.
 func installFirstParty(name, pluginDir string, opts InstallOpts) (InstallResult, error) {
+	if _, own := ownRepoPlugins[name]; own {
+		return installFromOwnRepo(name, pluginDir, opts)
+	}
 	tag := releaseTagForVersion(opts.CLIVersion)
 	if tag == "" {
 		log.Warn("this golem is not a release build, so the plugin comes from the latest golem release; "+
@@ -113,9 +118,9 @@ func keepFirstPartyInstall(name, destDir string, release *PluginManifest, asset 
 	}
 	if installed.Version != release.Version {
 		return InstallResult{}, false, fmt.Errorf(
-			"plugin %q v%s is already installed at %s, and this golem would install v%s; "+
+			"plugin %q v%s is already installed at %s, and %s v%s; "+
 				"update it with `gol plugin update %s`, or reinstall it with `gol plugin install %s --force`",
-			name, installed.Version, destDir, release.Version, name, name)
+			name, installed.Version, destDir, offeredBy(name), release.Version, name, name)
 	}
 	if !installed.IsEnabled() {
 		return InstallResult{}, false, fmt.Errorf(
@@ -127,7 +132,8 @@ func keepFirstPartyInstall(name, destDir string, release *PluginManifest, asset 
 	}
 
 	res = InstallResult{Manifest: installed, AlreadyInstalled: true}
-	res.InstalledRelease, res.ResolvedRelease = coreReleaseDrift(installed.Source, asset)
+	res.ReleasedBy, _ = releaseRepo(name)
+	res.InstalledRelease, res.ResolvedRelease = releaseDrift(installed.Source, asset)
 	return res, true, nil
 }
 
@@ -191,11 +197,11 @@ func healthyFirstPartyInstall(name, destDir string) (*PluginManifest, bool) {
 	return installed, true
 }
 
-// coreReleaseDrift returns the core release tags an existing install came
-// from and the install resolved, when both are known and differ. A plugin's
-// version can stay the same across core releases, so the same version may
-// still be another release's package.
-func coreReleaseDrift(installed *SourceInfo, asset releaseAsset) (was, now string) {
+// releaseDrift returns the release tags an existing install came from and the
+// install resolved, when both are known and differ. A plugin's version can stay
+// the same across releases, so the same version may still be another release's
+// package.
+func releaseDrift(installed *SourceInfo, asset releaseAsset) (was, now string) {
 	wasSlot, wasKnown := installedSlot(installed)
 	nowSlot, nowKnown := resolvedSlot(asset)
 	if !wasKnown || !nowKnown || wasSlot.tag == nowSlot.tag {
@@ -219,15 +225,17 @@ func fetchFirstPartyAsset(name, tag string) (releaseAsset, error) {
 	return asset, nil
 }
 
-// isFirstPartyRelease reports whether an installed plugin was installed from a
-// core release as a first-party plugin, and so updates from the core release
-// that matches the running CLI.
+// isFirstPartyRelease reports whether an installed plugin was installed from
+// the release golem resolves its name to, and so updates from there: the golem
+// release matching the running CLI, or the latest release of its own
+// repository.
 func isFirstPartyRelease(name string, source *SourceInfo) bool {
-	if source == nil || !IsFirstParty(name) {
+	want, known := releaseRepo(name)
+	if source == nil || !known {
 		return false
 	}
 	org, repo := extractOrgRepo(source.URL)
-	return org == firstPartyOrg && repo == firstPartyRepo
+	return org == firstPartyOrg && repo == want
 }
 
 // fromSourceHint is the command that builds a first-party plugin from source.

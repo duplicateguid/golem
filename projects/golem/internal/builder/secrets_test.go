@@ -466,10 +466,9 @@ func TestBuildImage_RefusesToBuildWithoutRequiredSecretInCI(t *testing.T) {
 	}
 }
 
-// The runner image's own Dockerfile must keep declaring the secret as required.
-// If someone drops the mount or the label, the publishing pipeline silently
-// stops baking mintaka again — the defect this whole change exists to close.
-func TestRunnerDockerfileRequiresTheMintakaSecret(t *testing.T) {
+// Everything the runner image bakes is public: the token only raises GitHub's
+// rate limit, so a build without it must not be refused.
+func TestRunnerDockerfileRequiresNoSecret(t *testing.T) {
 	const secretID = "aqua_github_token"
 	path := filepath.Join("..", "..", "..", "..", "containers", "golem-runner", "Dockerfile")
 	if _, err := os.Stat(path); err != nil {
@@ -488,8 +487,7 @@ func TestRunnerDockerfileRequiresTheMintakaSecret(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseRequiredSecrets: %v", err)
 	}
-	if !contains(required, secretID) {
-		t.Fatalf("runner Dockerfile no longer marks %q required via %s (required: %v)",
-			secretID, RequiredSecretsLabel, required)
+	if len(required) != 0 {
+		t.Fatalf("runner Dockerfile marks secrets required via %s: %v", RequiredSecretsLabel, required)
 	}
 }

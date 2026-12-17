@@ -67,43 +67,43 @@ func TestToolStatusDisplayAccessors(t *testing.T) {
 	}
 }
 
-func TestVersionsMintakaSkewed(t *testing.T) {
+func TestVersionsSemverSkewed(t *testing.T) {
 	tests := []struct {
 		name     string
 		versions Versions
 		want     bool
 	}{
-		{name: "unresolved version is not skewed", versions: Versions{MintakaCompatibleMajor: 5}},
-		{name: "unparsable version is not skewed", versions: Versions{MintakaVersion: "not-a-version", MintakaCompatibleMajor: 5}},
-		{name: "matching major is not skewed", versions: Versions{MintakaVersion: "v5.1.0", MintakaCompatibleMajor: 5}},
-		{name: "differing major is skewed", versions: Versions{MintakaVersion: "v4.1.0", MintakaCompatibleMajor: 5}, want: true},
+		{name: "unresolved version is not skewed", versions: Versions{SemverCompatibleMajor: 5}},
+		{name: "unparsable version is not skewed", versions: Versions{SemverVersion: "not-a-version", SemverCompatibleMajor: 5}},
+		{name: "matching major is not skewed", versions: Versions{SemverVersion: "v5.1.0", SemverCompatibleMajor: 5}},
+		{name: "differing major is skewed", versions: Versions{SemverVersion: "v4.1.0", SemverCompatibleMajor: 5}, want: true},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := tt.versions.MintakaSkewed(); got != tt.want {
-				t.Errorf("MintakaSkewed() = %v, want %v", got, tt.want)
+			if got := tt.versions.SemverSkewed(); got != tt.want {
+				t.Errorf("SemverSkewed() = %v, want %v", got, tt.want)
 			}
 		})
 	}
 }
 
-func TestRenderMintakaVersion(t *testing.T) {
+func TestRenderSemverVersion(t *testing.T) {
 	tests := []struct {
 		name     string
 		versions Versions
 		want     string
 	}{
-		{name: "unresolved", versions: Versions{MintakaCompatibleMajor: 5}, want: "unresolved"},
-		{name: "skewed", versions: Versions{MintakaVersion: "v4.1.0", MintakaCompatibleMajor: 5}, want: "incompatible"},
-		{name: "compatible", versions: Versions{MintakaVersion: "v5.1.0", MintakaCompatibleMajor: 5}, want: "compatible major 5"},
+		{name: "unresolved", versions: Versions{SemverCompatibleMajor: 5}, want: "unresolved"},
+		{name: "skewed", versions: Versions{SemverVersion: "v4.1.0", SemverCompatibleMajor: 5}, want: "incompatible"},
+		{name: "compatible", versions: Versions{SemverVersion: "v5.1.0", SemverCompatibleMajor: 5}, want: "compatible major 5"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := renderMintakaVersion(tt.versions)
+			got := renderSemverVersion(tt.versions)
 			if !strings.Contains(got, tt.want) {
-				t.Errorf("renderMintakaVersion = %q, want it to contain %q", got, tt.want)
+				t.Errorf("renderSemverVersion = %q, want it to contain %q", got, tt.want)
 			}
 		})
 	}
@@ -192,7 +192,7 @@ func TestStderrDefaults(t *testing.T) {
 		resolve func() io.Writer
 	}{
 		{name: "ToolCheck", resolve: func() io.Writer { return ToolCheck{}.stderr() }},
-		{name: "MintakaSkewCheck", resolve: func() io.Writer { return MintakaSkewCheck{}.stderr() }},
+		{name: "SemverCheck", resolve: func() io.Writer { return SemverCheck{}.stderr() }},
 		{name: "PluginCheck", resolve: func() io.Writer { return PluginCheck{}.stderr() }},
 	}
 
@@ -227,16 +227,13 @@ func TestPluginRequirementCountFn_RealImplementation(t *testing.T) {
 	}
 }
 
-func TestMintakaSeams_RealImplementations(t *testing.T) {
-	// The version seam shells out to mintaka; with an empty PATH it must fail
-	// rather than hang or panic.
-	t.Setenv("PATH", t.TempDir())
-
-	if _, err := mintakaVersionFn(); err == nil {
-		t.Error("mintakaVersionFn() succeeded with no mintaka on PATH, want an error")
+func TestSemverSeams_RealImplementations(t *testing.T) {
+	// The version seam reads the plugin directory; an empty one holds no plugin.
+	if _, err := semverVersionFn(t.TempDir()); err == nil {
+		t.Error("semverVersionFn() succeeded with no plugin installed, want an error")
 	}
-	if got := mintakaCompatibleMajorFn(); got <= 0 {
-		t.Errorf("mintakaCompatibleMajorFn() = %d, want a positive major", got)
+	if got := semverCompatibleMajorFn(); got <= 0 {
+		t.Errorf("semverCompatibleMajorFn() = %d, want a positive major", got)
 	}
 }
 

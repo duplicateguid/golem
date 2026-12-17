@@ -34,6 +34,6 @@ packages:
     registry: mine
   - name: anchore/syft@v1.57.0
   - name: anchore/grype@v0.121.2
-  - name: mintaka@v1.0.0
+  - name: privtool@v1.0.0
     registry: golem
 import_dir: imports

@@ -316,8 +316,14 @@ func runGolem(t *testing.T, dir string, args ...string) (string, int) {
 	cmd.WaitDelay = golemKillWaitDelay
 	// Pin the config dir into the fixture: otherwise a run reads and writes
 	// ambient configuration.
+	configDir := filepath.Join(dir, ".config", "golem")
+	// No semver plugin is installed where this suite runs; the builds resolve
+	// the version through a stand-in.
+	if err := harness.EnsureSemverStub(configDir); err != nil {
+		t.Fatalf("install semver stub: %v", err)
+	}
 	cmd.Env = append(os.Environ(), "NO_COLOR=1", "HOME="+dir,
-		"GOLEM_CONFIG_DIR="+filepath.Join(dir, ".config", "golem"))
+		"GOLEM_CONFIG_DIR="+configDir)
 	var buf bytes.Buffer
 	cmd.Stdout = &buf
 	cmd.Stderr = &buf

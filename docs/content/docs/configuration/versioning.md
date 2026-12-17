@@ -9,7 +9,7 @@ toc = true
 weight = 310
 +++
 
-Golem delegates semantic version computation to **Mintaka**, using a `version.yaml` file in the project root.
+Golem delegates semantic version computation to the **`semver` plugin** (golem-semver), using a `version.yaml` file in the project root. Install it with `gol plugin install semver`.
 
 ## How It Works
 
@@ -28,7 +28,7 @@ The version output is identical whether you build locally or in CI.
 
 A single Golem command resolves the version once per repository and
 prerelease name, then reuses it. For example, `gol build` no longer
-re-runs Mintaka for every project it builds. A failed resolution isn't
+re-runs the plugin for every project it builds. A failed resolution isn't
 reused, so the next step that needs the version tries again.
 
 The same applies to the commit SHA and `origin` URL that Golem stamps into
@@ -42,25 +42,21 @@ Golem-owned Go build metadata and report diagnostics use exactly the first
 8 characters of the full commit SHA, independently of Git's abbreviation
 settings. The root Taskfile uses the same convention.
 
-Repository version coordinates remain Mintaka's responsibility. Golem pins
-[`mintaka@v1.2.0`](https://github.com/duplicateguid/mintaka/tree/80b934743af37dfe716ea810c9e3decab2ac7199),
-whose [`ExecGit.ShortSHA`](https://github.com/duplicateguid/mintaka/blob/80b934743af37dfe716ea810c9e3decab2ac7199/projects/mintaka/internal/repoversion/git.go#L42-L45)
-uses `git rev-parse --short HEAD`.
-Its [prerelease generator](https://github.com/duplicateguid/mintaka/blob/80b934743af37dfe716ea810c9e3decab2ac7199/projects/mintaka/internal/repoversion/repoversion.go#L259-L270)
-inserts that variable-length abbreviation unchanged, so the eight-character
-examples here describe the platform target, not a guarantee of that pin.
-Golem does not rewrite Mintaka's output or reimplement version calculation.
+Repository version coordinates are the `semver` plugin's responsibility.
+golem-semver reads the short SHA with `git rev-parse --short HEAD` and inserts
+that variable-length abbreviation unchanged, so the eight-character examples
+here describe the platform target, not a guarantee. Golem does not rewrite the
+plugin's output or reimplement version calculation.
 
-The eight-character version-coordinate convention therefore remains an
-**unresolved upstream prerequisite**: Mintaka must truncate the full SHA to
-exactly eight characters, publish a corrected release, and be repinned before
-version coordinates match that convention. `--short=8` alone would
-only request a minimum width and is not equivalent.
+The eight-character version-coordinate convention therefore remains
+**unresolved** in golem-semver: it has to truncate the full SHA to exactly eight
+characters. `--short=8` alone would only request a minimum width and is not
+equivalent.
 
 ### Git Tag Side-Effect
 
 Version computation does not create a tag by default. Pass `--tag` to
-`mintaka repo-version` (or `gol repo-version`) to create the tag locally.
+`gol repo-version` to create the tag locally.
 Tags are **not pushed** — pushing is left to your pipeline.
 
 ## Release Workflow
@@ -104,10 +100,10 @@ Golem computes three version-related environment variables, used by all build an
 
 ```bash
 # Human-readable output
-mintaka repo-version
+gol repo-version
 
 # JSON output for scripting
-mintaka repo-version --json
+gol repo-version --json
 ```
 
 ## Examples
@@ -122,7 +118,7 @@ patch: 0
 name: dev
 EOF
 
-mintaka repo-version
+gol repo-version
 # Output: 0.1.0-dev.1.habc12345
 ```
 
@@ -136,7 +132,7 @@ patch: 0
 EOF
 
 git add version.yaml && git commit -m "release: v1.0.0"
-mintaka repo-version
+gol repo-version
 # Output: 1.0.0 (IS_RELEASE=true)
 ```
 
@@ -151,18 +147,18 @@ name: dev
 EOF
 
 git add version.yaml && git commit -m "chore: start 1.1.0 development"
-mintaka repo-version
+gol repo-version
 # Output: 1.1.0-dev.5.hdef56789 (IS_RELEASE=false)
 ```
 
 ### Force Prerelease in CI
 
 ```bash
-mintaka repo-version --prerelease-name alpha
+gol repo-version --prerelease-name alpha
 # Output: 1.2.3-alpha.42.h3b51683d (even if version.yaml has no name)
 ```
 
 ## See Also
 
-- [`mintaka repo-version`](../../cli-reference/repo-version/) — View computed version
+- [`gol repo-version`](../../cli-reference/repo-version/) — View computed version
 - [version.yaml Reference](../version-yaml/) — File schema

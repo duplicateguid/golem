@@ -120,7 +120,7 @@ func newRootCmd(a *app) *cobra.Command {
 	root := &cobra.Command{
 		Use:   "tools",
 		Short: "Install the external tools Golem works with, at the pinned versions",
-		Long: `Install the external tools Golem works with: task, syft, grype and mintaka,
+		Long: `Install the external tools Golem works with: task, syft and grype,
 which its preflight requires, and the optional helm, kubectl, gh, hauler, jq
 and yq. docker is reported on but never installed.
 

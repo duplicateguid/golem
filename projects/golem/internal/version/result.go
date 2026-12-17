@@ -1,9 +1,8 @@
 package version
 
 // VersionResult holds the computed version details passed to invocation images
-// as env vars. It is populated by delegating to the external `mintaka
-// repo-version` CLI (see internal/mintaka); Golem no longer computes versions
-// in-core.
+// as env vars. It is populated by running the semver plugin's `repo-version`
+// (see internal/semverplugin); Golem does not compute versions in-core.
 type VersionResult struct {
 	// VersionTag is the full computed version tag.
 	// e.g. "1.2.3" or "1.2.3-beta.5.h3b51683d"

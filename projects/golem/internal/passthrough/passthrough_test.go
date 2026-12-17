@@ -79,10 +79,10 @@ func TestSplit(t *testing.T) {
 			wantForward: []string{"-abc"},
 		},
 		{
-			// --prerelease-name is shared with mintaka and documented as one of
-			// its flags, so golem must NOT claim it. Claiming it would strip it
-			// before mintaka saw it and silently compute a version without the
-			// prerelease identifier.
+			// --prerelease-name is shared with the semver plugin and documented
+			// as one of its flags, so golem must NOT claim it. Claiming it would
+			// strip it before the plugin saw it and silently compute a version
+			// without the prerelease identifier.
 			name:        "a flag shared with the wrapped tool is forwarded, not claimed",
 			args:        []string{"--prerelease-name", "alpha", "list"},
 			wantForward: []string{"--prerelease-name", "alpha", "list"},
@@ -418,9 +418,9 @@ func TestSplit_ClaimedValueFlagConsumesItsToken(t *testing.T) {
 // for it.
 //
 // --prerelease-name is registered on golem's global set AND advertised by
-// `gol repo-version --help` as one of mintaka's flags. Versions are computed
-// by mintaka, not in-core, so on a passthrough command mintaka is its only
-// consumer. Claiming it would produce a version silently missing its prerelease
+// `gol repo-version --help` as one of the semver plugin's flags. Versions are
+// computed by the plugin, not in-core, so on a passthrough command the plugin is
+// its only consumer. Claiming it would produce a version silently missing its prerelease
 // identifier — the failure mode this whole package is meant to avoid, inverted.
 func TestSplit_SharedFlagsAreNeverClaimed(t *testing.T) {
 	tests := []struct {
@@ -437,7 +437,7 @@ func TestSplit_SharedFlagsAreNeverClaimed(t *testing.T) {
 			own, forward := Split(golemGlobals(), tt.args)
 
 			if strings.Contains(joined(own), "prerelease-name") {
-				t.Errorf("golem claimed --prerelease-name (own = %q); mintaka would never see it "+
+				t.Errorf("golem claimed --prerelease-name (own = %q); the plugin would never see it "+
 					"and would compute a version without the prerelease identifier", own)
 			}
 			if !strings.Contains(joined(forward), "prerelease-name") {
@@ -459,9 +459,9 @@ func TestAttributeFailure(t *testing.T) {
 	}{
 		{
 			name: "subcommand names the binary to blame",
-			tool: "mintaka repo-version",
+			tool: "golem-semver repo-version",
 			code: 4,
-			want: "gol: mintaka repo-version exited with status 4. Any error above was reported by mintaka, not by golem.\n",
+			want: "gol: golem-semver repo-version exited with status 4. Any error above was reported by golem-semver, not by golem.\n",
 		},
 		{
 			name: "bare binary",

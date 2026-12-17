@@ -21,15 +21,16 @@
 # ── The toolset ──────────────────────────────────────────────────────────────
 # Every package carries exactly one tier tag, using aqua's native `tags` field:
 #
-#   required  task, syft, grype and mintaka: the tools core's preflight checks
+#   required  task, syft and grype: the tools core's preflight checks
 #             (core calls this set "mandatory" in
 #             `gol preflight --list-mandatory`).
 #   optional  docker, helm, kubectl, jq, yq, gh and hauler: core does not check
 #             them. A command that needs docker, helm, kubectl, gh or hauler
 #             says so when it runs it and it is missing.
 #
-# The runner image bakes both tiers (mintaka in its own, token-gated step) and
-# `gol tools install` installs both into the user's global aqua config.
+# The runner image bakes both tiers and `gol tools install` installs both into
+# the user's global aqua config. Versioning is not a tool here: it is the
+# `semver` plugin, installed with `gol plugin install semver`.
 #
 # docker is the one entry the plugin never installs: it stays here so the runner
 # image bakes the CLI, but `gol tools` only checks it (manifest.go,
@@ -127,8 +128,8 @@ registries:
   # aqua's public standard registry — resolves the public toolchain below.
   - type: standard
     ref: v4.583.0 # renovate: depName=aquaproj/aqua-registry
-  # Golem custom registry — resolves internal packages (mintaka)
-  # and hauler. It is registry.yaml in this same directory, and
+  # Golem custom registry — resolves the packages the standard registry cannot
+  # (hauler). It is registry.yaml in this same directory, and
   # every consumer installs the two files side by side (the runner image under
   # /opt/aqua/config), because `path` is relative to this file. Keep the name
   # `gol` and the file name in step with aqua-policy.yaml.
@@ -138,7 +139,7 @@ registries:
   # allowlist is aqua-policy.yaml in this same directory, passed to aqua via
   # AQUA_POLICY_CONFIG by every consumer (the runner image sets it in its ENV).
   # That policy — NOT a manual ~/.local/bin drop — is what makes `aqua install`
-  # install mintaka on a clean environment.
+  # install hauler on a clean environment.
   - type: local
     name: golem
     path: registry.yaml
@@ -192,49 +193,9 @@ packages:
       - optional
   # hauler is NOT in aqua's public standard registry at any ref (see the
   # registry.yaml entry for the evidence), so it resolves through the Golem
-  # registry. It is a public repo, so unlike mintaka it needs no token and its
-  # checksum verification is live.
+  # registry. It is a public repo, so it needs no token and its checksum
+  # verification is live.
   - name: hauler-dev/hauler@v1.2.0
     registry: golem
     tags:
       - optional
-
-  # ── Internal (Golem registry) ──────────────────────────────────────
-  # mintaka — release/version CLI, resolved through the Golem registry.
-  # Pinned EXACTLY at v1.2.0 (core requires >=1.2.0). 1.2.0 removed
-  # mintaka's background auto-update: 1.1.x silently self-updated over the copy
-  # aqua installed, so the binary on PATH no longer matched the pin.
-  # `mintaka update` now refuses aqua-managed
-  # installs. mintaka needs AQUA_GITHUB_TOKEN to install because
-  # duplicateguid/mintaka is an INTERNAL (non-public) repo (`private: true`
-  # in registry.yaml) and aqua downloads the asset through the authenticated
-  # GitHub API.
-  #
-  # CHECKSUM/COSIGN IS INTENTIONALLY OFF (disabled) for mintaka right now:
-  # because mintaka is not public, aqua fetches the checksum + cosign
-  # .sig/.pem SIDECARS over the *unauthenticated* public download URL, which
-  # returns an HTML auth page instead of the asset — so aqua-native checksum and
-  # cosign verification currently FAIL (they are INERT; re-verified at v1.2.0,
-  # where `aqua update-checksum` fails with "error during PEM decoding"). The
-  # cosign metadata in registry.yaml is correct and will switch on
-  # automatically once the release assets are public/auth-fetchable (tracked as
-  # a separate follow-up). Until then we keep aqua checksum enforcement off (the
-  # default: no `checksum:` block here) so mintaka still installs; the binary
-  # verifies its own version.
-  # DO NOT silently enable checksum for mintaka before the assets go public.
-  #
-  # The extra `private` tag is a NON-TIER marker (aqua tier resolution ignores
-  # unrecognized tags): it flags that this package needs AQUA_GITHUB_TOKEN to
-  # install. The CI runner image build uses it to bake the *public*
-  # tools of both tiers deterministically with
-  # `aqua install --all --exclude-tags private` (no token
-  # required) and then bake mintaka separately with `--tags private`, which a
-  # publishing build requires. CI's provision-mintaka step selects mintaka by
-  # this same tag. Keep it: without it the public bake would need a token and
-  # the private bake would install nothing.
-  - name: mintaka@v1.2.0
-    registry: golem
-    tags:
-      - required
-      - version
-      - private

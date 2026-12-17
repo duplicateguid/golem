@@ -276,7 +276,6 @@ func TestToolchainRenovateManifestFindings(t *testing.T) {
 		{Name: "cli/cli", Version: "v2.102.0"},
 		{Name: "jqlang/jq", Version: "jq-1.7.1"},
 		{Name: "hauler-dev/hauler", Version: "v1.2.0", Registry: "golem"},
-		{Name: "mintaka", Version: "v1.2.0", Registry: "golem"},
 		{Name: "idp", Registry: "golem"},
 	}
 	agree := []toolchainRenovateDep{

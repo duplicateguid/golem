@@ -186,7 +186,7 @@ func installManifest(t *testing.T) manifest.Manifest {
 	t.Helper()
 	m, err := manifest.Parse([]byte("registries:\n  - type: standard\n    ref: v4.320.0\npackages:\n"+
 		"  - name: cli/cli@v2.65.0\n    tags: [required]\n"+
-		"  - name: mintaka@v1.2.0\n    registry: golem\n    tags: [required, private]\n"+
+		"  - name: privtool@v1.2.0\n    registry: golem\n    tags: [required, private]\n"+
 		"  - name: mikefarah/yq@v4.40.0\n    tags: [required]\n"+
 		"  - name: docker/cli@v27.5.1\n    tags: [required]\n"+
 		"  - name: stub\n    registry: golem\n    tags: [required]\n"), installPinnedAqua)
@@ -205,10 +205,10 @@ func TestResolvePlan(t *testing.T) {
 		want    []string
 		wantErr string
 	}{
-		{name: "no names plans every installable tool, skipping docker and gated stubs", want: []string{"gh", "mintaka", "yq"}},
+		{name: "no names plans every installable tool, skipping docker and gated stubs", want: []string{"gh", "privtool", "yq"}},
 		{name: "names in manifest order, deduplicated", sel: Selection{Names: []string{"yq", "gh", "cli/cli"}}, want: []string{"gh", "yq"}},
 		{name: "docker is check-only", sel: Selection{Names: []string{"docker"}}, wantErr: `docker is check-only: golem never installs it`},
-		{name: "unknown and gated names", sel: Selection{Names: []string{"nope", "stub"}}, wantErr: `unknown tool "nope"; stub has no installable release yet (installable tools: gh, mintaka, yq)`},
+		{name: "unknown and gated names", sel: Selection{Names: []string{"nope", "stub"}}, wantErr: `unknown tool "nope"; stub has no installable release yet (installable tools: gh, privtool, yq)`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

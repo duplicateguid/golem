@@ -3,6 +3,7 @@ package plugin
 import (
 	"fmt"
 	"io"
+	"strconv"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
@@ -23,7 +24,9 @@ func newUpdateCmd(cliVersion func() string) *cobra.Command {
 			"release tag and platform — different bytes, or the same release now serving it under " +
 			"another asset name — is refused: a published asset should never change. A new release " +
 			"tag updates normally. If the change is a legitimate re-release, accept it for one " +
-			"plugin with --" + flagAcceptAssetChange + ".",
+			"plugin with --" + flagAcceptAssetChange + ".\n\n" +
+			"A release install of semver follows the newest stable duplicateguid/golem-semver release " +
+			"of major " + strconv.Itoa(pluginpkg.SemverCompatibleMajor) + ", the one this golem is built against.",
 		Args:              cobra.MaximumNArgs(1),
 		ValidArgsFunction: completePluginNames,
 		RunE: cmdlog.WrapRunE("plugin", nil, func(cmd *cobra.Command, args []string) error {

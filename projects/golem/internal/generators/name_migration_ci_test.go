@@ -18,7 +18,7 @@ const (
 // thinTail is what the old thin ci.yaml passed its workflow.
 const thinTail = `    with:
       # The runner image tag is the version contract: it carries the CLI together
-      # with the aqua-pinned toolchain and the baked private ` + "`mintaka`" + `, all
+      # with the aqua-pinned toolchain and the baked private version tool, all
       # version-matched.
       runner-image-tag: 5-latest
 `

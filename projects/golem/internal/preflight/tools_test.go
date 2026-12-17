@@ -119,7 +119,7 @@ type rangeTestPolicyCase struct {
 }
 
 // rangeTestInRange reports every fixture tool inside its range.
-var rangeTestInRange = map[string]string{"task": "3.52.0", "grype": "v0.115.0+g3ad2f4a", "mintaka": "1.2.0"}
+var rangeTestInRange = map[string]string{"task": "3.52.0", "grype": "v0.115.0+g3ad2f4a", "syft": "1.46.0"}
 
 // rangeTestWith returns rangeTestInRange with overrides applied; a "" value
 // removes the binary (so its probe fails to complete).
@@ -139,27 +139,27 @@ func rangeTestWith(overrides map[string]string) map[string]string {
 }
 
 // TestToolCheck_Policy is the CI × verdict matrix over a fixture of task
-// (>=3.40.0), grype (>=0.115.0) and mintaka (>=1.2.0).
+// (>=3.40.0), grype (>=0.115.0) and syft (>=1.46.0).
 //
 // Locally every finding WARNS with the shared hint and the run continues as a
 // tolerated outcome (no stamp). In CI missing, out-of-range and unrecognized are
 // hard failures with distinct sentinels and the runner-image line; a probe that
 // never completed stays advisory everywhere.
 func TestToolCheck_Policy(t *testing.T) {
-	all := []string{"task", "grype", "mintaka"}
+	all := []string{"task", "grype", "syft"}
 	tests := []rangeTestPolicyCase{
 		{name: "local: all in range is a silent pass", present: all, versions: rangeTestInRange, wantSilent: true},
 		{name: "CI: all in range is a silent pass", ci: true, present: all, versions: rangeTestInRange, wantSilent: true},
 		{
 			name: "local: missing warns with the hint and continues", present: []string{"task", "grype"},
-			versions: rangeTestInRange, wantTolerated: true, wantHintFor: []string{"mintaka"},
-			wantContains: []string{"1 required tool missing", "• mintaka (supported: >=1.2.0)"},
+			versions: rangeTestInRange, wantTolerated: true, wantHintFor: []string{"syft"},
+			wantContains: []string{"1 required tool missing", "• syft (supported: >=1.46.0)"},
 			wantAbsent:   []string{"outside the supported range", toolreq.CIImageHint, "task", "grype"},
 		},
 		{
 			name: "CI: missing fails fast with the hint and the runner-image line", ci: true,
 			present: []string{"task"}, versions: rangeTestInRange, wantErr: true, wantMissingErr: true,
-			wantHintFor:  []string{"grype", "mintaka"},
+			wantHintFor:  []string{"grype", "syft"},
 			wantContains: []string{"2 required tools missing in CI", "• grype (supported: >=0.115.0)", toolreq.CIImageHint},
 		},
 		{
@@ -170,10 +170,10 @@ func TestToolCheck_Policy(t *testing.T) {
 		},
 		{
 			name: "CI: out of range fails fast", ci: true, present: all,
-			versions: rangeTestWith(map[string]string{"mintaka": "0.9.0"}), wantErr: true, wantOutOfRangeErr: true,
-			wantHintFor: []string{"mintaka"},
+			versions: rangeTestWith(map[string]string{"syft": "0.9.0"}), wantErr: true, wantOutOfRangeErr: true,
+			wantHintFor: []string{"syft"},
 			wantContains: []string{"outside the supported range in CI",
-				"mintaka is 0.9.0 but this CLI supports >=1.2.0 (resolved /fake/bin/mintaka)", toolreq.CIImageHint},
+				"syft is 0.9.0 but this CLI supports >=1.46.0 (resolved /fake/bin/syft)", toolreq.CIImageHint},
 			wantAbsent: []string{"missing"},
 		},
 		{
@@ -315,18 +315,18 @@ func TestToolCheck_HintPerPlatform(t *testing.T) {
 		manualLeads bool
 	}{
 		{
-			name: "linux/amd64 local offers the plugin first", bin: "mintaka", platform: rangeTestLinux, indent: "    ",
-			manual: "gh release download v1.2.0 --repo duplicateguid/mintaka --pattern 'mintaka_1.2.0_linux_amd64.tar.gz'",
+			name: "linux/amd64 local offers the plugin first", bin: "syft", platform: rangeTestLinux, indent: "    ",
+			manual: "gh release download v1.46.0 --repo anchore/syft --pattern 'syft_1.46.0_linux_amd64.tar.gz'",
 		},
 		{
-			name: "darwin/arm64 local omits the plugin line", bin: "mintaka", platform: darwin,
+			name: "darwin/arm64 local omits the plugin line", bin: "syft", platform: darwin,
 			indent: "    ", manualLeads: true,
-			manual: "gh release download v1.2.0 --repo duplicateguid/mintaka --pattern 'mintaka_1.2.0_darwin_arm64.tar.gz'",
+			manual: "gh release download v1.46.0 --repo anchore/syft --pattern 'syft_1.46.0_darwin_arm64.tar.gz'",
 		},
 		{
-			name: "linux/amd64 CI appends the runner-image line", bin: "mintaka", platform: rangeTestLinux, ci: true,
+			name: "linux/amd64 CI appends the runner-image line", bin: "syft", platform: rangeTestLinux, ci: true,
 			indent: "  ",
-			manual: "gh release download v1.2.0 --repo duplicateguid/mintaka --pattern 'mintaka_1.2.0_linux_amd64.tar.gz'",
+			manual: "gh release download v1.46.0 --repo anchore/syft --pattern 'syft_1.46.0_linux_amd64.tar.gz'",
 		},
 	}
 	for _, tc := range tests {
@@ -437,7 +437,7 @@ func (s *rangeTestSideEffects) install(t *testing.T, look func(string) (string, 
 	countWrite := func() { s.mu.Lock(); s.fsWrites++; s.mu.Unlock() }
 	swapVar(t, &mkdirFn, func(p string) error { countWrite(); return os.MkdirAll(p, 0o755) })
 	swapVar(t, &writeFileFn, func(p string, b []byte, m os.FileMode) error { countWrite(); return os.WriteFile(p, b, m) })
-	swapVar(t, &mintakaVersionFn, func() (string, error) { s.otherProc++; return "", nil })
+	swapVar(t, &semverVersionFn, func(string) (string, error) { s.otherProc++; return "", nil })
 }
 
 // TestToolCheck_NoInstallIsAttempted is the no-install guarantee re-expressed
@@ -449,7 +449,7 @@ func (s *rangeTestSideEffects) install(t *testing.T, look func(string) (string, 
 // writes no stamp and the next invocation warns again.
 func TestToolCheck_NoInstallIsAttempted(t *testing.T) {
 	neutralizeEnv(t)
-	reqs := rangeTestScope(t, "task", "grype", "mintaka")
+	reqs := rangeTestScope(t, "task", "grype", "syft")
 	var fx rangeTestSideEffects
 	fx.install(t, presentSet("task"), rangeTestAtMinimum(reqs))
 
@@ -467,7 +467,7 @@ func TestToolCheck_NoInstallIsAttempted(t *testing.T) {
 			t.Errorf("%s looked up %d times over two runs, want 2 (once per run)", r.Binary, fx.lookups[r.Binary])
 		}
 	}
-	if fx.probes["task"] != 2 || fx.probes["grype"] != 0 || fx.probes["mintaka"] != 0 {
+	if fx.probes["task"] != 2 || fx.probes["grype"] != 0 || fx.probes["syft"] != 0 {
 		t.Errorf("version probes = %v, want only the present task, once per run", fx.probes)
 	}
 	if fx.fsWrites != 0 || fx.otherProc != 0 {
@@ -503,23 +503,23 @@ func TestToolCheck_RunStampsOnlyWhenEveryToolIsInRange(t *testing.T) {
 		wantErr   error
 		wantStamp bool
 	}{
-		{name: "local all in range stamps", present: []string{"task", "mintaka"},
-			versions: map[string]string{"task": "3.40.0", "mintaka": "1.2.0"}, wantStamp: true},
-		{name: "CI all in range stamps", ci: true, present: []string{"task", "mintaka"},
-			versions: map[string]string{"task": "3.99.0", "mintaka": "1.9.0"}, wantStamp: true},
+		{name: "local all in range stamps", present: []string{"task", "syft"},
+			versions: map[string]string{"task": "3.40.0", "syft": "1.46.0"}, wantStamp: true},
+		{name: "CI all in range stamps", ci: true, present: []string{"task", "syft"},
+			versions: map[string]string{"task": "3.99.0", "syft": "1.99.0"}, wantStamp: true},
 		{name: "local missing leaves no stamp", present: []string{"task"},
 			versions: map[string]string{"task": "3.40.0"}},
-		{name: "local out of range leaves no stamp", present: []string{"task", "mintaka"},
-			versions: map[string]string{"task": "3.40.0", "mintaka": "1.1.6"}},
-		{name: "CI unverifiable leaves no stamp but does not fail", ci: true, present: []string{"task", "mintaka"},
+		{name: "local out of range leaves no stamp", present: []string{"task", "syft"},
+			versions: map[string]string{"task": "3.40.0", "syft": "1.1.6"}},
+		{name: "CI unverifiable leaves no stamp but does not fail", ci: true, present: []string{"task", "syft"},
 			versions: map[string]string{"task": "3.40.0"}},
-		{name: "CI missing fails and leaves no stamp", ci: true, present: []string{"mintaka"},
-			versions: map[string]string{"mintaka": "1.2.0"}, wantErr: ErrMandatoryToolsMissing},
+		{name: "CI missing fails and leaves no stamp", ci: true, present: []string{"syft"},
+			versions: map[string]string{"syft": "1.46.0"}, wantErr: ErrMandatoryToolsMissing},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			neutralizeEnv(t)
-			rangeTestScope(t, "task", "mintaka")
+			rangeTestScope(t, "task", "syft")
 			swapVar(t, &toolLookPathFn, presentSet(tc.present...))
 			swapVar(t, &toolVersionFn, versionSet(tc.versions))
 
@@ -543,14 +543,9 @@ func TestToolCheck_RunStampsOnlyWhenEveryToolIsInRange(t *testing.T) {
 }
 
 // TestToolCheck_SkewedVersionIsRed is the acceptance criterion that the check is
-// DEMONSTRATED FAILING: a mintaka below the supported minimum must turn CI red
+// DEMONSTRATED FAILING: a tool below the supported minimum must turn CI red
 // and write no success stamp; a newer one is never flagged. A version check that has never failed is
 // indistinguishable from one that cannot.
-//
-// The 5.0 incident is covered too: mintaka 1.1.6 had self-updated over aqua's
-// pinned 1.0.0. It is below the minimum >=1.2.0 (1.2.0 is the first release
-// without background auto-update), so it must turn CI red as well, while the
-// minimum itself passes and stamps.
 func TestToolCheck_SkewedVersionIsRed(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -559,15 +554,15 @@ func TestToolCheck_SkewedVersionIsRed(t *testing.T) {
 	}{
 		{name: "the next major is never flagged", version: "2.0.0"},
 		{name: "a far newer major is never flagged", version: "7.3.1"},
-		{name: "the 5.0 incident version is below the range", version: "1.1.6", wantRed: true},
-		{name: "the minimum is in range", version: "1.2.0"},
+		{name: "an older minor is below the range", version: "1.45.0", wantRed: true},
+		{name: "the minimum is in range", version: "1.46.0"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			neutralizeEnv(t)
-			rangeTestScope(t, "mintaka")
-			swapVar(t, &toolLookPathFn, presentSet("mintaka"))
-			swapVar(t, &toolVersionFn, versionSet(map[string]string{"mintaka": tc.version}))
+			rangeTestScope(t, "syft")
+			swapVar(t, &toolLookPathFn, presentSet("syft"))
+			swapVar(t, &toolVersionFn, versionSet(map[string]string{"syft": tc.version}))
 
 			dir := t.TempDir()
 			err := Run(Options{ConfigDir: dir, Check: ToolCheck{CI: true, Stderr: io.Discard}.AsCheckFunc()})
@@ -597,7 +592,7 @@ func rangeTestAssertSkewRed(t *testing.T, err error, dir, version string) {
 	if errors.Is(err, ErrMandatoryToolsMissing) {
 		t.Error("a present-but-skewed tool must not be reported as missing")
 	}
-	for _, want := range []string{"mintaka", version, ">=1.2.0"} {
+	for _, want := range []string{"syft", version, ">=1.46.0"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q should name %q", err.Error(), want)
 		}

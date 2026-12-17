@@ -26,7 +26,7 @@ import (
 var checkOnlyRangePattern = regexp.MustCompile(`^>=\d+\.\d+\.\d+$`)
 
 // checkOnlyRequiredCount is the number of required tools core checks.
-const checkOnlyRequiredCount = 4
+const checkOnlyRequiredCount = 3
 
 func TestPreflightListMandatoryPrintsRanges(t *testing.T) {
 	env := newStampEnv(t)
@@ -46,8 +46,8 @@ func TestPreflightListMandatoryPrintsRanges(t *testing.T) {
 		}
 		visibility[fields[0]] = fields[2]
 	}
-	if visibility["mintaka"] != "private" || visibility["task"] != "public" {
-		t.Errorf("visibility = %v, want mintaka private and task public", visibility)
+	if visibility["task"] != "public" || visibility["grype"] != "public" {
+		t.Errorf("visibility = %v, want task and grype public", visibility)
 	}
 	env.assertNoMachineManagement(t)
 }

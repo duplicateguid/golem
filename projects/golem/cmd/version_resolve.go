@@ -4,25 +4,25 @@ import (
 	"os"
 	"sync"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/mintaka"
+	"github.com/duplicateguid/golem/projects/golem/internal/semverplugin"
 	"github.com/duplicateguid/golem/projects/golem/internal/version"
 )
 
-// versionResolver is the subset of the mintaka client that resolveVersion
-// depends on. It is an interface so tests can substitute a fake without a real
-// mintaka binary on PATH.
+// versionResolver is the subset of the semver plugin client that resolveVersion
+// depends on. It is an interface so tests can substitute a fake without an
+// installed plugin.
 type versionResolver interface {
-	RepoVersion(workDir string, opts mintaka.Options) (*version.VersionResult, error)
+	RepoVersion(workDir string, opts semverplugin.Options) (*version.VersionResult, error)
 }
 
-// newMintakaClient constructs the resolver used to compute versions. It is a
+// newSemverClient constructs the resolver used to compute versions. It is a
 // package variable so tests can substitute a stub.
-var newMintakaClient = func() versionResolver { return mintaka.NewClient() }
+var newSemverClient = func() versionResolver { return semverplugin.NewClient() }
 
-// resolveVersion resolves the repository version by delegating to the external
-// `mintaka repo-version --json` subprocess. Golem no longer computes versions
-// in-core. It is injected into the build/deploy/publish/validate/test commands
-// via their Deps.ResolveVersion field.
+// resolveVersion resolves the repository version by running the semver plugin's
+// `repo-version --json`. Golem does not compute versions in-core. It is
+// injected into the build/deploy/publish/validate/test commands via their
+// Deps.ResolveVersion field.
 //
 // The effective prerelease name is the --prerelease-name flag when set,
 // otherwise the GOLEM_DEPLOY_PRERELEASE env var that a parent `deploy` command
@@ -44,7 +44,7 @@ func resolveVersion(workDir string) (*version.VersionResult, error) {
 		return copyVersionResult(cached.(*version.VersionResult)), nil
 	}
 
-	result, err := newMintakaClient().RepoVersion(workDir, mintaka.Options{
+	result, err := newSemverClient().RepoVersion(workDir, semverplugin.Options{
 		PrereleaseName: prerelease,
 	})
 	if err != nil || result == nil {

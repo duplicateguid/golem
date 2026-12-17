@@ -48,7 +48,7 @@ gol validate charts
 | `gol deploy` | Build, push, and install to a target cluster |
 | `gol config` | Manage CLI configuration (e.g. remotes) |
 | `gol plugin` | Manage [plugins](plugins/) — install, update, enable, disable |
-| `mintaka repo-version` | Compute semantic version from `version.yaml` (external [mintaka](https://github.com/duplicateguid/mintaka) CLI; `gol repo-version` remains available as a thin passthrough) |
+| `gol repo-version` | Compute semantic version from `version.yaml` (a passthrough to the `semver` plugin) |
 | `gol version` | Display CLI tool version |
 
 ## Documentation Sections

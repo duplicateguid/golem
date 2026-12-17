@@ -59,7 +59,7 @@ func installBudgetCounters(t *testing.T, c *budgetCounters) {
 	countLook := func(string) (string, error) { c.lookPaths++; return "", os.ErrNotExist }
 	swapVar(t, &toolLookPathFn, countLook)
 
-	swapVar(t, &mintakaVersionFn, func() (string, error) { c.subproc++; return "", nil })
+	swapVar(t, &semverVersionFn, func(string) (string, error) { c.subproc++; return "", nil })
 	// Required-tool version resolution is the subprocess seam most at
 	// risk of drifting onto the hot path. It is counted here so a change that
 	// drags range verification onto the cache-hit path fails this budget rather
@@ -153,11 +153,11 @@ func BenchmarkPreflightCacheHit(b *testing.B) {
 	// Force the skip inputs empty and count any forbidden seam call. swapVar
 	// needs *testing.T, so save/restore manually for the benchmark.
 	origSkip, origGetenv := skipFlag, getenvFn
-	origLook, origMintaka, origToolVersion := toolLookPathFn, mintakaVersionFn, toolVersionFn
+	origLook, origSemver, origToolVersion := toolLookPathFn, semverVersionFn, toolVersionFn
 	origWrite := writeFileFn
 	defer func() {
 		skipFlag, getenvFn = origSkip, origGetenv
-		toolLookPathFn, mintakaVersionFn, toolVersionFn = origLook, origMintaka, origToolVersion
+		toolLookPathFn, semverVersionFn, toolVersionFn = origLook, origSemver, origToolVersion
 		writeFileFn = origWrite
 	}()
 
@@ -166,7 +166,7 @@ func BenchmarkPreflightCacheHit(b *testing.B) {
 
 	var forbidden int
 	toolLookPathFn = func(string) (string, error) { forbidden++; return "", os.ErrNotExist }
-	mintakaVersionFn = func() (string, error) { forbidden++; return "", nil }
+	semverVersionFn = func(string) (string, error) { forbidden++; return "", nil }
 	toolVersionFn = func(context.Context, string, string) (string, error) { forbidden++; return "", nil }
 	writeFileFn = func(string, []byte, os.FileMode) error { forbidden++; return nil }
 

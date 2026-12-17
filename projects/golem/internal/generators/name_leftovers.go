@@ -69,6 +69,7 @@ func (r *nameRewriter) leftovers(rel, reportAs, content string) []NameMigrationM
 func (r *nameRewriter) isLeftover(rel, line string, dockerfile bool) bool {
 	line = strings.TrimRight(line, "\r\n")
 	return runsPreviousTool(line) ||
+		previousVersionCommandRe.MatchString(line) ||
 		previousEnvRe.MatchString(line) ||
 		previousTaskCallRe.MatchString(line) ||
 		(dockerfile && previousLabelRe.MatchString(line)) ||

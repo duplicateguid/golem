@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -107,7 +106,7 @@ func TestRunPreflight_GateToolHintNamesThePlugin(t *testing.T) {
 			stubPreflightSeams(t)
 			rangeCmdEmptyPath(t)
 			swapFunc(t, &isCIFn, func() bool { return tc.ci })
-			swapFunc(t, &mintakaSkewFn, func(bool, io.Writer) error { return nil })
+			swapFunc(t, &semverCheckFn, func(bool, bool, string, io.Writer) error { return nil })
 			swapFunc(t, &pluginCheckFn, func(bool, string, int, io.Writer) error { return nil })
 			var gateErr error
 			swapFunc(t, &preflightRunFn, func(opts preflight.Options) error {
@@ -128,25 +127,21 @@ func TestRunPreflight_GateToolHintNamesThePlugin(t *testing.T) {
 	}
 }
 
-// TestMintakaSkewFn_RemediationNeverInstallsMintaka asserts the mintaka skew
-// check names the major this Golem needs and never recommends
-// `gol tools install mintaka`, which would not downgrade a newer copy.
-func TestMintakaSkewFn_RemediationNeverInstallsMintaka(t *testing.T) {
+// TestSemverCheckFn_SkewNamesTheRequiredMajor asserts the semver check names
+// the major this Golem needs and never recommends the tools plugin, which does
+// not manage plugins.
+func TestSemverCheckFn_SkewNamesTheRequiredMajor(t *testing.T) {
 	for _, tc := range rangeCmdCIModes {
 		t.Run(tc.name, func(t *testing.T) {
-			bin := rangeCmdEmptyPath(t)
-			script := "#!/bin/sh\necho 'mintaka version: 99.0.0'\n"
-			if err := os.WriteFile(filepath.Join(bin, "mintaka"), []byte(script), 0o700); err != nil {
-				t.Fatalf("write fake mintaka: %v", err)
-			}
+			pluginDir := installStandInSemver(t, "99.0.0")
 
 			var stderr bytes.Buffer
-			err := mintakaSkewFn(tc.ci, &stderr)
+			err := semverCheckFn(tc.ci, true, pluginDir, &stderr)
 			surface := stderr.String()
 			if err != nil {
 				surface += "\n" + err.Error()
 			}
-			if !strings.Contains(surface, "requires mintaka major") {
+			if !strings.Contains(surface, "requires major") {
 				t.Fatalf("output does not name the required major:\n%s", surface)
 			}
 			for _, banned := range []string{"gol tools install", "--required"} {

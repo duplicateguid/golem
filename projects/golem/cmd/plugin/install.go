@@ -1,8 +1,10 @@
 package plugin
 
 import (
+	"cmp"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
@@ -39,6 +41,14 @@ First-party plugins (` + strings.Join(pluginpkg.FirstPartyPlugins(), ", ") + `):
   ("dev", a prerelease) uses the latest release instead and says so. Prebuilt
   plugins are published for linux/amd64; on another platform, build from
   source with --from-source.
+
+  semver, which computes repository versions, has a repository of its own: a
+  bare "semver" installs the newest duplicateguid/golem-semver release of major
+  ` + strconv.Itoa(pluginpkg.SemverCompatibleMajor) + `, the one this golem is built against, whatever this golem's version is.
+  Drafts and prereleases are passed over. While that repository has no such
+  release, install it from a checkout or with --from-source:
+  gol plugin install <golem-semver checkout>/projects/golem-semver
+  gol plugin install semver --from-source duplicateguid/golem-semver
 
 From-source mode (builds from a monorepo's projects/ directory):
   gol plugin install <name> --from-source <org/repo> [--branch <branch>]
@@ -120,8 +130,8 @@ func runInstall(cmd *cobra.Command, source string, flags installFlags) error {
 }
 
 // printInstallResult reports an install on stdout. A plugin that was already
-// installed from another core release than the one this golem resolves gets
-// a note on stderr pointing at the update that switches it over.
+// installed from another release than the one this golem resolves gets a note
+// on stderr pointing at the update that switches it over.
 func printInstallResult(stdout, stderr io.Writer, res pluginpkg.InstallResult) {
 	m := res.Manifest
 	if !res.AlreadyInstalled {
@@ -133,7 +143,8 @@ func printInstallResult(stdout, stderr io.Writer, res pluginpkg.InstallResult) {
 	if res.InstalledRelease == "" || res.ResolvedRelease == "" || res.InstalledRelease == res.ResolvedRelease {
 		return
 	}
+	publisher := cmp.Or(res.ReleasedBy, "golem")
 	_, _ = fmt.Fprintf(stderr,
-		"note: plugin %q was installed from golem %s; run `gol plugin update %s` to switch to the plugin shipped with golem %s\n",
-		m.Name, res.InstalledRelease, m.Name, res.ResolvedRelease)
+		"note: plugin %q was installed from %s %s; run `gol plugin update %s` to switch to the plugin shipped with %s %s\n",
+		m.Name, publisher, res.InstalledRelease, m.Name, publisher, res.ResolvedRelease)
 }

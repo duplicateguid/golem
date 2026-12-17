@@ -14,13 +14,13 @@ import (
 //
 // `gol preflight --check` — the command its own help calls "suitable
 // for CI gating" — exited 0 on an unsupported toolchain, and exited 0 while
-// printing "mintaka: 9.9.9 — incompatible, requires major 1".
+// printing "semver plugin: 9.9.9 — incompatible, requires major 1".
 //
 // The ✓ must mark a POSITIVE verification — a version observed
 // and compared — never the mere absence of a detected finding.
 //
 // bare LOCAL `gol preflight` reports and exits 0 even with missing,
-// out-of-range or unrecognized tools, a missing plugin or a mintaka skew, and
+// out-of-range or unrecognized tools, a missing plugin or a semver skew, and
 // prints those findings as warnings on stderr. `--check` and CI fail on them.
 // An unverifiable probe never fails any mode.
 
@@ -47,8 +47,8 @@ func TestPrintToolStatus_ReservesSuccessMarkerForInRange(t *testing.T) {
 			tool: rangeCmdTool(t, "syft", "", preflight.VerdictUnverifiable),
 			want: []string{"syft", "(unverified)", "version unverifiable"}},
 		{name: "a version this CLI no longer recognises is not a success",
-			tool: rangeCmdTool(t, "mintaka", "", preflight.VerdictUnrecognized),
-			want: []string{"mintaka", "(unverified)", "version unrecognized"}},
+			tool: rangeCmdTool(t, "syft", "", preflight.VerdictUnrecognized),
+			want: []string{"syft", "(unverified)", "version unrecognized"}},
 		{name: "a missing tool is not a success",
 			tool: rangeCmdTool(t, "grype", "", preflight.VerdictMissing),
 			want: []string{"grype", "missing", "(not found)"}},
@@ -229,11 +229,11 @@ func rangeCmdGateScenarios(t *testing.T) []rangeCmdGateScenario {
 		{
 			name: "an unrecognized version",
 			report: preflight.Report{Tools: []preflight.ToolStatus{
-				rangeCmdTool(t, "mintaka", "", preflight.VerdictUnrecognized),
+				rangeCmdTool(t, "syft", "", preflight.VerdictUnrecognized),
 			}},
 			fatalWhenGating: true,
-			wantFinding:     []string{"mintaka", "did not recognise"},
-			untickedRows:    []string{"mintaka"},
+			wantFinding:     []string{"syft", "did not recognise"},
+			untickedRows:    []string{"syft"},
 		},
 		{
 			name: "a missing mandatory plugin",
@@ -252,12 +252,12 @@ func rangeCmdGateScenarios(t *testing.T) []rangeCmdGateScenario {
 			wantFinding:     []string{"plugin deploy (disabled)"},
 		},
 		{
-			name: "a mintaka major skew",
+			name: "a semver plugin major skew",
 			report: preflight.Report{
-				Versions: preflight.Versions{MintakaVersion: "9.9.9", MintakaCompatibleMajor: 1},
+				Versions: preflight.Versions{SemverVersion: "9.9.9", SemverCompatibleMajor: 1},
 			},
 			fatalWhenGating: true,
-			wantFinding:     []string{"mintaka", "9.9.9", "major 1"},
+			wantFinding:     []string{"semver plugin", "9.9.9", "major 1"},
 		},
 		{
 			name: "a probe that did not complete is advisory in every mode",
@@ -289,7 +289,7 @@ func TestRunPreflightReport_GateMatrix(t *testing.T) {
 			t.Run(tc.name+"/"+mode.name, func(t *testing.T) {
 				stubPreflightReportSeams(t)
 				swapFunc(t, &isCIFn, func() bool { return mode.ci })
-				swapFunc(t, &buildReportFn, func(preflight.ReportOptions) preflight.Report { return tc.report })
+				swapFunc(t, &buildReportFn, func(preflight.ReportOptions) preflight.Report { return withSemver(tc.report) })
 
 				cmd, out, errBuf := newPreflightTestCmd()
 				err := runPreflightReport(cmd, mode.checkOnly)

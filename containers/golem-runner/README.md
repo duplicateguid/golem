@@ -12,7 +12,7 @@ which holds the user's configuration only.
 ## Base image
 
 The Dockerfile is a multi-stage build on public upstreams only, so it builds
-with no credentials (mintaka aside, see below). Every `FROM` is pinned by its
+with no credentials. Every `FROM` is pinned by its
 multi-arch index digest:
 
 - the final stage is `cgr.dev/chainguard/wolfi-base`, plus `bash`, `curl`,
@@ -73,7 +73,7 @@ build time to warm it. That only works if the manifest names each package by its
 canonical registry name: aqua saves the cache under the canonical name but looks
 it up by the name in `aqua.yaml`, so the alias `kubernetes/kubectl` always missed
 and rewrote the cache (the manifest uses `kubernetes/kubernetes/kubectl`). Smoke
-check 9 runs `aqua which` for every baked public tool as a non-root user and fails
+check 8 runs `aqua which` for every baked tool as a non-root user and fails
 on any stderr.
 
 Known limitation: a repository with its own `aqua.yaml` uses a separate registry
@@ -84,7 +84,7 @@ cache that is not warmed, so non-root shims there may still warn.
 | Path | Purpose |
 | --- | --- |
 | `Dockerfile` | Installs aqua into `/opt/aqua`, bakes the toolchain via `aqua install`, wires `PATH`/config, and self-gates on the smoke test as a non-root user. |
-| `tests/smoke.sh` | In-image smoke test (`golem-runner-smoke`): asserts aqua + every baked public tool (mandatory and optional) resolve, offline, as a non-root user, and that the default config directory resolves as described below, and that aqua shims print nothing to stderr for the invoking user, and that `ssh-keygen` and GNU `timeout` work, and that `semgrep` runs as the invoking user. `--config-dir-only` runs just that check (the build runs it as root). |
+| `tests/smoke.sh` | In-image smoke test (`golem-runner-smoke`): asserts aqua + every baked tool (mandatory and optional) resolve, offline, as a non-root user, and that the default config directory resolves as described below, and that aqua shims print nothing to stderr for the invoking user, and that `ssh-keygen` and GNU `timeout` work, and that `semgrep` runs as the invoking user. `--config-dir-only` runs just that check (the build runs it as root). |
 | `tests/verify-manifest-current.sh` | Host-side staleness gate: fails if the manifest or aqua baked into an image has drifted from `projects/golem-tools/manifest` (incl. `aqua-version.txt`). |
 | `aqua.yaml`, `registry.yaml`, `aqua-policy.yaml`, `gol` | Staged (git-ignored) into the build context by the root taskfile's `stage-artifacts` task, the manifest files from `projects/golem-tools/manifest`. `stage-artifacts-golem-runner` delegates to it, so `gol build images golem-runner` stages the same four files. |
 
@@ -100,40 +100,15 @@ docker build \
   containers/golem-runner
 ```
 
-`gol build images` passes that secret for you: the Dockerfile mounts
-`aqua_github_token` and declares it mandatory via
-`LABEL golem.required-secrets`, so in CI Golem refuses to build at all unless
-`AQUA_GITHUB_TOKEN` is set.
+Everything baked is public, so the token is optional: it only raises GitHub's
+rate limit. `gol build images` forwards it when `AQUA_GITHUB_TOKEN` is set.
 
-### `GOLEM_IMAGE_MODE` — publishable vs. local
+## Versioning plugin
 
-`AQUA_GITHUB_TOKEN` bakes the private `mintaka` tool. Whether its absence is
-fatal is decided by `--build-arg GOLEM_IMAGE_MODE`:
-
-| `GOLEM_IMAGE_MODE` | Behavior |
-| --- | --- |
-| `auto` (default) | Published iff the secret is present. Token ⇒ mintaka MUST bake; no token ⇒ skipped, and the image is marked not publishable. |
-| `published` | The secret is **required**. No token, or a failed install, **fails the build**. |
-| `local` | Never require mintaka, even with a token. |
-
-`gol build images` passes `GOLEM_IMAGE_MODE=published` automatically for any
-CI build of a Dockerfile that declares the ARG, so a publishing build never
-depends on `auto` guessing right. That matters for a non-obvious reason: BuildKit
-deliberately keeps a secret out of the layer cache key, so a tokenless local
-build and a publishing build of `auto` produce the *same* key. On a persistent
-builder the local build's mintaka-less layer would be reused by the publishing
-build — the original defect, restored by cache. Passing the mode explicitly makes
-it part of the key.
-
-The mode is written to `/opt/aqua/.image-mode` **before** the bake is attempted,
-and `smoke.sh` requires mintaka whenever it reads `published` there. Do not
-re-couple that assertion to the `/opt/aqua/.mintaka-baked` success marker: a
-check gated on the thing that can fail cannot fail, which is how an image
-shipped with no mintaka and passed its own smoke test.
-
-> **Never left to install at runtime.** In CI there is no `AQUA_GITHUB_TOKEN`
-> either, so a deferred install is an *unauthenticated* call to a private repo
-> that 403s on shared runner IPs. The payload has to be in the image.
+The image ships no `semver` plugin. A pipeline that resolves a version installs
+it with `gol plugin install semver`. The smoke test gives `gol preflight
+--check` a stand-in plugin in its throwaway config directory, so the gate is
+about the baked tools only.
 
 ## Verify (publication gate)
 
@@ -145,14 +120,10 @@ and exits 0.
 containers/golem-runner/tests/verify-manifest-current.sh <registry>/golem-runner:<tag>
 docker run --rm --user 65532:65532 --entrypoint golem-runner-smoke <registry>/golem-runner:<tag>
 
-# assert mintaka regardless of what the image claims to be:
-docker run --rm --network=none --user 65532:65532 --entrypoint golem-runner-smoke \
-  <registry>/golem-runner:<tag> --require-mintaka
-
 # also fail, rather than degrade to an online run, if the checks could not run
 # without network (--network=none provides that even where unshare is blocked):
 docker run --rm --network=none --user 65532:65532 --entrypoint golem-runner-smoke \
-  <registry>/golem-runner:<tag> --require-mintaka --require-offline
+  <registry>/golem-runner:<tag> --require-offline
 ```
 
 Rebuild and republish whenever `projects/golem-tools/manifest` changes — see the full docs for the

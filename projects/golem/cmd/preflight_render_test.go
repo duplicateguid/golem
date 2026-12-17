@@ -94,7 +94,7 @@ func TestPrintToolStatus(t *testing.T) {
 		},
 		{
 			name:    "unrecognized points at the probe table, not the plugin",
-			tool:    rangeCmdTool(t, "mintaka", "", preflight.VerdictUnrecognized),
+			tool:    rangeCmdTool(t, "task", "", preflight.VerdictUnrecognized),
 			hints:   rangeCmdHints(false),
 			want:    []string{"⚠", "version unrecognized", "toolVersionProbes"},
 			notWant: []string{"✓", "gol tools install"},
@@ -179,8 +179,8 @@ func TestRunPreflightReport_PrintsHintsForTheReportedPlatform(t *testing.T) {
 	}
 }
 
-// TestPrintMintakaVersion asserts the mintaka line severity by resolution state.
-func TestPrintMintakaVersion(t *testing.T) {
+// TestPrintSemverVersion asserts the semver plugin line by resolution state.
+func TestPrintSemverVersion(t *testing.T) {
 	tests := []struct {
 		name     string
 		versions preflight.Versions
@@ -189,26 +189,26 @@ func TestPrintMintakaVersion(t *testing.T) {
 	}{
 		{
 			name:     "unresolved warns",
-			versions: preflight.Versions{MintakaVersion: "", MintakaCompatibleMajor: 1},
-			want:     []string{"unresolved", "requires major 1"},
+			versions: preflight.Versions{SemverVersion: "", SemverCompatibleMajor: 1},
+			want:     []string{"unresolved", "requires major 1", "gol plugin install semver"},
 			wantWarn: true,
 		},
 		{
 			name:     "skewed major warns",
-			versions: preflight.Versions{MintakaVersion: "2.3.4", MintakaCompatibleMajor: 1},
+			versions: preflight.Versions{SemverVersion: "2.3.4", SemverCompatibleMajor: 1},
 			want:     []string{"2.3.4", "incompatible", "requires major 1"},
 			wantWarn: true,
 		},
 		{
 			name:     "compatible is informational",
-			versions: preflight.Versions{MintakaVersion: "1.4.0", MintakaCompatibleMajor: 1},
+			versions: preflight.Versions{SemverVersion: "1.4.0", SemverCompatibleMajor: 1},
 			want:     []string{"1.4.0", "compatible major 1"},
 			wantWarn: false,
 		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			out := captureGenerators(t, func() { printMintakaVersion(tc.versions) })
+			out := captureGenerators(t, func() { printSemverVersion(tc.versions) })
 			for _, want := range tc.want {
 				if !strings.Contains(out, want) {
 					t.Errorf("output missing %q; got:\n%s", want, out)
@@ -305,8 +305,8 @@ func TestPrintPluginStatus(t *testing.T) {
 	}
 }
 
-// TestResolveMintakaVersion covers the success and error (non-fatal) paths.
-func TestResolveMintakaVersion(t *testing.T) {
+// TestResolveSemverVersion covers the success and error (non-fatal) paths.
+func TestResolveSemverVersion(t *testing.T) {
 	tests := []struct {
 		name string
 		ver  string
@@ -314,27 +314,24 @@ func TestResolveMintakaVersion(t *testing.T) {
 		want string
 	}{
 		{name: "resolves version", ver: "1.4.0", err: nil, want: "1.4.0"},
-		{name: "error yields empty", ver: "9.9.9", err: errors.New("no mintaka"), want: ""},
+		{name: "error yields empty", ver: "9.9.9", err: errors.New("no plugin"), want: ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			swapFunc(t, &reportMintakaVersionFn, func() (string, error) { return tc.ver, tc.err })
-			if got := resolveMintakaVersion(); got != tc.want {
-				t.Errorf("resolveMintakaVersion() = %q, want %q", got, tc.want)
+			swapFunc(t, &reportSemverVersionFn, func(string) (string, error) { return tc.ver, tc.err })
+			if got := resolveSemverVersion(t.TempDir()); got != tc.want {
+				t.Errorf("resolveSemverVersion() = %q, want %q", got, tc.want)
 			}
 		})
 	}
 }
 
-// TestReportMintakaVersionFn_DefaultOffline exercises the default seam closure
-// (which shells out to the real mintaka binary) with an empty PATH so mintaka is
-// absent: the resolution fails deterministically and offline, and the failure is
-// the non-fatal signal resolveMintakaVersion relies on.
-func TestReportMintakaVersionFn_DefaultOffline(t *testing.T) {
-	t.Setenv("PATH", t.TempDir())
-	_, err := reportMintakaVersionFn()
-	if err == nil {
-		t.Fatal("expected an error resolving mintaka with an empty PATH")
+// TestReportSemverVersionFn_DefaultOffline exercises the default seam against an
+// empty plugin directory: the failure is the non-fatal signal
+// resolveSemverVersion relies on.
+func TestReportSemverVersionFn_DefaultOffline(t *testing.T) {
+	if _, err := reportSemverVersionFn(t.TempDir()); err == nil {
+		t.Fatal("expected an error with no plugin installed")
 	}
 }
 
@@ -354,7 +351,7 @@ func TestPreflightReportCmd_RunE(t *testing.T) {
 	}{
 		{name: "bare reports and exits 0", wantBuilt: true, wantStdoutIn: "Required tools"},
 		{name: "--check gates", check: true, wantBuilt: true, wantErr: true},
-		{name: "--list-mandatory lists only", list: true, wantListed: true, wantStdoutIn: "mintaka\t>=1.2.0\tprivate"},
+		{name: "--list-mandatory lists only", list: true, wantListed: true, wantStdoutIn: "grype\t>=0.115.0\tpublic"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

@@ -30,8 +30,8 @@ locally with `docker rmi` does not touch the registry's mapping.
   with none of these, publishing fails. Credentials come from `--user` and
   `--token`, else from `CI_ARTIFACTORY_USR` and `CI_ARTIFACTORY_PAT`; there is
   no configuration key for them.
-- **Tags follow the version from mintaka** (see
-  [Versioning Is Delegated to mintaka](../versioning-is-delegated-to-mintaka/)):
+- **Tags follow the version from the `semver` plugin** (see
+  [Versioning Is Delegated to the semver Plugin](../versioning-is-delegated-to-the-semver-plugin/)):
   - a release pushes the semver tag plus `<major>-latest` and
     `<major>.<minor>-latest`;
   - a prerelease pushes the semver tag plus `latest-dev`, `<major>-latest-dev`

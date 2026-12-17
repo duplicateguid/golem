@@ -4,21 +4,21 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/mintaka"
+	"github.com/duplicateguid/golem/projects/golem/internal/semverplugin"
 	"github.com/duplicateguid/golem/projects/golem/internal/version"
 )
 
 // fakeResolver records the arguments it was called with and returns canned
-// results, standing in for the real mintaka subprocess.
+// results, standing in for the real plugin subprocess.
 type fakeResolver struct {
 	calls      int
 	gotWorkDir string
-	gotOpts    mintaka.Options
+	gotOpts    semverplugin.Options
 	result     *version.VersionResult
 	err        error
 }
 
-func (f *fakeResolver) RepoVersion(workDir string, opts mintaka.Options) (*version.VersionResult, error) {
+func (f *fakeResolver) RepoVersion(workDir string, opts semverplugin.Options) (*version.VersionResult, error) {
 	f.calls++
 	f.gotWorkDir = workDir
 	f.gotOpts = opts
@@ -67,7 +67,7 @@ func TestResolveVersion(t *testing.T) {
 			name:        "resolver error is surfaced",
 			flagValue:   "",
 			setEnv:      false,
-			resolverErr: errors.New("mintaka repo-version failed: boom"),
+			resolverErr: errors.New("golem-semver repo-version failed: boom"),
 			wantErr:     true,
 		},
 	}
@@ -118,21 +118,21 @@ func resetVersionCache() {
 	versionCache.Clear()
 }
 
-// stubResolver installs fake as the mintaka client with an empty version cache
+// stubResolver installs fake as the semver client with an empty version cache
 // and no prerelease name, restoring everything when the test ends. The env var
 // is always set explicitly so the effective prerelease is deterministic
 // regardless of the ambient environment.
 func stubResolver(t *testing.T, fake *fakeResolver) {
 	t.Helper()
-	origFlag, origNew := prereleaseName, newMintakaClient
+	origFlag, origNew := prereleaseName, newSemverClient
 	t.Cleanup(func() {
-		prereleaseName, newMintakaClient = origFlag, origNew
+		prereleaseName, newSemverClient = origFlag, origNew
 		resetVersionCache()
 	})
 	resetVersionCache()
 	prereleaseName = ""
 	t.Setenv("GOLEM_DEPLOY_PRERELEASE", "")
-	newMintakaClient = func() versionResolver { return fake }
+	newSemverClient = func() versionResolver { return fake }
 }
 
 func TestResolveVersion_Memoises(t *testing.T) {

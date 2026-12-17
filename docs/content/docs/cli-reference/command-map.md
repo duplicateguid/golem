@@ -90,7 +90,7 @@ mindmap
       task
       workflow
     version
-    repo-version   (forwards to `mintaka repo-version`)
+    repo-version   (forwards to the `semver` plugin)
     update
       workspace
     completion

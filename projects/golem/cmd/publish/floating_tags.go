@@ -54,7 +54,7 @@ func addFloatingTagFlags(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&floatingTagPattern, "tag-pattern", "",
 		"Regular expression matching floating tags (overrides floating-tags.tag-pattern config)")
 	cmd.Flags().StringVar(&floatingTargetTag, "target-tag", "",
-		"Immutable source tag to re-point floating tags at (defaults to the resolved version, i.e. `mintaka repo-version`)")
+		"Immutable source tag to re-point floating tags at (defaults to the resolved version, i.e. `gol repo-version`)")
 	cmd.Flags().BoolVar(&floatingDryRun, ejectcli.FlagDryRun, false,
 		"Print the planned delete+re-PUT operations without mutating the registry")
 	cmd.Flags().BoolVar(&floatingFailFast, "fail-fast", false,

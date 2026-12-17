@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
@@ -38,6 +39,8 @@ import (
 //   - the CLI build and the digest of the required-tool range table
 //     ([toolreq.Digest]), so a stamp cannot outlive the checks or the ranges
 //     that produced it;
+//   - the version of the semver plugin that was verified, so swapping the
+//     plugin re-checks the commands that resolve a version;
 //   - the format version, so a stamp this build cannot interpret is re-earned
 //     rather than guessed at.
 //
@@ -55,8 +58,8 @@ const stampFileName = "preflight-ok"
 // made. A mismatch is not an error: it is simply a cache miss.
 //
 // Format 3 replaced the embedded-manifest digest with the digest of
-// core's required-tool range table.
-const stampFormat = 3
+// core's required-tool range table. Format 4 added the semver plugin's version.
+const stampFormat = 4
 
 // DefaultTTL is how long a success stamp is honored when no TTL is
 // configured. The real value is sourced from config by the config task;
@@ -111,6 +114,11 @@ type Scope struct {
 	// different build ships different checks and different ranges, so its
 	// verdict is not transferable.
 	CLIVersion string
+
+	// SemverVersion is the manifest version of the installed semver plugin, or
+	// "" when there is no usable one. It is compared only when Operations
+	// includes [toolreq.OpVersion].
+	SemverVersion string
 }
 
 // stampDoc is the on-disk form of a recorded preflight success. Field names are
@@ -124,7 +132,8 @@ type stampDoc struct {
 	// Operations are stored as their stable spellings rather than as enum
 	// ordinals so the file stays readable and a reordering of the enum cannot
 	// silently re-map a recorded scope onto different tools.
-	Operations []string `json:"operations"`
+	Operations    []string `json:"operations"`
+	SemverVersion string   `json:"semverVersion"`
 }
 
 // StampPath returns the full path to the success stamp for a config dir.
@@ -172,6 +181,9 @@ func (d stampDoc) satisfies(want Scope, ttl time.Duration, now time.Time) bool {
 	if want.Strict && !d.Strict {
 		return false
 	}
+	if slices.Contains(want.Operations, toolreq.OpVersion) && d.SemverVersion != want.SemverVersion {
+		return false
+	}
 	return d.covers(want.Operations)
 }
 
@@ -211,6 +223,7 @@ func WriteStamp(configDir string, scope Scope) error {
 		RequirementsDigest: requirementsDigestFn(),
 		Strict:             scope.Strict,
 		Operations:         operationNames(scope.Operations),
+		SemverVersion:      scope.SemverVersion,
 	}
 	content, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {

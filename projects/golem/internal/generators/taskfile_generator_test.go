@@ -58,7 +58,7 @@ func TestMergeVarsPreservesExistingSEMVER(t *testing.T) {
 	input := `version: "3"
 vars:
   SEMVER:
-    sh: mintaka repo-version
+    sh: gol repo-version
 tasks:
   default:
     cmds:

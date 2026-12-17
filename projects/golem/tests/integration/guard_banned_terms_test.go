@@ -36,7 +36,11 @@ var bannedSamples = []string{
 // previousNameSample is the tool's former name.
 const previousNameSample = "sir" + "ius"
 
-// previousNameFiles are the only files whose content may hold that name.
+// oldVersionToolSample is the old name of the versioning tool. The guard holds
+// it against the working tree and the index, not against commit ranges.
+const oldVersionToolSample = "min" + "taka"
+
+// previousNameFiles are the only files whose content may hold either name.
 var previousNameFiles = []string{
 	"projects/golem/internal/generators/previous_name.go",
 	"projects/golem/internal/generators/testdata/previous_name_workspace.txtar",
@@ -232,6 +236,33 @@ func TestBannedTermsGuardPreviousNameAllowlist(t *testing.T) {
 				assertBanned(t, dir, tc.wantFailure, "HEAD")
 			})
 		}
+	}
+}
+
+func TestBannedTermsGuardOldVersionToolName(t *testing.T) {
+	sample := strings.ToUpper(oldVersionToolSample)
+	allowed := previousNameFiles[0]
+	tests := []struct {
+		name        string
+		files       map[string]string
+		wantFailure bool
+	}{
+		{name: "content", files: map[string]string{notesFile: "see " + sample + " here\n"}, wantFailure: true},
+		{name: "file name", files: map[string]string{"dir/x-" + oldVersionToolSample: cleanContent}, wantFailure: true},
+		{name: "checksum file column", files: map[string]string{
+			goSumFile: "example.com/" + oldVersionToolSample + " v1 h1:abc=\n",
+		}, wantFailure: true},
+		{name: "listed file", files: map[string]string{allowed: oldVersionToolSample}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := bannedRepo(t, tc.files)
+			assertBanned(t, dir, tc.wantFailure)
+			bannedGit(t, dir, "add", "-A")
+			assertBanned(t, dir, tc.wantFailure, stagedFlag)
+			bannedCommit(t, dir, "chore: replace "+oldVersionToolSample)
+			assertBanned(t, dir, false, "HEAD")
+		})
 	}
 }
 

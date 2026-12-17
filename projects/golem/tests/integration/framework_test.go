@@ -105,6 +105,7 @@ func runGolemEnv(t *testing.T, dir string, extraEnv []string, args ...string) (s
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
+	ensureSemverStub(t, filepath.Join(dir, ".golem"))
 	cmd := exec.CommandContext(ctx, golemBin, args...)
 	cmd.Dir = dir
 	cmd.SysProcAttr = &syscall.SysProcAttr{
@@ -119,9 +120,6 @@ func runGolemEnv(t *testing.T, dir string, extraEnv []string, args ...string) (s
 		// a run would exercise ambient machine state. GOLEM_CONFIG_DIR is
 		// resolved ahead of the XDG default, so it pins the location.
 		"GOLEM_CONFIG_DIR="+filepath.Join(dir, ".golem"),
-		// Prepend a mintaka stub so version-resolving commands work without the
-		// real (aqua-managed) binary present in the integration environment.
-		"PATH="+mintakaStubDir(t)+string(filepath.ListSeparator)+os.Getenv("PATH"),
 		"GOLEM_SKIP_PREFLIGHT=1", // integration tests exercise command behaviour, not the tool/docker preflight gate
 	)
 	cmd.Env = append(cmd.Env, extraEnv...)
@@ -346,59 +344,22 @@ func stubToolScript(t *testing.T, name string, script string) string {
 	return dir
 }
 
-// mintakaRepoVersionStub is a POSIX-sh stub for `mintaka repo-version --json`.
-// Golem delegates version resolution to the external mintaka binary, which is
-// not guaranteed to be installed in every local/CI integration context. The
-// stub reproduces mintaka's contract from the version.yaml in the working
-// directory so version-resolving commands (build/deploy/publish/...) behave as
-// they did when the computation lived in-core.
-const mintakaRepoVersionStub = `#!/bin/sh
-set -e
-if [ "$1" != "repo-version" ]; then
-  exit 0
-fi
-shift
-file="version.yaml"
-prerelease=""
-while [ $# -gt 0 ]; do
-  case "$1" in
-    --file) shift; file="$1" ;;
-    --file=*) file="${1#--file=}" ;;
-    --prerelease-name) shift; prerelease="$1" ;;
-    --prerelease-name=*) prerelease="${1#--prerelease-name=}" ;;
-  esac
-  shift
-done
-if [ ! -f "$file" ]; then
-  echo "mintaka: reading $file: no such file or directory" >&2
-  exit 1
-fi
-major=$(sed -n 's/^major:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$file")
-minor=$(sed -n 's/^minor:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$file")
-patch=$(sed -n 's/^patch:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$file")
-name=$(sed -n 's/^name:[[:space:]]*\([A-Za-z0-9._-][A-Za-z0-9._-]*\).*/\1/p' "$file")
-[ -n "$major" ] || major=0
-[ -n "$minor" ] || minor=0
-[ -n "$patch" ] || patch=0
-base="${major}.${minor}.${patch}"
-if [ -n "$prerelease" ]; then
-  name="$prerelease"
-fi
-if [ -n "$name" ]; then
-  vt="${base}-${name}.1.hstub000"
-  rel="false"
-else
-  vt="$base"
-  rel="true"
-fi
-printf '{"version_tag":"%s","base_version":"%s","is_release":%s}\n' "$vt" "$base" "$rel"
-`
-
-// mintakaStubDir writes the mintaka repo-version stub to a temp dir and returns
-// the directory (for prepending to PATH).
-func mintakaStubDir(t *testing.T) string {
+// installSemverStub installs script as the semver plugin in configDir,
+// replacing any already there.
+func installSemverStub(t *testing.T, configDir, script string) {
 	t.Helper()
-	return stubToolScript(t, "mintaka", strings.TrimPrefix(mintakaRepoVersionStub, "#!/bin/sh\n"))
+	if err := harness.InstallSemverStub(configDir, script); err != nil {
+		t.Fatalf("install semver stub: %v", err)
+	}
+}
+
+// ensureSemverStub installs the default stand-in in configDir unless a test
+// has already installed its own.
+func ensureSemverStub(t *testing.T, configDir string) {
+	t.Helper()
+	if err := harness.EnsureSemverStub(configDir); err != nil {
+		t.Fatalf("install semver stub: %v", err)
+	}
 }
 
 // stubToolCapture creates a stub executable that logs all arguments to a file
@@ -433,12 +394,12 @@ func runGolemWithStubs(t *testing.T, dir string, stubDirs []string, args ...stri
 
 	// Build PATH with stubs prepended (only prefix when non-empty to avoid
 	// a leading ":" which implicitly adds the current directory to PATH).
-	// A mintaka stub is always appended after any caller-supplied stubs (so a
-	// test may still override it) so version-resolving commands work without
-	// the real aqua-managed binary present.
-	origPath := os.Getenv("PATH")
-	allStubDirs := append(append([]string{}, stubDirs...), mintakaStubDir(t))
-	stubPath := strings.Join(allStubDirs, string(filepath.ListSeparator)) + string(filepath.ListSeparator) + origPath
+	ensureSemverStub(t, filepath.Join(dir, ".golem"))
+	stubPath := os.Getenv("PATH")
+	if len(stubDirs) > 0 {
+		sep := string(filepath.ListSeparator)
+		stubPath = strings.Join(stubDirs, sep) + sep + stubPath
+	}
 
 	cmd.Env = append(os.Environ(),
 		"NO_COLOR=1",

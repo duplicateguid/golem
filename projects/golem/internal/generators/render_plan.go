@@ -197,7 +197,7 @@ func unitsFromContent(path string, content []byte) []RenderedUnit {
 // onto the stdout of whatever command triggered it. Because the report-only
 // drift check calls this on every single invocation, that noise reached the
 // stdout of machine-read commands: it is what corrupted `gol repo-version
-// --json`, whose stdout is a mintaka JSON passthrough that CI pipes into jq.
+// --json`, whose stdout is a JSON passthrough that CI pipes into jq.
 // RenderPlan now silences the printer for its own duration.
 //
 // Do not re-introduce Print* narration on a render path in the belief that

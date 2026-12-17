@@ -188,10 +188,9 @@ func declaredList(declared []string) string {
 //
 // In CI a secret listed in LABEL golem.required-secrets whose environment
 // variable is unset is a hard error: the build is refused before docker runs.
-// This is the half of the mintaka defect that lived outside the Dockerfile —
-// the publishing pipeline never passed `aqua_github_token`, so every published
-// image took the Dockerfile's "no token" branch and shipped without the
-// private tool baked in. Nothing failed, because nothing was checked.
+// The failure it prevents: a publishing pipeline that never passes a secret
+// sends every published image down the Dockerfile's "no token" branch, shipping
+// without the private content, and nothing fails because nothing was checked.
 //
 // Outside CI the same absence is only logged: building the image without the
 // private tooling is a deliberate developer affordance.

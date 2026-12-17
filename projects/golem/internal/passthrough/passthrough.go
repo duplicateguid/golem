@@ -1,7 +1,7 @@
 // Package passthrough supports the Golem commands that set cobra's
 // DisableFlagParsing: those that forward their whole command line verbatim to an
-// external CLI (`mintaka repo-version`), and plugin commands, whose flags the
-// plugin parses.
+// plugin subcommand (`repo-version` of the semver plugin), and plugin commands,
+// whose flags the plugin parses.
 //
 // Those commands disable cobra's parser so the wrapped tool's or plugin's native
 // flag set survives untouched. That switch is all-or-nothing: it also stops
@@ -37,9 +37,9 @@ const doubleDash = "--"
 // forwarding it is documented behaviour.
 //
 // `--prerelease-name` is the only one. `gol repo-version --help` advertises
-// it as one of mintaka's own flags, and versions are no longer computed
-// in-core, so mintaka is its sole consumer on a passthrough command. Claiming
-// it would strip it before mintaka saw it and silently compute a version
+// it as one of the semver plugin's own flags, and versions are not computed
+// in-core, so the plugin is its sole consumer on a passthrough command. Claiming
+// it would strip it before the plugin saw it and silently compute a version
 // without the prerelease identifier — a silent wrong answer, which is strictly
 // worse than the loud rejection this package exists to fix.
 //
@@ -204,9 +204,9 @@ func ShowHelp(cmd *cobra.Command, tool string, forwardHelp func() error) error {
 // uses, and the exit status is propagated verbatim, so without this line a
 // wrapped tool's failure is byte-identical in shape to a Golem one. The only
 // distinguishing signal was an exit code Golem never produces, which users
-// do not inspect — so they debugged Golem's source for mintaka's errors.
+// do not inspect — so they debugged Golem's source for the wrapped tool's errors.
 // tool is the command line as the user would recognise it, e.g.
-// "mintaka repo-version"; its first word names the binary to blame.
+// "golem-semver repo-version"; its first word names the program to blame.
 //
 // It is written to stderr only and after the wrapped tool has finished, so a
 // machine-read stdout stays byte-for-byte the tool's own.

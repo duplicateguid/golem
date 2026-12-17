@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/mintaka"
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin"
 	"github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq"
+	"github.com/duplicateguid/golem/projects/golem/internal/semverplugin"
 )
 
 // report.go owns the `gol preflight` report: the
@@ -97,13 +97,13 @@ type Report struct {
 	// classified against, so a VACUOUS pass (an empty registry) is
 	// distinguishable from a real one.
 	PluginRequirements int
-	// Versions surfaces the CLI, mintaka, plugin and reusable CI ref
+	// Versions surfaces the CLI, semver plugin, plugin and reusable CI ref
 	// versions so `gol preflight` answers "what versions is Golem using?".
 	Versions Versions
 }
 
 // Versions captures the version coordinates surfaced by the preflight report:
-// the running CLI, the installed mintaka (and the major Golem requires),
+// the running CLI, the installed semver plugin (and the major Golem requires),
 // the ref the generators call the reusable CI at, and each
 // installed plugin's targeted Golem major.
 type Versions struct {
@@ -111,11 +111,11 @@ type Versions struct {
 	CLIVersion string
 	// CLIMajor is the running CLI major, or 0 when it cannot be parsed.
 	CLIMajor int
-	// MintakaVersion is the installed mintaka version, or "" when it could not
-	// be resolved (mintaka absent or errored).
-	MintakaVersion string
-	// MintakaCompatibleMajor is the mintaka major this CLI is built against.
-	MintakaCompatibleMajor int
+	// SemverVersion is the installed semver plugin's version, or "" when it
+	// could not be resolved (not installed or unloadable).
+	SemverVersion string
+	// SemverCompatibleMajor is the semver plugin major this CLI is built against.
+	SemverCompatibleMajor int
 	// ReusableCIRef is the ref the generated CI calls Golem's reusable
 	// workflows and actions at (e.g. "v1").
 	ReusableCIRef string
@@ -137,18 +137,18 @@ type PluginVersion struct {
 	CompatibleWithCLI bool
 }
 
-// MintakaSkewed reports whether a resolved mintaka version's major differs from
-// the major this CLI requires. A "" (unresolved) mintaka version is not skewed
+// SemverSkewed reports whether a resolved semver plugin version's major differs
+// from the major this CLI requires. A "" (unresolved) version is not skewed
 // (it is simply unknown), so it does not count.
-func (v Versions) MintakaSkewed() bool {
-	if v.MintakaVersion == "" {
+func (v Versions) SemverSkewed() bool {
+	if v.SemverVersion == "" {
 		return false
 	}
-	major, err := mintaka.MajorOf(v.MintakaVersion)
+	major, err := semverplugin.MajorOf(v.SemverVersion)
 	if err != nil {
 		return false
 	}
-	return major != v.MintakaCompatibleMajor
+	return major != v.SemverCompatibleMajor
 }
 
 // MissingTools returns the tools that do not resolve on PATH at all.
@@ -208,10 +208,9 @@ type ReportOptions struct {
 	// golemMajor mismatches in the report.
 	CLIMajor int
 
-	// MintakaVersion is the resolved mintaka version, or "" when it could not be
-	// resolved. It is supplied by the caller so [BuildReport] stays subprocess-
-	// free (the caller owns the one mintaka subprocess the report needs).
-	MintakaVersion string
+	// SemverVersion is the installed semver plugin's version, or "" when it could
+	// not be resolved. It is supplied by the caller.
+	SemverVersion string
 
 	// ReusableCIRef is the ref the generators emit (generators.ReusableCIRef),
 	// surfaced so the report shows which reusable CI Golem generates.
@@ -313,12 +312,12 @@ func discoverPluginsForReport(pluginDir string) []*plugin.DiscoveredPlugin {
 // coordinates and the discovered plugins.
 func buildVersions(opts ReportOptions, discovered []*plugin.DiscoveredPlugin) Versions {
 	return Versions{
-		CLIVersion:             opts.CLIVersion,
-		CLIMajor:               opts.CLIMajor,
-		MintakaVersion:         opts.MintakaVersion,
-		MintakaCompatibleMajor: mintaka.CompatibleMajor,
-		ReusableCIRef:          opts.ReusableCIRef,
-		Plugins:                pluginVersions(discovered, opts.CLIMajor),
+		CLIVersion:            opts.CLIVersion,
+		CLIMajor:              opts.CLIMajor,
+		SemverVersion:         opts.SemverVersion,
+		SemverCompatibleMajor: semverplugin.CompatibleMajor,
+		ReusableCIRef:         opts.ReusableCIRef,
+		Plugins:               pluginVersions(discovered, opts.CLIMajor),
 	}
 }
 
@@ -354,7 +353,7 @@ func pluginReportFrom(discovered []*plugin.DiscoveredPlugin) plugin.PluginReport
 // ── rendering ───────────────────────────────────────────────────────────────
 
 // RenderReport writes the deterministic, uncolored report to w: a versions
-// section (CLI, mintaka, reusable CI ref, plugins), a tools section (name, observed
+// section (CLI, semver plugin, reusable CI ref, plugins), a tools section (name, observed
 // version, supported range, resolved path, verdict, with a shadowing sub-line
 // where applicable) followed by a plugins section. It is the golden-tested
 // content renderer; the `gol preflight` command layers styling on top of the
@@ -366,33 +365,34 @@ func RenderReport(w io.Writer, r Report) {
 }
 
 // renderVersions writes the version-coordinates section: the running CLI, the
-// installed mintaka (flagged when its major is skewed), the reusable CI ref,
-// and each installed plugin's targeted Golem major.
+// installed semver plugin (flagged when its major is skewed), the reusable CI
+// ref, and each installed plugin's targeted Golem major.
 func renderVersions(w io.Writer, v Versions) {
 	_, _ = fmt.Fprintln(w, "Versions:")
 	_, _ = fmt.Fprintf(w, "  golem CLI:         %s\n", displayValue(v.CLIVersion))
-	_, _ = fmt.Fprintf(w, "  mintaka:            %s\n", renderMintakaVersion(v))
-	_, _ = fmt.Fprintf(w, "  golem CI ref:       %s\n", displayValue(v.ReusableCIRef))
+	_, _ = fmt.Fprintf(w, "  semver plugin:     %s\n", renderSemverVersion(v))
+	_, _ = fmt.Fprintf(w, "  golem CI ref:      %s\n", displayValue(v.ReusableCIRef))
 	renderPluginVersions(w, v.Plugins)
 }
 
-// renderMintakaVersion formats the mintaka cell, appending the required major
-// and a skew marker when the installed major is incompatible or unresolved.
-func renderMintakaVersion(v Versions) string {
-	if v.MintakaVersion == "" {
-		return fmt.Sprintf("(unresolved; requires major %d)", v.MintakaCompatibleMajor)
+// renderSemverVersion formats the semver plugin cell, appending the required
+// major and a skew marker when the installed major is incompatible or
+// unresolved.
+func renderSemverVersion(v Versions) string {
+	if v.SemverVersion == "" {
+		return fmt.Sprintf("(unresolved; requires major %d)", v.SemverCompatibleMajor)
 	}
-	if v.MintakaSkewed() {
-		return fmt.Sprintf("%s  ⚠ incompatible: requires major %d", v.MintakaVersion, v.MintakaCompatibleMajor)
+	if v.SemverSkewed() {
+		return fmt.Sprintf("%s  ⚠ incompatible: requires major %d", v.SemverVersion, v.SemverCompatibleMajor)
 	}
-	return fmt.Sprintf("%s  (compatible major %d)", v.MintakaVersion, v.MintakaCompatibleMajor)
+	return fmt.Sprintf("%s  (compatible major %d)", v.SemverVersion, v.SemverCompatibleMajor)
 }
 
 // renderPluginVersions writes one line per installed plugin with its version and
 // targeted Golem major, marking any whose major differs from the CLI.
 func renderPluginVersions(w io.Writer, plugins []PluginVersion) {
 	if len(plugins) == 0 {
-		_, _ = fmt.Fprintln(w, "  plugins:            (none installed)")
+		_, _ = fmt.Fprintln(w, "  plugins:           (none installed)")
 		return
 	}
 	_, _ = fmt.Fprintln(w, "  plugins:")

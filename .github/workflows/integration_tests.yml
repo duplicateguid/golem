@@ -197,17 +197,6 @@ jobs:
       # Fully qualified so docker pull, the test's docker image inspect, and
       # golem' `docker run --pull never` all target the exact same ref.
       E2E_IMAGE: ghcr.io/duplicateguid/golem/build-python:1-latest
-      # Pin aqua's root to a HOME-independent path. aqua's `mintaka` on PATH is
-      # a proxy launcher that re-resolves its package AT RUN TIME, and by
-      # default it looks under $HOME/.local/share/aquaproj-aqua. The e2e harness
-      # runs the golem binary with HOME set to a per-test temp dir
-      # (tests/e2e/framework_test.go), so the default root moves out from under
-      # the launcher, it cannot see the mintaka provisioned below, and it tries
-      # to re-download it — which 404s, because the private mintaka repo
-      # needs a token the test environment does not carry. Setting the root
-      # explicitly makes provisioning and run-time resolution agree regardless
-      # of HOME, so the launcher resolves locally with no network at all.
-      AQUA_ROOT_DIR: ${{ github.workspace }}/.aqua-root
 
     steps:
       - name: Checkout code
@@ -274,9 +263,6 @@ jobs:
       # Fully qualified so docker pull, the test's docker image inspect, and
       # golem' `docker run --pull never` all target the exact same ref.
       E2E_IMAGE: ghcr.io/duplicateguid/golem/build-pnpm:1-latest
-      # HOME-independent aqua root — see the python_e2e job above for why the
-      # proxy launcher cannot resolve mintaka without this.
-      AQUA_ROOT_DIR: ${{ github.workspace }}/.aqua-root
 
     steps:
       - name: Checkout code

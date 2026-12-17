@@ -87,7 +87,21 @@ var (
 	previousSectionCommandRe = regexp.MustCompile(
 		`(^[ \t]*(?:#[ \t]*)?(?:-[ \t]+)?(?:(?:cmd|sh|run):[ \t]+|cmds:[ \t]*\[[ \t]*)?["']?` +
 			`|(?:&&|\|\||;|\||\$\()[ \t]*|` + "`" + `)` + PreviousName + commandTail)
+
+	// previousVersionSectionRe matches the previous version tool asked for the
+	// repository version where a shell would run it.
+	previousVersionSectionRe = regexp.MustCompile(
+		`(^[ \t]*(?:#[ \t]*)?(?:-[ \t]+)?(?:(?:cmd|sh|run):[ \t]+|cmds:[ \t]*\[[ \t]*)?["']?` +
+			`|(?:&&|\|\||;|\||\$\()[ \t]*|` + "`" + `)` + previousVersionTool + previousVersionTail)
+
+	// previousVersionCommandRe finds the same call anywhere in a line, to report
+	// what is left.
+	previousVersionCommandRe = regexp.MustCompile("(^|[\\s\"'`([;&|=])" + previousVersionTool + previousVersionTail)
 )
+
+// previousVersionTail matches the previous version tool's arguments as far as
+// the end of its command word.
+const previousVersionTail = `([ \t]+repo-version(?:$|[^\w-]))`
 
 // nameRule replaces every match of pattern with replacement.
 type nameRule struct {
@@ -128,8 +142,14 @@ var (
 
 	// generatedRules rewrite a line known to be generated, sectionRules any
 	// other line of a managed section.
-	generatedRules = append([]nameRule{{previousCommandRe, "${1}" + commandName + "${2}"}}, proseRules...)
-	sectionRules   = append([]nameRule{{previousSectionCommandRe, "${1}" + commandName + "${2}"}}, proseRules...)
+	generatedRules = append([]nameRule{
+		{previousCommandRe, "${1}" + commandName + "${2}"},
+		{previousVersionSectionRe, "${1}" + commandName + "${2}"},
+	}, proseRules...)
+	sectionRules = append([]nameRule{
+		{previousSectionCommandRe, "${1}" + commandName + "${2}"},
+		{previousVersionSectionRe, "${1}" + commandName + "${2}"},
+	}, proseRules...)
 )
 
 // taskArgs matches the template variables the generated commands pass on.
@@ -159,7 +179,7 @@ var generatedLineRe = regexp.MustCompile(`^[ \t]*(?:` + strings.Join([]string{
 	"# Applied automatically by `" + PreviousName + " deploy chart`" + ` when targeting the [\w.-]+ cluster\.`,
 	`# ` + PreviousName + `:keep(?: ci-schema=\d+)?(?: ci-ejected)? — (?:` + PreviousName +
 		` will not overwrite this file|you own this file; ` + PreviousName + ` will not overwrite or migrate it)`,
-	`sh: ` + PreviousName + ` repo-version`,
+	`sh: (?:` + PreviousName + `|` + previousVersionTool + `) repo-version`,
 	`- (?:cmd: )?` + PreviousName + ` (?:validate (?:charts|security)|build(?: (?:sbom --repo|` +
 		`charts --skip-validation|images|(?:go|python|pnpm|dotnet|java) [\w.-]+))?|` +
 		`deploy (?:images|chart(?: [\w.-]+)?)|publish images|test chart [\w.-]+)` + taskArgs,

@@ -30,8 +30,7 @@ import (
 // ── the resolver table ──────────────────────────────────────────────────────
 
 // TestParseToolVersion covers every required binary's real-world output shape,
-// including mintaka, which takes a subcommand rather than `--version` and so
-// needs a documented per-tool strategy rather than a generic guess.
+// each with a documented per-tool strategy rather than a generic guess.
 // aquaColdShimBanner is the stderr banner a COLD aqua shim prints before it
 // execs the real binary, captured verbatim from a local reproduction. Its
 // timestamp ("15:04:36.877") and its own "version=2.60.1" field are both
@@ -123,12 +122,6 @@ func TestParseToolVersion(t *testing.T) {
 			want:   "0.115.0",
 		},
 		{
-			name:   "mintaka reads the same marker internal/mintaka parses",
-			binary: "mintaka",
-			output: "mintaka version: 1.0.0\ncommit: 4223a9b\nbuilt: 2025-02-07\n",
-			want:   "1.0.0",
-		},
-		{
 			name:    "an unknown binary has no strategy and is not guessed at",
 			binary:  "not-a-managed-tool",
 			output:  "1.2.3",
@@ -212,7 +205,7 @@ func TestToolVersionProbes_CoverEveryRequiredBinary(t *testing.T) {
 // in the checking code is precisely the drift a range table exists to prevent.
 //
 // It inspects Go STRING LITERALS (via go/parser), not comments: prose may
-// legitimately recount an incident ("mintaka 1.1.6-vs-1.0.0"), but no literal
+// legitimately recount a version incident, but no literal
 // the checking code evaluates may carry a range bound.
 func TestCheckingCodeContainsNoRangeLiteral(t *testing.T) {
 	bounds := map[string]string{}
@@ -292,6 +285,7 @@ var rangeTestExampleTools = map[string]toolreq.Requirement{
 	"helm":    rangeTestExample("helm", "3.16.3", toolreq.OpDeploy),
 	"kubectl": rangeTestExample("kubectl", "1.32.0", toolreq.OpDeploy),
 	"gh":      rangeTestExample("gh", "2.66.0", toolreq.OpPublish),
+	"kubectx": rangeTestExample("kubectx", "1.2.0", toolreq.OpDeploy),
 }
 
 func rangeTestExample(bin, minimum string, op toolreq.Operation) toolreq.Requirement {
@@ -479,7 +473,7 @@ func TestVerdict_ZeroValueIsNeverSatisfied(t *testing.T) {
 // including the defensive branch: an extracted version (or a table minimum) the
 // comparator cannot parse is unrecognized, never assumed in range.
 func TestRangeVerdict(t *testing.T) {
-	mintakaReq := rangeTestReqs(t, "mintaka")[0]
+	syftReq := rangeTestReqs(t, "syft")[0]
 	broken := toolreq.Requirement{Binary: "broken", Min: "not-a-version"}
 	tests := []struct {
 		name    string
@@ -488,15 +482,15 @@ func TestRangeVerdict(t *testing.T) {
 		want    Verdict
 		wantErr bool
 	}{
-		{name: "at the inclusive minimum", req: mintakaReq, found: "1.2.0", want: VerdictInRange},
-		{name: "the 5.0 incident version is below the range", req: mintakaReq, found: "1.1.6", want: VerdictOutOfRange},
-		{name: "a newer major has no upper bound", req: mintakaReq, found: "2.0.0", want: VerdictInRange},
-		{name: "a far newer version has no upper bound", req: mintakaReq, found: "40.2.1", want: VerdictInRange},
-		{name: "below the minimum", req: mintakaReq, found: "0.9.9", want: VerdictOutOfRange},
-		{name: "a pre-release of the minimum", req: mintakaReq, found: "1.2.0-rc1", want: VerdictOutOfRange},
-		{name: "a two-component version", req: mintakaReq, found: "1.7", want: VerdictInRange},
-		{name: "too many components", req: mintakaReq, found: "1.2.3.4", want: VerdictUnrecognized, wantErr: true},
-		{name: "a bare major", req: mintakaReq, found: "1", want: VerdictUnrecognized, wantErr: true},
+		{name: "at the inclusive minimum", req: syftReq, found: "1.46.0", want: VerdictInRange},
+		{name: "an older minor is below the range", req: syftReq, found: "1.45.9", want: VerdictOutOfRange},
+		{name: "a newer major has no upper bound", req: syftReq, found: "2.0.0", want: VerdictInRange},
+		{name: "a far newer version has no upper bound", req: syftReq, found: "40.2.1", want: VerdictInRange},
+		{name: "below the minimum", req: syftReq, found: "0.9.9", want: VerdictOutOfRange},
+		{name: "a pre-release of the minimum", req: syftReq, found: "1.46.0-rc1", want: VerdictOutOfRange},
+		{name: "a two-component version", req: syftReq, found: "1.50", want: VerdictInRange},
+		{name: "too many components", req: syftReq, found: "1.46.0.4", want: VerdictUnrecognized, wantErr: true},
+		{name: "a bare major", req: syftReq, found: "1", want: VerdictUnrecognized, wantErr: true},
 		{name: "an unparseable table minimum", req: broken, found: "1.0.0", want: VerdictUnrecognized, wantErr: true},
 	}
 	for _, tc := range tests {
@@ -607,8 +601,8 @@ func TestVerifyTools_ProbesOnlyPresentTools(t *testing.T) {
 		present []string
 	}{
 		{name: "all absent", present: nil},
-		{name: "some present", present: []string{"grype", "mintaka"}},
-		{name: "all present", present: []string{"task", "grype", "syft", "mintaka"}},
+		{name: "some present", present: []string{"grype", "syft"}},
+		{name: "all present", present: []string{"task", "grype", "syft"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -629,7 +623,7 @@ func TestVerifyTools_ProbesOnlyPresentTools(t *testing.T) {
 				return "1.0.0", nil
 			})
 
-			reqs := rangeTestReqs(t, "task", "grype", "syft", "mintaka")
+			reqs := rangeTestReqs(t, "task", "grype", "syft")
 			verifyTools(reqs)
 			rangeTestAssertSweep(t, reqs, lookups, probed, tc.present)
 		})
@@ -777,10 +771,10 @@ func TestProbeConcurrently_CapsConcurrency(t *testing.T) {
 
 // TestRequirementsOf_PreservesOrder covers the projection the hint relies on.
 func TestRequirementsOf_PreservesOrder(t *testing.T) {
-	reqs := rangeTestReqs(t, "mintaka", "task")
+	reqs := rangeTestReqs(t, "syft", "task")
 	got := requirementsOf([]ToolResult{{Requirement: reqs[0]}, {Requirement: reqs[1]}})
-	if len(got) != 2 || got[0].Binary != "mintaka" || got[1].Binary != "task" {
-		t.Fatalf("requirementsOf = %+v, want mintaka then task", got)
+	if len(got) != 2 || got[0].Binary != "syft" || got[1].Binary != "task" {
+		t.Fatalf("requirementsOf = %+v, want syft then task", got)
 	}
 	if got := requirementsOf(nil); got == nil || len(got) != 0 {
 		t.Fatalf("requirementsOf(nil) = %#v, want an empty, non-nil slice", got)
@@ -789,9 +783,9 @@ func TestRequirementsOf_PreservesOrder(t *testing.T) {
 
 // TestToolResult_Range delegates to the requirement's rendering.
 func TestToolResult_Range(t *testing.T) {
-	r := ToolResult{Requirement: rangeTestReqs(t, "mintaka")[0]}
-	if got := r.Range(); got != ">=1.2.0" {
-		t.Errorf("Range() = %q, want %q", got, ">=1.2.0")
+	r := ToolResult{Requirement: rangeTestReqs(t, "syft")[0]}
+	if got := r.Range(); got != ">=1.46.0" {
+		t.Errorf("Range() = %q, want %q", got, ">=1.46.0")
 	}
 }
 

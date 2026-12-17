@@ -113,11 +113,6 @@ var externalPackages = map[string]bool{
 	"docker/cli": true,
 }
 
-// MintakaRepo is the GitHub repository ("owner/name") mintaka is released
-// from. registry.yaml is consumed as a plain file by the runner image and CI, so
-// it spells the repository out; manifest_test.go keeps it equal to this.
-const MintakaRepo = "duplicateguid/mintaka"
-
 // ExternalInstallHint is what to tell a user whose check-only tool (docker) is
 // missing or too old: golem never installs it.
 const ExternalInstallHint = "install Docker Engine or Docker Desktop: https://docs.docker.com/engine/install/"

@@ -105,27 +105,6 @@ jobs:
           aqua_version: ${{ steps.aqua_version.outputs.version }}
           enable_aqua_install: "false"
 
-      # Token for the PRIVATE duplicateguid/mintaka, used as the
-      # `aqua_github_token` BuildKit secret that bakes mintaka INTO the
-      # golem-runner image. Kept until the runner image drops mintaka.
-      #
-      # No new secret: the same ADMIN_TASK App this job already uses, scoped
-      # by least privilege to `contents: read` on mintaka alone.
-      #
-      # Without this, `gol build images` ran with no AQUA_GITHUB_TOKEN, the
-      # Dockerfile's private bake silently no-op'd, and EVERY published image
-      # shipped without mintaka — 403ing in every consumer pipeline that then
-      # tried to install it at runtime.
-      - name: Generate mintaka download token
-        id: mintaka_token
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
-        with:
-          app-id: ${{ secrets.ADMIN_TASK_APP_ID }}
-          private-key: ${{ secrets.ADMIN_TASK_APP_PRIVATE_KEY }}
-          owner: duplicateguid
-          repositories: mintaka
-          permission-contents: read
-
       - name: Stage golem binary for container build
         run: |
           mkdir -p artifacts/projects/golem
@@ -135,20 +114,12 @@ jobs:
 
       - name: Build Docker images (PR)
         if: github.event_name == 'pull_request'
-        env:
-          # Forwarded by `gol build images` as the `aqua_github_token`
-          # BuildKit secret (LABEL golem.required-secrets on the runner
-          # Dockerfile), so mintaka is baked in. In CI its absence is a hard
-          # error, not a warning.
-          AQUA_GITHUB_TOKEN: ${{ steps.mintaka_token.outputs.token }}
         run: gol build images --prerelease-name "pr${{ github.event.pull_request.number }}"
 
       # ─── On a publishing push: build for the release registry ─────────────────────────────
 
       - name: Build Docker images (publish)
         if: inputs.publish
-        env:
-          AQUA_GITHUB_TOKEN: ${{ steps.mintaka_token.outputs.token }}
         run: gol build images
 
       # ─── Gate: the runner image is current and its preflight passes ────
@@ -157,8 +128,7 @@ jobs:
       #   - verify-manifest-current.sh diffs the aqua.yaml, registry.yaml,
       #     aqua-policy.yaml (baked under /opt/aqua/config) and aqua version
       #     baked into the image against projects/golem-tools/manifest;
-      #   - the smoke test re-runs as a non-root user with --require-mintaka (a CI
-      #     build is always a publishing build), which includes
+      #   - the smoke test re-runs as a non-root user, which includes
       #     `gol preflight --check` over the whole required tier (each tool
       #     inside the version range the CLI supports);
       #   - it runs with --network=none and --require-offline, so the baked
@@ -180,7 +150,7 @@ jobs:
           fi
           containers/golem-runner/tests/verify-manifest-current.sh "$image"
           docker run --rm --network=none --user 65532:65532 --entrypoint golem-runner-smoke "$image" \
-            --require-mintaka --require-offline
+            --require-offline
 
       # gol logs in with `docker login <registry> --password-stdin` (the token
       # never reaches argv) before pushing the exact version plus

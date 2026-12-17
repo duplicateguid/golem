@@ -19,7 +19,7 @@ gol version [flags]
 
 Displays version information about the Golem CLI tool itself, including the build version, git commit, build date, and Go runtime version.
 
-> **Note:** This shows the **CLI tool version**. To display the computed **project version** (from `version.yaml`), use [`gol repo-version`](../repo-version/) (a passthrough to `mintaka repo-version`).
+> **Note:** This shows the **CLI tool version**. To display the computed **project version** (from `version.yaml`), use [`gol repo-version`](../repo-version/) (a passthrough to the `semver` plugin).
 
 ## Flags
 
@@ -66,7 +66,7 @@ The Go builder injects `cmd.Version`, `cmd.GitCommit`, and `cmd.BuildDate`
 using `-ldflags -X`. Both the bootstrap binary used by `task build-cli`
 and the current-source CI builder use this contract. The standard commit
 metadata is the first **eight hexadecimal characters** of `HEAD`, independently
-of mintaka's version coordinate. Plain `gol version` prints only that
+of the `semver` plugin's version coordinate. Plain `gol version` prints only that
 coordinate, including bare `1.0.0` for a stable release.
 
 For compatibility with older custom linker invocations, `cmd.Commit` remains
@@ -86,4 +86,4 @@ attestation of its sources or the tree's state at build time.
 
 ## See Also
 
-- [`gol repo-version`](../repo-version/) — Compute the project's semantic version (forwards to `mintaka repo-version`)
+- [`gol repo-version`](../repo-version/) — Compute the project's semantic version (forwards to the `semver` plugin)

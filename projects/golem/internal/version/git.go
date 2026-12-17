@@ -11,8 +11,8 @@ import (
 
 // GitClient provides the small set of git helpers Golem still needs in-core:
 // the values used for OCI image labels (RemoteURL, FullSHA). Version
-// resolution itself is delegated to the external `mintaka` CLI (see
-// internal/mintaka) and no longer lives here.
+// resolution itself is delegated to the semver plugin (see
+// internal/semverplugin) and does not live here.
 type GitClient struct {
 	WorkDir string
 }

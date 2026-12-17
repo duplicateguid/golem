@@ -36,7 +36,7 @@ type CacheEvictor interface {
 type Options struct {
 	// TargetTag is the immutable source tag whose manifest floating tags are
 	// re-pointed to. The CLI defaults this to the immutable tag actually pushed:
-	// the full resolved version (VersionResult.VersionTag, from mintaka
+	// the full resolved version (VersionResult.VersionTag, from the semver plugin's
 	// repo-version), e.g. "2.0.13" for releases or "2.0.13-dev.5" for
 	// prereleases.
 	TargetTag string

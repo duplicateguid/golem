@@ -52,16 +52,16 @@ func TestToolCheck_ChecksExactlyTheScopedRequirements(t *testing.T) {
 		{
 			name: "empty operations check every requirement",
 			ops:  nil,
-			want: []string{"task", "syft", "grype", "mintaka"},
+			want: []string{"task", "syft", "grype"},
 		},
 		{name: "build narrows to the build toolchain", ops: []toolreq.Operation{toolreq.OpBuild},
 			want: []string{"task"}},
-		{name: "version scopes down to mintaka alone", ops: []toolreq.Operation{toolreq.OpVersion},
-			want: []string{"mintaka"}},
+		{name: "version needs no tool: the semver plugin serves it", ops: []toolreq.Operation{toolreq.OpVersion},
+			want: []string{}},
 		{name: "sbom scopes down to syft alone", ops: []toolreq.Operation{toolreq.OpSBOM}, want: []string{"syft"}},
 		{name: "a union of operations is checked in table order",
 			ops:  []toolreq.Operation{toolreq.OpVersion, toolreq.OpScan, toolreq.OpSBOM},
-			want: []string{"syft", "grype", "mintaka"}},
+			want: []string{"syft", "grype"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -128,15 +128,12 @@ func TestToolCheck_ScopesEnforcementToOperations(t *testing.T) {
 			present:     []string{"task"},
 			wantErr:     true,
 			wantNamed:   []string{"grype"},
-			wantUnnamed: []string{"mintaka", "syft", "task"},
+			wantUnnamed: []string{"syft", "task"},
 		},
 		{
-			name:        "version scopes down to mintaka alone",
-			ops:         []toolreq.Operation{toolreq.OpVersion},
-			present:     []string{"task"},
-			wantErr:     true,
-			wantNamed:   []string{"mintaka"},
-			wantUnnamed: []string{"task", "syft", "grype"},
+			name:    "version passes with no tool present",
+			ops:     []toolreq.Operation{toolreq.OpVersion},
+			present: []string{},
 		},
 		{
 			// The conservative fallback: an unscoped check is the whole table.
@@ -144,7 +141,7 @@ func TestToolCheck_ScopesEnforcementToOperations(t *testing.T) {
 			ops:       nil,
 			present:   []string{"task"},
 			wantErr:   true,
-			wantNamed: []string{"syft", "grype", "mintaka"},
+			wantNamed: []string{"syft", "grype"},
 		},
 	}
 
@@ -197,10 +194,10 @@ func rangeTestAssertNames(t *testing.T, msg string, named, unnamed []string) {
 // out-of-scope tool being absent produces no warning at all, so the stamp is
 // earned and the hot path stays quiet.
 func TestToolCheck_OutOfScopeAbsenceIsNotReportedLocally(t *testing.T) {
-	rangeTestRecordLookups(t, "mintaka")
+	rangeTestRecordLookups(t, "syft")
 	swapVar(t, &toolVersionFn, rangeTestAtMinimum(toolreq.All()))
 
 	var stderr strings.Builder
-	err := ToolCheck{Operations: []toolreq.Operation{toolreq.OpVersion}, Stderr: &stderr}.Check()
+	err := ToolCheck{Operations: []toolreq.Operation{toolreq.OpSBOM}, Stderr: &stderr}.Check()
 	rangeTestAssertSilentPass(t, err, stderr.String())
 }

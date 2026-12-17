@@ -3,8 +3,8 @@
 // PersistentPreRunE (see root.go) so every non-trivial command benefits from a
 // single, consistent environment gate.
 //
-// It composes the individual checks — required-tool ranges, mintaka version
-// skew and plugin verification — into one preflight.Run
+// It composes the individual checks — required-tool ranges, the semver plugin
+// and plugin verification — into one preflight.Run
 // call, honoring the success cache and the --skip-preflight /
 // GOLEM_SKIP_PREFLIGHT bypass. The preflight only CHECKS: it never
 // installs tools, bootstraps aqua, syncs a manifest, edits shell profiles or
@@ -16,12 +16,14 @@ package cmd
 import (
 	"io"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
 	"github.com/duplicateguid/golem/projects/golem/internal/preflight"
 	"github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq"
+	"github.com/duplicateguid/golem/projects/golem/internal/semverplugin"
 	"github.com/duplicateguid/golem/projects/golem/internal/toolexec"
 	"github.com/spf13/cobra"
 )
@@ -50,10 +52,6 @@ var preflightCacheTTLFn = config.PreflightCacheTTL
 // pluginDirFn resolves the directory scanned for installed plugins.
 var pluginDirFn = config.PluginDir
 
-// requiresBinaryFn resolves whether the operation-scoped requirements include a
-// given binary, gating the mintaka check. Overridable in tests.
-var requiresBinaryFn = toolreq.Requires
-
 // The composed checks, each behind a seam so the composition order and the
 // short-circuit-on-first-failure behaviour are unit-testable in isolation.
 var (
@@ -64,11 +62,12 @@ var (
 		return preflight.ToolCheck{CI: ci, Operations: ops, Stderr: w}.Check()
 	}
 
-	// mintakaSkewFn verifies the installed mintaka MAJOR is compatible with this
-	// CLI's repo-version JSON contract. It runs AFTER toolCheckFn; a definite
-	// skew hard-fails in CI and warns locally.
-	mintakaSkewFn = func(ci bool, w io.Writer) error {
-		return preflight.MintakaSkewCheck{CI: ci, Stderr: w}.Check()
+	// semverCheckFn verifies the semver plugin is installed at a MAJOR
+	// compatible with this CLI's repo-version JSON contract. It runs AFTER
+	// toolCheckFn. A missing plugin fails when required and otherwise warns; a
+	// definite skew hard-fails in CI and warns locally.
+	semverCheckFn = func(ci, required bool, pluginDir string, w io.Writer) error {
+		return preflight.SemverCheck{CI: ci, Required: required, PluginDir: pluginDir, Stderr: w}.Check()
 	}
 
 	// pluginCheckFn reports on mandatory/recommended plugins (report-only) and,
@@ -179,11 +178,29 @@ func runPreflight(cmd *cobra.Command) error {
 // check. A scope wider than the check performed would let a run vouch for tools
 // it never looked at, which is the defect this exists to close.
 func preflightScope(cmd *cobra.Command) preflight.Scope {
+	ops := operationsForCommand(cmd)
 	return preflight.Scope{
-		Operations: operationsForCommand(cmd),
-		Strict:     isCIFn(),
-		CLIVersion: Version,
+		Operations:    ops,
+		Strict:        isCIFn(),
+		CLIVersion:    Version,
+		SemverVersion: scopedSemverVersion(ops),
 	}
+}
+
+// scopedSemverVersion is the semver plugin version the success cache is keyed
+// to: the manifest's, read only for a command that resolves a version, and ""
+// when there is no usable plugin.
+func scopedSemverVersion(ops []toolreq.Operation) string {
+	if !slices.Contains(ops, toolreq.OpVersion) {
+		return ""
+	}
+	// The error is the semver check's to report; here it is just another
+	// version a stamp of a working plugin does not match.
+	v, err := semverplugin.InstalledVersion(pluginDirFn())
+	if err != nil {
+		return ""
+	}
+	return v
 }
 
 // composedPreflightCheck builds the [preflight.CheckFunc] run on a cache miss
@@ -195,46 +212,43 @@ func preflightScope(cmd *cobra.Command) preflight.Scope {
 // the end so [preflight.Run] continues the command without stamping.
 //
 // The toolchain checks are scoped to the operations cmd performs: the
-// required set is narrowed, and the mintaka check runs only when mintaka is in
-// that scope, so `gol repo-version` does not demand task and `golem
-// validate` does not demand syft.
+// required set is narrowed, and the semver check runs only when versioning is
+// in that scope, so `gol repo-version` does not demand task and `gol
+// validate` does not demand syft. A missing plugin stops only a command mapped
+// to versioning: an unmapped one only warns, so it can never block the command
+// that installs the plugin.
 // Because [preflight.Run] invokes it only on a cache miss, none of this work
 // happens on the hot path.
 func composedPreflightCheck(cmd *cobra.Command) preflight.CheckFunc {
 	ci := isCIFn()
 	major := cliMajor()
-	ops := operationsForCommand(cmd)
+	ops, mapped := mappedOperations(cmd)
 	return preflight.RunAll(
-		func() error { return scopedToolChecks(ci, ops) },
+		func() error { return scopedToolChecks(ci, mapped, ops) },
 		func() error { return pluginCheckFn(ci, pluginDirFn(), major, os.Stderr) },
 	)
 }
 
 // scopedToolChecks runs the two operation-scoped checks — required-tool ranges
-// and mintaka version skew — in dependency order, returning on the first hard
+// and the semver plugin — in dependency order, returning on the first hard
 // failure and otherwise on any tolerated outcome, as [preflight.RunAll] does.
 //
 // An empty ops means the command performs no toolchain work, so both are
-// skipped: it demands no tools rather than all of them.
-func scopedToolChecks(ci bool, ops []toolreq.Operation) error {
+// skipped: it demands no tools rather than all of them. mapped says ops came
+// from [commandOperations] rather than the everything fallback.
+func scopedToolChecks(ci, mapped bool, ops []toolreq.Operation) error {
 	if len(ops) == 0 {
 		return nil
 	}
 	return preflight.RunAll(
 		func() error { return toolCheckFn(ci, ops, os.Stderr) },
 		func() error {
-			return runWhenRequired(ops, "mintaka", func() error { return mintakaSkewFn(ci, os.Stderr) })
+			if !slices.Contains(ops, toolreq.OpVersion) {
+				return nil
+			}
+			return semverCheckFn(ci, mapped, pluginDirFn(), os.Stderr)
 		},
 	)()
-}
-
-// runWhenRequired invokes check only when the requirements scoped to ops
-// include binary.
-func runWhenRequired(ops []toolreq.Operation, binary string, check func() error) error {
-	if !requiresBinaryFn(ops, binary) {
-		return nil
-	}
-	return check()
 }
 
 // cliMajor returns this CLI build's major version as an int, or 0 when it cannot

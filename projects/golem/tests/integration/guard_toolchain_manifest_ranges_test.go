@@ -234,13 +234,13 @@ func TestToolchainManifestRangeFindings(t *testing.T) {
 		{Binary: "helm", Operations: []toolreq.Operation{toolreq.OpScan, toolreq.OpDeploy}, Min: "3.16.3"},
 		{Binary: "gh", Operations: []toolreq.Operation{toolreq.OpPublish}, Min: "2.66.0"},
 		{Binary: "jq", Operations: []toolreq.Operation{toolreq.OpBuild}, Min: "1.7.1"},
-		{Binary: "mintaka", Operations: []toolreq.Operation{toolreq.OpVersion}, Min: "1.2.0"},
+		{Binary: "privtool", Operations: []toolreq.Operation{toolreq.OpVersion}, Min: "1.2.0"},
 	}
 	const agree = "packages:\n" +
 		"  - name: helm/helm@v3.16.3\n    tags: [required, scan, deploy]\n" +
 		"  - name: cli/cli@v2.66.0\n    tags: [required, publish]\n" +
 		"  - name: jqlang/jq@jq-1.7.1\n    tags: [required, build]\n" +
-		"  - name: mintaka@v1.2.0\n    registry: golem\n    tags: [required, version, private]\n" +
+		"  - name: privtool@v1.2.0\n    registry: golem\n    tags: [required, version, private]\n" +
 		"  - name: sigstore/cosign@v2.4.1\n    tags: [optional]\n"
 
 	cases := []struct {
@@ -350,7 +350,7 @@ func TestToolchainManifestBinary(t *testing.T) {
 		{"kubernetes/kubernetes/kubectl", "kubectl"},
 		{"kubernetes/kubectl", "kubectl"},
 		{"hauler-dev/hauler", "hauler"},
-		{"mintaka", "mintaka"},
+		{"privtool", "privtool"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.pkg, func(t *testing.T) {
