@@ -121,6 +121,7 @@ func (ix *Index) indexed(name string, offers OffersFunc) (RepoEntry, error) {
 	if len(found) == 0 {
 		return RepoEntry{}, ix.notFound(name, offers)
 	}
+	found = aboveWorkspace(found)
 	if found[0].Layer == LayerUser && len(found) > 1 {
 		repos := make([]string, len(found))
 		for i, m := range found {
@@ -130,6 +131,17 @@ func (ix *Index) indexed(name string, offers OffersFunc) (RepoEntry, error) {
 			ErrAmbiguousPlugin, name, strings.Join(repos, ", "))
 	}
 	return found[0], nil
+}
+
+// aboveWorkspace drops the workspace layer's entries when any other layer
+// offers the name: the workspace ranks below them, so they neither win nor
+// make the choice ambiguous.
+func aboveWorkspace(found []RepoEntry) []RepoEntry {
+	above := slices.DeleteFunc(slices.Clone(found), func(e RepoEntry) bool { return e.Layer == LayerWorkspace })
+	if len(above) == 0 {
+		return found
+	}
+	return above
 }
 
 // notFound says why a lookup of name has nothing to choose from.

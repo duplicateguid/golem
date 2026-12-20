@@ -161,7 +161,8 @@ func storedVersions(name, repo string) []versionDoc {
 	for _, v := range versions {
 		out = append(out, versionDoc{
 			Version: cleanLine(v.Version), Active: v.Active, Previous: v.Previous, Verified: v.Verified,
-			InstalledAt: cleanLine(v.InstalledAt), Source: versionSource(v.Source, repo), LockedBy: []string{},
+			InstalledAt: cleanLine(v.InstalledAt), Source: versionSource(v.Source, repo),
+			LockedBy: cleanLines(pluginpkg.LockedBy(config.PluginDir(), name, v.Version)),
 		})
 	}
 	return out

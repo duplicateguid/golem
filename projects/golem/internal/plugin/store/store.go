@@ -127,6 +127,10 @@ type Plugin struct {
 	Previous string              `json:"previous"`
 	Repo     string              `json:"repo"`
 	Versions map[string]*Version `json:"versions"`
+	// WorkspaceOnly marks a plugin `gol plugin sync` took in from a repo the
+	// user never added (§8.9): it is not enabled and runs only in a workspace
+	// whose pin names a version of it. Enabling it clears the mark.
+	WorkspaceOnly bool `json:"workspaceOnly,omitempty"`
 }
 
 // ActiveVersion is the record of the active version, nil when there is none.
@@ -513,9 +517,7 @@ func (st *State) remove(name string) error {
 		return fmt.Errorf("plugin %q: %w", name, ErrNotInStore)
 	}
 	delete(st.Plugins, name)
-	for _, pins := range st.Pins {
-		delete(pins, name)
-	}
+	st.Unpin(name)
 	if st.MigratedFrom != nil {
 		delete(st.MigratedFrom.Failed, name)
 	}

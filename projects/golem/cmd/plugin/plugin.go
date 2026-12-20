@@ -58,6 +58,7 @@ executable installed in the golem plugin directory with a plugin.yaml manifest.`
 	cmd.AddCommand(newSearchCmd())
 	cmd.AddCommand(newRollbackCmd())
 	cmd.AddCommand(newMigrateCmd())
+	cmd.AddCommand(newSyncCmd(d.cliVersion))
 
 	return cmd
 }

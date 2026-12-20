@@ -273,6 +273,8 @@ var codeText = map[string]string{
 	"lock-stale":             "the workspace lock is older than its declaration",
 	"lock-missing-version":   "a locked version is not installed",
 	"lock-unresolvable":      "no release of a locked plugin can be installed",
+	"not-declared":           "the workspace does not declare this plugin",
+	"repo-mismatch":          "the plugin is installed from another repo than the lock's",
 	"not-prebuilt":           "a locked plugin must be a prebuilt release",
 	"no-workspace":           "there is no workspace here",
 	"builtin-repo":           "the repo is built in",

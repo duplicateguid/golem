@@ -367,7 +367,7 @@ func storeVersionDir(pluginDir, name, version string) string {
 // activeDir is the directory of the active version of name, "" when it is
 // not installed.
 func activeDir(pluginDir, name string) string {
-	l, err := LocateIn(pluginDir, name)
+	l, err := locateActive(pluginDir, name)
 	if errors.Is(err, ErrNotInstalled) {
 		return ""
 	}
@@ -570,7 +570,7 @@ func UpdateWithOpts(name, pluginDir string, opts UpdateOpts) (*UpdateResult, err
 	if err := refuseUnfinished(pluginDir); err != nil {
 		return nil, err
 	}
-	loc, err := LocateIn(pluginDir, name)
+	loc, err := locateActive(pluginDir, name)
 	if errors.Is(err, ErrNotInstalled) {
 		return nil, fmt.Errorf("reading manifest for %s: %w (%w)", name, err, fs.ErrNotExist)
 	}

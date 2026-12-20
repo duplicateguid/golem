@@ -60,7 +60,33 @@ func newUpdateCmd(cliVersion func() string) *cobra.Command {
 	return cmd
 }
 
+// msgFollowsLock is why an update leaves a workspace-only plugin alone.
+const msgFollowsLock = "follows its workspace lock"
+
+// refuseWorkspaceOnly refuses to update a plugin `gol plugin sync` took in for
+// one workspace only (§8.9): its repo is in no index the user trusts, so what
+// it would fetch is for that workspace's lock to choose.
+func refuseWorkspaceOnly(name string) error {
+	if !pluginpkg.WorkspaceOnly(config.PluginDir(), name) {
+		return nil
+	}
+	return fmt.Errorf("%s is installed for one workspace only and %s: run `gol plugin sync` in that workspace "+
+		"to change its version, or `gol plugin enable %s` to make it global", name, msgFollowsLock, name)
+}
+
+// skipWorkspaceOnly is the result of an update of all plugins for one that
+// follows its workspace lock.
+func skipWorkspaceOnly(name string) actionResult {
+	return actionResult{
+		Name: name, From: installedVersion(name), Status: resultSkipped,
+		Message: "skipped (" + msgFollowsLock + "; `gol plugin sync` in its workspace updates it)",
+	}
+}
+
 func runUpdateSingle(cmd *cobra.Command, name string, opts pluginpkg.UpdateOpts) error {
+	if err := refuseWorkspaceOnly(name); err != nil {
+		return err
+	}
 	result, err := pluginpkg.UpdateWithOpts(name, config.PluginDir(), opts)
 	if err != nil {
 		return exitAs(exitCodeFor(err), err)
@@ -97,6 +123,11 @@ func runUpdateAll(cmd *cobra.Command, opts pluginpkg.UpdateOpts) error {
 
 	var failed failures
 	for _, p := range plugins {
+		if pluginpkg.WorkspaceOnly(config.PluginDir(), p.Manifest.Name) {
+			skipped := skipWorkspaceOnly(p.Manifest.Name)
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "⊘ %s: %s\n", skipped.Name, skipped.Message)
+			continue
+		}
 		result, updateErr := pluginpkg.UpdateWithOpts(p.Manifest.Name, config.PluginDir(), opts)
 		if updateErr != nil {
 			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "✗ %s: %s\n", p.Manifest.Name, cleanText(updateErr.Error()))

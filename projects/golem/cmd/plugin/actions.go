@@ -178,6 +178,9 @@ func installJSON(cmd *cobra.Command, source string, opts pluginpkg.InstallOpts) 
 // updateOne updates name and reports what happened.
 func updateOne(stderr io.Writer, name string, opts pluginpkg.UpdateOpts) (actionResult, error) {
 	r := actionResult{Name: name, From: installedVersion(name)}
+	if err := refuseWorkspaceOnly(name); err != nil {
+		return r, err
+	}
 	res, err := pluginpkg.UpdateWithOpts(name, config.PluginDir(), opts)
 	r.Repo = repoOf(name)
 	if err != nil {
@@ -240,6 +243,10 @@ func updateAllJSON(cmd *cobra.Command, opts pluginpkg.UpdateOpts) error {
 	doc := newActionDoc(actionUpdate)
 	var failed failures
 	for _, p := range plugins {
+		if pluginpkg.WorkspaceOnly(config.PluginDir(), p.Manifest.Name) {
+			doc.Results = append(doc.Results, skipWorkspaceOnly(p.Manifest.Name))
+			continue
+		}
 		r, err := updateOne(cmd.ErrOrStderr(), p.Manifest.Name, opts)
 		if err != nil {
 			failed.add(err)

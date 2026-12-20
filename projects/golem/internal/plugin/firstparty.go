@@ -257,7 +257,7 @@ func resolveExplicit(name, repo, pluginDir string) (*indexedPlugin, bool, error)
 // repo the index knows, so a direct install never redirects a name.
 func installedReleaseRepo(ix *index.Index, pluginDir, name string) string {
 	// The record is read even when the copy cannot be loaded, as it always was.
-	l, _ := LocateIn(pluginDir, name)
+	l, _ := locateActive(pluginDir, name)
 	if l.Dir == "" {
 		return ""
 	}

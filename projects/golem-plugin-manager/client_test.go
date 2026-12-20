@@ -48,6 +48,17 @@ func TestContractCopiesAreCurrent(t *testing.T) {
 	if _, err := os.Stat(coreContracts); err != nil {
 		t.Skip("the core module is not beside this one")
 	}
+	// Every golden file of the core has a copy: a missing one fails here
+	// instead of leaving its decoder untested.
+	golden, err := os.ReadDir(coreContracts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range golden {
+		if _, err := os.Stat(filepath.Join("testdata", "contracts", e.Name())); err != nil {
+			t.Errorf("%s has no copy here: %v", e.Name(), err)
+		}
+	}
 	entries, err := os.ReadDir(filepath.Join("testdata", "contracts"))
 	if err != nil {
 		t.Fatal(err)
@@ -205,6 +216,8 @@ func TestRunAction(t *testing.T) {
 		{name: "golden result", stdout: contract(t, "action-result.json"), code: 4,
 			statuses: []string{"updated", "consent-required", "failed"}, errCode: "asset-changed", wantErr: true},
 		{name: "rollback", stdout: contract(t, "rollback.json"), statuses: []string{"rolled-back"}},
+		{name: "sync", stdout: contract(t, "sync.json"), code: 4,
+			statuses: []string{"synced", "failed"}, errCode: "checksum-mismatch", wantErr: true},
 		{name: "skipped with no asset", stdout: skipped, statuses: []string{"skipped"}, errCode: "no-asset"},
 		{name: "invalid name", code: 2, wantErr: true, statuses: []string{"failed"}, errCode: "invalid-name",
 			stdout: `{"schema":1,"results":[{"status":"failed","error":{"code":"invalid-name"}}]}`},

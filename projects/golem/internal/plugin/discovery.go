@@ -41,6 +41,15 @@ type DiscoveredPlugin struct {
 	// Unmigrated says why the plugin is still read from the flat directory,
 	// "" for one in the store.
 	Unmigrated string
+	// LockFile is the workspace lock that chose this copy, "" for none.
+	LockFile string
+	// LockErr is why the locked version cannot run, nil when it can; the
+	// manifest is then the active version's, for help only (§8.5).
+	LockErr error
+	// NotInstalled marks the stand-in of a plugin the workspace lock names and
+	// the store does not hold: it has no directory and no binary, and running
+	// it fails with LockErr, which says to run `gol plugin sync` (§8.9).
+	NotInstalled bool
 }
 
 // Discover scans pluginDir for valid plugin subdirectories and returns them sorted by name.
@@ -489,7 +498,7 @@ func buildSubcommand(sub Subcommand, p *DiscoveredPlugin, envFn func() Execution
 // them as subcommands. It logs errors at debug level and never returns an error,
 // because plugin issues should not crash golem.
 func DiscoverAndRegister(root *cobra.Command, pluginDir string, envFn func() ExecutionEnv) {
-	plugins, err := DiscoverLocated(pluginDir)
+	plugins, err := DiscoverCommands(pluginDir)
 	if err != nil {
 		log.Debug("plugin discovery failed", "error", err)
 		return

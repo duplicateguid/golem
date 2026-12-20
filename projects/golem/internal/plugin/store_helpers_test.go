@@ -58,6 +58,12 @@ func setTestSource(t *testing.T, pluginDir, name string, src *SourceInfo) {
 	})
 }
 
+// setTestRepo records that name was installed from repo.
+func setTestRepo(t *testing.T, pluginDir, name, repo string) {
+	t.Helper()
+	updateTestState(t, pluginDir, func(st *store.State) { st.Plugin(name).Repo = repo })
+}
+
 // updateTestState changes the state of pluginDir's store.
 func updateTestState(t *testing.T, pluginDir string, fn func(*store.State)) {
 	t.Helper()

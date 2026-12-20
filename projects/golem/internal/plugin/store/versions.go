@@ -83,6 +83,7 @@ func (s *Store) Prune(name string) error {
 		if pruned = st.Plugin(name); pruned == nil {
 			return nil
 		}
+		st.dropStalePins(name)
 		keep := keptVersions(st, name, pruned)
 		for v := range pruned.Versions {
 			if !keep[v] {

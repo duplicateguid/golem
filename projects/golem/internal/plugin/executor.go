@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 
+	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
 )
 
@@ -41,6 +42,9 @@ var (
 // Execute runs a discovered plugin binary with the given arguments and
 // environment context, forwarding stdin/stdout/stderr to the caller.
 func Execute(p *DiscoveredPlugin, args []string, env ExecutionEnv) error {
+	if p.LockErr != nil {
+		return &cmdutil.ExitError{Code: cmdutil.ExitIntegrity, Err: p.LockErr}
+	}
 	envVars := buildEnvVars(p, env)
 	fullEnv := append(os.Environ(), envVars...)
 

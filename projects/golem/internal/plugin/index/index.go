@@ -27,6 +27,9 @@ const (
 	LayerSeed    Layer = "seed"
 	LayerManager Layer = "manager"
 	LayerUser    Layer = "user"
+	// LayerWorkspace is the repos a workspace's declaration names, added for
+	// that workspace only and below every other layer.
+	LayerWorkspace Layer = "workspace"
 )
 
 // Tracks.
@@ -232,6 +235,28 @@ func (e *RepoEntry) merge(raw rawEntry, layer Layer, trust bool) {
 	}
 	e.addProvides(raw.Provides)
 	e.Trusted = e.Trusted || trust
+}
+
+// WithWorkspaceRepos is a copy of the index with repos, as a workspace's
+// declaration names them, added as one more layer (§8.9). The layer ranks
+// below every other, is never built in, and so can never satisfy a reserved
+// name; a repo another layer already lists keeps that layer's entry. The
+// receiver is not changed, so the repos stay with the workspace that named
+// them.
+func (ix *Index) WithWorkspaceRepos(repos []string) *Index {
+	cp := *ix
+	cp.entries = slices.Clone(ix.entries)
+	cp.byRepo = make(map[string]int, len(ix.byRepo)+len(repos))
+	for k, v := range ix.byRepo {
+		cp.byRepo[k] = v
+	}
+	for _, repo := range repos {
+		if _, ok := cp.byRepo[repoKey(repo)]; ok {
+			continue
+		}
+		cp.append(rawEntry{Repo: repo}, LayerWorkspace, false)
+	}
+	return &cp
 }
 
 // Seed returns the embedded seed's entries alone, with no other layer read.

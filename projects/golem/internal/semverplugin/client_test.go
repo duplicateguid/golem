@@ -3,6 +3,7 @@ package semverplugin
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin"
 )
 
@@ -348,6 +350,30 @@ func TestFind(t *testing.T) {
 			}
 			if !errors.Is(err, ErrNotInstalled) || !strings.Contains(err.Error(), tt.wantSub) {
 				t.Errorf("InstalledVersion() error = %v, want ErrNotInstalled with %q", err, tt.wantSub)
+			}
+		})
+	}
+}
+
+// TestFind_LockErrorsPassThrough: a workspace lock that refuses the plugin is
+// reported as it is, with the integrity exit code and no advice to reinstall
+// with --force, which would not change what the lock says.
+func TestFind_LockErrorsPassThrough(t *testing.T) {
+	for _, kind := range []error{plugin.ErrLockMissingVersion, plugin.ErrLockMismatch, plugin.ErrLockStale} {
+		t.Run(kind.Error(), func(t *testing.T) {
+			orig := locateFn
+			locateFn = func(string, string) (plugin.Located, error) {
+				return plugin.Located{}, fmt.Errorf("semver is locked: %w; run `gol plugin sync`", kind)
+			}
+			t.Cleanup(func() { locateFn = orig })
+
+			_, err := Find(t.TempDir())
+			var exitErr *cmdutil.ExitError
+			if !errors.As(err, &exitErr) || exitErr.Code != cmdutil.ExitIntegrity || !errors.Is(err, kind) {
+				t.Fatalf("Find = %v, want the lock error with exit %d", err, cmdutil.ExitIntegrity)
+			}
+			if strings.Contains(err.Error(), "--force") || errors.Is(err, ErrNotInstalled) {
+				t.Errorf("err = %q, want no reinstall advice", err)
 			}
 		})
 	}

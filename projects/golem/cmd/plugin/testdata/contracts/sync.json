@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "action": "sync",
+  "workspace": "/home/u/src/app",
+  "lockFile": "/home/u/src/app/.golem/plugins.lock",
+  "lockUpdated": false,
+  "results": [
+    {"name": "cluster", "status": "synced", "to": "1.2.0", "repo": "duplicateguid/golem",
+     "message": "already installed, checksum matches; cluster is locked to 1.2.0, older than the active 1.3.0: this workspace runs 1.2.0"},
+    {"name": "lint", "status": "failed", "to": "0.4.2", "repo": "acme/golem-extras",
+     "message": "…", "error": {"code": "checksum-mismatch", "message": "…"}}
+  ]
+}

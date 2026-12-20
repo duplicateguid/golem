@@ -145,10 +145,11 @@ func (c catalog) facts(r pluginRow) pluginFacts {
 		f.Builtin = c.builtin(f.Repo)
 		f.Prebuilt = m.Prebuilt
 		f.ActiveVersion, f.InstalledVersions = m.Version, []string{m.Version}
-		setStoredVersions(&f, r.name)
+		active := setStoredVersions(&f, r.name)
 		f.Compatibility = compatibilityOf(m.GolemMajor)
-		c.setAvailable(&f, m)
+		c.setAvailable(&f, m, active)
 	}
+	f.Lock = lockDocOf(r.name)
 	f.Health, f.HealthDetail = healthOf(r, f.Compatibility)
 	if r.unmigrated != "" && f.Health == healthOK {
 		f.Health, f.HealthDetail = healthUnmigrated, cleanLine("not moved into the plugin store: "+r.unmigrated)
@@ -156,22 +157,44 @@ func (c catalog) facts(r pluginRow) pluginFacts {
 	return f
 }
 
-// setStoredVersions records the versions of name the plugin store holds and
-// the previous one (§4.7); a plugin outside the store keeps the one it has.
-func setStoredVersions(f *pluginFacts, name string) {
-	versions, previous := pluginpkg.InstalledVersions(config.PluginDir(), name)
-	if len(versions) == 0 {
-		return
+// workspaceOnlyNote says that name was taken in by `gol plugin sync` for one
+// workspace only (§8.9), "" for any other plugin. Outside that workspace such a
+// plugin shows as plain disabled, which would not say why it is not running.
+func workspaceOnlyNote(name string) string {
+	if !pluginpkg.WorkspaceOnly(config.PluginDir(), name) {
+		return ""
 	}
-	f.InstalledVersions = make([]string, 0, len(versions))
-	for _, v := range versions {
-		f.InstalledVersions = append(f.InstalledVersions, cleanLine(v.Version))
-	}
-	f.PreviousVersion = cleanLine(previous)
+	return fmt.Sprintf("installed for one workspace only; `gol plugin enable %s` makes it global", name)
 }
 
-// setAvailable records what the cache knows of the plugin's next release.
-func (c catalog) setAvailable(f *pluginFacts, m *pluginpkg.PluginManifest) {
+// setStoredVersions records the versions of name the plugin store holds and
+// the previous one (§4.7); a plugin outside the store keeps the one it has. It
+// returns the store's active version, nil when the store holds none.
+func setStoredVersions(f *pluginFacts, name string) *pluginpkg.VersionInfo {
+	versions, previous := pluginpkg.InstalledVersions(config.PluginDir(), name)
+	if len(versions) == 0 {
+		return nil
+	}
+	var active *pluginpkg.VersionInfo
+	f.InstalledVersions = make([]string, 0, len(versions))
+	for i, v := range versions {
+		f.InstalledVersions = append(f.InstalledVersions, cleanLine(v.Version))
+		if v.Active {
+			// activeVersion is the store's active version; a lock may make
+			// the copy that runs here (the row's version) another one.
+			f.ActiveVersion = cleanLine(v.Version)
+			active = &versions[i]
+		}
+	}
+	f.PreviousVersion = cleanLine(previous)
+	return active
+}
+
+// setAvailable records what the cache knows of the plugin's next release, and
+// whether it is newer than the active version: an update replaces the active
+// version, whichever copy a workspace lock makes run here. A plugin outside
+// the store has only the copy that runs.
+func (c catalog) setAvailable(f *pluginFacts, m *pluginpkg.PluginManifest, active *pluginpkg.VersionInfo) {
 	if f.Repo == "" {
 		return
 	}
@@ -183,7 +206,11 @@ func (c catalog) setAvailable(f *pluginFacts, m *pluginpkg.PluginManifest) {
 		Version: cleanLine(rel.Version), ReleaseTag: cleanLine(rel.Tag),
 		FetchedAt: cr.FetchedAt, Stale: cr.Stale(nowFn()),
 	}
-	f.UpdateAvailable = pluginpkg.Outdated(cr.Track, m.Version, m.Source, rel)
+	version, source := m.Version, m.Source
+	if active != nil {
+		version, source = active.Version, active.Source
+	}
+	f.UpdateAvailable = pluginpkg.Outdated(cr.Track, version, source, rel)
 }
 
 func healthOf(r pluginRow, compat compatibilityDoc) (string, string) {

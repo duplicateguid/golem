@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin"
 	"github.com/duplicateguid/golem/projects/golem/internal/version"
@@ -50,15 +51,30 @@ const (
 // installed. Callers may test for it with [errors.Is].
 var ErrNotInstalled = errors.New("the " + PluginName + " plugin is not installed")
 
+// locateFn is [plugin.LocateIn], replaceable in tests.
+var locateFn = plugin.LocateIn
+
+// isLockError reports whether err is a workspace lock refusing a plugin.
+func isLockError(err error) bool {
+	return errors.Is(err, plugin.ErrLockMissingVersion) || errors.Is(err, plugin.ErrLockMismatch) ||
+		errors.Is(err, plugin.ErrLockStale)
+}
+
 // Find returns the usable semver plugin under pluginDir. The error wraps
 // [ErrNotInstalled] and says what to run.
 //
 // The copy is the one [plugin.LocateIn] says runs here, so the versioned
 // store and a workspace lock decide it in one place (spec §13.2).
 func Find(pluginDir string) (*plugin.DiscoveredPlugin, error) {
-	loc, err := plugin.LocateIn(pluginDir, PluginName)
+	loc, err := locateFn(pluginDir, PluginName)
 	if errors.Is(err, plugin.ErrNotInstalled) {
 		return nil, fmt.Errorf("%w: %s", ErrNotInstalled, InstallHint)
+	}
+	if isLockError(err) {
+		// A workspace lock refuses the plugin: reinstalling it with --force
+		// would not change that, so the lock's own message goes through,
+		// with the integrity exit code.
+		return nil, &cmdutil.ExitError{Code: cmdutil.ExitIntegrity, Err: err}
 	}
 	var p *plugin.DiscoveredPlugin
 	if err == nil {

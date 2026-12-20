@@ -236,6 +236,7 @@ func SetEnabled(pluginDir, name string, enabled bool) error {
 			return fmt.Errorf("reading plugin %q: %w", name, notInstalledError(name))
 		}
 		p.Enabled = enabled
+		p.WorkspaceOnly = false
 		return nil
 	})
 }

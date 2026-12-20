@@ -34,6 +34,15 @@ inputs:
       installed first when absent). `none`: the caller provides the toolchain.
     required: false
     default: none
+  plugin-sync:
+    description: >-
+      Whether to run `gol plugin sync --dir "$GITHUB_WORKSPACE"` after the
+      plugins are installed, so the versions the repository's
+      .golem/plugins.lock pins are the ones that run. `auto`: when the lock
+      exists (check the repository out before this action). `always`: every
+      time; a missing lock fails the step. `never`: not at all.
+    required: false
+    default: auto
   github-token:
     description: Token for release and plugin downloads, exported as GH_TOKEN.
     required: false
@@ -96,5 +105,6 @@ runs:
       env:
         PLUGINS: ${{ inputs.plugins }}
         TOOLCHAIN: ${{ inputs.toolchain }}
+        PLUGIN_SYNC: ${{ inputs.plugin-sync }}
         GH_TOKEN: ${{ inputs.github-token }}
       run: bash "$GITHUB_ACTION_PATH/setup-golem.sh" plugins

@@ -3,10 +3,12 @@ package plugin
 import (
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 	"sync"
 
@@ -14,7 +16,9 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/workspace"
 )
 
 // Located is the copy of a plugin that runs here (spec §13.2). Every reader
@@ -352,8 +356,21 @@ func readStore(pluginDir string) (*store.Store, *store.State, error) {
 }
 
 // LocateIn is Locate over pluginDir, for callers and tests that hold a plugin
-// directory of their own.
+// directory of their own. Inside a workspace whose lock names the plugin, the
+// copy is the locked version (§8.5); one that is not in the store, or holds
+// other bytes than the lock's, is an error wrapping [ErrLockMissingVersion] or
+// [ErrLockMismatch].
 func LocateIn(pluginDir, name string) (Located, error) {
+	return locateIn(pluginDir, name, currentLock)
+}
+
+// locateActive is LocateIn with no lock: the active version, which install,
+// update and the index's record of an install read.
+func locateActive(pluginDir, name string) (Located, error) {
+	return locateIn(pluginDir, name, noLock)
+}
+
+func locateIn(pluginDir, name string, lockOf func() *activeLock) (Located, error) {
 	notInstalled := fmt.Errorf("%s: %w", name, ErrNotInstalled)
 	if pluginDir == "" || store.ValidateName(name) != nil {
 		return Located{Name: name}, notInstalled
@@ -361,6 +378,11 @@ func LocateIn(pluginDir, name string) (Located, error) {
 	s, st, err := readStore(pluginDir)
 	if err != nil {
 		return Located{Name: name}, err
+	}
+	if lk := lockOf(); lk != nil {
+		if c, ok := lk.choose(s, st, name); ok {
+			return c.loc, c.err
+		}
 	}
 	p := st.Plugin(name)
 	if p == nil {
@@ -407,42 +429,134 @@ func locateFailed(st *store.State, name string, notInstalled error) (Located, er
 	return Located{Name: name, Dir: dir}, fmt.Errorf("%w: %s (%s)", ErrUnloadable, dir, reason)
 }
 
-// LocateAllIn is LocateAll over pluginDir.
+// LocateAllIn is LocateAll over pluginDir. A locked plugin whose locked
+// version cannot run is listed as unloadable, with the lock's reason.
 func LocateAllIn(pluginDir string) ([]Located, []UnloadablePlugin, error) {
-	plugins, unloadable, err := DiscoverAll(pluginDir)
+	plugins, unloadable, err := discoverHere(pluginDir)
 	if err != nil {
 		return nil, nil, err
 	}
 	out := make([]Located, 0, len(plugins))
 	for _, p := range plugins {
+		if p.LockErr != nil {
+			unloadable = append(unloadable, lockUnloadable(p))
+			continue
+		}
 		out = append(out, located(p))
 	}
 	return out, unloadable, nil
 }
 
+// lockUnloadable is the unloadable entry of a locked plugin that cannot run:
+// at the directory it is in, or with none for a plugin that is not installed.
+func lockUnloadable(p *DiscoveredPlugin) UnloadablePlugin {
+	if p.NotInstalled {
+		return UnloadablePlugin{Dir: p.Manifest.Name, Reason: p.LockErr}
+	}
+	return newUnloadable(p.Manifest.Name, p.Dir, p.LockErr)
+}
+
+// DiscoverListed is what `plugin list` shows: the copy of each plugin that runs
+// here, as [DiscoverLocated] chooses it, and every directory that could not be
+// loaded. A plugin the workspace lock names and the store does not hold is
+// listed as unloadable, with the lock's reason; a locked version that cannot
+// run keeps the active copy's row.
+func DiscoverListed(pluginDir string) ([]*DiscoveredPlugin, []UnloadablePlugin, error) {
+	plugins, unloadable, err := discoverHere(pluginDir)
+	if err != nil {
+		return nil, nil, err
+	}
+	kept := plugins[:0:0]
+	for _, p := range plugins {
+		if p.NotInstalled {
+			unloadable = append(unloadable, lockUnloadable(p))
+			continue
+		}
+		kept = append(kept, p)
+	}
+	return kept, unloadable, nil
+}
+
 // DiscoverLocated loads the copy of each plugin that runs here, as
 // [LocateAllIn] chooses it, so the versioned store and a workspace lock decide
-// what is registered and checked in one place (spec §13.2).
+// what is registered and checked in one place (spec §13.2). A locked plugin
+// whose locked version cannot run is still returned, with the active
+// version's manifest for help and [DiscoveredPlugin.LockErr] set, so running
+// it fails with the lock's reason instead of an unknown command.
+//
+// It holds only plugins the store has: the stand-in of a plugin the lock names
+// and the store does not hold is for [DiscoverCommands], as the checks and
+// reports that read what is installed would otherwise find it there.
 func DiscoverLocated(pluginDir string) ([]*DiscoveredPlugin, error) {
-	all, _, err := LocateAllIn(pluginDir)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]*DiscoveredPlugin, 0, len(all))
-	for _, l := range all {
-		p, err := DiscoverOne(l.Dir)
-		if err != nil {
-			continue // it changed since it was located: as if never found
+	plugins, _, err := discoverHere(pluginDir)
+	kept := plugins[:0:0]
+	for _, p := range plugins {
+		if !p.NotInstalled {
+			kept = append(kept, p)
 		}
-		out = append(out, p)
 	}
-	return out, nil
+	return kept, err
+}
+
+// DiscoverCommands is [DiscoverLocated] with the stand-ins of the plugins the
+// workspace lock names and the store does not hold (§8.9): a command under
+// their name that fails with the lock's reason, exit 4, rather than being
+// unknown. It is what the plugin commands are registered from.
+func DiscoverCommands(pluginDir string) ([]*DiscoveredPlugin, error) {
+	plugins, _, err := discoverHere(pluginDir)
+	return plugins, err
+}
+
+// discoverHere is DiscoverAll with the workspace lock applied.
+func discoverHere(pluginDir string) ([]*DiscoveredPlugin, []UnloadablePlugin, error) {
+	plugins, unloadable, err := DiscoverAll(pluginDir)
+	if err != nil || pluginDir == "" {
+		return plugins, unloadable, err
+	}
+	lk := currentLock()
+	if lk == nil {
+		return plugins, unloadable, nil
+	}
+	s, st, err := readStore(pluginDir)
+	if err != nil {
+		return nil, nil, fmt.Errorf("reading plugin directory: %w", err)
+	}
+	for i, p := range plugins {
+		plugins[i] = lk.apply(s, st, p)
+	}
+	plugins = append(plugins, lk.standIns(st, plugins)...)
+	sort.Slice(plugins, func(i, j int) bool { return plugins[i].Manifest.Name < plugins[j].Manifest.Name })
+	return plugins, unloadable, nil
+}
+
+// standIns are the stand-ins of the plugins the lock names that the store
+// does not hold at all, so a command under their name fails with the lock's
+// reason, exit 4, instead of being an unknown command (§8.9).
+func (a *activeLock) standIns(st *store.State, have []*DiscoveredPlugin) []*DiscoveredPlugin {
+	var out []*DiscoveredPlugin
+	for _, name := range a.lock.Names() {
+		if st.Plugin(name) != nil || slices.ContainsFunc(have, func(p *DiscoveredPlugin) bool { return p.Manifest.Name == name }) {
+			continue
+		}
+		lp := a.lock.Plugins[name]
+		enabled := true
+		out = append(out, &DiscoveredPlugin{
+			Manifest: &PluginManifest{
+				Name: name, Enabled: &enabled,
+				ShortDescription: fmt.Sprintf("locked to %s by the workspace and not installed; "+lockSyncHint, lp.Version),
+			},
+			LockFile: a.file, NotInstalled: true,
+			LockErr: a.failure(ErrLockMissingVersion, name, lp.Version, "", lockSyncHint),
+		})
+	}
+	return out
 }
 
 // located describes a discovered plugin.
 func located(p *DiscoveredPlugin) Located {
 	return Located{
 		Name: p.Manifest.Name, Version: p.Manifest.Version, Dir: p.Dir, Repo: stateRepo(p.Manifest.Source),
+		Locked: p.LockFile != "", LockFile: p.LockFile,
 	}
 }
 
@@ -516,6 +630,9 @@ func Rollback(pluginDir, name, to string) (RollbackResult, error) {
 		if st.Plugin(name) == nil {
 			return fmt.Errorf("rolling back %s: %w", name, notInstalledError(name))
 		}
+		if err := requireSameRepo(name, st.Plugin(name), to); err != nil {
+			return err
+		}
 		from, err := st.Rollback(name, to)
 		if err != nil {
 			return mapStoreErr(name, err)
@@ -537,6 +654,26 @@ func Rollback(pluginDir, name, to string) (RollbackResult, error) {
 		log.Warn("could not prune old plugin versions", "plugin", name, "err", err)
 	}
 	return res, nil
+}
+
+// requireSameRepo refuses to make a version the active one when the release
+// it was installed from is in another repo than the plugin's: the state keeps
+// one repo per plugin, so the bytes would run under a repo that did not
+// publish them. to "" is the previous version.
+func requireSameRepo(name string, p *store.Plugin, to string) error {
+	if to == "" {
+		to = p.Previous
+	}
+	rec := p.Versions[to]
+	if rec == nil {
+		return nil
+	}
+	from := recordedRepo(fromStoreSource(rec.Source))
+	if from == "" || p.Repo == "" || strings.EqualFold(from, p.Repo) {
+		return nil
+	}
+	return fmt.Errorf("rolling back %s: %w: v%s came from %s and %s is now installed from %s; nothing was changed",
+		name, ErrRepoMismatch, to, from, name, p.Repo)
 }
 
 // requireInRange refuses to make version the active version of a plugin gol
@@ -674,4 +811,312 @@ func InstalledVersions(pluginDir, name string) ([]VersionInfo, string) {
 		})
 	}
 	return out, p.Previous
+}
+
+// WorkspaceOnly reports whether name is a plugin `gol plugin sync` took in for
+// one workspace only (§8.9): it is not enabled anywhere else, and only that
+// workspace's lock changes what version of it is installed.
+func WorkspaceOnly(pluginDir, name string) bool {
+	_, st, err := readStore(pluginDir)
+	if err != nil {
+		return false
+	}
+	p := st.Plugin(name)
+	return p != nil && p.WorkspaceOnly
+}
+
+// The workspace lock (§8.5): inside a workspace whose lock names a plugin,
+// the locked version runs. The lock is committed by whoever wrote the
+// repository, so it only ever chooses among versions already in the store,
+// and only one whose recorded bytes are the lock's: it cannot name a path,
+// install anything or make a version run that the store took in with other
+// bytes.
+
+// ErrLockMissingVersion is a locked version that is not in the store.
+var ErrLockMissingVersion = errors.New("the locked version is not installed")
+
+// ErrLockMismatch is a locked version the store holds with other bytes than
+// the lock's, or a lock with no package for this platform.
+var ErrLockMismatch = errors.New("the installed version does not match the lock")
+
+// lockSyncHint is what fixes a lock the store does not satisfy.
+const lockSyncHint = "run `gol plugin sync`"
+
+// noLockWarning is printed, once a run, in a workspace with a declaration and
+// no lock.
+const noLockWarning = "this workspace declares plugins but has no lock; " + lockUpdateHint
+
+// Seams of the workspace lookup, for tests.
+var (
+	lockWorkingDirFn           = os.Getwd
+	lockHomeDirFn              = os.UserHomeDir
+	lockGetenvFn               = os.Getenv
+	lockStderr       io.Writer = os.Stderr
+)
+
+// lockWarned holds the warnings this run has printed.
+var lockWarned sync.Map
+
+func init() { store.PinLive = workspace.PinLive }
+
+// lockError is a locked plugin that cannot run. It reads as the sentence the
+// user acts on, and is both its kind and [ErrUnloadable].
+type lockError struct {
+	kind error
+	msg  string
+}
+
+func (e *lockError) Error() string { return e.msg }
+
+func (e *lockError) Unwrap() []error { return []error{e.kind, ErrUnloadable} }
+
+// activeLock is the lock that applies here.
+type activeLock struct {
+	root string
+	file string
+	lock *workspace.Lock
+	// stale is why the lock does not match its declaration, "" when it does.
+	stale string
+}
+
+// Lock statuses of a plugin here (§4.7).
+const (
+	LockUnlocked  = "unlocked"
+	LockSatisfied = "satisfied"
+	LockMissing   = "missing"
+	LockMismatch  = "mismatch"
+)
+
+// LockState is what the workspace lock here says of a plugin.
+type LockState struct {
+	Status    string
+	Workspace string
+	Version   string
+}
+
+// LockStateOf is what the workspace lock here says of name: unlocked when
+// there is no lock or it does not name the plugin, else whether the store
+// holds the locked version with the lock's bytes.
+func LockStateOf(pluginDir, name string) LockState {
+	lk := currentLock()
+	if lk == nil {
+		return LockState{Status: LockUnlocked}
+	}
+	lp, ok := lk.lock.Plugins[name]
+	if !ok {
+		return LockState{Status: LockUnlocked}
+	}
+	out := LockState{Status: LockMissing, Workspace: lk.root, Version: lp.Version}
+	s, st, err := readStore(pluginDir)
+	if err != nil {
+		return out
+	}
+	c, _ := lk.choose(s, st, name)
+	switch {
+	case c.err == nil:
+		out.Status = LockSatisfied
+	case !errors.Is(c.err, ErrLockMissingVersion) && !errors.Is(c.err, ErrLockStale):
+		out.Status = LockMismatch
+	}
+	return out
+}
+
+// LockedBy lists, sorted, the workspaces whose lock pins version of name and
+// still names it.
+func LockedBy(pluginDir, name, version string) []string {
+	out := []string{}
+	_, st, err := readStore(pluginDir)
+	if err != nil {
+		return out
+	}
+	for _, ws := range st.PinnedBy(name, version) {
+		if workspace.PinLive(ws, name, version) {
+			out = append(out, ws)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func noLock() *activeLock { return nil }
+
+// CurrentWorkspace is the workspace the current directory is in, false when
+// it is in none or GOLEM_PLUGIN_LOCK=off.
+func CurrentWorkspace() (workspace.Workspace, bool) {
+	if workspace.Disabled(lockGetenvFn) {
+		return workspace.Workspace{}, false
+	}
+	cwd, err := lockWorkingDirFn()
+	if err != nil {
+		return workspace.Workspace{}, false
+	}
+	home, _ := lockHomeDirFn()
+	w, found, err := workspace.FindWith(cwd, home, workspace.FindOpts{Warn: warnIgnored})
+	if err != nil || !found {
+		return workspace.Workspace{}, false
+	}
+	return w, true
+}
+
+// LockDisabled reports whether GOLEM_PLUGIN_LOCK=off turns the lock off.
+func LockDisabled() bool { return workspace.Disabled(lockGetenvFn) }
+
+// currentLock is the lock of the workspace the current directory is in, nil
+// for none. A workspace with a declaration and no lock, or a lock gol cannot
+// read, runs the active versions, with a warning.
+func currentLock() *activeLock {
+	w, ok := CurrentWorkspace()
+	if !ok {
+		return nil
+	}
+	if !w.HasLock() {
+		warnOnce(noLockWarning)
+		return nil
+	}
+	l, err := workspace.ReadLock(w)
+	if err != nil {
+		warnOnce(fmt.Sprintf("ignoring the workspace lock: %s", index.CleanLine(err.Error())))
+		return nil
+	}
+	return &activeLock{root: w.Root, file: w.LockPath(), lock: l, stale: staleReason(w, l)}
+}
+
+// staleReason says why l was not generated from the declaration as it is
+// now, "" when it was. A lock that is not current only ever chooses the
+// version that is active anyway (§8.9).
+func staleReason(w workspace.Workspace, l *workspace.Lock) string {
+	d, err := workspace.ReadDeclaration(w)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return "the workspace has no declaration the lock could come from"
+	case err != nil:
+		return "the declaration cannot be read"
+	case l.Stale(d):
+		return "the lock is older than the declaration"
+	}
+	return ""
+}
+
+// warnIgnored reports a workspace that is not this user's, once per run.
+func warnIgnored(root, reason string) {
+	warnOnce(fmt.Sprintf("ignoring the workspace at %s: %s", index.CleanLine(root), index.CleanLine(reason)))
+}
+
+// warnOnce prints msg the first time this run asks.
+func warnOnce(msg string) {
+	if _, seen := lockWarned.LoadOrStore(msg, true); seen {
+		return
+	}
+	_, _ = fmt.Fprintf(lockStderr, "warning: %s\n", msg)
+}
+
+// lockChoice is the copy of a locked plugin that runs, or why none can.
+type lockChoice struct {
+	loc   Located
+	found *DiscoveredPlugin
+	err   error
+}
+
+// choose applies the lock to name; ok is false when the lock does not name
+// it.
+func (a *activeLock) choose(s *store.Store, st *store.State, name string) (c lockChoice, ok bool) {
+	lp, ok := a.lock.Plugins[name]
+	if !ok {
+		return lockChoice{}, false
+	}
+	c.loc = Located{Name: name, Version: lp.Version, Locked: true, LockFile: a.file}
+	p := st.Plugin(name)
+	if p == nil || p.Versions[lp.Version] == nil {
+		c.err = a.failure(ErrLockMissingVersion, name, lp.Version, "", lockSyncHint)
+		return c, true
+	}
+	// The repo is the store's record of that version, never the lock's text.
+	c.loc.Repo = recordedRepo(fromStoreSource(p.Versions[lp.Version].Source))
+	if c.loc.Repo == "" {
+		c.loc.Repo = p.Repo
+	}
+	c.loc.Dir = s.VersionDir(name, lp.Version)
+	if err := a.unsynced(st, p, name, lp.Version); err != nil {
+		c.err = err
+		return c, true
+	}
+	if why := lockedBytes(p.Versions[lp.Version], lp); why != "" {
+		c.err = a.failure(ErrLockMismatch, name, lp.Version, why, lockSyncHint)
+		return c, true
+	}
+	found, err := discoverVersion(c.loc.Dir, name, p, lp.Version)
+	if err != nil {
+		c.err = fmt.Errorf("%w: %s (%w)", ErrUnloadable, c.loc.Dir, err)
+		return c, true
+	}
+	if p.WorkspaceOnly && !p.Enabled {
+		// Taken in by a sync for this workspace only: it runs here, though
+		// it is not enabled anywhere else.
+		enabled := true
+		found.Manifest.Enabled = &enabled
+	}
+	found.LockFile = a.file
+	c.found = found
+	return c, true
+}
+
+// unsynced refuses a locked version that this user has not synced (§8.9): a
+// committed file chooses nothing but the active version until `gol plugin
+// sync` has been run on it, which records the pin. A lock that is older than
+// its declaration is not synced either. A plugin only a workspace has is
+// always held to this, as its only version is also its active one.
+func (a *activeLock) unsynced(st *store.State, p *store.Plugin, name, version string) error {
+	if version == p.Active && !p.WorkspaceOnly {
+		return nil
+	}
+	if a.stale != "" {
+		return a.failure(ErrLockStale, name, version, a.stale, lockUpdateHint)
+	}
+	if st.Pins[a.root][name] != version {
+		return a.failure(ErrLockMissingVersion, name, version, "it has not been synced for this workspace", lockSyncHint)
+	}
+	return nil
+}
+
+// failure is the error of a locked version that cannot run.
+func (a *activeLock) failure(kind error, name, version, why, hint string) error {
+	msg := fmt.Sprintf("%s is locked to %s by %s; %s", name, version, a.file, hint)
+	if why != "" {
+		msg = fmt.Sprintf("%s is locked to %s by %s, but %s; %s", name, version, a.file, why, hint)
+	}
+	return &lockError{kind: kind, msg: msg}
+}
+
+// lockedBytes says how the stored version differs from the lock's package for
+// this platform, "" when it is that package.
+func lockedBytes(rec *store.Version, lp workspace.LockedPlugin) string {
+	platform := currentPlatform()
+	asset, ok := lp.Asset(platform)
+	if !ok {
+		return "the lock has no package for " + platform
+	}
+	if rec.Source == nil || rec.Source.SHA256 == "" {
+		return "the installed copy has no recorded checksum"
+	}
+	got, err := normalizeSHA256(rec.Source.SHA256)
+	if err != nil || got != asset.SHA256 {
+		return "the installed copy's sha256 is not the lock's"
+	}
+	return ""
+}
+
+// apply replaces the active copy of a plugin by the one the lock chooses. A
+// locked version that cannot run keeps the active manifest, for help, with
+// the reason running it fails.
+func (a *activeLock) apply(s *store.Store, st *store.State, active *DiscoveredPlugin) *DiscoveredPlugin {
+	c, ok := a.choose(s, st, active.Manifest.Name)
+	switch {
+	case !ok:
+		return active
+	case c.err == nil:
+		return c.found
+	}
+	failed := *active
+	failed.LockFile, failed.LockErr = a.file, c.err
+	return &failed
 }

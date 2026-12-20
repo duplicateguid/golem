@@ -14,6 +14,10 @@
 #   GOLEM_REPO        release mode: the repository releases are read from.
 #   PLUGINS           whitespace-separated plugin names (plugins step).
 #   TOOLCHAIN         `none` or `tools` (plugins step).
+#   PLUGIN_SYNC       `auto`, `always` or `never` (plugins step): run
+#                     `gol plugin sync --dir "$GITHUB_WORKSPACE"` after installing
+#                     the plugins; `auto` runs it when the workspace has a lock.
+#   GITHUB_WORKSPACE  the checkout the plugin sync reads (plugins step).
 #   GH_TOKEN          token `gh` and `gol` use for release and plugin downloads.
 #   GITHUB_PATH, GITHUB_ENV, GITHUB_OUTPUT   the runner's command files.
 #
@@ -25,6 +29,10 @@ readonly SOURCE_RELEASE="release"
 readonly SOURCE_ARTIFACT="artifact"
 readonly TOOLCHAIN_NONE="none"
 readonly TOOLCHAIN_TOOLS="tools"
+readonly SYNC_AUTO="auto"
+readonly SYNC_ALWAYS="always"
+readonly SYNC_NEVER="never"
+readonly LOCK_FILE=".golem/plugins.lock"
 readonly BINARY="gol"
 readonly ACCEPTED_FORMS="accepted forms: '<major>-latest' (e.g. 1-latest), '<major>.<minor>-latest' (e.g. 1.2-latest) or an exact 'X.Y.Z'; a leading 'v' is allowed"
 readonly TOKEN_HINT="check that github-token (GOLEM_TOKEN) has read access to the repository"
@@ -150,12 +158,29 @@ install_plugin() {
 	"$BINARY" plugin install "$name"
 }
 
+# sync_plugins runs `gol plugin sync` over the checkout when PLUGIN_SYNC asks
+# for it: `always`, or `auto` and the checkout has a lock. A failed sync fails
+# the step.
+sync_plugins() {
+	local mode="$1" workspace="${GITHUB_WORKSPACE:-$PWD}"
+	case "$mode" in
+	"$SYNC_NEVER") return 0 ;;
+	"$SYNC_AUTO") [ -f "$workspace/$LOCK_FILE" ] || return 0 ;;
+	esac
+	"$BINARY" plugin sync --dir "$workspace" ||
+		fail "'gol plugin sync' failed for $(printable "$workspace/$LOCK_FILE"); run 'gol plugin sync' locally to see why."
+}
+
 cmd_plugins() {
-	local toolchain="${TOOLCHAIN:-$TOOLCHAIN_NONE}" name tools_listed=false
+	local toolchain="${TOOLCHAIN:-$TOOLCHAIN_NONE}" sync="${PLUGIN_SYNC:-$SYNC_AUTO}" name tools_listed=false
 	local -a names=()
 	case "$toolchain" in
 	"$TOOLCHAIN_NONE" | "$TOOLCHAIN_TOOLS") ;;
 	*) fail "Unknown toolchain '$(printable "$toolchain")'; use '$TOOLCHAIN_NONE' or '$TOOLCHAIN_TOOLS'." ;;
+	esac
+	case "$sync" in
+	"$SYNC_AUTO" | "$SYNC_ALWAYS" | "$SYNC_NEVER") ;;
+	*) fail "Unknown plugin-sync '$(printable "$sync")'; use '$SYNC_AUTO', '$SYNC_ALWAYS' or '$SYNC_NEVER'." ;;
 	esac
 	# Split on whitespace without pathname expansion: a `*` is a bad name, not a glob.
 	read -r -d '' -a names <<<"${PLUGINS:-}" || true
@@ -163,6 +188,7 @@ cmd_plugins() {
 		install_plugin "$name"
 		[ "$name" != "$TOOLCHAIN_TOOLS" ] || tools_listed=true
 	done
+	sync_plugins "$sync"
 	[ "$toolchain" = "$TOOLCHAIN_TOOLS" ] || return 0
 	command -v aqua >/dev/null || fail "toolchain 'tools' needs aqua on PATH."
 	[ "$tools_listed" = true ] || install_plugin "$TOOLCHAIN_TOOLS"

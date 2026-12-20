@@ -18,7 +18,10 @@ import (
 // command whose help text is "List installed plugins" has to account for every
 // directory rather than quietly presenting a shorter list than the disk holds.
 var discoverAllFn = func() ([]*pluginpkg.DiscoveredPlugin, []pluginpkg.UnloadablePlugin, error) {
-	return pluginpkg.DiscoverAll(config.PluginDir())
+	// The workspace lock is applied: a row is the copy that runs here, inside
+	// a locked workspace the locked version with its own description,
+	// compatibility and path. The active version is a fact of its own.
+	return pluginpkg.DiscoverListed(config.PluginDir())
 }
 
 // missingCell is what an unloadable directory shows in a column whose value
@@ -65,6 +68,7 @@ func runList(cmd *cobra.Command, jsonOutput bool) error {
 	if note := pluginpkg.LegacyNote(config.PluginDir()); note != "" {
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), note)
 	}
+	printLockOff(cmd.ErrOrStderr())
 	w := cmd.OutOrStdout()
 	if jsonOutput {
 		for i := range rows {
@@ -90,7 +94,22 @@ func printInstalled(w io.Writer, installed, rows []pluginRow) error {
 		return err
 	}
 	printPluginProblems(w, installed)
+	printWorkspaceOnlyNotes(w, installed)
 	return nil
+}
+
+// printWorkspaceOnlyNotes says of each plugin that only a workspace has why
+// the table shows it disabled elsewhere.
+func printWorkspaceOnlyNotes(w io.Writer, rows []pluginRow) {
+	var notes []string
+	for _, r := range rows {
+		if note := workspaceOnlyNote(r.name); note != "" && r.manifest != nil {
+			notes = append(notes, fmt.Sprintf("  %s: %s", r.name, note))
+		}
+	}
+	if len(notes) > 0 {
+		_, _ = fmt.Fprintf(w, "\n%s\n", strings.Join(notes, "\n"))
+	}
 }
 
 // missingRows is one row for each required plugin that has no directory.
