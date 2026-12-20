@@ -1,6 +1,6 @@
 module github.com/duplicateguid/golem/projects/golem-cluster
 
-go 1.27.2
+go 1.27.5
 
 require (
 	charm.land/fang/v2 v2.0.1

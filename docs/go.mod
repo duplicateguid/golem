@@ -1,6 +1,6 @@
 module github.com/duplicateguid/golem-docs
 
-go 1.27.2
+go 1.27.5
 
 require (
 	github.com/colinwilson/lotusdocs v0.3.0 // indirect

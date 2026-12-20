@@ -4,4 +4,4 @@
 # development (`task dev`) and CI. Install mise, then run `mise install`
 # from the repo root to provision everything.
 [tools]
-go = "1.27.4"
+go = "1.27.5"
