@@ -8,6 +8,7 @@ import (
 
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/vrange"
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin/workspace"
 )
 
@@ -236,8 +237,32 @@ func (r syncRun) plugin(name string, lp workspace.LockedPlugin) SyncPluginResult
 		if older := olderThanActive(r.pluginDir, name, lp.Version); older != "" {
 			out.Notes = append(out.Notes, older)
 		}
+		if adm.global {
+			// The store's lock is released: the plugin runs unlocked (§9.9).
+			describeSynced(r.pluginDir, name, lp.Version)
+		}
 	}
 	return out
+}
+
+// describeSynced asks a version that `gol plugin sync` took in from a repo the
+// user has (built in, or in their index) to describe itself, once: a version
+// already described, or that failed to be, is left as it is. A plugin the
+// workspace alone has is never run for it (§9.9 point 1).
+func describeSynced(pluginDir, name, version string) {
+	s, err := store.Open(StoreDirFor(pluginDir))
+	if err != nil {
+		return
+	}
+	st, err := s.State()
+	if err != nil {
+		return
+	}
+	p := st.Plugin(name)
+	if p == nil || p.Versions[version] == nil || p.Versions[version].Describe != store.DescribeStatic {
+		return
+	}
+	describePlaced(pluginDir, name, version)
 }
 
 // admitLocked checks a locked entry against its declaration and the index:
@@ -299,18 +324,18 @@ func lockedInRange(d workspace.Declared, version string) error {
 
 // declaredRange is the declared range, intersected with the core's for a
 // required plugin (§8.1).
-func declaredRange(d workspace.Declared) (workspace.Range, error) {
+func declaredRange(d workspace.Declared) (vrange.Range, error) {
 	req, ok := FindRequirement(d.Name)
 	if !ok || req.Range == "" {
 		return d.Range, nil
 	}
-	core, err := workspace.ParseRange(req.Range)
+	core, err := vrange.Parse(req.Range)
 	if err != nil {
 		return d.Range, nil //nolint:nilerr // the core's own range is not the workspace's to fix
 	}
-	r, ok := workspace.Intersect(d.Range, core)
+	r, ok := vrange.Intersect(d.Range, core)
 	if !ok {
-		return workspace.Range{}, fmt.Errorf(errFmtLockedPlugin, ErrInvalidLock, d.Name,
+		return vrange.Range{}, fmt.Errorf(errFmtLockedPlugin, ErrInvalidLock, d.Name,
 			fmt.Sprintf("the declared range %s leaves nothing of the required %s", d.Range, req.Range))
 	}
 	return r, nil

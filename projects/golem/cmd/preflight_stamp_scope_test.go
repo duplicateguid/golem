@@ -135,7 +135,7 @@ func runGate(t *testing.T, dir string, r gateRun) gateObservation {
 		return r.toolErr
 	})
 	swapFunc(t, &semverCheckFn, func(bool, bool, string, io.Writer) error { obs.semverRan = true; return r.semverErr })
-	swapFunc(t, &pluginCheckFn, func(bool, string, int, io.Writer) error { obs.pluginRan = true; return r.pluginErr })
+	swapFunc(t, &pluginCheckFn, func(bool, string, string, io.Writer) error { obs.pluginRan = true; return r.pluginErr })
 
 	obs.err = runPreflight(cmdAtPath(r.path))
 	return obs
@@ -444,7 +444,7 @@ func TestPreflightScope_DerivedFromTheCheckInputs(t *testing.T) {
 				stubPreflightSeams(t)
 				swapFunc(t, &isCIFn, func() bool { return ci })
 				swapFunc(t, &semverCheckFn, func(bool, bool, string, io.Writer) error { return nil })
-				swapFunc(t, &pluginCheckFn, func(bool, string, int, io.Writer) error { return nil })
+				swapFunc(t, &pluginCheckFn, func(bool, string, string, io.Writer) error { return nil })
 				checkedOps := []toolreq.Operation{}
 				checkedCI := ci
 				swapFunc(t, &toolCheckFn, func(gotCI bool, ops []toolreq.Operation, _ io.Writer) error {

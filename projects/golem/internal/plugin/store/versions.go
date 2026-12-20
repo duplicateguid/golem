@@ -152,7 +152,21 @@ func (s *Store) sweep(name string, p *Plugin) {
 		if e.IsDir() && isLeftover(e.Name(), path, p) {
 			_ = os.RemoveAll(path)
 		}
+		if !e.IsDir() && isStaleDescribe(e.Name(), p) {
+			_ = os.Remove(path)
+		}
 	}
+}
+
+// isStaleDescribe reports a describe cache whose version the state does not
+// list (§9.2): its version was pruned or removed.
+func isStaleDescribe(entry string, p *Plugin) bool {
+	version, ok := strings.CutSuffix(entry, DescribeSuffix)
+	if !ok || ValidateVersion(version) != nil {
+		return false
+	}
+	_, listed := p.Versions[version]
+	return !listed
 }
 
 func isLeftover(entry, path string, p *Plugin) bool {

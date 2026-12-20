@@ -20,10 +20,20 @@ type hooksDoc struct {
 }
 
 type commandDoc struct {
+	Name        string    `json:"name"`
+	Description string    `json:"description"`
+	Default     bool      `json:"default"`
+	Flags       []flagDoc `json:"flags"` // empty unless the plugin described itself
+	// Commands are a described command's own, absent for the manifest's.
+	Commands []commandDoc `json:"commands,omitempty"`
+}
+
+type flagDoc struct {
 	Name        string `json:"name"`
+	Shorthand   string `json:"shorthand,omitempty"`
+	Type        string `json:"type"`
 	Description string `json:"description"`
-	Default     bool   `json:"default"`
-	Flags       []any  `json:"flags"` // empty until commands are described
+	Default     string `json:"default"`
 }
 
 type versionSourceDoc struct {
@@ -107,9 +117,10 @@ func runInfoJSON(cmd *cobra.Command, name string) error {
 func (c catalog) installedDetail(root *cobra.Command, name, dir string) installedDetail {
 	var row pluginRow
 	var m *pluginpkg.PluginManifest
+	var described *pluginpkg.DescribeDoc
 	p, err := pluginpkg.DiscoverOne(dir)
 	if err == nil {
-		m = p.Manifest
+		m, described = p.Manifest, p.Described
 		row = buildPluginRows(root, []*pluginpkg.DiscoveredPlugin{p}, nil)[0]
 	} else {
 		row = buildPluginRows(root, nil, []pluginpkg.UnloadablePlugin{{Dir: name, Path: dir, Reason: err}})[0]
@@ -122,7 +133,30 @@ func (c catalog) installedDetail(root *cobra.Command, name, dir string) installe
 	if m != nil {
 		detail.addManifest(m, dir, row.facts.Repo)
 	}
+	if described != nil {
+		// The plugin's own description wins over its manifest (§4.8).
+		detail.Commands = describedCommandDocs(described.Commands)
+	}
 	return detail
+}
+
+// describedCommandDocs are the documents of commands a plugin described.
+func describedCommandDocs(cmds []pluginpkg.DescribedCommand) []commandDoc {
+	out := make([]commandDoc, 0, len(cmds))
+	for _, c := range cmds {
+		d := commandDoc{Name: cleanLine(c.Name), Description: cleanLine(c.Description), Default: c.Default, Flags: []flagDoc{}}
+		for _, f := range c.Flags {
+			d.Flags = append(d.Flags, flagDoc{
+				Name: cleanLine(f.Name), Shorthand: cleanLine(f.Shorthand), Type: cleanLine(f.Type),
+				Description: cleanLine(f.Description), Default: cleanLine(f.Default),
+			})
+		}
+		if len(c.Commands) > 0 {
+			d.Commands = describedCommandDocs(c.Commands)
+		}
+		out = append(out, d)
+	}
+	return out
 }
 
 // addManifest fills in what only a loadable plugin's manifest says.
@@ -141,7 +175,7 @@ func (d *installedDetail) addManifest(m *pluginpkg.PluginManifest, dir, repo str
 	d.HooksSkipped = m.Prebuilt
 	for _, s := range m.Subcommands {
 		d.Commands = append(d.Commands, commandDoc{
-			Name: cleanLine(s.Name), Description: cleanLine(s.Description), Default: s.Default, Flags: []any{},
+			Name: cleanLine(s.Name), Description: cleanLine(s.Description), Default: s.Default, Flags: []flagDoc{},
 		})
 	}
 	d.Versions = storedVersions(m.Name, repo)

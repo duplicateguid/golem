@@ -1,4 +1,4 @@
-package workspace
+package vrange
 
 import (
 	"errors"
@@ -38,7 +38,7 @@ func TestRangeContains(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.rng, func(t *testing.T) {
-			r, err := ParseRange(tc.rng)
+			r, err := Parse(tc.rng)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -54,15 +54,15 @@ func TestParseRangeRefuses(t *testing.T) {
 	for _, s := range []string{"", "   ", "abc", "^", "^x", "~1.2.3.4", "1.2.3.4", "01.2.3", "1.2", ">=1.2", "||",
 		"^1.0.0 ||", "1.x.x.x", "a.x", "1.2.3-", "1.2.3-01", "1.2.3-a..b", "1.2-rc.1", "1.2.3-a_b", "^1.2.3-"} {
 		t.Run(s, func(t *testing.T) {
-			if _, err := ParseRange(s); !errors.Is(err, ErrInvalidRange) {
-				t.Errorf("ParseRange(%q) = %v, want ErrInvalidRange", s, err)
+			if _, err := Parse(s); !errors.Is(err, ErrInvalidRange) {
+				t.Errorf("Parse(%q) = %v, want ErrInvalidRange", s, err)
 			}
 		})
 	}
 }
 
 func TestContainsRefusesAVersionThatIsNot(t *testing.T) {
-	r, err := ParseRange("^1.0.0")
+	r, err := Parse("^1.0.0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,8 +106,8 @@ func TestIntersect(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.a+" & "+tc.b, func(t *testing.T) {
-			a, errA := ParseRange(tc.a)
-			b, errB := ParseRange(tc.b)
+			a, errA := Parse(tc.a)
+			b, errB := Parse(tc.b)
 			if errA != nil || errB != nil {
 				t.Fatal(errA, errB)
 			}
@@ -135,9 +135,58 @@ func assertMembers(t *testing.T, r Range, in, out []string) {
 	}
 }
 
+func TestCheckVersionAndCompare(t *testing.T) {
+	cases := []struct {
+		a, b string
+		want int
+		err  bool
+	}{
+		{a: "1.0.0", b: "1.0.0", want: 0},
+		{a: "v1.2.0", b: "1.10.0", want: -1},
+		{a: "2.0.0", b: "2.0.0-rc.1", want: 1},
+		{a: "1.0.0+b.1", b: "1.0.0", want: 0},
+		{a: "1.0", b: "1.0.0", err: true},
+		{a: "1.0.0", b: "x", err: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.a+" vs "+tc.b, func(t *testing.T) {
+			got, err := Compare(tc.a, tc.b)
+			if (err != nil) != tc.err {
+				t.Fatalf("Compare err = %v, want error %v", err, tc.err)
+			}
+			if err == nil && sign(got) != tc.want {
+				t.Errorf("Compare = %d, want sign %d", got, tc.want)
+			}
+			if wantErr := tc.err && CheckVersion(tc.a) == nil && CheckVersion(tc.b) == nil; wantErr {
+				t.Error("CheckVersion accepted both versions of a failing comparison")
+			}
+		})
+	}
+}
+
+func sign(n int) int {
+	switch {
+	case n < 0:
+		return -1
+	case n > 0:
+		return 1
+	default:
+		return 0
+	}
+}
+
+func TestIsZero(t *testing.T) {
+	if !(Range{}).IsZero() {
+		t.Error("the zero Range is not zero")
+	}
+	if FromMajor(1).IsZero() {
+		t.Error("FromMajor(1) is zero")
+	}
+}
+
 func TestIntersectText(t *testing.T) {
-	a, _ := ParseRange("*")
-	b, _ := ParseRange("*")
+	a, _ := Parse("*")
+	b, _ := Parse("*")
 	r, ok := Intersect(a, b)
 	if !ok || r.String() != "*" {
 		t.Errorf("* & * = %q, %v", r, ok)

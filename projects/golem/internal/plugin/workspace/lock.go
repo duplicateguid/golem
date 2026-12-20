@@ -13,6 +13,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/vrange"
 )
 
 // KindLock is the kind of .golem/plugins.lock.
@@ -208,10 +209,9 @@ func checkLocked(name string, p LockedPlugin) error {
 // version, without a leading v, so it is also a directory of the store.
 func ValidateVersion(v string) error {
 	if strings.HasPrefix(v, "v") {
-		return fmt.Errorf("%w %q: no leading v", ErrInvalidVersion, v)
+		return fmt.Errorf("%w %q: no leading v", vrange.ErrInvalidVersion, v)
 	}
-	_, err := parseSemver(v)
-	return err
+	return vrange.CheckVersion(v)
 }
 
 // ValidateTag refuses a release tag that could be read as a flag, a path or a

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/vrange"
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin/workspace"
 )
 
@@ -234,7 +235,7 @@ func repackage(t *testing.T, rel *ownRelease, body []byte) {
 }
 
 func TestKeptEntry(t *testing.T) {
-	rng, _ := workspace.ParseRange("^1.0.0")
+	rng, _ := vrange.Parse("^1.0.0")
 	d := workspace.Declared{Name: "acme-tool", Range: rng, Repo: syncRepo}
 	prev := workspace.NewLock(strings.Repeat("a", 64), syncCLI)
 	prev.Plugins["acme-tool"] = lockedEntry("acme-tool", "1.2.0", syncRepo, strings.Repeat("b", 64))

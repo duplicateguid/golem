@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/vrange"
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin/workspace"
 )
 
@@ -147,7 +148,7 @@ func resolveDeclared(d workspace.Declared, repos []string) (*indexedPlugin, erro
 // lockRelease is the release p resolves to within r and its packages of p by
 // platform: for a core-track repo the release of the running gol, for an
 // own-track repo the newest published release in range with a package.
-func lockRelease(p *indexedPlugin, r workspace.Range, cliVersion string) (string, map[string]releaseAsset, error) {
+func lockRelease(p *indexedPlugin, r vrange.Range, cliVersion string) (string, map[string]releaseAsset, error) {
 	if p.entry.Track == index.TrackCore {
 		return lockCoreRelease(p, cliVersion)
 	}
@@ -170,7 +171,7 @@ func lockCoreRelease(p *indexedPlugin, cliVersion string) (string, map[string]re
 	return firstTag(assets), assets, nil
 }
 
-func lockOwnRelease(p *indexedPlugin, r workspace.Range) (string, map[string]releaseAsset, error) {
+func lockOwnRelease(p *indexedPlugin, r vrange.Range) (string, map[string]releaseAsset, error) {
 	ctx := context.Background()
 	keep := func(v string) bool { ok, err := r.Contains(v); return err == nil && ok }
 	tags, err := index.CandidateTags(ctx, ownGH, p.entry.Repo, p.name,
@@ -229,7 +230,7 @@ func sortedPlatforms(assets map[string]releaseAsset) []string {
 // lockEntry reads the version from one package, preferably this platform's,
 // and the sha256 of every platform's package: the published digest, or the
 // hash of a download when none is published.
-func lockEntry(p *indexedPlugin, r workspace.Range, tag string, assets map[string]releaseAsset) (workspace.LockedPlugin, error) {
+func lockEntry(p *indexedPlugin, r vrange.Range, tag string, assets map[string]releaseAsset) (workspace.LockedPlugin, error) {
 	tmpDir, err := os.MkdirTemp("", "golem-plugin-lock-*")
 	if err != nil {
 		return workspace.LockedPlugin{}, fmt.Errorf(errFmtCreatingTempDir, err)
@@ -266,7 +267,7 @@ func lockEntry(p *indexedPlugin, r workspace.Range, tag string, assets map[strin
 
 // lockableManifest refuses a package whose version is out of range, or that
 // is not prebuilt.
-func lockableManifest(m *PluginManifest, p *indexedPlugin, r workspace.Range) error {
+func lockableManifest(m *PluginManifest, p *indexedPlugin, r vrange.Range) error {
 	if ok, err := r.Contains(m.Version); err != nil || !ok {
 		return fmt.Errorf("%w: %s's release of %s holds %s, which is not in %s",
 			ErrLockUnresolvable, p.entry.Repo, p.name, m.Version, r)

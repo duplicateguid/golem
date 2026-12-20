@@ -50,7 +50,7 @@ func TestSemverCheckFn_DefaultOffline(t *testing.T) {
 // against an empty plugin dir. Plugin verification is report-only, so it returns
 // nil without touching the network.
 func TestPluginCheckFn_DefaultOffline(t *testing.T) {
-	if err := pluginCheckFn(false, t.TempDir(), cliMajor(), io.Discard); err != nil {
+	if err := pluginCheckFn(false, t.TempDir(), Version, io.Discard); err != nil {
 		t.Errorf("pluginCheckFn (report-only) = %v, want nil", err)
 	}
 }

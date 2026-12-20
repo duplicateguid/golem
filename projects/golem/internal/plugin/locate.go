@@ -679,12 +679,12 @@ func requireSameRepo(name string, p *store.Plugin, to string) error {
 // requireInRange refuses to make version the active version of a plugin gol
 // requires when its Range does not allow it (§6.2).
 func requireInRange(name, version string) error {
-	major, ok := requiredMajor(name)
-	if !ok || inRange(major, true)(version) {
+	r, ok := requiredRange(name)
+	if !ok || inRange(r, true)(version) {
 		return nil
 	}
 	return fmt.Errorf("rolling back %s: v%s is outside %s, the versions gol accepts for it; nothing was changed",
-		name, version, rangeLabel(major, true))
+		name, version, rangeLabel(r, true))
 }
 
 // requireVersionDir refuses to switch to a version whose files are gone.
@@ -789,6 +789,8 @@ type VersionInfo struct {
 	Active      bool
 	Previous    bool
 	Source      *SourceInfo
+	// Describe is the version's describe status: static, ok or failed (§9.2).
+	Describe string
 }
 
 // InstalledVersions lists the installed versions of name, sorted from the
@@ -808,6 +810,7 @@ func InstalledVersions(pluginDir, name string) ([]VersionInfo, string) {
 		out = append(out, VersionInfo{
 			Version: v, InstalledAt: rec.InstalledAt, Verified: rec.Verified,
 			Active: v == p.Active, Previous: v == p.Previous, Source: fromStoreSource(rec.Source),
+			Describe: rec.Describe,
 		})
 	}
 	return out, p.Previous

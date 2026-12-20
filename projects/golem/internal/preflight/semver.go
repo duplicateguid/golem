@@ -5,17 +5,21 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin"
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/vrange"
 	"github.com/duplicateguid/golem/projects/golem/internal/semverplugin"
 )
 
 // semver.go owns the semver plugin check: a preflight [CheckFunc] that requires
-// the plugin golem takes versions from, at the MAJOR Golem's `@v1`
-// repo-version JSON contract needs ([semverplugin.CompatibleMajor]).
+// the plugin golem takes versions from, at a version in the semver
+// requirement's Range (§9.4), which Golem's `@v1` repo-version JSON contract
+// sets ([semverplugin.CompatibleMajor]).
 //
 // The version is read from the installed plugin's manifest, so the check runs
 // no subprocess. A missing plugin fails the command that resolves a version,
-// locally and in CI. A definite major skew is a hard error in CI and a
+// locally and in CI. A version outside the range is a hard error in CI and a
 // warn-and-continue locally. A version that cannot be parsed is a warning in
 // both modes — the check never guesses a skew it cannot prove. Every warning
 // is tolerated ([ErrTolerated]): the run continues but writes no success stamp.
@@ -24,9 +28,19 @@ import (
 // tests exercise the policy without an installed plugin.
 var semverVersionFn = semverplugin.InstalledVersion
 
-// semverCompatibleMajorFn reports the plugin MAJOR this CLI is built against.
-// It is a seam so tests can drive the skew and compatible branches.
-var semverCompatibleMajorFn = func() int { return semverplugin.CompatibleMajor }
+// semverRangeFn reports the range of plugin versions this CLI accepts: the
+// semver requirement's Range (§6.1, §9.4), which is built from
+// [semverplugin.CompatibleMajor]. It is a seam so tests can drive the skew
+// and compatible branches.
+var semverRangeFn = func() string {
+	if req, ok := plugin.FindRequirement(semverPluginName); ok && req.Range != "" {
+		return req.Range
+	}
+	return "^" + strconv.Itoa(semverplugin.CompatibleMajor) + ".0.0"
+}
+
+// semverPluginName is the name the semver plugin is installed under.
+const semverPluginName = "semver"
 
 // ErrSemverVersionSkew is returned (wrapped) when the installed plugin's major
 // is incompatible in CI. Callers may test for it with [errors.Is].
@@ -67,26 +81,34 @@ func (c SemverCheck) Check() error {
 		c.warnf("⚠️  preflight: %v", err)
 		return errSemverTolerated
 	}
-	major, err := semverplugin.MajorOf(ver)
-	if err != nil {
+	if _, err := semverplugin.MajorOf(ver); err != nil {
 		c.warnf("preflight: %v; skipping version-skew check", err)
 		return errSemverTolerated
 	}
-	if major == semverCompatibleMajorFn() {
+	accepted, err := vrange.Parse(semverRangeFn())
+	if err != nil {
+		c.warnf("preflight: the semver requirement: %v; skipping version-skew check", err)
+		return errSemverTolerated
+	}
+	in, err := accepted.Contains(ver)
+	if err != nil {
+		c.warnf("preflight: semver plugin version: %v; skipping version-skew check", err)
+		return errSemverTolerated
+	}
+	if in {
 		return nil
 	}
-	return c.reportSkew(ver, major)
+	return c.reportSkew(ver, accepted)
 }
 
-// reportSkew emits the incompatible-major outcome: a hard error in CI, a
-// tolerated warn-and-continue locally.
-func (c SemverCheck) reportSkew(ver string, major int) error {
-	want := semverCompatibleMajorFn()
+// reportSkew emits the out-of-range outcome: a hard error in CI, a tolerated
+// warn-and-continue locally.
+func (c SemverCheck) reportSkew(ver string, accepted vrange.Range) error {
 	msg := fmt.Sprintf(
-		"the installed semver plugin is major %d (%s) but this Golem CLI requires major %d "+
-			"(the @v%d repo-version JSON contract) — install a %d.x semver plugin "+
-			"(or use a Golem release that supports major %d) and re-run",
-		major, ver, want, want, want, major)
+		"the installed semver plugin is %s, outside %s, the versions this Golem CLI accepts: "+
+			"it requires a semver plugin in %s (the @v%d repo-version JSON contract) — install one "+
+			"(`gol plugin install 'semver@%s' --force`, or use a Golem release that supports %s) and re-run",
+		ver, accepted, accepted, semverplugin.CompatibleMajor, accepted, ver)
 	if c.CI {
 		return fmt.Errorf("%w: %s", ErrSemverVersionSkew, msg)
 	}

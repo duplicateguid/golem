@@ -132,6 +132,14 @@ func TestListContract(t *testing.T) {
 		items[1].Status != statusInvalid || items[2].Lock.Status != lockSatisfied {
 		t.Errorf("items = %+v", items)
 	}
+	// The `described` key of a list entry reaches the manager's own view.
+	described := map[string]bool{}
+	for _, p := range got {
+		described[p.Name] = p.Described
+	}
+	if len(described) != 3 || described["cluster"] || !described["semver"] {
+		t.Errorf("described = %v, want semver only", described)
+	}
 }
 
 func TestMissingPluginIsNotInstalled(t *testing.T) {

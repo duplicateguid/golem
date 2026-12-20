@@ -1,4 +1,13 @@
-package workspace
+// Package vrange is the version range grammar of plugin spec §9.3, shared by
+// the workspace lock, the core's plugin requirements, a plugin's supported
+// golem versions and `name@range` install arguments. It has no dependencies.
+//
+//	range      = set *( ws "||" ws set )
+//	set        = comparator *( ws comparator )
+//	comparator = [ op ] version | "^" partial | "~" partial | wildcard
+//
+// Versions compare by semver precedence; a leading v is accepted.
+package vrange
 
 import (
 	"errors"
@@ -6,17 +15,6 @@ import (
 	"strconv"
 	"strings"
 )
-
-// Version ranges (plugin spec §9.3). The lock needs them before the shared
-// range package exists, so this file holds the grammar, the meaning and the
-// API that §9.3 gives `internal/plugin/vrange`; that package can take it over
-// unchanged.
-//
-//	range      = set *( ws "||" ws set )
-//	set        = comparator *( ws comparator )
-//	comparator = [ op ] version | "^" partial | "~" partial | wildcard
-//
-// Versions compare by semver precedence; a leading v is accepted.
 
 // ErrInvalidRange is a text that is not a version range.
 var ErrInvalidRange = errors.New("invalid version range")
@@ -44,6 +42,27 @@ func parseSemver(s string) (semver, error) {
 		return semver{}, fmt.Errorf("%w %q", ErrInvalidVersion, s)
 	}
 	return v.semver, nil
+}
+
+// CheckVersion refuses a text that is not a semver version
+// (major.minor.patch[-prerelease][+build], an optional leading v).
+func CheckVersion(s string) error {
+	_, err := parseSemver(s)
+	return err
+}
+
+// Compare orders two versions by semver precedence: negative when a is lower,
+// zero when they are equal, positive when a is higher.
+func Compare(a, b string) (int, error) {
+	va, err := parseSemver(a)
+	if err != nil {
+		return 0, err
+	}
+	vb, err := parseSemver(b)
+	if err != nil {
+		return 0, err
+	}
+	return compareSemver(va, vb), nil
 }
 
 // partial is a version with one to three numbers given.
@@ -230,8 +249,11 @@ type Range struct {
 	text string
 }
 
-// ParseRange reads a range (§9.3).
-func ParseRange(s string) (Range, error) {
+// IsZero reports a Range that was never parsed: it holds no set at all.
+func (r Range) IsZero() bool { return len(r.sets) == 0 }
+
+// Parse reads a range (§9.3).
+func Parse(s string) (Range, error) {
 	text := strings.Join(strings.Fields(s), " ")
 	if text == "" {
 		return Range{}, fmt.Errorf("%w: empty", ErrInvalidRange)

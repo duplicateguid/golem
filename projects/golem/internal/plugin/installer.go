@@ -22,7 +22,9 @@ import (
 	"github.com/charmbracelet/log"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/vrange"
 	"github.com/duplicateguid/golem/projects/golem/internal/toolexec"
 )
 
@@ -137,14 +139,33 @@ func Install(source, pluginDir string, opts InstallOpts) (*PluginManifest, error
 }
 
 // InstallDetailed installs as Install does, and also reports whether the
-// install found the plugin already in place and left it untouched.
+// install found the plugin already in place and left it untouched. A version
+// it placed is then asked to describe itself (§9.2).
 func InstallDetailed(source, pluginDir string, opts InstallOpts) (InstallResult, error) {
+	res, err := installDetailed(source, pluginDir, opts)
+	if err == nil && !res.AlreadyInstalled && res.Manifest != nil {
+		for _, w := range res.Manifest.Warnings() {
+			log.Warn(w, "plugin", res.Manifest.Name)
+		}
+		describePlaced(pluginDir, res.Manifest.Name, res.Manifest.Version)
+	}
+	return res, err
+}
+
+func installDetailed(source, pluginDir string, opts InstallOpts) (InstallResult, error) {
 	if err := validateChecksumOpt(source, opts); err != nil {
+		return InstallResult{}, err
+	}
+	source, want, err := splitRange(source)
+	if err != nil {
 		return InstallResult{}, err
 	}
 	name, repo, err := splitSource(source, opts.Repo)
 	if err != nil {
 		return InstallResult{}, err
+	}
+	if !want.IsZero() {
+		return installInRange(name, repo, pluginDir, want, opts)
 	}
 	if opts.FromSource != "" {
 		if repo != "" {
@@ -163,6 +184,25 @@ func InstallDetailed(source, pluginDir string, opts InstallOpts) (InstallResult,
 		return newInstallResult(installFromLocal(source, pluginDir, opts))
 	}
 	return installFromRelease(source, pluginDir, opts)
+}
+
+// installInRange installs a `name@range` source (§1.5): through the index or
+// the named repo only, at the newest version in want.
+func installInRange(name, repo, pluginDir string, want vrange.Range, opts InstallOpts) (InstallResult, error) {
+	if opts.FromSource != "" {
+		return InstallResult{}, fmt.Errorf("--from-source builds a ref, not a version range; drop @%s", want)
+	}
+	named, ok, err := resolveSource(name, repo, pluginDir)
+	if err != nil {
+		return InstallResult{}, err
+	}
+	if !ok {
+		return InstallResult{}, fmt.Errorf(
+			"%w: %s@%s: a version range installs a plugin the index knows, and %q is not one; see `gol plugin search`",
+			index.ErrUnknownPlugin, name, want, name)
+	}
+	named.want = want
+	return installIndexed(named, pluginDir, opts)
 }
 
 // newInstallResult is the result of an install that wrote manifest into place.
@@ -474,6 +514,9 @@ func downloadAndInstallRelease(asset releaseAsset, url, ref, pluginDir string, o
 	if err := refuseReservedName(manifest.Name, url, wantName); err != nil {
 		return InstallResult{}, err
 	}
+	if err := requireCoreVersion(want, manifest, opts.CLIVersion); err != nil {
+		return InstallResult{}, err
+	}
 	if want != nil && !opts.Force {
 		installed := activeDir(pluginDir, manifest.Name)
 		if kept, done, keepErr := keepIndexedInstall(want, installed, manifest, asset, sha, opts.Checksum); done || keepErr != nil {
@@ -486,6 +529,15 @@ func downloadAndInstallRelease(asset releaseAsset, url, ref, pluginDir string, o
 	}
 	return newInstallResult(placeInstall(pluginDir, manifest, stagedFrom{dir: extractDir}, opts.Force,
 		releaseSource(url, ref, asset, sha)))
+}
+
+// requireCoreVersion applies the `name@range` the user asked for to the
+// version of a core-track plugin's own manifest, before it is placed.
+func requireCoreVersion(want *indexedPlugin, manifest *PluginManifest, cliVersion string) error {
+	if want == nil || want.entry.Track != index.TrackCore {
+		return nil
+	}
+	return requireCoreInRange(manifest.Name, manifest.Version, cliVersion, want.want)
 }
 
 // unpackReleaseAsset downloads asset into tmpDir, verifies it, and extracts
@@ -558,8 +610,34 @@ func Update(name, pluginDir string) (*UpdateResult, error) {
 	return UpdateWithOpts(name, pluginDir, UpdateOpts{})
 }
 
-// UpdateWithOpts is Update with explicit options.
+// UpdateWithOpts is Update with explicit options. A version it placed is then
+// asked to describe itself (§9.2).
 func UpdateWithOpts(name, pluginDir string, opts UpdateOpts) (*UpdateResult, error) {
+	res, err := updateWithOpts(name, pluginDir, opts)
+	if err == nil && res != nil && !res.UpToDate && !res.Skipped && res.NewVersion != "" {
+		warnUpdated(pluginDir, name)
+		describePlaced(pluginDir, name, res.NewVersion)
+	}
+	return res, err
+}
+
+// warnUpdated logs the warnings of the manifest an update just placed, as an
+// install does (§9.4).
+func warnUpdated(pluginDir, name string) {
+	loc, err := locateActive(pluginDir, name)
+	if err != nil {
+		return
+	}
+	m, err := ParseManifest(filepath.Join(loc.Dir, ManifestFileName))
+	if err != nil {
+		return
+	}
+	for _, w := range m.Warnings() {
+		log.Warn(w, "plugin", name)
+	}
+}
+
+func updateWithOpts(name, pluginDir string, opts UpdateOpts) (*UpdateResult, error) {
 	if _, err := ChildDir(pluginDir, name); err != nil {
 		return nil, err
 	}

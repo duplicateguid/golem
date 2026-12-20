@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"io"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
@@ -24,9 +22,9 @@ const (
 	// healthUnmigrated is a plugin still read from the old directory.
 	healthUnmigrated = "unmigrated"
 
-	compatOK      = "compatible"
-	compatNot     = "incompatible"
-	compatUnknown = "unknown"
+	compatOK      = pluginpkg.CompatCompatible
+	compatNot     = pluginpkg.CompatIncompatible
+	compatUnknown = pluginpkg.CompatUnknown
 
 	lockUnlocked   = "unlocked"
 	describeStatic = "static"
@@ -127,6 +125,9 @@ type pluginFacts struct {
 	Compatibility     compatibilityDoc `json:"compatibility"`
 	Lock              lockDoc          `json:"lock"`
 	Describe          string           `json:"describe"`
+	// Described is true when the plugin described itself (describe is ok); a
+	// plugin that opted in and did not, works from its manifest alone (§9.9).
+	Described bool `json:"described"`
 }
 
 // facts describes the plugin of one row.
@@ -146,7 +147,7 @@ func (c catalog) facts(r pluginRow) pluginFacts {
 		f.Prebuilt = m.Prebuilt
 		f.ActiveVersion, f.InstalledVersions = m.Version, []string{m.Version}
 		active := setStoredVersions(&f, r.name)
-		f.Compatibility = compatibilityOf(m.GolemMajor)
+		f.Compatibility = compatibilityOf(m)
 		c.setAvailable(&f, m, active)
 	}
 	f.Lock = lockDocOf(r.name)
@@ -167,6 +168,32 @@ func workspaceOnlyNote(name string) string {
 	return fmt.Sprintf("installed for one workspace only; `gol plugin enable %s` makes it global", name)
 }
 
+// describeStatusOf is the describe status the store recorded, static for one
+// it does not know (§4.7, §9.2).
+func describeStatusOf(status string) string {
+	switch status {
+	case pluginpkg.DescribeStatusOK, pluginpkg.DescribeStatusFailed:
+		return status
+	default:
+		return describeStatic
+	}
+}
+
+// describedLine is the human `info` line on whether version of name described
+// itself, "" for a plugin that never opted in to describe.
+func describedLine(m *pluginpkg.PluginManifest) string {
+	if !m.Describe {
+		return ""
+	}
+	versions, _ := pluginpkg.InstalledVersions(config.PluginDir(), m.Name)
+	for _, v := range versions {
+		if v.Version == m.Version && describeStatusOf(v.Describe) == pluginpkg.DescribeStatusOK {
+			return "yes"
+		}
+	}
+	return "no (it works from its manifest alone)"
+}
+
 // setStoredVersions records the versions of name the plugin store holds and
 // the previous one (§4.7); a plugin outside the store keeps the one it has. It
 // returns the store's active version, nil when the store holds none.
@@ -176,9 +203,14 @@ func setStoredVersions(f *pluginFacts, name string) *pluginpkg.VersionInfo {
 		return nil
 	}
 	var active *pluginpkg.VersionInfo
+	running := f.ActiveVersion // the row's version, the copy that runs here
 	f.InstalledVersions = make([]string, 0, len(versions))
 	for i, v := range versions {
 		f.InstalledVersions = append(f.InstalledVersions, cleanLine(v.Version))
+		if v.Version == running {
+			f.Describe = describeStatusOf(v.Describe)
+			f.Described = f.Describe == pluginpkg.DescribeStatusOK
+		}
 		if v.Active {
 			// activeVersion is the store's active version; a lock may make
 			// the copy that runs here (the row's version) another one.
@@ -228,27 +260,12 @@ func healthOf(r pluginRow, compat compatibilityDoc) (string, string) {
 	return healthOK, ""
 }
 
-// compatibilityOf compares a manifest's golemMajor with the running gol. A
-// build that is not a release has nothing to compare.
-func compatibilityOf(golemMajor int) compatibilityDoc {
-	doc := compatibilityDoc{Status: compatUnknown, Running: index.CLIVersion}
-	if golemMajor <= 0 {
-		return doc
-	}
-	doc.GolemVersion = fmt.Sprintf(">=%d.0.0-0 <%d.0.0-0", golemMajor, golemMajor+1)
-	if !index.IsReleaseVersion(index.CLIVersion) {
-		return doc
-	}
-	first, _, _ := strings.Cut(strings.TrimPrefix(index.CLIVersion, "v"), ".")
-	major, err := strconv.Atoi(first)
-	switch {
-	case err != nil:
-	case major == golemMajor:
-		doc.Status = compatOK
-	default:
-		doc.Status = compatNot
-	}
-	return doc
+// compatibilityOf compares a manifest's golemVersion (or golemMajor, read as
+// a range) with the running gol (§9.4). A build that is not a release has
+// nothing to compare.
+func compatibilityOf(m *pluginpkg.PluginManifest) compatibilityDoc {
+	status, golemRange := pluginpkg.Compatibility(m, index.CLIVersion)
+	return compatibilityDoc{Status: status, GolemVersion: cleanLine(golemRange), Running: index.CLIVersion}
 }
 
 // cachedRepos lists the repos the index holds, for warnings about their data.

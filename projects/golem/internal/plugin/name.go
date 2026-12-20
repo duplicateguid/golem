@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/vrange"
 )
 
 // A plugin name a command is given is checked before any path is built from it
@@ -82,8 +83,9 @@ func storeLists(pluginDir, name string) bool {
 }
 
 // ValidateSource applies [ValidateName] to the plugin name part of an install
-// source: the whole of a bare name, or what follows "owner/name:". A path, URL
-// or "owner/name" source names no plugin, and passes.
+// source: the whole of a bare name, what precedes "@" in "name@range" (whose
+// range must parse), or what follows "owner/name:". A path, URL or
+// "owner/name" source names no plugin, and passes.
 func ValidateSource(source string, opts InstallOpts) error {
 	if source == "" || opts.FromSource != "" {
 		return ValidateName(source)
@@ -92,6 +94,15 @@ func ValidateSource(source string, opts InstallOpts) error {
 		return ValidateName(m[2])
 	}
 	if isLocalPath(source) || strings.ContainsAny(source, `/\:`) {
+		return nil
+	}
+	if name, text, ok := strings.Cut(source, "@"); ok {
+		if err := ValidateName(name); err != nil {
+			return err
+		}
+		if _, err := vrange.Parse(text); err != nil {
+			return fmt.Errorf("%w: %s: %w", ErrInvalidVersion, source, err)
+		}
 		return nil
 	}
 	return ValidateName(source)

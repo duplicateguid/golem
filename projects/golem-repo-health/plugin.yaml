@@ -8,6 +8,7 @@ longDescription: |
 author: golem-team
 homepage: https://github.com/duplicateguid/golem
 golemMajor: 1
+describe: true
 parent: validate
 examples:
     - "gol validate repo-health"

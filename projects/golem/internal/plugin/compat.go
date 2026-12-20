@@ -1,47 +1,68 @@
 package plugin
 
-// compat.go implements the report-only plugin/CLI compatibility signal:
-// each installed plugin declares the Golem MAJOR it targets via
-// its manifest `golemMajor` field, and Golem compares that to the running CLI
-// major. A mismatch is *reported*, never enforced — consistent with the
-// report-only policy — so a plugin built for a different Golem generation is
-// surfaced as a warning without blocking the run.
+import "github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
 
-// GolemMajorMismatch describes a discovered plugin whose targeted Golem MAJOR
-// (its manifest `golemMajor`) differs from the running CLI major.
-type GolemMajorMismatch struct {
-	// Name is the plugin's manifest name.
-	Name string
-	// PluginMajor is the Golem major the plugin targets (manifest golemMajor).
-	PluginMajor int
-	// CLIMajor is the running Golem CLI major it was compared against.
-	CLIMajor int
+// compat.go implements the report-only plugin/CLI compatibility signal: each
+// installed plugin declares the golem versions it supports, as a range in
+// `golemVersion` or as a major in `golemMajor` (§9.4), and golem checks its
+// own version against it. A plugin outside its range is *reported*, never
+// enforced — consistent with the report-only policy — so it is still
+// installed, registered and run, with a warning.
+
+// Compatibility statuses (§4.6, §4.7).
+const (
+	CompatCompatible   = "compatible"
+	CompatIncompatible = "incompatible"
+	CompatUnknown      = "unknown"
+)
+
+// Compatibility is how the plugin of m stands against golem cliVersion, and
+// the range it was judged by ("" when the manifest gives none). A build that
+// is not a release (such as "dev") is always unknown.
+func Compatibility(m *PluginManifest, cliVersion string) (status, golemRange string) {
+	if m == nil {
+		return CompatUnknown, ""
+	}
+	r, ok := m.GolemRange()
+	if !ok {
+		return CompatUnknown, ""
+	}
+	if !index.IsReleaseVersion(cliVersion) {
+		return CompatUnknown, r.String()
+	}
+	in, err := r.Contains(cliVersion)
+	switch {
+	case err != nil:
+		return CompatUnknown, r.String()
+	case in:
+		return CompatCompatible, r.String()
+	default:
+		return CompatIncompatible, r.String()
+	}
 }
 
-// GolemMajorMismatches returns, for each discovered plugin whose golemMajor
-// differs from cliMajor, a mismatch record, preserving discovery order. It is
-// strictly report-only: callers warn and never fail.
-//
-// A non-positive cliMajor (e.g. a "dev" build whose major cannot be parsed)
-// yields no mismatches — there is no concrete CLI major to compare against.
-// Plugins with a nil manifest or a non-positive golemMajor are skipped
-// (manifest validation already rejects a non-positive golemMajor, so this only
-// guards against malformed in-memory values).
-func GolemMajorMismatches(discovered []*DiscoveredPlugin, cliMajor int) []GolemMajorMismatch {
-	if cliMajor <= 0 {
-		return nil
-	}
-	var out []GolemMajorMismatch
+// Incompatibility is a discovered plugin whose supported golem versions do
+// not hold the running gol.
+type Incompatibility struct {
+	// Name is the plugin's manifest name.
+	Name string
+	// GolemVersion is the range the plugin supports.
+	GolemVersion string
+	// Running is the golem version it was checked against.
+	Running string
+}
+
+// Incompatibilities lists, in discovery order, the discovered plugins whose
+// range does not contain cliVersion. It is strictly report-only: callers warn
+// and never fail. A non-release cliVersion yields none.
+func Incompatibilities(discovered []*DiscoveredPlugin, cliVersion string) []Incompatibility {
+	var out []Incompatibility
 	for _, p := range discovered {
-		if p == nil || p.Manifest == nil || p.Manifest.GolemMajor <= 0 {
+		if p == nil || p.Manifest == nil {
 			continue
 		}
-		if p.Manifest.GolemMajor != cliMajor {
-			out = append(out, GolemMajorMismatch{
-				Name:        p.Manifest.Name,
-				PluginMajor: p.Manifest.GolemMajor,
-				CLIMajor:    cliMajor,
-			})
+		if status, r := Compatibility(p.Manifest, cliVersion); status == CompatIncompatible {
+			out = append(out, Incompatibility{Name: p.Manifest.Name, GolemVersion: r, Running: cliVersion})
 		}
 	}
 	return out

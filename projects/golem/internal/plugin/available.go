@@ -23,7 +23,7 @@ func AvailableRelease(cr *index.CachedRepo, name string) (index.CachedRelease, b
 	if cr.Track == index.TrackCore {
 		return coreRelease(releases)
 	}
-	accepts := inRange(requiredMajor(name))
+	accepts := inRange(requiredRange(name))
 	for _, r := range releases {
 		if !r.Prerelease && accepts(r.Version) {
 			return r, true

@@ -15,6 +15,7 @@ import (
 
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/vrange"
 )
 
 // A plugin golem knows by name is one a repo in the plugin index offers
@@ -169,6 +170,8 @@ type indexedPlugin struct {
 	// tagPattern is the plugin's own pattern from the cached repo entry, ""
 	// when the cache has none (§1.1).
 	tagPattern string
+	// want is the range the user asked for (`name@range`, §4), zero for any.
+	want vrange.Range
 }
 
 func newIndexedPlugin(ix *index.Index, c *index.Cache, name string, e index.RepoEntry, recorded string) *indexedPlugin {
@@ -334,9 +337,8 @@ func keepIndexedInstall(p *indexedPlugin, destDir string, release *PluginManifes
 	}
 	if installed.Version != release.Version {
 		return InstallResult{}, false, fmt.Errorf(
-			"plugin %q v%s is already installed at %s, and %s v%s; "+
-				"update it with `gol plugin update %s`, or reinstall it with `gol plugin install %s --force`",
-			name, installed.Version, destDir, offeredBy(p), release.Version, name, name)
+			"plugin %q v%s is already installed at %s, and %s v%s; %s",
+			name, installed.Version, destDir, offeredBy(p), release.Version, changeVersionHint(p))
 	}
 	if !installed.IsEnabled() {
 		return InstallResult{}, false, fmt.Errorf(
@@ -350,6 +352,18 @@ func keepIndexedInstall(p *indexedPlugin, destDir string, release *PluginManifes
 	res = InstallResult{Manifest: installed, AlreadyInstalled: true, ReleasedBy: p.entry.Repo}
 	res.InstalledRelease, res.ResolvedRelease = releaseDrift(installed.Source, asset)
 	return res, true, nil
+}
+
+// changeVersionHint says how to move an installed plugin to the version an
+// install of p resolved. `gol plugin update` ignores a `name@range`, so with
+// one the way is to install it again over the old copy.
+func changeVersionHint(p *indexedPlugin) string {
+	if p.want.IsZero() {
+		return fmt.Sprintf("update it with `gol plugin update %s`, or reinstall it with `gol plugin install %s --force`",
+			p.name, p.name)
+	}
+	return fmt.Sprintf("install that version with `gol plugin install '%s@%s' --force` "+
+		"(`gol plugin update` ignores the range)", p.name, p.want)
 }
 
 // keptAssetMismatch refuses to keep an install whose asset is not the one

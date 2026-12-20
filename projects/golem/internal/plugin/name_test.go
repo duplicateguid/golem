@@ -227,11 +227,16 @@ func TestValidateSource(t *testing.T) {
 		// --repo with a path is refused by the install itself.
 		{source: "..", opts: InstallOpts{Repo: "acme/extras"}, ok: true},
 		{source: "Bad_Name", opts: InstallOpts{Repo: "acme/extras"}},
+		{source: "semver@^1.2", ok: true},
+		{source: "Bad_Name@^1"},
 	}
 	for _, tt := range tests {
 		err := ValidateSource(tt.source, tt.opts)
 		if tt.ok && err != nil || !tt.ok && !errors.Is(err, ErrInvalidName) {
 			t.Errorf("ValidateSource(%q, %+v) = %v, want ok %v", tt.source, tt.opts, err, tt.ok)
 		}
+	}
+	if err := ValidateSource("semver@one", InstallOpts{}); !errors.Is(err, ErrInvalidVersion) {
+		t.Errorf("ValidateSource(semver@one) = %v, want ErrInvalidVersion", err)
 	}
 }

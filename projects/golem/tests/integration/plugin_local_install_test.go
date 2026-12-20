@@ -4,12 +4,15 @@ package integration
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
 )
 
 const pluginInstallTimeout = 10 * time.Minute
@@ -84,10 +87,13 @@ func TestGoPluginsInstallFromLocalPath(t *testing.T) {
 			}
 
 			// The one installed version in the versioned plugin store.
-			versions, _ := filepath.Glob(filepath.Join(cfg, "plugin-store", tc.name, "[0-9]*"))
+			// The describe cache (<version>.describe.json) sits beside the
+			// version directory, so only directories count as versions.
+			versions := versionDirs(t, filepath.Join(cfg, "plugin-store", tc.name))
 			if len(versions) != 1 {
 				t.Fatalf("installed versions of %s = %v, want one", tc.name, versions)
 			}
+			assertDescribed(t, cfg, tc.name, versions[0])
 			bin := filepath.Join(versions[0], "bin", tc.source)
 			if !tc.help {
 				if info, err := os.Stat(bin); err != nil || info.Mode()&0o111 == 0 {
@@ -104,6 +110,50 @@ func TestGoPluginsInstallFromLocalPath(t *testing.T) {
 			}
 		})
 	}
+}
+
+// assertDescribed checks that the plugin described itself when it was
+// installed: its describe cache sits beside the version directory, and the
+// state file says the version described ok (§9.2).
+func assertDescribed(t *testing.T, cfg, name, versionDir string) {
+	t.Helper()
+	cache := versionDir + store.DescribeSuffix
+	if info, err := os.Stat(cache); err != nil || !info.Mode().IsRegular() {
+		t.Errorf("%s has no describe cache at %s: %v", name, cache, err)
+	}
+	raw, err := os.ReadFile(filepath.Join(cfg, "plugin-store", store.StateFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st store.State
+	if err := json.Unmarshal(raw, &st); err != nil {
+		t.Fatalf("state file: %v", err)
+	}
+	version := filepath.Base(versionDir)
+	p := st.Plugin(name)
+	if p == nil || p.Versions[version] == nil {
+		t.Fatalf("state has no %s %s:\n%s", name, version, raw)
+	}
+	if got := p.Versions[version].Describe; got != store.DescribeOK {
+		t.Errorf("%s %s describe status = %q, want %q", name, version, got, store.DescribeOK)
+	}
+}
+
+// versionDirs returns the version directories in a plugin's store directory,
+// leaving out the files kept beside them.
+func versionDirs(t *testing.T, pluginDir string) []string {
+	t.Helper()
+	matches, err := filepath.Glob(filepath.Join(pluginDir, "[0-9]*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dirs []string
+	for _, m := range matches {
+		if info, statErr := os.Stat(m); statErr == nil && info.IsDir() {
+			dirs = append(dirs, m)
+		}
+	}
+	return dirs
 }
 
 // assertNotGroupOrOtherWritable fails when any path can be replaced by another

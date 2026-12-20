@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/vrange"
 )
 
 // Resolver tests for an own-track repo, over the seed entry
@@ -262,13 +263,13 @@ func TestCandidateTags(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := ownCandidates(t, tt.listing, inRange(SemverCompatibleMajor, true))
+			got := ownCandidates(t, tt.listing, inRange(vrange.FromMajor(SemverCompatibleMajor), true))
 			if !slices.Equal(got, tt.want) {
 				t.Errorf("CandidateTags = %q, want %q", got, tt.want)
 			}
 		})
 	}
-	if got := ownCandidates(t, "refs/tags/projects/golem-semver/v2.0.0", inRange(0, false)); len(got) != 1 {
+	if got := ownCandidates(t, "refs/tags/projects/golem-semver/v2.0.0", inRange(vrange.Range{}, false)); len(got) != 1 {
 		t.Errorf("unconstrained CandidateTags = %q, want the 2.0.0 tag", got)
 	}
 }

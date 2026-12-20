@@ -1,17 +1,22 @@
 package plugin
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/charmbracelet/log"
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 // completionResolverFn returns completion candidates for a given completion type.
@@ -50,6 +55,9 @@ type DiscoveredPlugin struct {
 	// the store does not hold: it has no directory and no binary, and running
 	// it fails with LockErr, which says to run `gol plugin sync` (§8.9).
 	NotInstalled bool
+	// Described is the version's own description of its commands, nil when
+	// it gave none; the manifest's subcommands are used then (§9.2).
+	Described *DescribeDoc
 }
 
 // Discover scans pluginDir for valid plugin subdirectories and returns them sorted by name.
@@ -213,7 +221,25 @@ func discoverDir(dir, name string, p *store.Plugin, version string) (*Discovered
 		Manifest:   manifest,
 		Dir:        absDir,
 		BinaryPath: binaryPath,
+		Described:  describedFor(absDir, p, version, binaryPath, manifest),
 	}, nil
+}
+
+// describedFor is the cached describe document of the store version in dir,
+// nil when the version did not describe itself (§9.2).
+func describedFor(dir string, p *store.Plugin, version, binary string, m *PluginManifest) *DescribeDoc {
+	if p == nil || !m.Describe {
+		return nil
+	}
+	rec := p.Versions[version]
+	if rec == nil || rec.Describe != store.DescribeOK {
+		return nil
+	}
+	s, err := store.Open(filepath.Dir(filepath.Dir(dir)))
+	if err != nil {
+		return nil
+	}
+	return LoadDescribed(s, m.Name, version, binary, m)
 }
 
 // commandIndex memoizes the direct-children lookups that Register performs.
@@ -296,7 +322,13 @@ func Register(root *cobra.Command, plugins []*DiscoveredPlugin, envFn func() Exe
 			continue
 		}
 
-		index.add(target, buildPluginCommand(p, envFn))
+		cmd := buildPluginCommand(p, envFn)
+		index.add(target, cmd)
+		if p.Described != nil {
+			// Flags go on once the command is in the tree, where the flags
+			// it inherits can be seen and are never redefined.
+			attachDescribedFlags(cmd, p.Described.Commands, p, envFn)
+		}
 	}
 }
 
@@ -326,9 +358,12 @@ func buildPluginCommand(p *DiscoveredPlugin, envFn func() ExecutionEnv) *cobra.C
 		Annotations:   map[string]string{"type": "plugin"},
 	}
 
-	if len(p.Manifest.Subcommands) > 0 {
+	switch {
+	case p.Described != nil && len(p.Described.Commands) > 0:
+		addDescribedCommands(cmd, p, envFn)
+	case len(p.Manifest.Subcommands) > 0:
 		addPluginSubcommands(cmd, p, envFn)
-	} else {
+	default:
 		// No subcommands declared — pass all args through untouched.
 		cmd.DisableFlagParsing = true
 		cmd.RunE = func(_ *cobra.Command, args []string) error {
@@ -506,4 +541,259 @@ func DiscoverAndRegister(root *cobra.Command, pluginDir string, envFn func() Exe
 
 	Register(root, plugins, envFn)
 	log.Debug("plugins registered", "count", len(plugins))
+}
+
+// completionMaxLines bounds the candidates a plugin's dynamic completion may
+// return.
+const completionMaxLines = 1000
+
+// completionDirectiveLimit is one past the largest Cobra completion
+// directive, the bits of ShellCompDirective set together; a plugin's answer
+// outside 0..63 is not a directive.
+const completionDirectiveLimit = 64
+
+// addDescribedCommands registers the commands p described (§9.2), for help
+// and completion only: each keeps flag parsing disabled, so the plugin's own
+// parser stays the authority and golem never refuses a flag it accepts.
+func addDescribedCommands(parent *cobra.Command, p *DiscoveredPlugin, envFn func() ExecutionEnv) {
+	cmds := p.Described.Commands
+	for i := range cmds {
+		parent.AddCommand(buildDescribedCommand([]string{cmds[i].Name}, &cmds[i], p, envFn))
+	}
+	def := describedDefault(cmds)
+	if def == "" {
+		parent.Args = cobra.ArbitraryArgs
+		parent.RunE = cmdutil.GroupCommandRunE
+		return
+	}
+	parent.DisableFlagParsing = true
+	parent.RunE = func(cmd *cobra.Command, args []string) error {
+		return dispatchDefault(cmd, p, def, args, envFn)
+	}
+}
+
+// describedDefault is the name of the default command of cmds, "" for none.
+func describedDefault(cmds []DescribedCommand) string {
+	for _, c := range cmds {
+		if c.Default {
+			return c.Name
+		}
+	}
+	return ""
+}
+
+// buildDescribedCommand is the Cobra command of the described command d,
+// reached by path below the plugin's command.
+func buildDescribedCommand(path []string, d *DescribedCommand, p *DiscoveredPlugin, envFn func() ExecutionEnv) *cobra.Command {
+	def := describedDefault(d.Commands)
+	cmd := &cobra.Command{
+		Use:                d.Name,
+		Short:              d.Description,
+		DisableFlagParsing: true,
+		SilenceUsage:       true,
+		SilenceErrors:      true,
+		Annotations:        map[string]string{"type": "plugin"},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if hasHelpFlag(args) {
+				return cmd.Help()
+			}
+			argv := slices.Clone(path)
+			if def != "" {
+				if name, ok := unknownSubcommandName(args); ok {
+					return unknownSubcommandError(cmd, name)
+				}
+				argv = append(argv, def)
+			}
+			return Execute(p, append(argv, args...), envFn())
+		},
+	}
+	if d.Args != nil {
+		cmd.ValidArgsFunction = completionFor(d.Args.Completion, p, path, "", envFn)
+	}
+	for i := range d.Commands {
+		child := &d.Commands[i]
+		cmd.AddCommand(buildDescribedCommand(append(slices.Clone(path), child.Name), child, p, envFn))
+	}
+	return cmd
+}
+
+// attachDescribedFlags adds the described flags of cmds to the commands below
+// parent that were built for them. A flag whose name the command already has,
+// or inherits, is left out, and so is a shorthand that is taken: pflag would
+// otherwise panic when the flag sets are merged.
+func attachDescribedFlags(parent *cobra.Command, cmds []DescribedCommand, p *DiscoveredPlugin, envFn func() ExecutionEnv) {
+	for i := range cmds {
+		child := describedChild(parent, cmds[i].Name)
+		if child == nil {
+			continue
+		}
+		path := commandPathBelow(child, p.Manifest.Name)
+		for _, f := range cmds[i].Flags {
+			addDescribedFlag(child, f, completionFor(f.Completion, p, path, f.Name, envFn))
+		}
+		attachDescribedFlags(child, cmds[i].Commands, p, envFn)
+	}
+}
+
+// describedChild is the child of parent named name that a describe built.
+func describedChild(parent *cobra.Command, name string) *cobra.Command {
+	for _, c := range parent.Commands() {
+		if c.Name() == name && c.Annotations["type"] == "plugin" {
+			return c
+		}
+	}
+	return nil
+}
+
+// commandPathBelow is the names from below the plugin's command to c.
+func commandPathBelow(c *cobra.Command, plugin string) []string {
+	var path []string
+	for ; c != nil && c.Name() != plugin; c = c.Parent() {
+		path = append([]string{c.Name()}, path...)
+	}
+	return path
+}
+
+func addDescribedFlag(c *cobra.Command, f DescribedFlag, complete cobra.CompletionFunc) {
+	if flagTaken(c, func(fs *pflag.FlagSet) bool { return fs.Lookup(f.Name) != nil }) {
+		return
+	}
+	short := f.Shorthand
+	if short != "" && flagTaken(c, func(fs *pflag.FlagSet) bool { return fs.ShorthandLookup(short) != nil }) {
+		short = ""
+	}
+	flag := c.Flags().VarPF(&describedValue{typ: f.Type, val: f.Default}, f.Name, short, f.Description)
+	flag.DefValue = f.Default
+	if f.Type == "bool" {
+		flag.NoOptDefVal = "true"
+	}
+	if complete != nil {
+		_ = c.RegisterFlagCompletionFunc(f.Name, complete)
+	}
+}
+
+// flagTaken reports whether c, or a command above it, already defines what
+// has looks for, locally or as a persistent flag.
+func flagTaken(c *cobra.Command, has func(*pflag.FlagSet) bool) bool {
+	if has(c.Flags()) || has(c.PersistentFlags()) {
+		return true
+	}
+	for p := c.Parent(); p != nil; p = p.Parent() {
+		if has(p.PersistentFlags()) {
+			return true
+		}
+	}
+	return false
+}
+
+// describedValue holds a described flag for help only: golem never parses it.
+type describedValue struct{ typ, val string }
+
+func (v *describedValue) String() string     { return v.val }
+func (v *describedValue) Set(s string) error { v.val = s; return nil }
+func (v *describedValue) Type() string       { return v.typ }
+
+// completionFor is the completion of an argument, or of the value of flag
+// when flag is not "", that c describes.
+func completionFor(c *Completion, p *DiscoveredPlugin, path []string, flag string, envFn func() ExecutionEnv) cobra.CompletionFunc {
+	if c == nil {
+		return nil
+	}
+	switch c.Kind {
+	case completionStatic:
+		values := slices.Clone(c.Values)
+		return func(*cobra.Command, []string, string) ([]cobra.Completion, cobra.ShellCompDirective) {
+			return values, cobra.ShellCompDirectiveNoFileComp
+		}
+	case completionFiles:
+		return fixedDirective(cobra.ShellCompDirectiveDefault)
+	case completionDirs:
+		return fixedDirective(cobra.ShellCompDirectiveFilterDirs)
+	case completionDynamic:
+		return dynamicCompletion(p, path, flag, envFn)
+	default:
+		return fixedDirective(cobra.ShellCompDirectiveNoFileComp)
+	}
+}
+
+func fixedDirective(d cobra.ShellCompDirective) cobra.CompletionFunc {
+	return func(*cobra.Command, []string, string) ([]cobra.Completion, cobra.ShellCompDirective) {
+		return nil, d
+	}
+}
+
+// dynamicCompletion asks the plugin, as `<command> __complete <path…>
+// <args…> <toComplete>`, and passes Cobra's completion protocol through.
+func dynamicCompletion(p *DiscoveredPlugin, path []string, flag string, envFn func() ExecutionEnv) cobra.CompletionFunc {
+	return func(_ *cobra.Command, args []string, toComplete string) ([]cobra.Completion, cobra.ShellCompDirective) {
+		if p.LockErr != nil || p.NotInstalled {
+			return nil, cobra.ShellCompDirectiveNoFileComp
+		}
+		argv := append([]string{cobra.ShellCompRequestCmd}, path...)
+		argv = append(argv, args...)
+		if flag != "" {
+			argv = append(argv, "--"+flag)
+		}
+		out, err := runPluginCompletion(p, append(argv, toComplete), envFn())
+		if err != nil {
+			return nil, cobra.ShellCompDirectiveNoFileComp
+		}
+		return parseCompletion(out)
+	}
+}
+
+// runPluginCompletionFn runs the plugin for a completion; a variable for
+// tests.
+var runPluginCompletionFn = func(binary, dir string, argv, env []string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), describeTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, binary, argv...)
+	cmd.Dir, cmd.Env, cmd.WaitDelay = dir, env, describeWaitDelay
+	stdout := &cappedBuffer{limit: describeMaxBytes}
+	cmd.Stdout = stdout
+	if err := cmd.Run(); err != nil {
+		return nil, err
+	}
+	if stdout.overflow {
+		return nil, fmt.Errorf("completion output over %d bytes", describeMaxBytes)
+	}
+	return stdout.Bytes(), nil
+}
+
+func runPluginCompletion(p *DiscoveredPlugin, argv []string, env ExecutionEnv) ([]byte, error) {
+	return runPluginCompletionFn(p.BinaryPath, p.Dir, argv, append(os.Environ(), buildEnvVars(p, env)...))
+}
+
+// parseCompletion reads Cobra's completion protocol: candidates, one a line,
+// then ":<directive>". Characters that are not printable, other than the tab
+// between a candidate and its description, are dropped.
+func parseCompletion(out []byte) ([]cobra.Completion, cobra.ShellCompDirective) {
+	lines := strings.Split(strings.TrimRight(string(out), "\n"), "\n")
+	directive := cobra.ShellCompDirectiveDefault
+	if last := lines[len(lines)-1]; strings.HasPrefix(last, ":") {
+		directive = cobra.ShellCompDirectiveNoFileComp
+		if n, err := strconv.Atoi(last[1:]); err == nil && n >= 0 && n < completionDirectiveLimit {
+			directive = cobra.ShellCompDirective(n)
+		}
+		lines = lines[:len(lines)-1]
+	}
+	var completions []cobra.Completion
+	for _, line := range lines {
+		if len(completions) == completionMaxLines {
+			break
+		}
+		if clean := cleanCompletionLine(line); clean != "" {
+			completions = append(completions, clean)
+		}
+	}
+	return completions, directive
+}
+
+func cleanCompletionLine(line string) string {
+	value, desc, hasDesc := strings.Cut(line, "\t")
+	value = cleanText(value)
+	if !hasDesc {
+		return value
+	}
+	return value + "\t" + cleanText(desc)
 }

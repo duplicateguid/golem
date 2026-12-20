@@ -242,7 +242,7 @@ func TestPrintPluginVersions(t *testing.T) {
 		{
 			name:     "incompatible plugin warns",
 			plugins:  []preflight.PluginVersion{{Name: "deploy", Version: "1.2.0", GolemMajor: 4, CompatibleWithCLI: false}},
-			want:     []string{"plugin deploy 1.2.0", "differs from CLI major"},
+			want:     []string{"plugin deploy 1.2.0", "outside the golem versions it supports"},
 			wantWarn: true,
 		},
 	}

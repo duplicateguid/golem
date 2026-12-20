@@ -6,6 +6,41 @@ set -e
 PLUGIN_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 TASKFILE="${PLUGIN_DIR}/Taskfile.yml"
 
+# Self-description protocol: `gol` runs `golem-repo-health __golem-describe`
+# and reads one JSON document from stdout. It is answered before anything else
+# (no `task`, no flag handling, no check runs) and only reads plugin.yaml.
+# The name and version are plugin.yaml's, so they cannot drift from it.
+manifest_field() {
+  sed -n "s/^$1:[[:space:]]*//p" "${PLUGIN_DIR}/plugin.yaml" | head -n 1 | tr -d "\"'"
+}
+
+describe() {
+  name="$(manifest_field name)"
+  version="$(manifest_field version)"
+  if [ -z "${name}" ] || [ -z "${version}" ]; then
+    echo "Error: plugin.yaml has no name or version" >&2
+    exit 1
+  fi
+  cat <<EOF
+{"protocol":"golem.udit.ca/describe/v1","name":"${name}","version":"${version}","commands":[
+{"name":"all","description":"Run every check with a summary","default":true,"flags":[],"commands":[]},
+{"name":"secrets","description":"Scan for hardcoded secrets, credentials, and private keys","default":false,"flags":[],"commands":[]},
+{"name":"yaml","description":"Validate all YAML files (via yq)","default":false,"flags":[],"commands":[]},
+{"name":"large-files","description":"Find tracked files exceeding size threshold","default":false,"flags":[],"commands":[]},
+{"name":"todos","description":"Report TODO/FIXME/HACK comments in source code","default":false,"flags":[],"commands":[]},
+{"name":"gitignore","description":"Check for common missing .gitignore patterns","default":false,"flags":[],"commands":[]},
+{"name":"go","description":"Run go vet across all modules","default":false,"flags":[],"commands":[]},
+{"name":"mod-tidy","description":"Check if go.mod files need tidying","default":false,"flags":[],"commands":[]},
+{"name":"docker","description":"Lint Dockerfiles for common issues","default":false,"flags":[],"commands":[]}
+]}
+EOF
+}
+
+if [ "${1:-}" = "__golem-describe" ]; then
+  describe
+  exit 0
+fi
+
 # Exit-code contract
 # ------------------
 #   0  every check passed

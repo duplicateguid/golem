@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin"
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
 )
 
 // ── seams for testing ─────────────────────────────────────────────────────
@@ -53,11 +54,12 @@ type PluginCheck struct {
 	// config.PluginDir(). An empty or missing directory discovers no plugins.
 	PluginDir string
 
-	// CLIMajor is the running Golem CLI major version. When > 0 the check also
-	// warns (report-only) about any discovered plugin whose manifest
-	// golemMajor differs from it. A value <= 0 (e.g. a "dev" build) disables
-	// that comparison.
-	CLIMajor int
+	// CLIVersion is the running Golem CLI version. When it is a release the
+	// check also warns (report-only) about any discovered plugin whose
+	// supported golem versions do not hold it: its golemVersion range, else its
+	// golemMajor (§9.4), the answer `gol plugin list` gives. A build that is not
+	// a release (such as "dev") disables the comparison.
+	CLIVersion string
 
 	// Stderr receives the report. Defaults to os.Stderr when nil.
 	Stderr io.Writer
@@ -72,15 +74,16 @@ func (c PluginCheck) AsCheckFunc() CheckFunc {
 //
 // It discovers the installed plugins once and, when the compiled-in registry
 // declares requirements, reports disabled mandatory plugins and recommended
-// ones via [plugin.CheckPlugins]. When CLIMajor > 0 it additionally warns about any
-// plugin whose manifest golemMajor differs from the running CLI major.
-// When there are neither requirements nor a CLI major to compare against it
+// ones via [plugin.CheckPlugins]. When CLIVersion is a release it additionally
+// warns about any plugin whose supported golem versions do not hold it
+// ([plugin.Incompatibilities]).
+// When there are neither requirements nor a CLI version to compare against it
 // returns immediately without discovering anything. It always returns nil: F1
 // plugin verification is report-only and never fails the run.
 func (c PluginCheck) Check() error {
 	hasRequirements := pluginRequirementCountFn() > 0
-	comparesMajor := c.CLIMajor > 0
-	if !hasRequirements && !comparesMajor {
+	comparesVersion := index.IsReleaseVersion(c.CLIVersion)
+	if !hasRequirements && !comparesVersion {
 		return nil
 	}
 
@@ -93,19 +96,19 @@ func (c PluginCheck) Check() error {
 	if hasRequirements {
 		c.report(pluginCheckFn(discovered))
 	}
-	if comparesMajor {
-		c.reportGolemMajor(discovered)
+	if comparesVersion {
+		c.reportIncompatible(discovered)
 	}
 	return nil
 }
 
-// reportGolemMajor warns (report-only) about each discovered plugin whose
-// targeted Golem major differs from the running CLI major. It never fails the
+// reportIncompatible warns (report-only) about each discovered plugin whose
+// supported golem versions do not hold the running CLI. It never fails the
 // run, consistent with the report-only policy.
-func (c PluginCheck) reportGolemMajor(discovered []*plugin.DiscoveredPlugin) {
-	for _, m := range plugin.GolemMajorMismatches(discovered, c.CLIMajor) {
-		c.warnf("plugin %q targets Golem major %d but this CLI is major %d — "+
-			"it may be incompatible (report-only; not disabled)", m.Name, m.PluginMajor, m.CLIMajor)
+func (c PluginCheck) reportIncompatible(discovered []*plugin.DiscoveredPlugin) {
+	for _, m := range plugin.Incompatibilities(discovered, c.CLIVersion) {
+		c.warnf("plugin %q supports Golem %s but this CLI is %s — "+
+			"it may be incompatible (report-only; not disabled)", m.Name, m.GolemVersion, m.Running)
 	}
 }
 

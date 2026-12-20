@@ -24,8 +24,8 @@ type PluginRequirement struct {
 	// and tag pattern say where its releases are and how tags read (§6.1).
 	Repo string
 
-	// Range constrains which releases an install or update may choose. Until
-	// the range grammar lands only "^N.0.0" is accepted, checked by major.
+	// Range constrains which releases an install, update, rollback or sync
+	// may choose: a version range in the grammar of package vrange (§9.3).
 	Range string
 
 	// Purpose says what gol needs the plugin for; shown as requiredBy.

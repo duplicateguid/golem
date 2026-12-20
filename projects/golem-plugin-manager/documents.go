@@ -68,6 +68,9 @@ type Facts struct {
 	Compatibility     Compatibility `json:"compatibility"`
 	Lock              Lock          `json:"lock"`
 	Describe          string        `json:"describe"`
+	// Described is true when the plugin described itself; one that opted in
+	// and did not works from its manifest alone.
+	Described bool `json:"described"`
 }
 
 // DocError is the error of a --json document or of one of its results.

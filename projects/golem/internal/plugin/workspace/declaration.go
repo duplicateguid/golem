@@ -12,6 +12,7 @@ import (
 
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/vrange"
 )
 
 // KindDeclaration is the kind of .golem/plugins.yaml.
@@ -44,7 +45,7 @@ func ValidateName(name string) error {
 // Declared is one plugin a workspace declares.
 type Declared struct {
 	Name  string
-	Range Range
+	Range vrange.Range
 	// Repo is the repo to take it from, "" to resolve the name through the
 	// plugin index's built-in repos.
 	Repo string
@@ -176,7 +177,7 @@ func readDeclared(name string, v *yaml.Node) (Declared, error) {
 	default:
 		return Declared{}, errors.New("want a version range, or a mapping of version and repo")
 	}
-	r, err := ParseRange(text)
+	r, err := vrange.Parse(text)
 	if err != nil {
 		return Declared{}, err
 	}

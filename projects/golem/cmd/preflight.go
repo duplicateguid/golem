@@ -71,9 +71,10 @@ var (
 	}
 
 	// pluginCheckFn reports on mandatory/recommended plugins (report-only) and,
-	// when cliMajor > 0, warns on any plugin whose golemMajor differs.
-	pluginCheckFn = func(ci bool, pluginDir string, cliMajor int, w io.Writer) error {
-		return preflight.PluginCheck{CI: ci, PluginDir: pluginDir, CLIMajor: cliMajor, Stderr: w}.Check()
+	// for a release CLI, warns on any plugin whose supported golem versions
+	// (golemVersion, else golemMajor) do not hold it.
+	pluginCheckFn = func(ci bool, pluginDir, cliVersion string, w io.Writer) error {
+		return preflight.PluginCheck{CI: ci, PluginDir: pluginDir, CLIVersion: cliVersion, Stderr: w}.Check()
 	}
 )
 
@@ -221,11 +222,10 @@ func scopedSemverVersion(ops []toolreq.Operation) string {
 // happens on the hot path.
 func composedPreflightCheck(cmd *cobra.Command) preflight.CheckFunc {
 	ci := isCIFn()
-	major := cliMajor()
 	ops, mapped := mappedOperations(cmd)
 	return preflight.RunAll(
 		func() error { return scopedToolChecks(ci, mapped, ops) },
-		func() error { return pluginCheckFn(ci, pluginDirFn(), major, os.Stderr) },
+		func() error { return pluginCheckFn(ci, pluginDirFn(), Version, os.Stderr) },
 	)
 }
 

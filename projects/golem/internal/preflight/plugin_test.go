@@ -148,12 +148,12 @@ func TestPluginCheck_EmptyRegistryShortCircuits(t *testing.T) {
 	}
 }
 
-// TestPluginCheck_GolemMajorWarnsOnly asserts the report-only golemMajor
-// comparison: a plugin whose targeted Golem major differs from the CLI
-// major is warned about (never failed), a matching plugin is silent, and the
-// comparison runs even with an empty requirement registry as long as a CLI major
-// is supplied.
-func TestPluginCheck_GolemMajorWarnsOnly(t *testing.T) {
+// TestPluginCheck_IncompatibleWarnsOnly asserts the report-only compatibility
+// comparison: a plugin whose supported golem versions (golemVersion, else
+// golemMajor) do not hold the CLI is warned about (never failed), a plugin that
+// does is silent, and the comparison runs even with an empty requirement
+// registry as long as a release CLI version is supplied.
+func TestPluginCheck_IncompatibleWarnsOnly(t *testing.T) {
 	discovered := []*plugin.DiscoveredPlugin{
 		{Manifest: &plugin.PluginManifest{Name: "match", Version: "1.0.0", GolemMajor: 5}},
 		{Manifest: &plugin.PluginManifest{Name: "stale", Version: "0.9.0", GolemMajor: 4}},
@@ -161,28 +161,29 @@ func TestPluginCheck_GolemMajorWarnsOnly(t *testing.T) {
 
 	tests := []struct {
 		name         string
-		cliMajor     int
+		cliVersion   string
 		ci           bool
 		wantContains []string
 		wantSilent   bool
 	}{
-		{name: "mismatch warns local", cliMajor: 5, ci: false, wantContains: []string{"⚠️", `"stale"`, "targets Golem major 4", "major 5", "report-only"}},
-		{name: "mismatch warns CI severity", cliMajor: 5, ci: true, wantContains: []string{"warning: ", `"stale"`, "targets Golem major 4"}},
-		{name: "unknown cli major disables comparison", cliMajor: 0, wantSilent: true},
+		{name: "mismatch warns local", cliVersion: "5.1.0", ci: false, wantContains: []string{"⚠️", `"stale"`, "supports Golem >=4.0.0-0 <5.0.0-0", "CLI is 5.1.0", "report-only"}},
+		{name: "mismatch warns CI severity", cliVersion: "5.1.0", ci: true, wantContains: []string{"warning: ", `"stale"`, "supports Golem"}},
+		{name: "a build that is not a release disables the comparison", cliVersion: "dev", wantSilent: true},
+		{name: "no version disables the comparison", cliVersion: "", wantSilent: true},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Empty registry: only the golemMajor comparison can produce output.
+			// Empty registry: only the compatibility comparison can produce output.
 			swapVar(t, &pluginRequirementCountFn, func() int { return 0 })
 			swapVar(t, &pluginDiscoverFn, func(string) ([]*plugin.DiscoveredPlugin, error) {
 				return discovered, nil
 			})
 
 			var stderr bytes.Buffer
-			err := PluginCheck{CI: tt.ci, CLIMajor: tt.cliMajor, PluginDir: t.TempDir(), Stderr: &stderr}.Check()
+			err := PluginCheck{CI: tt.ci, CLIVersion: tt.cliVersion, PluginDir: t.TempDir(), Stderr: &stderr}.Check()
 			if err != nil {
-				t.Fatalf("Check() = %v, want nil (golemMajor is report-only)", err)
+				t.Fatalf("Check() = %v, want nil (compatibility is report-only)", err)
 			}
 			if tt.wantSilent && stderr.Len() != 0 {
 				t.Fatalf("stderr = %q, want empty", stderr.String())

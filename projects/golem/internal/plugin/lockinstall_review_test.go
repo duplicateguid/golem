@@ -12,6 +12,7 @@ import (
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/vrange"
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin/workspace"
 )
 
@@ -310,7 +311,7 @@ func TestAdmit_ADeclaredRepoIsTheWorkspacesAlone(t *testing.T) {
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}
-	r, err := workspace.ParseRange("^1.0.0")
+	r, err := vrange.Parse("^1.0.0")
 	if err != nil {
 		t.Fatal(err)
 	}

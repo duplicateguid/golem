@@ -11,6 +11,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/vrange"
 )
 
 const (
@@ -18,6 +19,9 @@ const (
 	ManifestFileName = "plugin.yaml"
 	// SupportedAPIVersion is the current manifest schema version.
 	SupportedAPIVersion = "golem.udit.ca/v2"
+
+	fieldGolemMajor   = "golemMajor"
+	fieldGolemVersion = "golemVersion"
 )
 
 // PluginManifest represents the contents of a plugin.yaml file.
@@ -31,8 +35,10 @@ type PluginManifest struct {
 	Enabled          *bool        `yaml:"enabled,omitempty"` // nil or absent = true
 	Author           string       `yaml:"author,omitempty"`
 	Homepage         string       `yaml:"homepage,omitempty"`
-	GolemMajor       int          `yaml:"golemMajor"`       // Golem major version this plugin targets
-	Parent           string       `yaml:"parent,omitempty"` // register under this built-in command
+	GolemMajor       int          `yaml:"golemMajor,omitempty"`   // Golem major version this plugin targets
+	GolemVersion     string       `yaml:"golemVersion,omitempty"` // supported golem range (§9.4); wins over GolemMajor
+	Describe         bool         `yaml:"describe,omitempty"`     // answers `<command> __golem-describe` (§9.1)
+	Parent           string       `yaml:"parent,omitempty"`       // register under this built-in command
 	Examples         []string     `yaml:"examples"`
 	Platforms        []Platform   `yaml:"platforms,omitempty"`
 	Subcommands      []Subcommand `yaml:"subcommands,omitempty"`
@@ -143,11 +149,8 @@ func (m *PluginManifest) Validate() error {
 		return fmt.Errorf("unsupported apiVersion %q, expected %q", m.APIVersion, SupportedAPIVersion)
 	}
 
-	if m.GolemMajor <= 0 {
-		return fmt.Errorf(
-			"plugin manifest field %q must be a positive integer (the Golem major version this plugin targets)",
-			"golemMajor",
-		)
+	if err := validateGolemTarget(m); err != nil {
+		return err
 	}
 
 	if err := validateSubcommands(m.Subcommands); err != nil {
@@ -159,6 +162,52 @@ func (m *PluginManifest) Validate() error {
 	}
 
 	return nil
+}
+
+// validateGolemTarget requires golemMajor or golemVersion (§9.4): a positive
+// major, a range that parses.
+func validateGolemTarget(m *PluginManifest) error {
+	if m.GolemVersion != "" {
+		if _, err := vrange.Parse(m.GolemVersion); err != nil {
+			return fmt.Errorf("plugin manifest field %q: %w", fieldGolemVersion, err)
+		}
+	}
+	if m.GolemMajor < 0 || (m.GolemMajor == 0 && m.GolemVersion == "") {
+		return fmt.Errorf(
+			"plugin manifest field %q must be a positive integer (the Golem major version this plugin targets), "+
+				"or %q a range of golem versions", fieldGolemMajor, fieldGolemVersion)
+	}
+	return nil
+}
+
+// GolemRange is the range of golem versions the plugin supports: golemVersion
+// when given, else every version of golemMajor; ok is false for neither.
+func (m *PluginManifest) GolemRange() (vrange.Range, bool) {
+	if m.GolemVersion != "" {
+		r, err := vrange.Parse(m.GolemVersion)
+		return r, err == nil
+	}
+	if m.GolemMajor > 0 {
+		return vrange.FromMajor(m.GolemMajor), true
+	}
+	return vrange.Range{}, false
+}
+
+// Warnings are the manifest's problems that do not stop it loading: a
+// golemMajor outside its golemVersion (§9.4).
+func (m *PluginManifest) Warnings() []string {
+	if m.GolemVersion == "" || m.GolemMajor <= 0 {
+		return nil
+	}
+	r, ok := m.GolemRange()
+	if !ok {
+		return nil
+	}
+	if _, overlap := vrange.Intersect(r, vrange.FromMajor(m.GolemMajor)); overlap {
+		return nil
+	}
+	return []string{fmt.Sprintf("%s: %s %d is outside %s %q, which wins",
+		m.Name, fieldGolemMajor, m.GolemMajor, fieldGolemVersion, m.GolemVersion)}
 }
 
 func validateSubcommands(subs []Subcommand) error {

@@ -372,7 +372,7 @@ func TestRenderReport_Golden(t *testing.T) {
 		"  golem CI ref:      v1\n" +
 		"  plugins:\n" +
 		"    • generate 1.2.0 (golemMajor 5)\n" +
-		"    • legacy 0.9.0 (golemMajor 4)  ⚠ differs from CLI major\n" +
+		"    • legacy 0.9.0 (golemMajor 4)  ⚠ outside the golem versions it supports\n" +
 		"Tools:\n" +
 		// Every version below is an OBSERVATION of the binary at the path beside
 		// it; the range is what this CLI supports, never a claim about the file.

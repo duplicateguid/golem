@@ -319,7 +319,7 @@ func printPluginVersions(plugins []preflight.PluginVersion) {
 		if p.CompatibleWithCLI {
 			generators.PrintInfo(line)
 		} else {
-			generators.PrintWarn(line + " — differs from CLI major")
+			generators.PrintWarn(line + " — outside the golem versions it supports")
 		}
 	}
 }

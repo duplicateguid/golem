@@ -243,7 +243,7 @@ func TestComposedPreflightCheck_OrderAndShortCircuit(t *testing.T) {
 			}
 			swapFunc(t, &toolCheckFn, func(bool, []toolreq.Operation, io.Writer) error { return mk("tool") })
 			swapFunc(t, &semverCheckFn, func(bool, bool, string, io.Writer) error { return mk("semver") })
-			swapFunc(t, &pluginCheckFn, func(bool, string, int, io.Writer) error { return mk("plugin") })
+			swapFunc(t, &pluginCheckFn, func(bool, string, string, io.Writer) error { return mk("plugin") })
 
 			err := composedPreflightCheck(cmdAtPath("init"))()
 			assertComposedOutcome(t, err, tt.wantErr, tt.wantTolerated)
@@ -285,7 +285,7 @@ func TestComposedPreflightCheck_PropagatesCIFlag(t *testing.T) {
 			var toolCI, semverCI, pluginCI bool
 			swapFunc(t, &toolCheckFn, func(ci bool, _ []toolreq.Operation, _ io.Writer) error { toolCI = ci; return nil })
 			swapFunc(t, &semverCheckFn, func(ci, _ bool, _ string, _ io.Writer) error { semverCI = ci; return nil })
-			swapFunc(t, &pluginCheckFn, func(ci bool, _ string, _ int, _ io.Writer) error { pluginCI = ci; return nil })
+			swapFunc(t, &pluginCheckFn, func(ci bool, _, _ string, _ io.Writer) error { pluginCI = ci; return nil })
 
 			if err := composedPreflightCheck(cmdAtPath("init"))(); err != nil {
 				t.Fatalf("unexpected error: %v", err)
@@ -306,7 +306,7 @@ func TestRunPreflight_CacheHitDoesNotRunChecks(t *testing.T) {
 	record := func() { checksRan = true }
 	swapFunc(t, &toolCheckFn, func(bool, []toolreq.Operation, io.Writer) error { record(); return nil })
 	swapFunc(t, &semverCheckFn, func(bool, bool, string, io.Writer) error { record(); return nil })
-	swapFunc(t, &pluginCheckFn, func(bool, string, int, io.Writer) error { record(); return nil })
+	swapFunc(t, &pluginCheckFn, func(bool, string, string, io.Writer) error { record(); return nil })
 
 	// Cache hit: Run returns nil without calling opts.Check.
 	swapFunc(t, &preflightRunFn, func(preflight.Options) error { return nil })
@@ -324,7 +324,7 @@ func TestRunPreflight_CacheMissRunsChecks(t *testing.T) {
 	checksRan := false
 	swapFunc(t, &toolCheckFn, func(bool, []toolreq.Operation, io.Writer) error { checksRan = true; return nil })
 	swapFunc(t, &semverCheckFn, func(bool, bool, string, io.Writer) error { return nil })
-	swapFunc(t, &pluginCheckFn, func(bool, string, int, io.Writer) error { return nil })
+	swapFunc(t, &pluginCheckFn, func(bool, string, string, io.Writer) error { return nil })
 
 	// Cache miss: Run invokes opts.Check.
 	swapFunc(t, &preflightRunFn, func(opts preflight.Options) error { return opts.Check() })

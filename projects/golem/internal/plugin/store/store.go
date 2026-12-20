@@ -44,8 +44,17 @@ const (
 	errFmtWrap    = "%w %q"
 
 	// DescribeStatic is the describe status of a version that has not opted
-	// in (§4.7); Q3 changes it.
+	// in, or has not been asked (§4.7).
 	DescribeStatic = "static"
+	// DescribeOK is a version that described itself (§9.2): its describe
+	// cache sits beside its directory.
+	DescribeOK = "ok"
+	// DescribeFailed is a version that opted in and did not answer; its
+	// manifest is used instead.
+	DescribeFailed = "failed"
+	// DescribeSuffix follows a version in the name of its describe cache,
+	// <store>/<name>/<version>.describe.json (§7.1).
+	DescribeSuffix = ".describe.json"
 )
 
 var (
@@ -424,6 +433,49 @@ func (s *Store) VersionDir(name, version string) string {
 		return ""
 	}
 	return dir
+}
+
+// DescribePath is the describe cache of version of name, beside the
+// version's directory (§7.1, §9.2).
+func (s *Store) DescribePath(name, version string) (string, error) {
+	dir, err := s.VersionPath(name, version)
+	if err != nil {
+		return "", err
+	}
+	return dir + DescribeSuffix, nil
+}
+
+// SetDescribe records status as the describe status of version of name, in
+// one locked update that also writes data as the version's describe cache, or
+// removes the cache when data is nil.
+func (s *Store) SetDescribe(name, version, status string, data []byte) error {
+	path, err := s.DescribePath(name, version)
+	if err != nil {
+		return err
+	}
+	return s.Update(func(st *State) error {
+		rec := st.Plugin(name).versionRecord(version)
+		if rec == nil {
+			return fmt.Errorf("%w: %s %s", ErrNotInStore, name, version)
+		}
+		if data == nil {
+			if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+		} else if err := replaceFile(path, data, fileMode); err != nil {
+			return err
+		}
+		rec.Describe = status
+		return nil
+	})
+}
+
+// versionRecord is the record of version, nil when p or it is missing.
+func (p *Plugin) versionRecord(version string) *Version {
+	if p == nil {
+		return nil
+	}
+	return p.Versions[version]
 }
 
 // Stage creates an empty staging directory for a new version of name, beside

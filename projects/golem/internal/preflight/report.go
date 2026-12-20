@@ -131,9 +131,10 @@ type PluginVersion struct {
 	Version string
 	// GolemMajor is the Golem major the plugin targets (manifest golemMajor).
 	GolemMajor int
-	// CompatibleWithCLI reports whether GolemMajor matches the running CLI
-	// major. It is only meaningful when the CLI major is known (> 0); when it is
-	// unknown this is true (nothing to flag).
+	// CompatibleWithCLI reports whether the plugin's supported golem versions
+	// (golemVersion, else golemMajor) hold the running CLI. When that cannot be
+	// told (a build that is not a release, or no range) this is true (nothing
+	// to flag).
 	CompatibleWithCLI bool
 }
 
@@ -204,8 +205,8 @@ type ReportOptions struct {
 	// version report. Supplied by the caller (cmd.Version).
 	CLIVersion string
 
-	// CLIMajor is the running CLI major (0 when unparseable). It flags plugin
-	// golemMajor mismatches in the report.
+	// CLIMajor is the running CLI major (0 when unparseable), shown in the
+	// report. Plugin compatibility is judged against CLIVersion.
 	CLIMajor int
 
 	// SemverVersion is the installed semver plugin's version, or "" when it could
@@ -317,23 +318,25 @@ func buildVersions(opts ReportOptions, discovered []*plugin.DiscoveredPlugin) Ve
 		SemverVersion:         opts.SemverVersion,
 		SemverCompatibleMajor: semverplugin.CompatibleMajor,
 		ReusableCIRef:         opts.ReusableCIRef,
-		Plugins:               pluginVersions(discovered, opts.CLIMajor),
+		Plugins:               pluginVersions(discovered, opts.CLIVersion),
 	}
 }
 
 // pluginVersions maps discovered plugins to their report version coordinates,
-// flagging any whose golemMajor differs from a known CLI major.
-func pluginVersions(discovered []*plugin.DiscoveredPlugin, cliMajor int) []PluginVersion {
+// flagging any whose supported golem versions do not hold a release CLI: the
+// same answer as [PluginCheck] and `gol plugin list` (§9.4).
+func pluginVersions(discovered []*plugin.DiscoveredPlugin, cliVersion string) []PluginVersion {
 	out := make([]PluginVersion, 0, len(discovered))
 	for _, p := range discovered {
 		if p == nil || p.Manifest == nil {
 			continue
 		}
+		status, _ := plugin.Compatibility(p.Manifest, cliVersion)
 		out = append(out, PluginVersion{
 			Name:              p.Manifest.Name,
 			Version:           p.Manifest.Version,
 			GolemMajor:        p.Manifest.GolemMajor,
-			CompatibleWithCLI: cliMajor <= 0 || p.Manifest.GolemMajor == cliMajor,
+			CompatibleWithCLI: status != plugin.CompatIncompatible,
 		})
 	}
 	return out
@@ -399,7 +402,7 @@ func renderPluginVersions(w io.Writer, plugins []PluginVersion) {
 	for _, p := range plugins {
 		line := fmt.Sprintf("    • %s %s (golemMajor %d)", p.Name, p.Version, p.GolemMajor)
 		if !p.CompatibleWithCLI {
-			line += "  ⚠ differs from CLI major"
+			line += "  ⚠ outside the golem versions it supports"
 		}
 		_, _ = fmt.Fprintln(w, line)
 	}

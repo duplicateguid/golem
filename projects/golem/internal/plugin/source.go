@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/vrange"
 )
 
 // explicitSourceRe is the "owner/name:plugin" install source (§1.5 point 2).
@@ -28,6 +29,64 @@ func SendHookOutput(w io.Writer) (restore func()) {
 	return func() { hookStdout = old }
 }
 
+// splitRange splits a `name@range` install source (§1.5) into the name and the
+// range. A source with a '/' is a path or an `org/repo@ref` release, and one
+// with no '@' names no range: both come back unchanged with a zero range.
+func splitRange(source string) (string, vrange.Range, error) {
+	name, text, ok := strings.Cut(source, "@")
+	if !ok || strings.ContainsAny(source, `/\`) {
+		return source, vrange.Range{}, nil
+	}
+	if !pluginNameRe.MatchString(name) {
+		return "", vrange.Range{}, fmt.Errorf("%q is not a plugin name", name)
+	}
+	r, err := vrange.Parse(text)
+	if err != nil {
+		return "", vrange.Range{}, fmt.Errorf("installing %s: %w%s", source, err, rangeSpacingHint(text))
+	}
+	return name, r, nil
+}
+
+// spacedOperatorRe is a comparison operator followed by a space and a version,
+// as in ">= 1.2.3".
+var spacedOperatorRe = regexp.MustCompile(`(?:[<>]=?|=)\s+v?\d`)
+
+// rangeSpacingHint says how to write a comparator whose operator was spaced
+// from its version, which reads as two comparators.
+func rangeSpacingHint(text string) string {
+	if !spacedOperatorRe.MatchString(text) {
+		return ""
+	}
+	return " (write the operator and the version with no space between them, as in >=1.2.3, " +
+		"and quote the argument when it holds spaces)"
+}
+
+// requireCoreInRange refuses a range that the version a core-track plugin has
+// in the release of the running gol is outside. The plugin's version is its
+// own (§1.4), read from the release's manifest before anything is placed: the
+// release is the one of the running gol, so there is no other to choose.
+func requireCoreInRange(name, version, cliVersion string, want vrange.Range) error {
+	if want.IsZero() {
+		return nil
+	}
+	if in, err := want.Contains(version); err == nil && in {
+		return nil
+	}
+	return fmt.Errorf("%w: the release of this gol (%s) holds %s %s, which is outside %s",
+		ErrNoRelease, displayVersion(cliVersion), name, version, want)
+}
+
+// refuseRangeAfterRepo refuses an "owner/repo:name@range" source, which has no
+// meaning, and says how to write what it asks for.
+func refuseRangeAfterRepo(source, name, repo string) error {
+	base, rng, ok := strings.Cut(name, "@")
+	if !ok {
+		return nil
+	}
+	return fmt.Errorf("%q puts a version range after a repo; write it as `gol plugin install '%s@%s' --repo %s`",
+		source, base, rng, repo)
+}
+
 // splitSource returns the plugin name and the explicit repo that an install
 // source and the --repo value name. repo is "" when neither names one, and
 // name is then the source unchanged.
@@ -38,6 +97,9 @@ func splitSource(source, repoFlag string) (name, repo string, err error) {
 			return "", "", fmt.Errorf("%q names the repo %s, but --repo names %s", source, m[1], repoFlag)
 		}
 		name, repo = m[2], m[1]
+		if err := refuseRangeAfterRepo(source, name, repo); err != nil {
+			return "", "", err
+		}
 		if !pluginNameRe.MatchString(name) {
 			return "", "", fmt.Errorf("%q is not a plugin name", name)
 		}

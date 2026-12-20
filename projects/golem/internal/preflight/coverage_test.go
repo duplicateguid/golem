@@ -148,19 +148,19 @@ func TestPluginVersions(t *testing.T) {
 
 	tests := []struct {
 		name           string
-		cliMajor       int
+		cliVersion     string
 		wantNames      []string
 		wantCompatible []bool
 	}{
 		{
-			name:           "known CLI major flags the skewed plugin",
-			cliMajor:       5,
+			name:           "a release CLI flags the skewed plugin",
+			cliVersion:     "5.1.0",
 			wantNames:      []string{"matching", "skewed"},
 			wantCompatible: []bool{true, false},
 		},
 		{
-			name:           "unknown CLI major treats everything as compatible",
-			cliMajor:       0,
+			name:           "a build that is not a release treats everything as compatible",
+			cliVersion:     "dev",
 			wantNames:      []string{"matching", "skewed"},
 			wantCompatible: []bool{true, true},
 		},
@@ -168,7 +168,7 @@ func TestPluginVersions(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := pluginVersions(discovered, tt.cliMajor)
+			got := pluginVersions(discovered, tt.cliVersion)
 
 			if len(got) != len(tt.wantNames) {
 				t.Fatalf("pluginVersions returned %d entries, want %d", len(got), len(tt.wantNames))
@@ -232,8 +232,8 @@ func TestSemverSeams_RealImplementations(t *testing.T) {
 	if _, err := semverVersionFn(t.TempDir()); err == nil {
 		t.Error("semverVersionFn() succeeded with no plugin installed, want an error")
 	}
-	if got := semverCompatibleMajorFn(); got <= 0 {
-		t.Errorf("semverCompatibleMajorFn() = %d, want a positive major", got)
+	if got := semverRangeFn(); got == "" {
+		t.Error("semverRangeFn() is empty, want the semver requirement's range")
 	}
 }
 

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/vrange"
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin/workspace"
 )
 
@@ -510,7 +511,7 @@ func TestAddLocked_RefusesARace(t *testing.T) {
 }
 
 func TestDeclaredRange_Required(t *testing.T) {
-	r, _ := workspace.ParseRange("^9.0.0")
+	r, _ := vrange.Parse("^9.0.0")
 	if _, err := declaredRange(workspace.Declared{Name: "semver", Range: r}); !errors.Is(err, ErrInvalidLock) {
 		t.Errorf("a range outside the required one = %v", err)
 	}

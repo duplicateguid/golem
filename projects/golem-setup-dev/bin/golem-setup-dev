@@ -5,6 +5,40 @@ set -e
 PLUGIN_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 TASKFILE="${PLUGIN_DIR}/Taskfile.yml"
 
+# Self-description protocol: `gol` runs `golem-setup-dev __golem-describe`
+# and reads one JSON document from stdout. It is answered before anything else
+# (no `task`, no flag handling, no step runs) and only reads plugin.yaml.
+# The name and version are plugin.yaml's, so they cannot drift from it.
+manifest_field() {
+  sed -n "s/^$1:[[:space:]]*//p" "${PLUGIN_DIR}/plugin.yaml" | head -n 1 | tr -d "\"'"
+}
+
+describe() {
+  name="$(manifest_field name)"
+  version="$(manifest_field version)"
+  if [ -z "${name}" ] || [ -z "${version}" ]; then
+    echo "Error: plugin.yaml has no name or version" >&2
+    exit 1
+  fi
+  cat <<EOF
+{"protocol":"golem.udit.ca/describe/v1","name":"${name}","version":"${version}","commands":[
+{"name":"all","description":"Run all checks and setup steps","default":true,"flags":[],"commands":[]},
+{"name":"doctor","description":"Check tool versions and environment health","default":false,"flags":[],"commands":[]},
+{"name":"go-env","description":"Verify Go installation and module cache","default":false,"flags":[],"commands":[]},
+{"name":"docker","description":"Verify Docker daemon and registry connectivity","default":false,"flags":[],"commands":[]},
+{"name":"kube","description":"Verify kubectl contexts and cluster access","default":false,"flags":[],"commands":[]},
+{"name":"shell-completion","description":"Set up shell completion for golem","default":false,"flags":[],"commands":[]},
+{"name":"git-hooks","description":"Install recommended git hooks (commit-msg, pre-push)","default":false,"flags":[],"commands":[]},
+{"name":"editor","description":"Generate editor config (.editorconfig, VS Code settings)","default":false,"flags":[],"commands":[]}
+]}
+EOF
+}
+
+if [ "${1:-}" = "__golem-describe" ]; then
+  describe
+  exit 0
+fi
+
 # Exit-code contract
 # ------------------
 #   0  every step succeeded

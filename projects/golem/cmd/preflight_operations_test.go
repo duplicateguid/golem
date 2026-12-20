@@ -198,7 +198,7 @@ func TestComposedPreflightCheck_ScopesToolSpecificChecks(t *testing.T) {
 				return nil
 			})
 			swapFunc(t, &semverCheckFn, func(bool, bool, string, io.Writer) error { ranSemver = true; return nil })
-			swapFunc(t, &pluginCheckFn, func(bool, string, int, io.Writer) error { return nil })
+			swapFunc(t, &pluginCheckFn, func(bool, string, string, io.Writer) error { return nil })
 
 			if err := composedPreflightCheck(cmdAtPath(tt.path))(); err != nil {
 				t.Fatalf("unexpected error: %v", err)
@@ -220,7 +220,7 @@ func TestComposedPreflightCheck_ScopesToolSpecificChecks(t *testing.T) {
 func TestComposedPreflightCheck_PluginCheckRunsWithoutOperations(t *testing.T) {
 	stubPreflightSeams(t)
 	ranPlugin := false
-	swapFunc(t, &pluginCheckFn, func(bool, string, int, io.Writer) error { ranPlugin = true; return nil })
+	swapFunc(t, &pluginCheckFn, func(bool, string, string, io.Writer) error { ranPlugin = true; return nil })
 
 	if err := composedPreflightCheck(cmdAtPath("config"))(); err != nil {
 		t.Fatalf("unexpected error: %v", err)

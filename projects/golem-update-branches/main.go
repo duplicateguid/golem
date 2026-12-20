@@ -43,6 +43,9 @@ var (
 )
 
 func main() {
+	if code, ok := describeMain(os.Args[1:], manifestYAML, versionYAML, os.Stdout, os.Stderr); ok {
+		os.Exit(code)
+	}
 	remote := flag.String("remote", "origin", "Remote name to fetch from")
 	prune := flag.Bool("prune", false, "Prune remote-tracking branches that no longer exist")
 	dryRun := flag.Bool("dry-run", false, "Show what would be updated without making changes")

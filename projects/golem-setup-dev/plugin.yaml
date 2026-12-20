@@ -10,6 +10,7 @@ longDescription: |
 author: golem-team
 homepage: https://github.com/duplicateguid/golem
 golemMajor: 1
+describe: true
 examples:
     - "gol setup-dev"
     - "gol setup-dev doctor"

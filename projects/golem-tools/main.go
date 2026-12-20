@@ -12,6 +12,16 @@ import (
 //go:embed version.yaml
 var versionYAML []byte
 
+// manifestYAML is the plugin's plugin.yaml, which the describe call reports
+// the name from. The version it reports is versionYAML's: the build stamps
+// plugin.yaml after the binary is compiled.
+//
+//go:embed plugin.yaml
+var manifestYAML []byte
+
 func main() {
+	if code, ok := cmd.Describe(os.Args[1:], manifestYAML, versionYAML, os.Stdout, os.Stderr); ok {
+		os.Exit(code)
+	}
 	os.Exit(cmd.Execute(cmd.ParseVersionYAML(versionYAML)))
 }

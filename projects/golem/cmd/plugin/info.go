@@ -56,6 +56,7 @@ func runInfo(cmd *cobra.Command, name string) error {
 		c.warnBeforeUpgrade(cmd.ErrOrStderr(), c.currentRepo(p.Manifest.Source))
 		status, detail := pluginpkg.ResolveStatus(cmd.Root(), p)
 		printInfoFields(w, p.Manifest, dir, status, singleLine(detail))
+		printField(w, "Described", describedLine(p.Manifest))
 		printField(w, "Note", workspaceOnlyNote(name))
 		return nil
 	}
@@ -97,6 +98,9 @@ func printInfoFields(w io.Writer, m *pluginpkg.PluginManifest, dir string, statu
 	}
 	if m.GolemMajor > 0 {
 		printField(w, "Golem Major", strconv.Itoa(m.GolemMajor))
+	}
+	if m.GolemVersion != "" {
+		printField(w, "Golem Version", cleanLine(m.GolemVersion))
 	}
 	printField(w, "Source", formatSource(m.Source))
 	printAssetFields(w, m.Source)

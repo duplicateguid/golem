@@ -17,6 +17,7 @@ longDescription: |
 author: golem-team
 homepage: https://github.com/duplicateguid/golem
 golemMajor: 1
+describe: true
 examples:
     - "gol update-branches"
     - "gol update-branches --remote origin"

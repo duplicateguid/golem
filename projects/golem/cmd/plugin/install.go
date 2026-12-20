@@ -28,6 +28,7 @@ release, or git repository.
 
 Supported source formats:
   <name>                        Plugin by name, from the repo the plugin index names
+  <name>@<range>                The newest release of that plugin in a version range (^1.2, ~1.4, 1.x)
   org/repo:<name>               Plugin by name, from that repo (as --repo org/repo)
   ./path/to/plugin             Local directory (copies plugin files)
   org/repo                      GitHub release asset (recommended)
@@ -75,6 +76,7 @@ Integrity:
 ` + hookHelp + `
 Examples:
   gol plugin install tools
+  gol plugin install semver@^1.2
   gol plugin install ./projects/golem-setup-dev
   gol plugin install duplicateguid/golem-scan
   gol plugin install duplicateguid/golem-scan@v1.2.0

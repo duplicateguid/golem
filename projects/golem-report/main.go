@@ -30,6 +30,9 @@ func init() {
 }
 
 func main() {
+	if code, ok := describeMain(os.Args[1:], manifestYAML, versionYAML, os.Stdout, os.Stderr); ok {
+		os.Exit(code)
+	}
 	flag.Parse()
 
 	if err := run(); err != nil {

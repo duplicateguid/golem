@@ -107,7 +107,7 @@ func TestRunPreflight_GateToolHintNamesThePlugin(t *testing.T) {
 			rangeCmdEmptyPath(t)
 			swapFunc(t, &isCIFn, func() bool { return tc.ci })
 			swapFunc(t, &semverCheckFn, func(bool, bool, string, io.Writer) error { return nil })
-			swapFunc(t, &pluginCheckFn, func(bool, string, int, io.Writer) error { return nil })
+			swapFunc(t, &pluginCheckFn, func(bool, string, string, io.Writer) error { return nil })
 			var gateErr error
 			swapFunc(t, &preflightRunFn, func(opts preflight.Options) error {
 				gateErr = opts.Check()
@@ -141,8 +141,8 @@ func TestSemverCheckFn_SkewNamesTheRequiredMajor(t *testing.T) {
 			if err != nil {
 				surface += "\n" + err.Error()
 			}
-			if !strings.Contains(surface, "requires major") {
-				t.Fatalf("output does not name the required major:\n%s", surface)
+			if !strings.Contains(surface, "requires a semver plugin in ^1.0.0") {
+				t.Fatalf("output does not name the required range:\n%s", surface)
 			}
 			for _, banned := range []string{"gol tools install", "--required"} {
 				if strings.Contains(surface, banned) {
