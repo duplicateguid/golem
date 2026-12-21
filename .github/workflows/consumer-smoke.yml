@@ -32,6 +32,7 @@ jobs:
     permissions:
       contents: read
       actions: write
+      packages: read
     with:
       publish: false
     secrets: inherit

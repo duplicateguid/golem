@@ -431,7 +431,7 @@ func TestReleaseTagIsTheBinarysVersion(t *testing.T) {
 		t.Errorf("%s: golem-version uploads version.env as %q, want the version-info artifact", where, name)
 	}
 	build := findJobStep(t, job, "the build of the released binary", func(s jobStep) bool {
-		return slices.Contains(s.commands(), `gol build go golem --binary-name gol --build-image "$GO_BUILD_IMAGE"`)
+		return slices.Contains(s.commands(), `gol build go golem --binary-name gol --build-image "$GO_BUILD_IMAGE" --pull-policy missing --mount-repo`)
 	})
 	requireUnconditional(t, where, build)
 	if build.index != version.index+1 {

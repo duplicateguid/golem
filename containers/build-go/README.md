@@ -29,7 +29,15 @@ registry when pushing, so no registry-qualified alias is needed.
 
 ## CLI contract (`build-and-test`)
 
-The project is mounted at `/app`.
+The project is mounted at `/app`, and `build-and-test` runs from
+`$ENTRYPOINT_WORKDIR` (`/app` by default). `gol build go --mount-repo` mounts the
+git repository read-only at `/repo`, the project read-write at its own path
+under it, and sets `ENTRYPOINT_WORKDIR` and `TEST_RESULTS_DIR` to that path;
+golem computes the value and `--env ENTRYPOINT_WORKDIR` is then an error.
+Without the flag, a caller's value is passed through, and `build-and-test` also
+changes into that directory. Images
+built before this change always run from `/app`, so `--mount-repo` needs a
+build-go image that includes it.
 
 | Argument | Meaning |
 |---|---|

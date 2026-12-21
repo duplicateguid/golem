@@ -13,8 +13,11 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # packages: read lets the run's token pull this repository's private
+    # build images; every caller must grant it.
     permissions:
       contents: read
+      packages: read
 
     steps:
       - name: Checkout code
@@ -32,6 +35,20 @@ jobs:
           set -euo pipefail
           image="$(.github/scripts/go-build-image.sh)"
           echo "GO_BUILD_IMAGE=$image" >> "$GITHUB_ENV"
+
+      # The pin names this repository's own build-go image, which only a
+      # release from main publishes. Pull it, or build it from
+      # containers/build-go under the pinned name when it cannot be pulled,
+      # so every later `docker run --pull missing` in this job finds it.
+      # The login is best effort: without it the image is built from source.
+      - name: Log in to ghcr.io with the run token
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: .github/scripts/ghcr-login.sh
+
+      - name: Ensure the Go build image is present
+        shell: bash
+        run: .github/scripts/ensure-build-image.sh "$GO_BUILD_IMAGE" >/dev/null
 
       - name: Mark workspace as safe directory
         shell: bash
@@ -51,7 +68,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p projects/golem/artifacts
-          docker run --rm --pull always \
+          docker run --rm --pull missing \
             --user "$(id -u):$(id -g)" \
             -e HOME=/tmp \
             -e GOTOOLCHAIN=auto \
@@ -122,6 +139,42 @@ jobs:
           # fail.
           enable_aqua_install: "false"
 
+      # `task` is a MANDATORY package in the toolchain manifest, pinned
+      # there at an exact version, and core's preflight requires it for
+      # `publish` and for most `build` subcommands (not `build sbom` or
+      # `build plugin-descriptor`; see cmd/preflight_operations.go). This job runs on ubuntu-latest, not the
+      # golem-runner image, so nothing else puts it on PATH: it must be
+      # installed before the first gated command (`gol build go` below), which
+      # otherwise fails preflight with "required tools missing: task".
+      #
+      # Installing it with a floating `version: 3.x` once created a SECOND,
+      # disagreeing pinning authority: the manifest said v3.40.0 while 3.x
+      # resolved to whatever go-task had released most recently, and nothing
+      # held the two together. Reading the pin out of the manifest means this
+      # workflow provably installs the same `task` the runner image bakes —
+      # the same move the aqua steps above make.
+      #
+      # The script fails closed, so a manifest whose pin is missing or non-exact
+      # breaks the build loudly instead of handing setup-task an empty
+      # `version:` and letting it float again, silently.
+      - name: Resolve pinned task version
+        id: task_version
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Assign FIRST, then echo. `echo "version=$(script)"` would swallow a
+          # non-zero exit from the script, writing an empty `version=` and
+          # handing setup-task a blank `version:` to float on. An assignment
+          # propagates it.
+          version="$(.github/scripts/task-version.sh)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Install Task
+        uses: arduino/setup-task@c0bc642852239c2689f73f4ea6459c29405f3c52 # v3.0.0
+        with:
+          version: ${{ steps.task_version.outputs.version }}
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Install the semver plugin
         shell: bash
         env:
@@ -141,9 +194,12 @@ jobs:
       #
       # --build-image: the pinned image, not the default compiled into the
       # bootstrap, decides which Go builds the released binary.
+      #
+      # --pull-policy missing: the image is already here, pulled or built by the
+      # ensure step, and the default `always` fails for one built in the job.
       - name: Build golem
         shell: bash
-        run: gol build go golem --binary-name gol --build-image "$GO_BUILD_IMAGE"
+        run: gol build go golem --binary-name gol --build-image "$GO_BUILD_IMAGE" --pull-policy missing --mount-repo
 
       # helm is a package in the toolchain manifest
       # (projects/golem-tools/manifest/aqua.yaml), but the
@@ -185,50 +241,19 @@ jobs:
           GOLEM_REQUIRE_HELM_EQUIVALENCE: pinned
         run: .github/scripts/run-helm-equivalence.sh
 
-      # `task` is a MANDATORY package in the toolchain manifest, pinned
-      # there at an exact version. Installing it here with a floating
-      # `version: 3.x` created a SECOND, disagreeing pinning authority: the
-      # manifest said v3.40.0 while 3.x resolved to whatever go-task had
-      # released most recently, and nothing held the two together — setup-task
-      # never consulted the manifest. That is not an unpinned input; it is a
-      # pinned input pinned twice, differently.
+      # GO_BUILD_PULL=missing: the image is already here, pulled or built by the
+      # ensure step, and the root taskfile would otherwise pull it `always`,
+      # which fails for one built in the job.
       #
-      # The floating side moves faster than anyone tracks it: `3.x` was believed
-      # to be 3.52.0, and a CI log for this very workflow then reported
-      # "Successfully setup Task version v3.53.1" hours later. Bumping the
-      # manifest to chase it would have been red on arrival.
-      #
-      # Reading the pin out of the manifest means this workflow provably
-      # installs the same `task` the runner image bakes rather than merely being
-      # expected to — the same move the aqua steps above make, and for the
-      # reason check-aqua-version-drift.sh records: those sites were once
-      # guarded only by a comment saying "keep them in step", and drifted
-      # anyway. A comment is a request; this is the mechanism.
-      #
-      # The script fails closed, so a manifest whose pin is missing or non-exact
-      # breaks the build loudly instead of handing setup-task an empty
-      # `version:` and letting it float again, silently.
-      - name: Resolve pinned task version
-        id: task_version
-        shell: bash
-        run: |
-          set -euo pipefail
-          # Assign FIRST, then echo. `echo "version=$(script)"` would swallow a
-          # non-zero exit from the script — `echo` itself succeeds, so `set -e`
-          # never fires — writing an empty `version=` and handing setup-task a
-          # blank `version:` to float on. That is the very defect this step
-          # exists to close, one layer down. An assignment propagates it.
-          version="$(.github/scripts/task-version.sh)"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
-      - name: Install Task
-        uses: arduino/setup-task@c0bc642852239c2689f73f4ea6459c29405f3c52 # v3.0.0
-        with:
-          version: ${{ steps.task_version.outputs.version }}
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
-
+      # SEMVER is passed on the command line: the root taskfile's global
+      # SEMVER var (the bootstrap's repo-version, else "dev") shadows the
+      # VERSION_TAG the version step exported, and the bootstrap is not
+      # installed here, so the binary would be stamped "dev" and the
+      # integration tests that pin `gol version` would fail. A command-line var
+      # wins over both. Fails closed when the version step exported nothing.
       - name: Build coverage-instrumented binary
-        run: task build-cli-cover
+        shell: bash
+        run: task build-cli-cover GO_BUILD_PULL=missing "SEMVER=${VERSION_TAG:?VERSION_TAG is not set; the version step must run first}"
 
       - name: Stage coverage binary
         run: cp projects/golem/artifacts/gol-cov artifacts/projects/golem/gol-cov

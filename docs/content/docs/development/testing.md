@@ -28,7 +28,8 @@ cd projects/golem
 go test ./...
 ```
 
-In CI the unit tests run inside the pinned Go build image as part of `gol build go golem`. A local
+In CI the unit tests run inside the pinned Go build image as part of `gol build go golem --mount-repo`
+(the flag mounts the repository read-only, since some tests read files outside `projects/golem`). A local
 `task build-cli` skips them.
 
 ### Integration & Golden Tests

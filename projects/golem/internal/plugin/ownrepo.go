@@ -1,7 +1,9 @@
 package plugin
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -36,8 +38,11 @@ func fetchOwnAsset(p *indexedPlugin) (releaseAsset, error) {
 	tags, err := index.CandidateTags(ctx, ownGH, p.entry.Repo, p.name,
 		index.TagPattern(p.entry.TagPattern, p.tagPattern), inRange(r, constrained))
 	if err != nil {
+		// A source build would be refused the same way, so the token hint
+		// replaces that one.
+		hint := cmp.Or(runTokenHint(p.entry.Repo, errors.Is(err, index.ErrNotFound)), ownRepoHint(p))
 		return releaseAsset{}, asKind(fmt.Errorf("listing %s releases of %s: %w; %s",
-			p.entry.Repo, p.name, err, ownRepoHint(p)), ErrDownloadFailed)
+			p.entry.Repo, p.name, err, hint), ErrDownloadFailed)
 	}
 	for _, tag := range tags[:min(len(tags), index.MaxTagCandidates)] {
 		release, ok, err := index.ReleaseByTag(ctx, ownGH, p.entry.Repo, tag)

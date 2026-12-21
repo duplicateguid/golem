@@ -13,8 +13,11 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # packages: read lets the run's token pull this repository's private
+    # build images; every caller must grant it.
     permissions:
       contents: read
+      packages: read
 
     steps:
       - name: Checkout code
@@ -86,6 +89,22 @@ jobs:
           plugins: semver
           toolchain: none
           github-token: ${{ secrets.GOLEM_TOKEN || github.token }}
+
+      # A plugin's Taskfile compiles with `gol build go`, which runs the
+      # unpublished build-go image and pulls `always` by default. Pull the pin,
+      # or build it from containers/build-go, and hand the Taskfile the flags
+      # that use that copy. The login is best effort.
+      - name: Log in to ghcr.io with the run token
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: .github/scripts/ghcr-login.sh
+
+      - name: Ensure the Go build image is present
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="$(.github/scripts/ensure-build-image.sh)"
+          echo "GOLEM_BUILD_GO_ARGS=--build-image $image --pull-policy missing" >> "$GITHUB_ENV"
 
       - name: Build plugin
         env:

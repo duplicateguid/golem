@@ -65,6 +65,7 @@ func runPluginTaskPathCase(t *testing.T, task, plugin string, explicit bool) {
 		"GOLEM_BIN="+override,
 		"PATH="+tools+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"ARGV_LOG="+log,
+		"GOLEM_BUILD_GO_ARGS=--build-image example.test/build:1 --pull-policy missing",
 		"SKIP_VALIDATION_ARG=--skip-validation",
 		"VERBOSE_ARG=--verbose",
 	)
@@ -78,6 +79,7 @@ func runPluginTaskPathCase(t *testing.T, task, plugin string, explicit bool) {
 		"--binary-name", project,
 		"--artifact-dir", filepath.Join(root, ".build"),
 		"--coverage-path-prefix", "projects/" + project,
+		"--build-image", "example.test/build:1", "--pull-policy", "missing",
 		"--skip-validation", "--verbose",
 	}
 	if !slices.Equal(args, want) {

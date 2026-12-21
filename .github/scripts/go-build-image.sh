@@ -30,7 +30,8 @@ if [ "${1:-}" = "--prefer-local" ]; then
   shift
 fi
 PIN_FILE="${1:-$REPO_ROOT/.github/go-build-image/Dockerfile}"
-OWN_REGISTRY="ghcr.io/duplicateguid/golem/"
+# shellcheck source=.github/scripts/own-registry.sh
+. "$REPO_ROOT/.github/scripts/own-registry.sh"
 
 fail() {
   echo "go-build-image.sh: $*" >&2

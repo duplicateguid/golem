@@ -178,7 +178,7 @@ tasks:
     desc: "Build the plugin binary via gol build go"
     cmds:
       - rm -rf "{{.BUILD_DIR}}"
-      - '"${GOLEM_BIN:-gol}" build go --project-dir "{{.TASKFILE_DIR}}" --binary-name {{.BINARY}} --artifact-dir "{{.BUILD_DIR}}" --coverage-path-prefix projects/{{.BINARY}} ${SKIP_VALIDATION_ARG:-} ${VERBOSE_ARG:-}'
+      - '"${GOLEM_BIN:-gol}" build go --project-dir "{{.TASKFILE_DIR}}" --binary-name {{.BINARY}} --artifact-dir "{{.BUILD_DIR}}" --coverage-path-prefix projects/{{.BINARY}} ${GOLEM_BUILD_GO_ARGS:-} ${SKIP_VALIDATION_ARG:-} ${VERBOSE_ARG:-}'
       # The builder leaves its artifact dir world-writable on container builds,
       # so the binary is installed into a separate, owner-writable bin. Coverage
       # is staged in test-results, where "gol build plugin" collects it.
@@ -203,6 +203,8 @@ tasks:
 Build into a scratch directory, not `bin/`: `gol build go` makes its artifact directory world-writable on container builds, and an installed plugin's `bin/` must not be replaceable by other users. `--coverage-path-prefix` keeps coverage paths repository-relative, and the staged `test-results/` is what `gol build plugin` publishes (it is never packaged).
 
 `GOLEM_BIN` is set by the host so the hook builds with the same `gol` that is installing the plugin.
+
+`GOLEM_BUILD_GO_ARGS` is empty unless the caller sets it to extra `gol build go` flags, split on spaces. [Golem's own CI](../../ci-cd/golem-own-ci/#build-images-that-cannot-be-pulled) uses it to name the build image.
 
 Hooks are skipped for a **prebuilt** package: a tarball from `gol build plugin` whose `plugin.yaml` carries `prebuilt: true` because it already holds the compiled command. The marker is written into the tarball only, so installs from your source tree still build. See [Prebuilt tarballs](../distribution/#prebuilt-tarballs).
 

@@ -366,6 +366,12 @@ type GoBuildOptions struct {
 	// invocation only (never "go build"), after "./..." and after any
 	// ExtraArgs pass-through.
 	TestArgs []string
+	// MountRepo, on the container path only, mounts the git repository root
+	// read-only at /repo with the project read-write on top at its own path
+	// and runs the build there, so tests can read files elsewhere in the
+	// repository. It also adds -buildvcs=false unless the caller set a
+	// -buildvcs value. The project must be inside a git repository.
+	MountRepo bool
 }
 
 // resolveGoDefaults fills in default values for unset optional fields.
@@ -754,13 +760,13 @@ func runGoTargetInDocker(absDir string, opts GoBuildOptions, ldflags string, tar
 	for _, env := range target.extraEnvs {
 		args = append(args, "-e", env)
 	}
+	mountArgs, err := containerMountArgs(absDir, opts)
+	if err != nil {
+		return err
+	}
 	args = append(args, goCacheMountArgs(opts)...)
-	args = append(args, localReplaceMountArgs(absDir)...)
-	args = append(args, DockerEnvArgs(opts.ExtraEnv)...)
-	args = append(args,
-		flagMount, fmt.Sprintf(fmtBindMount, filepath.ToSlash(absDir)),
-		opts.BuildImage,
-	)
+	args = append(args, mountArgs...)
+	args = append(args, opts.BuildImage)
 	// Pass the value verbatim: args go straight to exec.Command, which never
 	// invokes a shell, so each element is already one argv entry. Adding
 	// quote characters here would make them part of the value and go build
@@ -790,6 +796,7 @@ func runGoTargetInDocker(absDir string, opts GoBuildOptions, ldflags string, tar
 	// flags at the first operand, so a flag after the package would be read
 	// as another package path ("malformed import path"). The package must
 	// therefore stay last.
+	args = append(args, buildVCSArgs(opts)...)
 	args = append(args, opts.ExtraArgs...)
 	args = append(args, opts.BuildPackage)
 	return runDockerWithLabel(fmt.Sprintf("go build %s %s (docker)", label, opts.BinaryName), args...)
@@ -923,17 +930,17 @@ func buildGoLibraryCI(absDir, absArtifactDir string, opts GoBuildOptions) error 
 		"run", "--rm", flagPull, opts.PullPolicy,
 		"-e", envGoToolchainAuto,
 	}
+	mountArgs, err := containerMountArgs(absDir, opts)
+	if err != nil {
+		return err
+	}
 	args = append(args, goCacheMountArgs(opts)...)
-	args = append(args, localReplaceMountArgs(absDir)...)
-	args = append(args, DockerEnvArgs(opts.ExtraEnv)...)
-	args = append(args,
-		flagMount, fmt.Sprintf(fmtBindMount, filepath.ToSlash(absDir)),
-		opts.BuildImage,
-		"test-only",
-	)
+	args = append(args, mountArgs...)
+	args = append(args, opts.BuildImage, "test-only")
 	// "test-only" always runs tests, so TestArgs are unconditionally
 	// appended after the positional test target, ahead of ExtraArgs.
 	args = append(args, testArgDockerArgs(opts.TestArgs)...)
+	args = append(args, buildVCSArgs(opts)...)
 	args = append(args, opts.ExtraArgs...)
 	if err := runDockerWithLabel(fmt.Sprintf("go test %s (docker)", opts.BinaryName), args...); err != nil {
 		return fmt.Errorf("CI library tests failed: %w", err)

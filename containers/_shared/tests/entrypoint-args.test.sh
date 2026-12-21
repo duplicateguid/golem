@@ -79,6 +79,7 @@ setup() {
     cat > "${STUB_DIR}/${tool}" <<'STUB'
 #!/usr/bin/env bash
 printf 'ARG:%s\n' "$@" >> "${ARGV_LOG:?}"
+printf 'PWD:%s\n' "${PWD}" >> "${ARGV_LOG}"
 exit 0
 STUB
     chmod +x "${STUB_DIR}/${tool}"
@@ -140,8 +141,30 @@ not_hung() {
 run_go() {
   local case_name="$1"
   shift
-  run_script "${case_name}" "${GO_SCRIPT}" BASH_ENV="${CD_SHIM}" \
+  run_script "${case_name}" "${GO_SCRIPT}" -u ENTRYPOINT_WORKDIR BASH_ENV="${CD_SHIM}" \
     TEST_RESULTS_DIR="${GO_WORKDIR}/test-results" -- "$@"
+}
+
+# build-and-test runs from ENTRYPOINT_WORKDIR (set by gol build go --mount-repo)
+# and from /app (redirected to the fixture by the cd shim) when it is unset.
+go_workdir_case() {
+  local case_name="$1" want_dir="$2"
+  shift 2
+  run_script "${case_name}" "${GO_SCRIPT}" "$@" BASH_ENV="${CD_SHIM}" \
+    TEST_RESULTS_DIR="${GO_WORKDIR}/test-results" -- build -o artifacts/app .
+  not_hung "${case_name}" || return
+  if [ "${LAST_STATUS}" -ne 0 ] || ! grep -Fxq -- "PWD:${want_dir}" "${ARGV_LOG}"; then
+    record_fail "${case_name}" "expected go to run in ${want_dir}"
+    return
+  fi
+  record_pass "${case_name}"
+}
+
+run_go_workdir_cases() {
+  local nested="${TMP_ROOT}/repo/projects/app"
+  mkdir -p -- "${nested}"
+  go_workdir_case "go runs from ENTRYPOINT_WORKDIR when set" "${nested}" ENTRYPOINT_WORKDIR="${nested}"
+  go_workdir_case "go defaults to /app without ENTRYPOINT_WORKDIR" "${GO_WORKDIR}" -u ENTRYPOINT_WORKDIR
 }
 
 go_default_results_dir_case() {
@@ -238,6 +261,7 @@ run_go_group() {
   go_single_string_case
   go_test_arg_case
   go_default_results_dir_case
+  run_go_workdir_cases
   local flag
   for flag in -ldflags -o --test-arg; do
     go_missing_value_case "${flag}"

@@ -21,7 +21,7 @@ on:
     # If a check here must become requirable, drop `paths-ignore` first so it always reports.
     #
     # This docs-only set is mirrored by the docs-only exemption of the version.yaml check in
-    # static-checks.yml (step `docs-only`); change both together. It is also
+    # pr-conventions.yml (step `docs-only`); change both together. It is also
     # mirrored by docs-link-check.yml's `paths`, which runs the doc guards on exactly the
     # PRs this workflow skips (enforced by TestDocsOnlyWorkflowRunsTheDocAgreementGuards).
     paths-ignore:
@@ -100,11 +100,20 @@ jobs:
     with:
       publish: ${{ needs.gate.outputs.publish == 'true' }}
     secrets: inherit
+    # packages: read lets the called jobs pull this repository's private
+    # build images with the run's token; a called workflow cannot hold a
+    # permission its caller did not grant.
+    permissions:
+      contents: read
+      packages: read
 
   integration_tests:
     needs: build_golem
     uses: ./.github/workflows/integration_tests.yml
     secrets: inherit
+    permissions:
+      contents: read
+      packages: read
 
   build_cluster:
     needs: build_golem
@@ -112,6 +121,9 @@ jobs:
     with:
       plugin-name: cluster
     secrets: inherit
+    permissions:
+      contents: read
+      packages: read
 
   build_plugin_manager:
     needs: build_golem
@@ -119,6 +131,9 @@ jobs:
     with:
       plugin-name: plugin-manager
     secrets: inherit
+    permissions:
+      contents: read
+      packages: read
 
   build_report:
     needs: build_golem
@@ -126,6 +141,9 @@ jobs:
     with:
       plugin-name: report
     secrets: inherit
+    permissions:
+      contents: read
+      packages: read
 
   # The opt-in `tools` plugin. build_plugin.yaml uploads its
   # `gol plugin build` output as the `build-golem-tools` artifact
@@ -137,6 +155,9 @@ jobs:
     with:
       plugin-name: tools
     secrets: inherit
+    permissions:
+      contents: read
+      packages: read
 
   # build_docker.yml has two callers, exactly one of which runs. This one
   # publishes and alone holds packages: write; validate_docker builds everything

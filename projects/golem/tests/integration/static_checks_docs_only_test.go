@@ -12,12 +12,12 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// static-checks.yml keeps its docs-only classifier inline, so these tests
+// pr-conventions.yml keeps its docs-only classifier inline, so these tests
 // execute the workflow's own `run:` block, extracted from the YAML, against a
 // stubbed `gh`.
 
 const (
-	staticChecksWorkflow = "static-checks.yml"
+	staticChecksWorkflow = "pr-conventions.yml"
 	docsOnlyStepID       = "docs-only"
 )
 
@@ -65,9 +65,9 @@ func staticChecksSteps(t *testing.T) []workflowStep {
 	if err := yaml.Unmarshal([]byte(readFile(t, path)), &doc); err != nil {
 		t.Fatalf("parsing %s: %v", path, err)
 	}
-	job, ok := doc.Jobs["static-checks"]
+	job, ok := doc.Jobs["pr-conventions"]
 	if !ok {
-		t.Fatalf("%s has no static-checks job", staticChecksWorkflow)
+		t.Fatalf("%s has no pr-conventions job", staticChecksWorkflow)
 	}
 	return job.Steps
 }

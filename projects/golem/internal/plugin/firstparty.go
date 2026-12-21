@@ -462,8 +462,11 @@ func fetchCoreAsset(name, repo, tag string) (releaseAsset, error) {
 	org, short, _ := strings.Cut(repo, "/")
 	out, err := queryReleaseAssets(org, short, tag, "")
 	if err != nil {
-		return releaseAsset{}, asKind(fmt.Errorf("fetching %s release %s: %w", repo, displayTag(tag), err),
-			ErrDownloadFailed)
+		err = fmt.Errorf("fetching %s release %s: %w", repo, displayTag(tag), err)
+		if hint := runTokenHint(repo, index.IsNotFound(string(out))); hint != "" {
+			err = fmt.Errorf("%w; %s", err, hint)
+		}
+		return releaseAsset{}, asKind(err, ErrDownloadFailed)
 	}
 	asset, err := selectReleaseAsset(out, name, true)
 	if err != nil {

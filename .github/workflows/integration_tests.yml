@@ -7,8 +7,11 @@ jobs:
   integration:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # packages: read lets the run's token pull this repository's private
+    # build images; the caller must grant it to every job here.
     permissions:
       contents: read
+      packages: read
 
     steps:
       - name: Checkout code
@@ -26,6 +29,20 @@ jobs:
           set -euo pipefail
           image="$(.github/scripts/go-build-image.sh)"
           echo "GO_BUILD_IMAGE=$image" >> "$GITHUB_ENV"
+
+      # The pin names this repository's own build-go image, which only a
+      # release from main publishes. Pull it, or build it from
+      # containers/build-go under the pinned name when it cannot be pulled,
+      # so every later `docker run --pull missing` in this job finds it.
+      # The login is best effort: without it the image is built from source.
+      - name: Log in to ghcr.io with the run token
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: .github/scripts/ghcr-login.sh
+
+      - name: Ensure the Go build image is present
+        shell: bash
+        run: .github/scripts/ensure-build-image.sh "$GO_BUILD_IMAGE" >/dev/null
 
       # No plugins: this job never needed the semver plugin before either.
       - name: Setup golem
@@ -87,7 +104,7 @@ jobs:
           # onto an existing PATH dir and prepend it (additive: go/toolchain
           # resolution via the image's own PATH entries is preserved).
           TASK_BIN="$(command -v task)"
-          docker run --rm --pull always \
+          docker run --rm --pull missing \
             --user "$(id -u):$(id -g)" \
             -e HOME=/tmp \
             -e GOLEM_CI=true \
@@ -130,7 +147,7 @@ jobs:
       - name: Run golden file tests
         run: |
           mkdir -p covdata-golden coverage-golden test-results-golden
-          docker run --rm --pull always \
+          docker run --rm --pull missing \
             --user "$(id -u):$(id -g)" \
             -e HOME=/tmp \
             -e GOLEM_CI=true \
@@ -182,16 +199,21 @@ jobs:
           if-no-files-found: ignore
 
   # Real-image end-to-end gate for `gol build python`. Unlike the hermetic
-  # integration job above (which stubs the docker binary), this job pulls the
-  # published hardened python image and runs the actual build-python.sh
-  # entrypoint against every supported mechanism. It therefore stays RED until
-  # the matching docker-hardened-base image (with the new entrypoint) is
-  # published, enforcing lockstep between the golem and image changes.
+  # integration job above (which stubs the docker binary), this job runs the
+  # actual build-python.sh entrypoint in the hardened python image against every
+  # supported mechanism.
+  #
+  # The job pulls the published image and, when that fails, builds it from
+  # containers/build-python under the same reference, with a warning annotation,
+  # so the suite also runs before the first release. That holds on every event,
+  # publishing runs included: a run that carries the warning tested the image
+  # this commit builds, not the published one.
   python_e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
+      packages: read
 
     env:
       # Fully qualified so docker pull, the test's docker image inspect, and
@@ -212,19 +234,49 @@ jobs:
         with:
           go-version-file: projects/golem/go.mod
 
+      # Log in with the run token (needs packages: read), then with
+      # REGISTRY_PAT when it is set, which replaces the first login. Both are
+      # best effort; an image that then cannot be pulled is built from source
+      # below.
+      - name: Log in to ghcr.io with the run token
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: .github/scripts/ghcr-login.sh
+
       - name: Log in to ghcr.io
         env:
           REGISTRY_USR: ${{ vars.REGISTRY_USR }}
           REGISTRY_PAT: ${{ secrets.REGISTRY_PAT }}
         run: |
+          if [ -z "$REGISTRY_PAT" ]; then
+            echo "REGISTRY_PAT is not set; not logging in"
+            exit 0
+          fi
           echo "$REGISTRY_PAT" | docker login ghcr.io \
             --username "$REGISTRY_USR" --password-stdin
 
-      # Explicit pull (not --pull never) so a missing/unpublished image fails the
-      # job here, before the e2e TestMain can silently skip on a locally-absent
-      # image. This is the lockstep gate: red until the new image is published.
-      - name: Pull hardened python image
-        run: docker pull "$E2E_IMAGE"
+      # Fetched here (the suite runs with --pull never) so an image that can be
+      # neither pulled nor built fails the job, before the e2e TestMain can
+      # silently skip on a locally-absent image.
+      - name: Ensure the hardened python image is present
+        run: .github/scripts/ensure-build-image.sh "$E2E_IMAGE" >/dev/null
+
+      # The suite runs `gol build python` with CI=true, and core's preflight
+      # requires task for it, so install the manifest-pinned task first (see
+      # build_golem.yml for why the pin is read from the manifest).
+      - name: Resolve pinned task version
+        id: task_version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(.github/scripts/task-version.sh)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Install Task
+        uses: arduino/setup-task@c0bc642852239c2689f73f4ea6459c29405f3c52 # v3.0.0
+        with:
+          version: ${{ steps.task_version.outputs.version }}
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build golem from source
         working-directory: projects/golem
@@ -234,7 +286,7 @@ jobs:
         working-directory: projects/golem
         env:
           GOLEM_BIN: ${{ runner.temp }}/golem-bin
-          GOLEM_PYTHON_E2E_IMAGE: ghcr.io/duplicateguid/golem/build-python:1-latest
+          GOLEM_PYTHON_E2E_IMAGE: ${{ env.E2E_IMAGE }}
           # t.TempDir() must land under the _work volume that the DinD daemon
           # shares with the runner; /tmp is not visible to the daemon, so bind
           # mounts of test fixtures would fail with "bind source path does not
@@ -247,17 +299,19 @@ jobs:
         # not pulled in this job); they run in the pnpm_e2e job below.
         run: go test -tags=e2e -count=1 -timeout 25m -v ./tests/e2e/...
 
-  # Real-image end-to-end gate for `gol build pnpm`. Mirrors python_e2e: it
-  # pulls the hardened pnpm image and runs the actual install -> lint -> build
-  # -> test:coverage pipeline against dependency-free fixtures, asserting the
-  # produced build artifact and staged lcov coverage. The fixtures carry a real
-  # (empty) pnpm-lock.yaml so the default frozen install needs no registry
-  # access, keeping the job hermetic.
+  # Real-image end-to-end gate for `gol build pnpm`. Mirrors python_e2e,
+  # including when the image may be built from source: it runs the actual
+  # install -> lint -> build -> test:coverage pipeline in the hardened pnpm
+  # image against dependency-free fixtures, asserting the produced build
+  # artifact and staged lcov coverage. The fixtures carry a real (empty)
+  # pnpm-lock.yaml so the default frozen install needs no registry access,
+  # keeping the job hermetic.
   pnpm_e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
+      packages: read
 
     env:
       # Fully qualified so docker pull, the test's docker image inspect, and
@@ -278,19 +332,44 @@ jobs:
         with:
           go-version-file: projects/golem/go.mod
 
+      - name: Log in to ghcr.io with the run token
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: .github/scripts/ghcr-login.sh
+
       - name: Log in to ghcr.io
         env:
           REGISTRY_USR: ${{ vars.REGISTRY_USR }}
           REGISTRY_PAT: ${{ secrets.REGISTRY_PAT }}
         run: |
+          if [ -z "$REGISTRY_PAT" ]; then
+            echo "REGISTRY_PAT is not set; not logging in"
+            exit 0
+          fi
           echo "$REGISTRY_PAT" | docker login ghcr.io \
             --username "$REGISTRY_USR" --password-stdin
 
-      # Explicit pull (not --pull never) so a missing/unpublished image fails the
-      # job here, before the e2e requireImage can silently skip on a
-      # locally-absent image.
-      - name: Pull hardened pnpm image
-        run: docker pull "$E2E_IMAGE"
+      # Fetched here (the suite runs with --pull never) so an image that can be
+      # neither pulled nor built fails the job, before the e2e requireImage can
+      # silently skip on a locally-absent image.
+      - name: Ensure the hardened pnpm image is present
+        run: .github/scripts/ensure-build-image.sh "$E2E_IMAGE" >/dev/null
+
+      # The suite runs `gol build pnpm` with CI=true, and core's preflight
+      # requires task for it (see python_e2e above).
+      - name: Resolve pinned task version
+        id: task_version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(.github/scripts/task-version.sh)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Install Task
+        uses: arduino/setup-task@c0bc642852239c2689f73f4ea6459c29405f3c52 # v3.0.0
+        with:
+          version: ${{ steps.task_version.outputs.version }}
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build golem from source
         working-directory: projects/golem
@@ -300,7 +379,7 @@ jobs:
         working-directory: projects/golem
         env:
           GOLEM_BIN: ${{ runner.temp }}/golem-bin
-          GOLEM_PNPM_E2E_IMAGE: ghcr.io/duplicateguid/golem/build-pnpm:1-latest
+          GOLEM_PNPM_E2E_IMAGE: ${{ env.E2E_IMAGE }}
           # t.TempDir() must land under the _work volume shared with the DinD
           # daemon so fixture bind mounts resolve (see the python_e2e note).
           TMPDIR: ${{ runner.temp }}

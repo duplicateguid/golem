@@ -117,8 +117,22 @@ jobs:
             echo "restored ${rel}"
           done
 
+      # Only for Golem itself, which publishes the Helm build image: before the
+      # first release, or without access to the package, it is built here from
+      # containers/golem-helm-build. A consumer's run skips this step and pulls
+      # the published image as before.
+      - name: Ensure the Helm build image is present
+        id: helm_image
+        if: ${{ github.repository == 'duplicateguid/golem' }}
+        run: |
+          set -euo pipefail
+          .github/scripts/ensure-build-image.sh ghcr.io/duplicateguid/golem/golem-helm-build:1-latest >/dev/null
+          echo "pull-policy=missing" >> "$GITHUB_OUTPUT"
+
       - name: Validate and package Helm charts
-        run: gol build charts
+        env:
+          PULL_POLICY: ${{ steps.helm_image.outputs.pull-policy || 'always' }}
+        run: gol build charts --pull-policy "$PULL_POLICY"
 
       # Tracked chart files the build changed or deleted, plus a generated
       # values.schema.json that was never committed.

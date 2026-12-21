@@ -2,7 +2,7 @@
 
 package integration
 
-// Behaviour tests for static-checks.yml and security-scanning.yml: the scripts
+// Behaviour tests for pr-conventions.yml and security-scanning.yml: the scripts
 // they call in .github/scripts, and their own `run:` blocks against fake `gh`,
 // `curl`, `docker` and `trivy`, so no network, token or scanner is needed. The
 // docs-only classifier step has its own file, static_checks_docs_only_test.go.
@@ -26,7 +26,7 @@ import (
 const (
 	securityWorkflow = "security-scanning.yml"
 
-	staticChecksJob = "static-checks"
+	staticChecksJob = "pr-conventions"
 	semgrepJob      = "semgrep"
 	trivyJob        = "trivy-fs"
 	summaryJob      = "summary"
@@ -660,11 +660,11 @@ func TestStaticSummaryReportsIncompleteJobs(t *testing.T) {
 				"steps.version-check.outcome":  tc.versionOutcome,
 				"steps.pr-title-check.outcome": tc.titleOutcome,
 			}
-			refs := map[string]string{"needs.static-checks.result": tc.result}
+			refs := map[string]string{"needs.pr-conventions.result": tc.result}
 			for name, expression := range outputs {
-				refs["needs.static-checks.outputs."+name] = evalExpression(t, expression, steps)
+				refs["needs.pr-conventions.outputs."+name] = evalExpression(t, expression, steps)
 			}
-			output, headings := summarize(t, staticChecksWorkflow, "Build static checks summary", refs)
+			output, headings := summarize(t, staticChecksWorkflow, "Build PR conventions summary", refs)
 			requireHeadings(t, output, headings, tc.wantFailed, tc.want...)
 		})
 	}

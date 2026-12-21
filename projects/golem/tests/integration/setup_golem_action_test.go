@@ -52,6 +52,7 @@ exit 0
 // environment and logs every call.
 const fakeGh = `#!/bin/sh
 printf 'gh %s\n' "$*" >> "$FAKE_LOG"
+[ -z "$FAKE_GH_STDERR" ] || printf '%s\n' "$FAKE_GH_STDERR" >&2
 case "$1" in
 release)
   [ -z "$FAKE_GH_DOWNLOAD_FAIL" ] || exit 1

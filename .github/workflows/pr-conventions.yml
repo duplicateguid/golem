@@ -1,6 +1,6 @@
 # golem:keep — golem will not overwrite this file
 #
-# Static checks run on every pull request to this repository: the version.yaml
+# PR convention checks run on every pull request to this repository: the version.yaml
 # bump and the conventional PR title. Both block.
 # The version.yaml check is skipped (outcome `skipped`, which neither
 # `Fail if any check failed` nor the summary treats as failure) when every
@@ -10,7 +10,7 @@
 #
 # The shell behind the steps lives in .github/scripts and is covered by
 # projects/golem/tests/integration/static_security_checks_test.go.
-name: Static Checks
+name: PR Conventions
 
 on:
   pull_request:
@@ -22,7 +22,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: static-checks-${{ github.workflow }}-${{ github.ref }}
+  group: pr-conventions-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 defaults:
@@ -30,9 +30,9 @@ defaults:
     shell: bash
 
 jobs:
-  static-checks:
+  pr-conventions:
     runs-on: ubuntu-latest
-    name: Static Checks
+    name: PR Conventions
     timeout-minutes: 10
     permissions:
       contents: read
@@ -159,7 +159,7 @@ jobs:
         run: exit 1
 
   summary:
-    needs: [static-checks]
+    needs: [pr-conventions]
     # !cancelled(), never always(). cancel-in-progress cancels a
     # superseded run, but an always() job still runs after cancellation — and
     # still waits for a runner. The cancelled run therefore never completes, it
@@ -171,12 +171,12 @@ jobs:
       contents: read
       pull-requests: write
     runs-on: ubuntu-latest
-    name: Static Checks Summary
+    name: PR Conventions Summary
     timeout-minutes: 5
     env:
       ERR_VERSION_YAML: "#### ❌ Version yaml check failed or did not complete: version.yaml was not raised above the base branch, or could not be compared with it."
       ERR_PR_TITLE: "#### ❌ PR title check failed or did not complete: PR title does not follow Conventional Commits specification."
-      STICKY_COMMENT_HEADER: "Static Checks Summary"
+      STICKY_COMMENT_HEADER: "PR Conventions Summary"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -184,14 +184,14 @@ jobs:
           sparse-checkout: /.github/scripts/
           sparse-checkout-cone-mode: false
 
-      - name: Build static checks summary
+      - name: Build PR conventions summary
         id: summary
         env:
           # The job also fails when one check does, so its result only counts
           # against both checks when they did not run to the end.
-          VERSION_FAILED: ${{ needs.static-checks.outputs.version_failed == 'true' || needs.static-checks.result != 'success' && needs.static-checks.outputs.checks_completed != 'true' }}
-          PR_TITLE_FAILED: ${{ needs.static-checks.outputs.pr_title_failed == 'true' || needs.static-checks.result != 'success' && needs.static-checks.outputs.checks_completed != 'true' }}
-          NEEDS_FAILED: ${{ needs.static-checks.result != 'success' }}
+          VERSION_FAILED: ${{ needs.pr-conventions.outputs.version_failed == 'true' || needs.pr-conventions.result != 'success' && needs.pr-conventions.outputs.checks_completed != 'true' }}
+          PR_TITLE_FAILED: ${{ needs.pr-conventions.outputs.pr_title_failed == 'true' || needs.pr-conventions.result != 'success' && needs.pr-conventions.outputs.checks_completed != 'true' }}
+          NEEDS_FAILED: ${{ needs.pr-conventions.result != 'success' }}
         run: |
           bash .github/scripts/write-check-summary.sh \
             "$VERSION_FAILED" "$ERR_VERSION_YAML" \
@@ -199,7 +199,7 @@ jobs:
 
       # A fork PR's GITHUB_TOKEN cannot write comments; the script has already
       # put the summary on the run's summary page.
-      - name: Add static checks summary as PR comment
+      - name: Add PR conventions summary as PR comment
         if: |
           steps.summary.outputs.failed == 'true' &&
           github.event.pull_request.head.repo.full_name == github.repository
@@ -210,7 +210,7 @@ jobs:
           message: ${{ steps.summary.outputs.summary }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Remove static checks summary comment if all pass
+      - name: Remove PR conventions summary comment if all pass
         if: |
           steps.summary.outputs.failed == 'false' &&
           github.event.pull_request.head.repo.full_name == github.repository

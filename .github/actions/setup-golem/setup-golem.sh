@@ -36,6 +36,10 @@ readonly LOCK_FILE=".golem/plugins.lock"
 readonly BINARY="gol"
 readonly ACCEPTED_FORMS="accepted forms: '<major>-latest' (e.g. 1-latest), '<major>.<minor>-latest' (e.g. 1.2-latest) or an exact 'X.Y.Z'; a leading 'v' is allowed"
 readonly TOKEN_HINT="check that github-token (GOLEM_TOKEN) has read access to the repository"
+# What gh prints when GitHub answers 404, as it does for a private repository
+# the token cannot read.
+readonly NOT_FOUND_PATTERN='HTTP 404|release not found'
+readonly RUN_TOKEN_HINT="the likely cause is that the run token cannot read a private repository: set the GOLEM_TOKEN secret to a token with read access to it"
 
 fail() {
 	echo "::error::$*"
@@ -45,6 +49,15 @@ fail() {
 # printable strips control characters so a value cannot inject a workflow command.
 printable() {
 	printf '%s' "$1" | tr '[:cntrl:]' '?'
+}
+
+# access_hint names the fix for a failed gh run that printed $1.
+access_hint() {
+	if [ -n "${GITHUB_ACTIONS:-}" ] && [[ "$1" =~ $NOT_FOUND_PATTERN ]]; then
+		printf '%s' "$RUN_TOKEN_HINT"
+	else
+		printf '%s' "$TOKEN_HINT"
+	fi
 }
 
 append_to() {
@@ -96,8 +109,12 @@ RESOLVED_TAG=""
 # $2 is set, minor) match. Drafts, prereleases and non-X.Y.Z tags are ignored.
 resolve_line() {
 	local major="$1" minor="$2" tags tag
-	tags="$(gh api --paginate "repos/$GOLEM_REPO/releases?per_page=100" --jq '.[] | select(.draft != true and .prerelease != true) | .tag_name')" ||
-		fail "Could not list the releases of $GOLEM_REPO; $TOKEN_HINT."
+	# stderr is captured for access_hint; the version filter below drops any of
+	# it that a successful run leaves in tags.
+	if ! tags="$(gh api --paginate "repos/$GOLEM_REPO/releases?per_page=100" --jq '.[] | select(.draft != true and .prerelease != true) | .tag_name' 2>&1)"; then
+		printf '%s\n' "$tags" >&2
+		fail "Could not list the releases of $GOLEM_REPO; $(access_hint "$tags")."
+	fi
 	tag="$(jq -Rr --arg major "$major" --arg minor "$minor" -s '
 			[ split("\n")[]
 			  | select(test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))
@@ -124,7 +141,7 @@ resolve_version() {
 }
 
 install_from_release() {
-	local existing dir tag
+	local existing dir tag out
 	if existing="$(command -v "$BINARY")"; then
 		echo "Using the $BINARY already on PATH; the requested version '$(printable "${VERSION:-}")' is not checked against it."
 		designate "$existing"
@@ -136,8 +153,10 @@ install_from_release() {
 	dir="${INSTALL_DIR:?INSTALL_DIR is not set}"
 	mkdir -p "$dir"
 	echo "Downloading golem $tag from $GOLEM_REPO."
-	gh release download "$tag" --repo "$GOLEM_REPO" --pattern "$BINARY" --dir "$dir" --clobber ||
-		fail "Could not download '$BINARY' from release $tag of $GOLEM_REPO; check that the release has that asset and $TOKEN_HINT."
+	if ! out="$(gh release download "$tag" --repo "$GOLEM_REPO" --pattern "$BINARY" --dir "$dir" --clobber 2>&1)"; then
+		printf '%s\n' "$out" >&2
+		fail "Could not download '$BINARY' from release $tag of $GOLEM_REPO; check that the release has that asset and $(access_hint "$out")."
+	fi
 	[ -f "$dir/$BINARY" ] || fail "Release $tag of $GOLEM_REPO has no '$BINARY' asset."
 	chmod +x "$dir/$BINARY"
 	designate "$dir/$BINARY"

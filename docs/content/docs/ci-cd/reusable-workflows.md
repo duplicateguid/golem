@@ -131,6 +131,12 @@ needs:
 the caller grants, so the caller must grant `pages: write` and `id-token: write`
 for the deploy to work.
 
+Build projects and build helm ask for no `packages` permission, so a caller that
+grants them none keeps working; only build docker and publish helm need
+`packages: write`. Golem's own `build_golem.yml`, `build_plugin.yaml` and
+`integration_tests.yml` do ask for it, to pull private build images with the
+run's token: a caller of those must grant `packages: read` on the calling job.
+
 The caller's grant is a ceiling: `actions: write`, `contents: write`,
 `packages: write`, `pages: write`, `id-token: write`. The generated `ci.yaml`
 grants exactly that.

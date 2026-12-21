@@ -28,7 +28,7 @@ them. The release branch is `main`.
 | `publish_release.yml` | called by `ci.yaml` on a publishing run | Creates the GitHub release and moves the `v<major>` tag. |
 | `documentation.yaml` | push to `main` under `docs/`, manual dispatch | Builds and deploys this site by calling `golem-docs.yaml`. |
 | `consumer-smoke.yml` | pull requests and pushes to `main` that touch `golem-*.yaml` or an action | Runs `golem-ci.yaml` against this repository the way a consumer would, with `golem-source: artifact` and `publish: false`. |
-| `static-checks.yml` | every pull request | The `version.yaml` bump check and the conventional title check. |
+| `pr-conventions.yml` | every pull request | The `version.yaml` bump check and the conventional title check. |
 | `security-scanning.yml` | every pull request | Semgrep and Trivy. |
 | `docs-link-check.yml` | pull requests that change `docs/` or a root `*.md` file | Builds the site, checks every internal link and anchor, and runs the docs-agreement tests (`tests/integration/docsagreement`). |
 
@@ -36,9 +36,53 @@ them. The release branch is `main`.
 skipped workflow posts no checks, none of its check names can be a required
 status check; the comment at the top of `ci.yaml` explains this.
 
+## The `GOLEM_TOKEN` secret
+
+While the Golem repositories are private, `duplicateguid/golem` needs an
+Actions secret named `GOLEM_TOKEN` with read access to `duplicateguid/golem`
+and `duplicateguid/golem-plugins`. The build installs the `semver` plugin from
+`golem-plugins`, and the run's `github.token` can read only the repository the
+run belongs to. The workflows fall back to `github.token` when the secret is
+absent; `gol plugin install` then fails with "not found" and names
+`GOLEM_TOKEN` as the fix.
+
+## Build images that cannot be pulled
+
+The build images under `containers/` are published only by a release from
+`main`, so a run before the first release, or one that cannot read the package,
+has nothing to pull. A job that needs one pulls it and, when that fails, builds
+it from `containers/<name>` under the same reference and puts a warning
+annotation on the run (`.github/scripts/ensure-build-image.sh`). Only a
+`<major>-latest` tag under `ghcr.io/duplicateguid/golem/` is built, and
+`golem-runner` never is.
+
+This holds on every event, publishing runs included: a run that carries the
+warning built and tested with an image made from that commit, not with a
+published one. The plugin builds hand the image to their Taskfiles in
+`GOLEM_BUILD_GO_ARGS`.
+
+Before that pull, the jobs in `build_golem.yml`, `build_plugin.yaml` and
+`integration_tests.yml` log in to `ghcr.io` with the run's `github.token`
+(`.github/scripts/ghcr-login.sh`, token on stdin), so the packages can stay
+private. Those jobs declare `packages: read`, and a called workflow cannot hold
+a permission its caller did not grant, so every caller (`ci.yaml`,
+`consumer-smoke.yml`) must grant `packages: read` on the calling job or the run
+fails at startup. The login never fails a job: with no token, a fork's or
+Dependabot's restricted token, or a registry error it leaves a warning and the
+image is built from source as above. In the e2e jobs a `REGISTRY_PAT` secret,
+when set, logs in afterwards and replaces the token login.
+
+`golem-build-helm.yaml` does not log in: it is also called by the ejected
+`ci.yaml` and by the `build-helm` job of `golem-ci.yaml`, neither of which
+grants a `packages` permission, so asking for one would fail those runs. (The
+thin `ci.yaml` grants `packages: write` to `golem-ci.yaml`.) In Golem's own run
+it builds the Helm image from source while the package is private.
+`golem-build-projects.yaml` is the other first-party pull with no login:
+`gol build projects` pulls its build images without one.
+
 ## Pull-request checks
 
-### `static-checks.yml`
+### `pr-conventions.yml`
 
 Both checks block the pull request:
 

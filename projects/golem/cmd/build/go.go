@@ -63,6 +63,9 @@ type goBuildFlags struct {
 	// testArgs holds repeatable --test-arg entries, forwarded to "go test"
 	// only. See GoBuildOptions.TestArgs for the routing contract.
 	testArgs []string
+	// mountRepo mounts the git repository root into the build container.
+	// See GoBuildOptions.MountRepo.
+	mountRepo bool
 }
 
 func newGoCmd() *cobra.Command {
@@ -114,6 +117,13 @@ Monorepo sibling modules: if the project's go.mod has a local
 "replace => ../sibling" directive, the sibling module is automatically
 bind-mounted read-only into the container, so in-repo dependencies build
 without vendoring or publishing. No extra flags are needed.
+
+Whole-repository mount: --mount-repo mounts the git repository root
+read-only at /repo with the project read-write on top at its own path, and
+runs the build there, for projects whose tests read files elsewhere in the
+repository through relative paths. It adds -buildvcs=false unless a
+-buildvcs value is already set through pass-through args or GOFLAGS, and
+fails when the project is not inside a git repository. Ignored with --local.
 
 Builds run inside a Docker container by default, matching CI behaviour.
 Use --local to build with the host Go toolchain instead.
@@ -224,6 +234,8 @@ Using local images with --build-image:
 	cmd.Flags().StringSliceVar(&flags.platforms, flagNamePlatforms, builder.DefaultGoPlatformSpecs(),
 		"Comma-separated <goos>/<goarch> cross-compile targets")
 	cmd.Flags().StringArrayVar(&flags.testArgs, flagNameTestArg, nil, testArgFlagUsage)
+	cmd.Flags().BoolVar(&flags.mountRepo, "mount-repo", false,
+		"Mount the git repository root read-only into the build container and build the project from its path inside it")
 	addPassthroughFlags(cmd, &flags.extraEnv)
 
 	return cmd
@@ -300,6 +312,7 @@ func executeGoBuild(args []string, flags goBuildFlags) error {
 		ExtraEnv:           flags.extraEnv,
 		Platforms:          flags.platforms,
 		TestArgs:           flags.testArgs,
+		MountRepo:          flags.mountRepo,
 	}
 
 	cmdlog.Printf("Building Go project %s (%s) with version %s\n", binaryName, pType, semver)

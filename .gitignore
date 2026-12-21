@@ -63,6 +63,9 @@ projects/golem/build/windows-test/
 
 projects/golem-tools/test-results/
 
+# The golem binaries CI jobs download into the checkout
+/.bin/
+
 # Local tool state
 .impeccable/
 .claude/worktrees/

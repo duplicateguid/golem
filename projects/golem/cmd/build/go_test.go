@@ -1144,6 +1144,37 @@ func TestExecuteGoBuild_ForwardsTestArgs(t *testing.T) {
 	}
 }
 
+// TestExecuteGoBuild_ForwardsMountRepo asserts --mount-repo reaches the
+// build options in both states.
+func TestExecuteGoBuild_ForwardsMountRepo(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		t.Run(fmt.Sprint(on), func(t *testing.T) {
+			initTestDeps(t)
+			var captured builder.GoBuildOptions
+			buildGoProjectFn = func(opts builder.GoBuildOptions) error {
+				captured = opts
+				return nil
+			}
+			flags := mkGoFlags("", "", "", "", "", "executable", false, "", "", "", "")
+			flags.mountRepo = on
+			if err := executeGoBuild([]string{"myapp"}, flags); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if captured.MountRepo != on {
+				t.Errorf("MountRepo = %v, want %v", captured.MountRepo, on)
+			}
+		})
+	}
+}
+
+// TestBuildGoCmd_MountRepoFlagDefaultsOff checks the flag exists and is off.
+func TestBuildGoCmd_MountRepoFlagDefaultsOff(t *testing.T) {
+	flag := newGoCmd().Flags().Lookup("mount-repo")
+	if flag == nil || flag.DefValue != "false" {
+		t.Fatalf("expected --mount-repo defaulting to false, got %v", flag)
+	}
+}
+
 // TestBuildGoCmd_TestArgAndPassthroughForwarded exercises the full command
 // wiring: repeated --test-arg flags reach GoBuildOptions.TestArgs in order,
 // a comma-containing value survives as a single entry (proving

@@ -163,7 +163,9 @@ while [[ "$#" -gt 0 ]]; do
   esac
 done
 
-cd /app
+# ENTRYPOINT_WORKDIR is /app from the Dockerfile; `gol build go --mount-repo`
+# overrides it with the project's path inside the read-only repository mount.
+cd "${ENTRYPOINT_WORKDIR:-/app}"
 if [ "$command" == "build" ]; then
   run_build
 elif [ "$command" == "test" ]; then

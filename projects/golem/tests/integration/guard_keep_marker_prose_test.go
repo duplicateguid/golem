@@ -37,7 +37,7 @@ import (
 
 // wantKeepMarkerWorkflows is the number of workflow files known to carry a
 // line-1 keep marker: build_docker, build_plugin, ci, docs-link-check,
-// documentation, publish_release, security-scanning and static-checks.
+// documentation, publish_release, security-scanning and pr-conventions.
 //
 // This count is asserted as a FLOOR, and it is the instrument check for this
 // whole file. A sweep that globs nothing and a sweep that finds nothing stale

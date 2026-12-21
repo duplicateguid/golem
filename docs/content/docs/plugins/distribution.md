@@ -66,7 +66,7 @@ tasks:
     desc: "Build the plugin binary via gol build go"
     cmds:
       - rm -rf "{{.BUILD_DIR}}"
-      - '"${GOLEM_BIN:-gol}" build go --project-dir "{{.TASKFILE_DIR}}" --binary-name {{.BINARY}} --artifact-dir "{{.BUILD_DIR}}" --coverage-path-prefix projects/{{.BINARY}} ${SKIP_VALIDATION_ARG:-} ${VERBOSE_ARG:-}'
+      - '"${GOLEM_BIN:-gol}" build go --project-dir "{{.TASKFILE_DIR}}" --binary-name {{.BINARY}} --artifact-dir "{{.BUILD_DIR}}" --coverage-path-prefix projects/{{.BINARY}} ${GOLEM_BUILD_GO_ARGS:-} ${SKIP_VALIDATION_ARG:-} ${VERBOSE_ARG:-}'
       # then install the binary into a 0755 bin/ and stage test-results/
 ```
 
