@@ -67,8 +67,8 @@ generatedBy: 1.5.0
 plugins:
   cluster:
     version: 1.2.0
-    repo: duplicateguid/golem
-    releaseTag: v1.4.0
+    repo: duplicateguid/golem-plugins
+    releaseTag: projects/golem-cluster/v1.2.0
     assets:
       linux/amd64:
         name: golem-plugin-cluster-linux-amd64.tar.gz

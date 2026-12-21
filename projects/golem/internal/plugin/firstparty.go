@@ -211,17 +211,38 @@ func resolveIndexed(source, pluginDir string) (*indexedPlugin, bool, error) {
 	}
 	ix, c := LoadIndex()
 	recorded := installedReleaseRepo(ix, pluginDir, source)
-	opts := index.ResolveOpts{Recorded: recorded, Offers: c.Offers}
-	e, err := ix.Resolve(source, opts)
-	if refresh := refreshFor(err); refresh != nil {
-		refresh(ix, c)
-		e, err = ix.Resolve(source, opts)
-	}
+	e, err := resolveCurrent(ix, c, source, index.ResolveOpts{Recorded: recorded, Offers: c.Offers})
 	if err != nil {
 		return nil, false, err
 	}
-	refreshResolved(ix, c, e.Repo)
 	return newIndexedPlugin(ix, c, source, e, recorded), true, nil
+}
+
+// resolveCurrent resolves name, brings the cache of the repo that wins up to
+// date and resolves again: a stale cache can still list a plugin that has
+// since moved to another repo.
+func resolveCurrent(ix *index.Index, c *index.Cache, name string, opts index.ResolveOpts) (index.RepoEntry, error) {
+	e, err := resolveOrRefresh(ix, c, name, opts)
+	if err != nil {
+		return e, err
+	}
+	refreshResolved(ix, c, e.Repo)
+	to, err := resolveOrRefresh(ix, c, name, opts)
+	if err == nil && !strings.EqualFold(to.Repo, e.Repo) {
+		refreshResolved(ix, c, to.Repo)
+	}
+	return to, err
+}
+
+// resolveOrRefresh resolves name, refreshing once when that might make a
+// failed lookup succeed.
+func resolveOrRefresh(ix *index.Index, c *index.Cache, name string, opts index.ResolveOpts) (index.RepoEntry, error) {
+	e, err := ix.Resolve(name, opts)
+	if refresh := refreshFor(err); refresh != nil {
+		refresh(ix, c)
+		e, err = ix.Resolve(name, opts)
+	}
+	return e, err
 }
 
 // refreshFor is the refresh that might make a failed lookup succeed, nil when
@@ -303,14 +324,13 @@ func indexedRelease(name string, source *SourceInfo) (*indexedPlugin, bool) {
 		return nil, false
 	}
 	ix, c := LoadIndex()
-	e, err := ix.Resolve(name, index.ResolveOpts{Recorded: repo, Offers: c.Offers})
+	e, err := resolveCurrent(ix, c, name, index.ResolveOpts{Recorded: repo, Offers: c.Offers})
 	if err != nil {
 		return nil, false
 	}
 	if _, indexed := ix.Repo(e.Repo); !indexed {
 		return nil, false
 	}
-	refreshResolved(ix, c, e.Repo)
 	return newIndexedPlugin(ix, c, name, e, repo), true
 }
 

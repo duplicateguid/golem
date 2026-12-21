@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 #
 # aqua-version — print the aqua version Golem pins, read from its ONE source of
-# truth: projects/golem-tools/manifest/aqua-version.txt.
+# truth: toolchain/aqua-version.txt.
 #
 # Core no longer bootstraps aqua; the pin lives next to the toolchain
-# manifest it installs, which the `tools` plugin and the golem-runner image
-# consume. Every site that installs aqua must agree, because an unpinned
+# manifest it installs, which the golem-runner image and CI consume.
+# Every site that installs aqua must agree, because an unpinned
 # aqua-installer resolves "latest" through an unauthenticated GitHub API call
 # that 403s on CI runners sharing an egress IP. Rather than restate the version
 # in each place and hope review keeps them in step, the consumers read it from
@@ -28,7 +28,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-SOURCE="$REPO_ROOT/projects/golem-tools/manifest/aqua-version.txt"
+SOURCE="$REPO_ROOT/toolchain/aqua-version.txt"
 
 if [ ! -f "$SOURCE" ]; then
   echo "ERROR: cannot find $SOURCE" >&2

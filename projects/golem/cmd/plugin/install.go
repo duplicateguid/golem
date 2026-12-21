@@ -43,8 +43,7 @@ a folder of that name exists.
 Plugins by name:
   A bare name is looked up in the plugin index: golem's built-in repos, then
   the repos added with gol plugin repo add. A repo on the core track follows
-  the gol release. Its built-in names, more of them once the plugin manager is
-  installed:
+  the gol release. Its built-in names, as the index lists them:
   ` + corePluginsMarker + `.
   Such a name installs the prebuilt plugin attached to the release whose tag
   is this golem's version, so the plugin matches the CLI and needs no Go or task. A
@@ -77,12 +76,12 @@ Integrity:
 Examples:
   gol plugin install tools
   gol plugin install semver@^1.2
-  gol plugin install ./projects/golem-tools
+  gol plugin install ./projects/golem-plugin-manager
   gol plugin install duplicateguid/golem-scan
   gol plugin install duplicateguid/golem-scan@v1.2.0
   gol plugin install duplicateguid/golem-scan --checksum sha256:<hex>
-  gol plugin install report --from-source duplicateguid/golem
-  gol plugin install report --from-source duplicateguid/golem --branch feature/new-plugin`,
+  gol plugin install report --from-source duplicateguid/golem-plugins
+  gol plugin install report --from-source duplicateguid/golem-plugins --branch feature/new-plugin`,
 		Args: nameArgs(cobra.ExactArgs(1), actionInstall, &jsonOutput, func(source string) error {
 			return pluginpkg.ValidateSource(source, pluginpkg.InstallOpts{FromSource: fromSource, Repo: repo})
 		}),

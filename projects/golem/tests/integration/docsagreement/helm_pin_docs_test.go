@@ -36,7 +36,7 @@ import (
 // shipped here, in Go, in the same pull request.
 
 // helmPinFromManifest returns the helm version pinned by the toolchain
-// manifest (projects/golem-tools/manifest/aqua.yaml), e.g. "v3.16.3". The pin
+// manifest (toolchain/aqua.yaml), e.g. "v3.16.3". The pin
 // is read rather than restated so this test cannot drift from the manifest in
 // the same way the docs drifted from the pin.
 func helmPinFromManifest(t *testing.T) string {

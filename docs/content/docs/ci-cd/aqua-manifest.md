@@ -26,22 +26,16 @@ keeps it there.
 | --- | --- |
 | Which tools core requires, and which versions are supported (ranges) | Golem core — `internal/preflight/toolreq` |
 | Which exact version gets installed (pins) | This manifest |
-| Installing on a workstation | The [`tools` plugin](/docs/plugins/tools/) (`gol plugin install tools && gol tools install`), which embeds this manifest and merges it into the user's aqua global config |
+| Installing on a workstation | The [`tools` plugin](/docs/plugins/tools/) (`gol plugin install tools && gol tools install`), released by `duplicateguid/golem-plugins`, which embeds its own copy of this manifest and merges it into the user's aqua global config. Nothing keeps the two copies in step |
 | Installing in CI | The [golem-runner image](../ci-runner-image/), at build time |
 
-- **Directory:** `projects/golem-tools/manifest/`
+- **Directory:** `toolchain/`
   - `aqua.yaml` — this manifest
-  - `registry.yaml` — the [Golem aqua registry](https://github.com/duplicateguid/golem/blob/main/projects/golem-tools/manifest/README.md)
+  - `registry.yaml` — the [Golem aqua registry](https://github.com/duplicateguid/golem/blob/main/toolchain/README.md)
   - `aqua-policy.yaml` — the aqua policy that allowlists that registry
   - `aqua-version.txt` — the aqua version its consumers install (`v2.66.1`); see
     [aqua onboarding](../aqua-onboarding/#which-aqua-version-gets-installed)
-  - `aqua-min-version.txt` — the oldest aqua the `tools` plugin accepts on a
-    workstation (`v2.47.0`: the first that can verify every pinned package,
-    for example the cosign bundles of syft and yq). The plugin never replaces
-    an existing aqua; an older one is told to run `aqua update-aqua`.
-    `aqua-version.txt` may never be below it. Raise it when a standard registry
-    ref bump starts relying on a newer aqua.
-- **Owners:** the `tools` plugin and the golem-runner image.
+- **Owners:** the golem-runner image and Golem's own CI.
 
 ## Registries
 
@@ -184,7 +178,7 @@ Where the version is written, and what keeps each copy honest:
 
 | Site | How it gets the version |
 | --- | --- |
-| `projects/golem-tools/manifest/aqua.yaml` | The pin — **the source of truth**. |
+| `toolchain/aqua.yaml` | The pin — **the source of truth**. |
 | `build_golem.yml`, `build_docker.yml` | Installer input is a literal (an Actions `with:` cannot read a file); verification reads the manifest via `.github/scripts/assert-security-tool-versions.sh`. |
 | `golem-build-docker.yaml`, `golem-build-projects.yaml` | One `SYFT_VERSION` env var per file, feeding both the installer and the check. These are called by other repositories, so `actions/checkout` fetches the *caller's* tree and the manifest is not on disk. |
 
@@ -223,7 +217,7 @@ track every pin of the toolchain and of the runner image:
 | `aqua.yaml` `packages:` | Every public `owner/repo@<version>` package. jq's `jq-` tag prefix is kept. | `toolchain` group (majors separate) |
 | `aqua.yaml` `registries:` | The standard registry `ref:`, annotated `# renovate: depName=aquaproj/aqua-registry` | `toolchain` group (majors separate) |
 | `containers/golem-runner/Dockerfile` | Every `ARG NAME=<version> # renovate: depName=<owner/repo>` line | See below |
-| `projects/golem-tools/manifest/aqua-version.txt` | aqua's version | `toolchain` group; aqua majors with `ARG AQUA_VERSION` |
+| `toolchain/aqua-version.txt` | aqua's version | `toolchain` group; aqua majors with `ARG AQUA_VERSION` |
 | `.github/workflows/*.yml` | The `syft-version:` / `SYFT_VERSION:` literals | `toolchain` group; syft majors with grype |
 
 Toolchain pins leave the general "all dependencies" group and share one
@@ -272,9 +266,8 @@ Either way, pin it in `aqua.yaml` at an **exact** version, using the package's
 *canonical* registry name (kubectl is `kubernetes/kubernetes/kubectl`; the alias
 `kubernetes/kubectl` makes aqua miss its registry cache). An internal package
 gets `registry: golem` and is first declared in
-[`registry.yaml`](https://github.com/duplicateguid/golem/blob/main/projects/golem-tools/manifest/README.md).
-Add the binary to the expectations in `manifest/manifest_test.go`, extend the
-membership table above and rebuild the
+[`registry.yaml`](https://github.com/duplicateguid/golem/blob/main/toolchain/README.md).
+Extend the membership table above and rebuild the
 [runner image](../ci-runner-image/#rebuild-procedure).
 
 For an `optional` tool:
@@ -312,5 +305,4 @@ For a `required` tool, which changes what Golem supports and so starts in core:
    [mandatory tool preflight](../mandatory-tool-preflight/#what-it-checks).
 
 The manifest-range guard fails until steps 1 and 4 agree, operations included.
-`projects/golem-tools/manifest/README.md` summarises the same rules next to the
-files.
+`toolchain/README.md` summarises the same rules next to the files.

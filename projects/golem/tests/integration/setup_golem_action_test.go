@@ -500,7 +500,7 @@ func TestSetupGolemPlugins(t *testing.T) {
 // repositories, where the manifest is not present to read.
 func TestSetupGolemAquaPinMatchesTheManifest(t *testing.T) {
 	root := repoRootForGuards(t)
-	raw, err := os.ReadFile(filepath.Join(root, "projects", "golem-tools", "manifest", "aqua-version.txt"))
+	raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(toolchainRenovateAquaVersion)))
 	if err != nil {
 		t.Fatal(err)
 	}

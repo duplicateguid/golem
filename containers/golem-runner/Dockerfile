@@ -4,7 +4,7 @@
 #
 # ── aqua-baked toolchain ────────────────────────────────────────
 # The image bakes aqua AND the pinned toolchain (both the required and the
-# optional tier) from the Golem toolchain manifest in projects/golem-tools/manifest (staged into
+# optional tier) from the Golem toolchain manifest in toolchain/ (staged into
 # this build context next to the `gol` binary by the root taskfile's
 # `stage-artifacts` task). Core does not embed or read that manifest: it
 # declares the version RANGE it supports per tool
@@ -115,7 +115,7 @@ ENV AQUA_ROOT_DIR=/opt/aqua \
 #
 #   AQUA_INSTALLER_VERSION  the aqua-installer release the workflows' aqua
 #                           installer steps also use. Kept in step by review.
-#   AQUA_VERSION            MUST equal projects/golem-tools/manifest/aqua-version.txt,
+#   AQUA_VERSION            MUST equal toolchain/aqua-version.txt,
 #                           the one aqua pin (core no longer bootstraps aqua).
 #                           `docker build` cannot read that file, so this stays a
 #                           literal — and because a literal drifts silently, it
@@ -151,7 +151,7 @@ RUN curl -sSfL \
          || { echo "ERROR: aqua must be >= v2.63.0 to honour AQUA_DISABLE_TRACKING; got AQUA_VERSION=${AQUA_VERSION}" >&2; exit 1; }; }
 
 # Copy the toolchain manifest into aqua's baked config dir. These are staged
-# into the build context from projects/golem-tools/manifest/{aqua.yaml,
+# into the build context from toolchain/{aqua.yaml,
 # registry.yaml,aqua-policy.yaml} by the root taskfile's `stage-artifacts` task
 # (mirroring how `gol` is staged below). All three land in ONE directory
 # because aqua.yaml and aqua-policy.yaml name the local registry by a path

@@ -19,11 +19,11 @@
 #
 # HOW IT IS APPLIED ───────────────────────────────────────────────────────────
 # Every consumer of the manifest installs this file next to aqua.yaml and
-# registry.yaml — the golem-runner image under /opt/aqua/config, CI's
-# provisioning steps in a staging dir, and the `tools` plugin — and
-# points aqua at it with the AQUA_POLICY_CONFIG environment
-# variable, which — unlike a Git-repo policy file — requires no `aqua policy
-# allow` step. The golem CLI itself no longer embeds or syncs it.
+# registry.yaml — the golem-runner image under /opt/aqua/config and CI's
+# provisioning steps in a staging dir — and points aqua at it with the
+# AQUA_POLICY_CONFIG environment variable, which — unlike a Git-repo policy
+# file — requires no `aqua policy allow` step. The golem CLI itself no longer
+# embeds or syncs it.
 #
 # NOTE ON `path` ──────────────────────────────────────────────────────────────
 # The local registry `path` is resolved relative to the directory containing

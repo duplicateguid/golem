@@ -19,8 +19,8 @@ import (
 
 // Core no longer embeds the toolchain manifest. It declares, per tool,
 // the MINIMUM version it supports (internal/preflight/toolreq; there is no
-// upper bound), while the exact pins the `tools` plugin installs and
-// golem-runner bakes live in projects/golem-tools/manifest/aqua.yaml.
+// upper bound), while the exact pins golem-runner bakes and CI installs live
+// in toolchain/aqua.yaml.
 // Nothing compiles the two together, so this guard is the connection: every
 // required-tier (`required`-tagged) pin must be at or above core's minimum, the
 // required binary set must be identical to core's, and each tool must be
@@ -170,6 +170,51 @@ func toolchainManifestOptionalFindings(pkgs []harness.ManifestPackage) []string 
 	return findings
 }
 
+// toolchainManifestTierFindings reports packages that do not carry exactly one
+// tier tag, or that need a token: the runner image bakes without one.
+func toolchainManifestTierFindings(pkgs []harness.ManifestPackage) []string {
+	tiers := []string{toolchainManifestRequiredTag, toolchainManifestOptionalTag}
+	var findings []string
+	for _, pkg := range pkgs {
+		count := 0
+		for _, tag := range pkg.Tags {
+			if slices.Contains(tiers, tag) {
+				count++
+			}
+		}
+		if count != 1 {
+			findings = append(findings, fmt.Sprintf("%s: %s has %d tier tags, want exactly one of %v",
+				harness.ToolchainManifestRelPath, pkg.Name, count, tiers))
+		}
+		if pkg.HasTag(toolchainManifestPrivateTag) {
+			findings = append(findings, fmt.Sprintf("%s tags %s %q, but the runner image bakes without a token",
+				harness.ToolchainManifestRelPath, pkg.Name, toolchainManifestPrivateTag))
+		}
+	}
+	return findings
+}
+
+func TestToolchainManifestTierFindings(t *testing.T) {
+	cases := []struct {
+		name string
+		tags []string
+		want []string
+	}{
+		{name: "one tier and an operation", tags: []string{toolchainManifestRequiredTag, "build"}},
+		{name: "no tier", tags: []string{"build"}, want: []string{"has 0 tier tags"}},
+		{name: "both tiers", tags: []string{toolchainManifestRequiredTag, toolchainManifestOptionalTag},
+			want: []string{"has 2 tier tags"}},
+		{name: "needs a token", tags: []string{toolchainManifestOptionalTag, toolchainManifestPrivateTag},
+			want: []string{"bakes without a token"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			pkgs := []harness.ManifestPackage{{Name: "helm/helm", Tags: tc.tags}}
+			requireToolchainManifestFindings(t, toolchainManifestTierFindings(pkgs), tc.want)
+		})
+	}
+}
+
 // toolchainManifestRangeFindings is every disagreement between the manifest and
 // core's requirement table, sorted.
 func toolchainManifestRangeFindings(pkgs []harness.ManifestPackage, reqs []toolreq.Requirement) []string {
@@ -200,7 +245,7 @@ func TestToolchainManifestAgreesWithCoreRanges(t *testing.T) {
 	}
 	pkgs := harness.ToolchainManifestPackages(t)
 	required, dups := toolchainManifestRequired(pkgs)
-	for _, f := range append(dups, toolchainManifestOptionalFindings(pkgs)...) {
+	for _, f := range slices.Concat(dups, toolchainManifestOptionalFindings(pkgs), toolchainManifestTierFindings(pkgs)) {
 		t.Error(f)
 	}
 

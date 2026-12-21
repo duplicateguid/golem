@@ -16,14 +16,14 @@ The Report plugin (`gol report`) provides an interactive TUI for filing GitHub i
 ## Installation
 
 ```bash
-# From the monorepo (local)
+# From a golem-plugins checkout (local)
 gol plugin install ./projects/golem-report
 
-# Prebuilt, by name (from the golem release matching your CLI)
+# Prebuilt, by name (from duplicateguid/golem-plugins, a private repo)
 gol plugin install report
 
 # Fallback for platforms without a prebuilt asset
-gol plugin install report --from-source duplicateguid/golem
+gol plugin install report --from-source duplicateguid/golem-plugins
 ```
 
 ## Usage

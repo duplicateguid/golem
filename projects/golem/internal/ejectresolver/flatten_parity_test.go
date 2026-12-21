@@ -204,7 +204,7 @@ func goTaskVersion(t *testing.T, taskBin string) string {
 
 // goTaskRequirement is core's supported go-task range (toolreq). Core no longer
 // embeds the toolchain manifest; the image's exact pin in
-// projects/golem-tools/manifest/aqua.yaml is guarded to lie in this range.
+// toolchain/aqua.yaml is guarded to lie in this range.
 func goTaskRequirement(t *testing.T) toolreq.Requirement {
 	t.Helper()
 	req, ok := toolreq.Lookup("task")

@@ -79,7 +79,7 @@ SLSA/cosign verification still run exactly as before.
 
 | Site | How it gets the version |
 | --- | --- |
-| `projects/golem-tools/manifest/aqua-version.txt` | **The source of truth** (`v2.66.1`), next to the manifest it installs. Core does not install aqua. |
+| `toolchain/aqua-version.txt` | **The source of truth** (`v2.66.1`), next to the manifest it installs. Core does not install aqua. |
 | `.github/workflows/*.yml` | Read the file via `.github/scripts/aqua-version.sh`. No literal to drift. |
 | `containers/golem-runner/Dockerfile` | `ARG AQUA_VERSION`, necessarily a literal — `docker build` cannot run a script. |
 
@@ -145,7 +145,7 @@ lies inside the range.
 
 - [Mandatory tool preflight](../mandatory-tool-preflight/) — the check policy
   (CI fail-fast vs. local warn).
-- [Golem aqua registry](https://github.com/duplicateguid/golem/blob/main/projects/golem-tools/manifest/README.md) — how its packages
+- [Golem aqua registry](https://github.com/duplicateguid/golem/blob/main/toolchain/README.md) — how its packages
   are resolved and why the aqua policy allowlist is required.
 - [Toolchain manifest](../aqua-manifest/) — the pinned versions the `tools` plugin
   and the runner image install.

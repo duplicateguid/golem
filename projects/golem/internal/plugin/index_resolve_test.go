@@ -43,21 +43,21 @@ func TestLoadIndexReportsEachLayerErrorOnce(t *testing.T) {
 // index adds the rest.
 func TestBuiltInPlugins(t *testing.T) {
 	tests := []struct {
-		name     string
-		install  func(t *testing.T)
-		wantCore []string
+		name    string
+		install func(t *testing.T)
+		wantOwn []string
 	}{
-		{"fresh machine", func(t *testing.T) { usePluginDir(t) }, []string{pluginManagerName}},
-		{"with the plugin manager", useShippedIndex, []string{"cluster", pluginManagerName, "report", "tools"}},
+		{"fresh machine", func(t *testing.T) { usePluginDir(t) }, []string{ownName}},
+		{"with the plugin manager", useShippedIndex, []string{"cluster", "report", ownName, "tools"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			tt.install(t)
-			if core := BuiltInPlugins(index.TrackCore); !slices.Equal(core, tt.wantCore) {
-				t.Errorf("core-track plugins = %q, want %q", core, tt.wantCore)
+			if core := BuiltInPlugins(index.TrackCore); !slices.Equal(core, []string{pluginManagerName}) {
+				t.Errorf("core-track plugins = %q, want %q", core, pluginManagerName)
 			}
-			if own := BuiltInPlugins(index.TrackOwn); !slices.Equal(own, []string{ownName}) {
-				t.Errorf("own-track plugins = %q, want semver", own)
+			if own := BuiltInPlugins(index.TrackOwn); !slices.Equal(own, tt.wantOwn) {
+				t.Errorf("own-track plugins = %q, want %q", own, tt.wantOwn)
 			}
 		})
 	}

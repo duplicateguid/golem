@@ -7,7 +7,7 @@ on:
       plugin-name:
         required: true
         type: string
-        description: Name of the plugin to build (e.g., plugin-manager, report)
+        description: Name of the plugin to build (e.g., plugin-manager)
 
 jobs:
   build:
@@ -25,7 +25,7 @@ jobs:
 
       # Install Task now FOLLOWS checkout, where it used to precede it: the
       # version is derived from the `go-task/task` pin in the Golem toolchain
-      # manifest (projects/golem-tools/manifest/aqua.yaml), which only exists
+      # manifest (toolchain/aqua.yaml), which only exists
       # once the repo is on disk. Nothing between
       # the old position and here invokes `task`, so this is a pure reorder.
       #
@@ -59,7 +59,7 @@ jobs:
       # earlier in this run. aqua comes first, from the toolchain manifest's pin.
 
       # aqua's own version is read out of
-      # projects/golem-tools/manifest/aqua-version.txt, so this workflow
+      # toolchain/aqua-version.txt, so this workflow
       # provably installs the same aqua the runner image bakes rather than
       # merely being expected to. Left unpinned,
       # aqua-installer resolves "latest" through an UNAUTHENTICATED GitHub API

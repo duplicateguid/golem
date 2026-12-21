@@ -14,7 +14,7 @@ fail() {
 [ "$#" -eq 1 ] && [ -d "$1" ] || fail "provide an existing jq output directory."
 DEST="$(cd "$1" && pwd)"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-MANIFEST="$REPO_ROOT/projects/golem-tools/manifest/aqua.yaml"
+MANIFEST="$REPO_ROOT/toolchain/aqua.yaml"
 [ -r "$MANIFEST" ] || fail "cannot read jq manifest: $MANIFEST"
 VERSION="$(sed -n 's|^[[:space:]]*-[[:space:]]*name:[[:space:]]*jqlang/jq@\([^[:space:]#]*\).*|\1|p' "$MANIFEST")"
 [[ "$VERSION" =~ ^jq-[0-9]+\.[0-9]+\.[0-9]+$ ]] ||

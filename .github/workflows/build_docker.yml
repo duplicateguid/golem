@@ -43,7 +43,7 @@ jobs:
 
       # Install Task now FOLLOWS checkout, where it used to precede it: the
       # version is derived from the `go-task/task` pin in the Golem toolchain
-      # manifest (projects/golem-tools/manifest/aqua.yaml), which only exists
+      # manifest (toolchain/aqua.yaml), which only exists
       # once the repo is on disk. Nothing between
       # the old position and here invokes `task`, so this is a pure reorder.
       #
@@ -127,7 +127,7 @@ jobs:
       # stale or broken golem-runner never leaves this job:
       #   - verify-manifest-current.sh diffs the aqua.yaml, registry.yaml,
       #     aqua-policy.yaml (baked under /opt/aqua/config) and aqua version
-      #     baked into the image against projects/golem-tools/manifest;
+      #     baked into the image against toolchain/;
       #   - the smoke test re-runs as a non-root user, which includes
       #     `gol preflight --check` over the whole required tier (each tool
       #     inside the version range the CLI supports);

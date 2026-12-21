@@ -212,7 +212,7 @@ const (
 )
 
 // toolchainManifestFiles are the files the image bakes from
-// projects/golem-tools/manifest. They land in one directory because the
+// toolchain/. They land in one directory because the
 // manifest and policy name the registry by a relative path.
 var toolchainManifestFiles = []string{"aqua.yaml", "registry.yaml", "aqua-policy.yaml"}
 
@@ -303,7 +303,7 @@ esac
 
 // TestVerifyManifestCurrentGatesTheBakedManifest runs the staleness gate
 // against a fake image: it must pass only when all three manifest files under
-// /opt/aqua/config and the baked aqua match projects/golem-tools/manifest.
+// /opt/aqua/config and the baked aqua match toolchain/.
 func TestVerifyManifestCurrentGatesTheBakedManifest(t *testing.T) {
 	cases := []struct {
 		name         string

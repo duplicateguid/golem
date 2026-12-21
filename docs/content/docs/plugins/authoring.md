@@ -163,7 +163,7 @@ publish prebuilt packages where you can.
 
 The plugin directory is **copied** to the install location before the hook runs, and the hook runs in that copy — not in your source tree or monorepo root. A hook must therefore not assume the surrounding repository exists: no `projects/<name>` layout, no root-level `artifacts/`. Resolve every path from the Taskfile's own directory with `{{.TASKFILE_DIR}}`, and write the command to the path your manifest's `command` names (`bin/golem-<name>`, relative to the plugin directory).
 
-This Taskfile works both from the monorepo root (`task -t projects/golem-report/Taskfile.yml build`, as CI does) and as the install hook in the copied directory:
+This Taskfile works both from the monorepo root (`task -t projects/golem-report/Taskfile.yml build`, as the CI of `duplicateguid/golem-plugins` does) and as the install hook in the copied directory:
 
 ```yaml
 version: "3"

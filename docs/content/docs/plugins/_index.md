@@ -98,16 +98,16 @@ Disabling a plugin keeps it on disk but prevents its commands from registering. 
 
 ### Independent Versioning
 
-Each plugin has its own `version.yaml` in its project directory (e.g., `projects/golem-report/version.yaml`). The version is stamped into `plugin.yaml` at build time by `gol build plugin`. A plugin is released with tags that follow its repo's tag pattern, so a change to one plugin does not require releasing others. See [Publishing a Plugin Repo](publishing/).
+Each plugin has its own `version.yaml` in its project directory (e.g., `projects/golem-plugin-manager/version.yaml`). The version is stamped into `plugin.yaml` at build time by `gol build plugin`. A plugin is released with tags that follow its repo's tag pattern, so a change to one plugin does not require releasing others. See [Publishing a Plugin Repo](publishing/).
 
-The plugins of `duplicateguid/golem` (`cluster`, `tools`, `plugin-manager`, `report`) are on the `core` track: their prebuilt packages ship on every Golem release, and `gol plugin install <name>` installs the one from the release matching the running CLI. See [Tracks](repos/#tracks-how-releases-map-to-versions).
+`plugin-manager`, from `duplicateguid/golem`, is on the `core` track: its prebuilt package ships on every Golem release, and `gol plugin install plugin-manager` installs the one from the release matching the running CLI. `cluster`, `report`, `tools` and `semver` are released by `duplicateguid/golem-plugins` on their own versions. See [Tracks](repos/#tracks-how-releases-map-to-versions).
 
 ## Quick Start
 
 ### Installing a Plugin
 
 ```bash
-# By name, through the plugin index (prebuilt, from the golem release matching your CLI)
+# By name, through the plugin index (prebuilt)
 gol plugin install tools
 
 # From a repo you added to the index
@@ -151,8 +151,8 @@ gol plugin-manager
 
 ## Plugins of the Golem Repos
 
-These plugins are published from `duplicateguid/golem` (`projects/golem-<name>/`), apart from
-`semver`, which comes from `duplicateguid/golem-plugins`:
+These plugins are published from `duplicateguid/golem-plugins` (`projects/golem-<name>/`), apart
+from `plugin-manager`, which comes from `duplicateguid/golem`:
 
 | Plugin | Command | Description |
 |--------|---------|-------------|

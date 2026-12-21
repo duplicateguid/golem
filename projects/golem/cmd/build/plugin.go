@@ -42,10 +42,9 @@ results are excluded from the archive. Test results are copied separately
 to the artifact directory for SonarQube integration.
 
 Examples:
-  gol build plugin cluster
   gol build plugin plugin-manager
-  gol build plugin report --project-dir ./projects/golem-report
-  gol build plugin tools --artifact-dir ./out`,
+  gol build plugin plugin-manager --project-dir ./projects/golem-plugin-manager
+  gol build plugin plugin-manager --artifact-dir ./out`,
 		Args: cobra.ExactArgs(1),
 		RunE: cmdlog.WrapRunE("build", wireRunners, func(cmd *cobra.Command, args []string) error {
 			name := args[0]

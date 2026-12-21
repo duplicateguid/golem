@@ -44,9 +44,9 @@ fi
 REQUIREMENT="${GOLEM_REQUIRE_HELM_EQUIVALENCE:-1}"
 
 # The toolchain manifest that owns the helm pin. Only projects/golem is mounted
-# at /app, so the test cannot reach ../golem-tools on its own: the manifest is
+# at /app, so the test cannot reach ../../toolchain on its own: the manifest is
 # mounted read-only alongside and named through GOLEM_TOOLCHAIN_MANIFEST.
-MANIFEST="${REPO_ROOT}/projects/golem-tools/manifest/aqua.yaml"
+MANIFEST="${REPO_ROOT}/toolchain/aqua.yaml"
 MANIFEST_IN_CONTAINER="/toolchain/aqua.yaml"
 [ -r "${MANIFEST}" ] || {
 	echo "error: cannot read the toolchain manifest ${MANIFEST}." >&2
@@ -120,7 +120,7 @@ command -v docker >/dev/null 2>&1 ||
 
 HELM_BIN="$(resolve_helm)" || HELM_BIN=""
 [ -n "${HELM_BIN}" ] ||
-	fail_or_warn "helm is not installed. Install the version pinned in projects/golem-tools/manifest/aqua.yaml (e.g. 'gol plugin install tools && gol tools install helm')."
+	fail_or_warn "helm is not installed. Install the version pinned in toolchain/aqua.yaml (e.g. 'gol plugin install tools && gol tools install helm')."
 
 echo "==> helm merge equivalence: ${HELM_BIN} ($("${HELM_BIN}" version --short 2>/dev/null || echo "version unknown"))"
 echo "==> requirement: GOLEM_REQUIRE_HELM_EQUIVALENCE=${REQUIREMENT}"

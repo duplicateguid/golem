@@ -68,7 +68,7 @@ jobs:
       # flatten resolution.
       #
       # The version is read out of the `go-task/task` pin in the Golem
-      # toolchain manifest (projects/golem-tools/manifest/aqua.yaml) rather
+      # toolchain manifest (toolchain/aqua.yaml) rather
       # than restated as a floating `3.x`, which used to drift from that pin. See build_golem.yml for the
       # full rationale.
       - name: Resolve pinned task version

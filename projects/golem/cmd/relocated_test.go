@@ -57,9 +57,13 @@ func TestRelocatedCommandsAreFirstPartyPlugins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	builtIn, err := index.ListedBy(shipped, index.TrackCore)
-	if err != nil {
-		t.Fatal(err)
+	var builtIn []string
+	for _, track := range []index.Track{index.TrackCore, index.TrackOwn} {
+		names, err := index.ListedBy(shipped, track)
+		if err != nil {
+			t.Fatal(err)
+		}
+		builtIn = append(builtIn, names...)
 	}
 	for _, name := range relocatedToPlugin {
 		if !slices.Contains(builtIn, name) {

@@ -2,7 +2,7 @@
 #
 # check-aqua-version-drift — fail when the aqua version restated in a file that
 # cannot read the pin file has drifted from
-# projects/golem-tools/manifest/aqua-version.txt, which owns it.
+# toolchain/aqua-version.txt, which owns it.
 #
 # WHY THIS EXISTS
 #
@@ -20,7 +20,7 @@
 # Dockerfile cannot (core stopped bootstrapping aqua, so the Go
 # constant that used to own the pin is gone):
 #
-#   projects/golem-tools/manifest/aqua-version.txt  — SOURCE OF TRUTH
+#   toolchain/aqua-version.txt          — SOURCE OF TRUTH
 #   .github/workflows/*.yml             read it via aqua-version.sh (no literal)
 #   containers/golem-runner/Dockerfile  ARG AQUA_VERSION — a literal, because
 #                                       `docker build` cannot run a script to
@@ -73,14 +73,14 @@ if [ "$baked" != "$canonical" ]; then
 AQUA VERSION DRIFT DETECTED
 
   containers/golem-runner/Dockerfile pins         $baked
-  projects/golem-tools/manifest/aqua-version.txt is $canonical
+  toolchain/aqua-version.txt is $canonical
 
-  These MUST agree: the runner image must bake the same aqua the workflows and
-  the tools plugin install from the same manifest, and a mismatch means the
-  image ships one aqua while everything else installs another.
+  These MUST agree: the runner image must bake the same aqua the workflows
+  install from the same manifest, and a mismatch means the image ships one aqua
+  while everything else installs another.
 
   Fix by changing BOTH:
-    - projects/golem-tools/manifest/aqua-version.txt
+    - toolchain/aqua-version.txt
     - containers/golem-runner/Dockerfile           (ARG AQUA_VERSION)
 
   and rebuild golem-runner so the published image matches.

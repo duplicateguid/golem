@@ -10,8 +10,9 @@ toc = true
 weight = 6
 +++
 
-`gol cluster` is a plugin, not part of the core binary. Install it from the Golem release that
-matches your CLI (see [Plugins released with Golem](../distribution/#plugins-released-with-golem)):
+`gol cluster` is a plugin, not part of the core binary. It is released by
+`duplicateguid/golem-plugins`, a private repo, so `gh` must be authenticated with an account that
+can read it:
 
 ```bash
 gol plugin install cluster

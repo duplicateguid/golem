@@ -59,7 +59,7 @@ own union.
 ## Bake *with* aqua (single source of truth)
 
 The image build runs `aqua install` against the
-[toolchain manifest](../aqua-manifest/) (`projects/golem-tools/manifest/aqua.yaml`,
+[toolchain manifest](../aqua-manifest/) (`toolchain/aqua.yaml`,
 with its `registry.yaml` and `aqua-policy.yaml`), staged into the build context
 by the root taskfile's `stage-artifacts` task alongside the `gol` binary.
 Tools are therefore baked (fast, offline-capable, deterministic) with a **single
@@ -88,7 +88,7 @@ network-dependent and re-downloads identical pinned binaries.
 | aqua | Installed via the pinned `aqua-installer` into `AQUA_ROOT_DIR=/opt/aqua` (checksum + cosign verified). |
 | Toolchain | `aqua install --all` bakes the tools of both [tiers](../aqua-manifest/#tiers) at their pinned versions — every one of them, because the image serves every operation (see [above](#what-the-image-must-contain)). That command exits 0 even when a package fails to resolve, so it is the [smoke test](#smoke-test), not the install, that guarantees the tools are present. |
 | `PATH` | `ENV PATH=/opt/aqua/bin:$PATH` so aqua-pinned tools win resolution ahead of the base image's own copies (for example the manifest's helm v4.3.1 over the base image's floating helm v4). Golem never edits `PATH` or shell profiles itself. |
-| aqua config | The manifest is baked into `/opt/aqua/config/` (`aqua.yaml`, `registry.yaml`, `aqua-policy.yaml`). `AQUA_GLOBAL_CONFIG=/opt/aqua/config/aqua.yaml` points aqua at it and `AQUA_POLICY_CONFIG=/opt/aqua/config/aqua-policy.yaml` allowlists the [Golem registry](https://github.com/duplicateguid/golem/blob/main/projects/golem-tools/manifest/README.md), so `aqua which` / `aqua install` work with no `aqua.yaml` in the mounted repository. |
+| aqua config | The manifest is baked into `/opt/aqua/config/` (`aqua.yaml`, `registry.yaml`, `aqua-policy.yaml`). `AQUA_GLOBAL_CONFIG=/opt/aqua/config/aqua.yaml` points aqua at it and `AQUA_POLICY_CONFIG=/opt/aqua/config/aqua-policy.yaml` allowlists the [Golem registry](https://github.com/duplicateguid/golem/blob/main/toolchain/README.md), so `aqua which` / `aqua install` work with no `aqua.yaml` in the mounted repository. |
 | Golem config | The image exports `XDG_CONFIG_HOME=/opt/config`, so Golem uses `/opt/config/golem` by default (see the [platform defaults](../../configuration/config-yaml/#file-location)); `GOLEM_CONFIG_DIR` or `--config` override it. `/opt/config` is baked root-owned `0755`; `/opt/config/golem` is not baked (its `config.yaml` can hold cluster credentials), so the first root `gol` command that writes there creates it (the image's default user is root; the directory is root-owned `0700`) and a non-root user falls back to `~/.config/golem`. The manifest is deliberately **not** under Golem's config dir. |
 | Tools beyond aqua | `apk add` installs `openssh-keygen` and `coreutils` so scripts that relied on Ubuntu CI's `ssh-keygen` and GNU `timeout` keep working (the BusyBox `timeout` rejects `--kill-after`); the build asserts `ssh-keygen` exists and `timeout` is GNU. The Sonar scanner's `gpg`, `gpg-agent`, `gnupg-dirmngr` and Info-ZIP `unzip` are installed the same way. |
 | Non-root | Everything under `/opt` is world-readable (`chmod -R a+rX`); the smoke test runs — and the build self-checks — as a non-root user. `AQUA_DISABLE_TRACKING=true` stops aqua shims warning on stderr that they cannot write their last-used timestamp under the read-only `/opt/aqua/metadata`; that tree is deliberately not made world-writable. The image also warms aqua's registry cache as root at build time (every baked shim is resolved once), so non-root shims do not try to rewrite it; this relies on the manifest using canonical package names such as `kubernetes/kubernetes/kubectl`. Known limitation: a repo with its own `aqua.yaml` uses a separate cache and may still warn for non-root users. |
@@ -196,7 +196,7 @@ containers/golem-runner/tests/verify-manifest-current.sh <image-ref>
 
 It checks three things: the baked `aqua.yaml`, the baked `registry.yaml`, and the
 **version of aqua itself** — the last against
-`projects/golem-tools/manifest/aqua-version.txt`, which is the single source of
+`toolchain/aqua-version.txt`, which is the single source of
 truth for aqua's version (see
 [aqua onboarding](../aqua-onboarding/#which-aqua-version-gets-installed)). The Dockerfile's
 `ARG AQUA_VERSION` has to be a literal because `docker build` cannot run a script
@@ -236,7 +236,7 @@ whenever an image is built, must not tolerate its own failure, must come before
 Rebuild and republish `golem-runner` whenever the
 [toolchain manifest](../aqua-manifest/) changes (a tool added, removed, or
 version-bumped), or whenever the pinned aqua version
-(`projects/golem-tools/manifest/aqua-version.txt` and `ARG AQUA_VERSION` in the
+(`toolchain/aqua-version.txt` and `ARG AQUA_VERSION` in the
 Dockerfile) changes.
 
 Renovate proposes those bumps: the manifest's packages and registry ref, every

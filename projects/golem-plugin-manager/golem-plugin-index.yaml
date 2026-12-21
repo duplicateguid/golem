@@ -3,7 +3,7 @@
 # every change, so a copy fetched from source replaces an older shipped one.
 apiVersion: golem.udit.ca/v1
 kind: PluginIndex
-serial: 2
+serial: 3
 source:
   repo: duplicateguid/golem
   path: projects/golem-plugin-manager/golem-plugin-index.yaml
@@ -11,10 +11,10 @@ source:
 repos:
   - repo: duplicateguid/golem
     track: core
-    provides: [cluster, plugin-manager, report, tools]
+    provides: [plugin-manager]
     description: Golem's own plugins
   - repo: duplicateguid/golem-plugins
     track: own
-    provides: [semver]
+    provides: [cluster, report, semver, tools]
     tagPattern: "projects/golem-{name}/v{version}"
     formerly: [duplicateguid/golem-semver]

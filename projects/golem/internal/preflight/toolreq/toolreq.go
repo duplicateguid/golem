@@ -7,8 +7,8 @@
 // the failing call reports them (internal/toolexec).
 //
 // Core does not install tools and does not pin them. The exact pins live in the
-// toolchain manifest that the `tools` plugin and the golem-runner image
-// consume (projects/golem-tools/manifest/aqua.yaml); a repo-level guard
+// toolchain manifest that the golem-runner image and CI consume
+// (toolchain/aqua.yaml); a repo-level guard
 // (tests/integration/guard_toolchain_manifest_ranges_test.go) keeps every
 // required-tier pin at or above the minimum declared here and keeps the two
 // binary sets identical.

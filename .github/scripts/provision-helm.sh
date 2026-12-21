@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Installs helm from the Golem toolchain manifest
-# (projects/golem-tools/manifest/aqua.yaml), so CI provisions exactly the
+# (toolchain/aqua.yaml), so CI provisions exactly the
 # version the runner image bakes — a pin a guard keeps inside the range core's
 # preflight accepts (internal/preflight/toolreq).
 #
 # WHY NOT A SETUP ACTION
 #
-# `helm` is a MANDATORY package in projects/golem-tools/manifest/aqua.yaml,
+# `helm` is a MANDATORY package in toolchain/aqua.yaml,
 # pinned there at an exact version. Installing it with a
 # third-party action and a version input would create a SECOND, disagreeing
 # pinning authority — exactly what once happened with `task`, where three
@@ -43,7 +43,7 @@ TOOL_TAG="charts"
 TOOL="helm"
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-MANIFEST_DIR="${REPO_ROOT}/projects/golem-tools/manifest"
+MANIFEST_DIR="${REPO_ROOT}/toolchain"
 STAGE="${AQUA_STAGE_DIR:-${RUNNER_TEMP:-/tmp}/golem-aqua-config}"
 
 command -v aqua >/dev/null 2>&1 || {
