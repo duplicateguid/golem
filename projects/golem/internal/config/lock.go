@@ -1,8 +1,8 @@
 package config
 
 // The config lock serialises the writes of config.yaml across processes. The
-// golem-cluster plugin is a separate module implementing the same protocol
-// (projects/golem-cluster/internal/config/lock.go): an exclusive flock(2) on
+// cluster plugin, a separate module in duplicateguid/golem-plugins, implements
+// the same protocol (internal/config/lock.go there): an exclusive flock(2) on
 // "<config.yaml, symlinks resolved>.lock". Change both or neither.
 
 import (

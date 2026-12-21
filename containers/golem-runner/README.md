@@ -3,7 +3,7 @@
 The Golem runner: the CI build-and-release container that pipelines run
 inside. It bakes [aqua](https://aquaproj.github.io) and the **pinned
 toolchain**, required and optional tools alike, from the Golem toolchain manifest in
-[`projects/golem-tools/manifest`](../../projects/golem-tools/manifest/README.md). The CLI does not embed that manifest: it declares the version range
+[`toolchain/`](../../toolchain/README.md). The CLI does not embed that manifest: it declares the version range
 it supports per required tool, and a repo guard keeps every required pin baked
 here inside those ranges. The manifest is baked into `/opt/aqua/config`
 (`AQUA_GLOBAL_CONFIG` / `AQUA_POLICY_CONFIG`), never into Golem's config dir,
@@ -85,8 +85,8 @@ cache that is not warmed, so non-root shims there may still warn.
 | --- | --- |
 | `Dockerfile` | Installs aqua into `/opt/aqua`, bakes the toolchain via `aqua install`, wires `PATH`/config, and self-gates on the smoke test as a non-root user. |
 | `tests/smoke.sh` | In-image smoke test (`golem-runner-smoke`): asserts aqua + every baked tool (mandatory and optional) resolve, offline, as a non-root user, and that the default config directory resolves as described below, and that aqua shims print nothing to stderr for the invoking user, and that `ssh-keygen` and GNU `timeout` work, and that `semgrep` runs as the invoking user. `--config-dir-only` runs just that check (the build runs it as root). |
-| `tests/verify-manifest-current.sh` | Host-side staleness gate: fails if the manifest or aqua baked into an image has drifted from `projects/golem-tools/manifest` (incl. `aqua-version.txt`). |
-| `aqua.yaml`, `registry.yaml`, `aqua-policy.yaml`, `gol` | Staged (git-ignored) into the build context by the root taskfile's `stage-artifacts` task, the manifest files from `projects/golem-tools/manifest`. `stage-artifacts-golem-runner` delegates to it, so `gol build images golem-runner` stages the same four files. |
+| `tests/verify-manifest-current.sh` | Host-side staleness gate: fails if the manifest or aqua baked into an image has drifted from `toolchain/` (incl. `aqua-version.txt`). |
+| `aqua.yaml`, `registry.yaml`, `aqua-policy.yaml`, `gol` | Staged (git-ignored) into the build context by the root taskfile's `stage-artifacts` task, the manifest files from `toolchain/`. `stage-artifacts-golem-runner` delegates to it, so `gol build images golem-runner` stages the same four files. |
 
 ## Build
 
@@ -126,5 +126,5 @@ docker run --rm --network=none --user 65532:65532 --entrypoint golem-runner-smok
   <registry>/golem-runner:<tag> --require-offline
 ```
 
-Rebuild and republish whenever `projects/golem-tools/manifest` changes — see the full docs for the
+Rebuild and republish whenever `toolchain/` changes — see the full docs for the
 sequencing requirement relative to the CLI release.

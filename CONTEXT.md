@@ -61,7 +61,7 @@ The versions of a **Required Tool** this CLI accepts, e.g. `>=1.0.0`: an inclusi
 _Avoid_: Pin (a pin is one exact version in the **Toolchain Manifest**)
 
 **Toolchain Manifest**:
-The aqua `aqua.yaml` (with `registry.yaml` and `aqua-policy.yaml`) in `projects/golem-tools/manifest/` that pins the exact version of each tool, tagged `required` or `optional`. Consumed by the `tools` plugin and the golem-runner image, never by Golem core; a guard keeps every required pin at or above its **Supported Range** minimum.
+The aqua `aqua.yaml` (with `registry.yaml` and `aqua-policy.yaml`) in `toolchain/` that pins the exact version of each tool, tagged `required` or `optional`. Consumed by the golem-runner image and CI, never by Golem core (the `tools` plugin, in `duplicateguid/golem-plugins`, embeds its own copy); a guard keeps every required pin at or above its **Supported Range** minimum.
 _Avoid_: Embedded manifest (core no longer embeds it)
 
 **Task**:

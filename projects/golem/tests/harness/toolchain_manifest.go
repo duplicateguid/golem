@@ -13,9 +13,9 @@ import (
 )
 
 // ToolchainManifestRelPath is the toolchain manifest's path relative to the
-// repository root. Core no longer embeds it: the `tools` plugin and the
-// golem-runner image consume it, and guard tests read it from disk.
-const ToolchainManifestRelPath = "projects/golem-tools/manifest/aqua.yaml"
+// repository root. Core does not embed it: the golem-runner image and CI
+// consume it, and guard tests read it from disk.
+const ToolchainManifestRelPath = "toolchain/aqua.yaml"
 
 // ManifestPackage is one `packages:` entry of the toolchain manifest.
 type ManifestPackage struct {

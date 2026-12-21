@@ -2,7 +2,7 @@
 #
 # task-version — print the go-task version Golem pins, read from its ONE source
 # of truth: the `go-task/task@vX.Y.Z` package entry in
-# projects/golem-tools/manifest/aqua.yaml (the toolchain manifest; core's
+# toolchain/aqua.yaml (the toolchain manifest; core's
 # preflight only declares the supported RANGE, in internal/preflight/toolreq,
 # and a guard keeps this pin inside it).
 #
@@ -74,7 +74,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-MANIFEST="$REPO_ROOT/projects/golem-tools/manifest/aqua.yaml"
+MANIFEST="$REPO_ROOT/toolchain/aqua.yaml"
 
 if [ ! -f "$MANIFEST" ]; then
   echo "ERROR: cannot find $MANIFEST" >&2

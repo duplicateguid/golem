@@ -4,15 +4,6 @@
 apiVersion: golem.udit.ca/v1
 kind: PluginRepo
 plugins:
-  - name: cluster
-    path: projects/golem-cluster
-    shortDescription: "Manage clusters and switch the kubectl context between them"
   - name: plugin-manager
     path: projects/golem-plugin-manager
     shortDescription: "TUI for managing golem plugins"
-  - name: report
-    path: projects/golem-report
-    shortDescription: "File bug reports, feature requests, and questions with environment diagnostics"
-  - name: tools
-    path: projects/golem-tools
-    shortDescription: "Install the external tools Golem works with, at the pinned versions"

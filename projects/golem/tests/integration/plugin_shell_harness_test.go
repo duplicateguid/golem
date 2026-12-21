@@ -27,13 +27,13 @@ func repoRootForPlugins(t *testing.T) string {
 		if candidate == "" {
 			continue
 		}
-		marker := filepath.Join(candidate, "projects", "golem-report", "plugin.yaml")
+		marker := filepath.Join(candidate, "projects", "golem-plugin-manager", "plugin.yaml")
 		if info, err := os.Stat(marker); err == nil && !info.IsDir() {
 			return candidate
 		}
 	}
 
-	t.Fatalf("cannot locate a repository root containing projects/golem-report "+
+	t.Fatalf("cannot locate a repository root containing projects/golem-plugin-manager "+
 		"(tried %v); set GOLEM_REPO_ROOT, or mount the repository root into the "+
 		"container. This fails instead of skipping on purpose.", candidates)
 	return ""

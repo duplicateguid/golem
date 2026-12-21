@@ -221,9 +221,9 @@ repo, even where a folder of that name exists.
 gol plugin install tools
 gol plugin install semver@^1.2
 gol plugin install lint --repo acme/golem-extras
-gol plugin install ./projects/golem-tools
+gol plugin install ./projects/golem-plugin-manager
 gol plugin install acme/golem-scan@v1.2.0 --checksum sha256:<hex>
-gol plugin install report --from-source duplicateguid/golem --branch feature/new-plugin
+gol plugin install report --from-source duplicateguid/golem-plugins --branch feature/new-plugin
 ```
 
 #### By name

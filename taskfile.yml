@@ -94,10 +94,7 @@ tasks:
     desc: Builds the Golem CLI and stages artifacts
     deps:
       - build-cli
-      # - build-golem-cluster
       # - build-golem-plugin-manager
-      # - build-golem-report
-      # - build-golem-tools
     cmds:
       - task: stage-artifacts
       - task: go:install
@@ -407,10 +404,10 @@ tasks:
     desc: Stages the built CLI binary and the toolchain manifest into the golem-runner build context
     vars:
       # Single source of truth for the aqua-baked toolchain: the toolchain
-      # manifest in projects/golem-tools/manifest (core does not embed it).
+      # manifest in toolchain/ (core does not embed it).
       # Staged (not committed) next to the CLI so the golem-runner
       # Dockerfile can `aqua install` from them.
-      TOOLCHAIN_MANIFEST_DIR: "projects/golem-tools/manifest"
+      TOOLCHAIN_MANIFEST_DIR: "toolchain"
       AQUA_MANIFEST: "{{.TOOLCHAIN_MANIFEST_DIR}}/aqua.yaml"
       AQUA_REGISTRY: "{{.TOOLCHAIN_MANIFEST_DIR}}/registry.yaml"
       AQUA_POLICY: "{{.TOOLCHAIN_MANIFEST_DIR}}/aqua-policy.yaml"
@@ -562,42 +559,6 @@ tasks:
           PROJECT_NAME: golem-plugin-manager
       - cmd: |-
           "{{.GOLEM_BOOTSTRAP}}" build plugin plugin-manager {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}}
-
-  build-golem-report:
-    desc: "Build golem-report plugin"
-    deps:
-      # NOT self-hosting: golem compiles a plugin, so only property A applies.
-      - assert-bootstrap-designated
-    cmds:
-      - task: clean-project
-        vars:
-          PROJECT_NAME: golem-report
-      - cmd: |-
-          "{{.GOLEM_BOOTSTRAP}}" build plugin report {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}}
-
-  build-golem-tools:
-    desc: "Build golem-tools plugin (opt-in toolchain installer)"
-    deps:
-      # NOT self-hosting: golem compiles a plugin, so only property A applies.
-      - assert-bootstrap-designated
-    cmds:
-      - task: clean-project
-        vars:
-          PROJECT_NAME: golem-tools
-      - cmd: |-
-          "{{.GOLEM_BOOTSTRAP}}" build plugin tools {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}}
-
-  build-golem-cluster:
-    desc: "Build golem-cluster plugin (kube-context switcher)"
-    deps:
-      # NOT self-hosting: golem compiles a plugin, so only property A applies.
-      - assert-bootstrap-designated
-    cmds:
-      - task: clean-project
-        vars:
-          PROJECT_NAME: golem-cluster
-      - cmd: |-
-          "{{.GOLEM_BOOTSTRAP}}" build plugin cluster {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}}
 
   # ─── Stage Tasks ────────────────────────────────────────────
   # `gol build images <name>` runs stage-artifacts-<name> INSTEAD of the

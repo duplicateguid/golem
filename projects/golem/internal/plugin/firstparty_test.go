@@ -121,10 +121,10 @@ func TestFirstPartyPluginsList(t *testing.T) {
 		name string
 		want bool
 	}{
-		{name: "cluster", want: true},
+		{name: "cluster", want: false},
 		{name: "plugin-manager", want: true},
-		{name: "report", want: true},
-		{name: "tools", want: true},
+		{name: "report", want: false},
+		{name: "tools", want: false},
 		{name: "repo-health", want: false},
 		{name: "setup-dev", want: false},
 		{name: "update-branches", want: false},
@@ -379,11 +379,11 @@ type fpRelease struct {
 	endpoints []string
 }
 
-// newFPRelease fakes the core release for a machine with the plugin manager
-// installed, whose index lists the plugins the release holds.
+// newFPRelease fakes the core release for a machine with a plugin manager
+// installed whose index lists the plugins the release holds.
 func newFPRelease(t *testing.T) *fpRelease {
 	t.Helper()
-	useShippedIndex(t)
+	useManagerIndex(t, coreTrackIndex)
 	r := &fpRelease{tags: map[string][]string{}, bodies: map[string][]byte{}}
 	stubRunCommand(t, r.gh)
 	stubDownloadFile(t, r.download)

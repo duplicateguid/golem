@@ -3,6 +3,7 @@ package plugin
 import (
 	"bytes"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -65,7 +66,9 @@ func TestRequiredPluginIsNotDisabledOrRemoved(t *testing.T) {
 }
 
 func TestHelpIsGeneratedFromTheIndex(t *testing.T) {
-	const allCore = "cluster, plugin-manager, report, tools."
+	// The shipped index adds no core-track name to the seed's, so the test
+	// gives its copy one.
+	const allCore = "extra, plugin-manager."
 	installHelp := func(t *testing.T) string {
 		t.Helper()
 		stdout, _, err := runPlugin(t, "", "install", "--help")
@@ -83,6 +86,13 @@ func TestHelpIsGeneratedFromTheIndex(t *testing.T) {
 	}
 
 	e.installPluginManager(t)
+	managerIndex := filepath.Join(config.PluginDir(), "plugin-manager", index.ManagerFileName)
+	shipped, err := os.ReadFile(managerIndex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, managerIndex, strings.Replace(string(shipped),
+		"provides: [plugin-manager]", "provides: [extra, plugin-manager]", 1))
 	assertContains(t, installHelp(t),
 		allCore,
 		"semver, required for version resolution",

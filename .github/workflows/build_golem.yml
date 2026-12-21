@@ -107,7 +107,7 @@ jobs:
       #                    by review; both currently read v3.1.2.
       #
       #   aqua ITSELF    — deliberately NOT hardcoded here any more. It is read
-      #                    out of projects/golem-tools/manifest/aqua-version.txt
+      #                    out of toolchain/aqua-version.txt
       #                    by the step below, so this workflow provably installs
       #                    the same aqua the runner image bakes rather than
       #                    merely being expected to. (Core no longer bootstraps
@@ -202,7 +202,7 @@ jobs:
         run: gol build go golem --binary-name gol --build-image "$GO_BUILD_IMAGE" --pull-policy missing --mount-repo
 
       # helm is a package in the toolchain manifest
-      # (projects/golem-tools/manifest/aqua.yaml), but the
+      # (toolchain/aqua.yaml), but the
       # job runs on ubuntu-latest, where nothing consults that manifest —
       # so helm is simply absent. containers/golem-runner does bake it (it
       # runs `aqua install --all --exclude-tags private` against this same file), and
@@ -233,7 +233,7 @@ jobs:
       # "pinned" additionally requires the helm reported to be the version
       # aqua.yaml pins, so a green here is a claim about the helm that ships
       # rather than about whichever helm happened to win PATH resolution. The
-      # script mounts projects/golem-tools/manifest/aqua.yaml into the
+      # script mounts toolchain/aqua.yaml into the
       # container and names it with GOLEM_TOOLCHAIN_MANIFEST, since the test
       # only sees projects/golem.
       - name: Verify Helm merge equivalence

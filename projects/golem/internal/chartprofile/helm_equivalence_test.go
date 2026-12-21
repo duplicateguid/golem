@@ -59,7 +59,7 @@ const helmEquivalenceTask = "task helm-equivalence"
 const requireHelmPinned = "pinned"
 
 // toolchainManifestEnv names the toolchain manifest
-// (projects/golem-tools/manifest/aqua.yaml) for the "pinned" requirement.
+// (toolchain/aqua.yaml) for the "pinned" requirement.
 // Core no longer embeds that manifest, and this suite runs in a
 // container where only projects/golem is mounted, so the manifest cannot be
 // found relative to the package: run-helm-equivalence.sh mounts it read-only and
@@ -81,7 +81,7 @@ func pinnedHelmVersion(t *testing.T) string {
 	path := os.Getenv(toolchainManifestEnv)
 	if path == "" {
 		t.Fatalf("%s=%q needs the toolchain manifest to read the helm pin from, but %s is unset.\n"+
-			"Set it to projects/golem-tools/manifest/aqua.yaml (run-helm-equivalence.sh mounts it "+
+			"Set it to toolchain/aqua.yaml (run-helm-equivalence.sh mounts it "+
 			"into the container and sets it).", requireHelmEnv, requireHelmPinned, toolchainManifestEnv)
 	}
 	data, err := os.ReadFile(path) //nolint:gosec // test-controlled path

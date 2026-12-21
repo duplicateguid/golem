@@ -17,7 +17,7 @@ import (
 var lastCheck = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 
 // pluginLockName is spelled out rather than built from the constants: it is what
-// the golem-cluster plugin locks, so the two cannot drift apart unnoticed.
+// the cluster plugin locks, so the two cannot drift apart unnoticed.
 const pluginLockName = "config.yaml.lock"
 
 // holdPluginLock takes dir's config lock the way the plugin does.

@@ -3,11 +3,11 @@
 # Canonical Golem toolchain manifest.
 #
 # This aqua.yaml is the SINGLE SOURCE OF TRUTH for *which tools* are installed
-# and *at which exact versions*. It is consumed by the `tools` plugin
-# (`gol tools install`), which installs it on developer machines, and by the
-# golem-runner CI image, which bakes it (containers/golem-runner). CI
-# provisioning scripts in .github/scripts read pins from it too. See README.md
-# in this directory.
+# and *at which exact versions*. It is consumed by the golem-runner CI image,
+# which bakes it (containers/golem-runner), and by the CI provisioning scripts
+# in .github/scripts, which read pins from it. The `tools` plugin (in
+# duplicateguid/golem-plugins) embeds its own copy. See README.md in this
+# directory.
 #
 # The golem CLI itself does NOT embed, sync or read this file, and never
 # installs tools. It declares the MINIMUM version it supports per required tool
@@ -28,13 +28,8 @@
 #             them. A command that needs docker, helm, kubectl, gh or hauler
 #             says so when it runs it and it is missing.
 #
-# The runner image bakes both tiers and `gol tools install` installs both into
-# the user's global aqua config. Versioning is not a tool here: it is the
+# The runner image bakes both tiers. Versioning is not a tool here: it is the
 # `semver` plugin, installed with `gol plugin install semver`.
-#
-# docker is the one entry the plugin never installs: it stays here so the runner
-# image bakes the CLI, but `gol tools` only checks it (manifest.go,
-# `externalPackages`).
 #
 # To ADD A NEW TOOL: append a `packages:` entry below, named by its CANONICAL
 # registry name (aqua only caches registry lookups under that name; an alias such
@@ -63,8 +58,8 @@
 # unless asked to filter on them.
 #
 # ── Version pinning ──────────────────────────────────────────────────────────
-# Versions are pinned EXACTLY here: these are the versions the tools plugin
-# installs and the runner image bakes. Core's preflight does not compare against
+# Versions are pinned EXACTLY here: these are the versions the runner image
+# bakes and CI installs. Core's preflight does not compare against
 # these pins; for every required tool on PATH it resolves the binary's
 # actual version and checks it against the MINIMUM core declares in
 # internal/preflight/toolreq (e.g. syft `>=1.46.0`). A too-old or
@@ -147,8 +142,7 @@ registries:
 packages:
   # ── Public toolchain ───────────────────────────────────────────────────────
   # Core's preflight checks the `required` ones against its own minimums
-  # (internal/preflight/toolreq). docker is check-only for the plugin (see the
-  # header).
+  # (internal/preflight/toolreq).
   - name: go-task/task@v3.54.0
     tags:
       - required

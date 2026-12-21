@@ -52,12 +52,30 @@ func useShippedIndex(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	useManagerIndex(t, string(data))
+}
+
+// coreTrackIndex lists several plugins on the golem release, which the shipped
+// index no longer does, for the tests of the core track.
+const coreTrackIndex = `apiVersion: golem.udit.ca/v1
+kind: PluginIndex
+serial: 1
+repos:
+  - repo: duplicateguid/golem
+    track: core
+    provides: [cluster, plugin-manager, report, tools]
+`
+
+// useManagerIndex installs a plugin manager released by the golem repo that
+// ships data as its index.
+func useManagerIndex(t *testing.T, data string) {
+	t.Helper()
 	dir := filepath.Join(usePluginDir(t), pluginManagerName)
 	writePluginFiles(t, dir, pluginManagerName, "1.0.0", pluginManagerName)
 	manifest := validManifestYAML(pluginManagerName, "1.0.0", pluginManagerName) +
 		"source:\n  type: " + sourceTypeRelease + "\n  url: " + firstPartyRepoURL + "\n"
 	writeConfigFile(t, filepath.Join(dir, ManifestFileName), manifest)
-	writeConfigFile(t, filepath.Join(dir, index.ManagerFileName), string(data))
+	writeConfigFile(t, filepath.Join(dir, index.ManagerFileName), data)
 }
 
 // isFirstPartySource reports whether a bare-name install of source resolves

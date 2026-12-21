@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # assert-security-tool-versions — fail when the security binary PATH resolves is
-# not the one the toolchain manifest (projects/golem-tools/manifest/aqua.yaml)
+# not the one the toolchain manifest (toolchain/aqua.yaml)
 # pins.
 #
 # WHY THIS EXISTS
@@ -63,7 +63,7 @@ readonly SCRIPT_NAME="assert-security-tool-versions"
 
 # MANIFEST_REL is the manifest's path relative to the repository root. It is the
 # single source of truth for every managed tool version.
-readonly MANIFEST_REL="projects/golem-tools/manifest/aqua.yaml"
+readonly MANIFEST_REL="toolchain/aqua.yaml"
 
 # REGISTRY_OWNER is the aqua package owner both binaries resolve through, so
 # `syft` maps to the manifest entry `anchore/syft@<pin>`.

@@ -3,7 +3,7 @@
 # verify-manifest-current — "is the runner image out of date?" gate.
 #
 # The golem-runner image bakes the toolchain manifest in
-# projects/golem-tools/manifest into /opt/aqua/config. If the
+# toolchain/ into /opt/aqua/config. If the
 # canonical manifest in the repo changes (a new or bumped tool) but the image is
 # not rebuilt, the image is STALE: its baked toolchain no longer matches the
 # pins the repo declares. This script catches that by
@@ -26,7 +26,7 @@ fi
 # Canonical sources of truth in the repo.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
-CANON_DIR="$REPO_ROOT/projects/golem-tools/manifest"
+CANON_DIR="$REPO_ROOT/toolchain"
 CANON_AQUA="$CANON_DIR/aqua.yaml"
 CANON_REGISTRY="$CANON_DIR/registry.yaml"
 CANON_POLICY="$CANON_DIR/aqua-policy.yaml"
@@ -65,7 +65,7 @@ compare() {
 }
 
 # compare_aqua_version checks the aqua binary baked into the image against
-# projects/golem-tools/manifest/aqua-version.txt — the one source of truth for
+# toolchain/aqua-version.txt — the one source of truth for
 # aqua's version, read through aqua-version.sh. The Dockerfile's ARG
 # AQUA_VERSION has to be a literal (docker build cannot read the file), so this
 # is what stops the baked aqua from drifting away from the pin.
@@ -89,7 +89,7 @@ compare_aqua_version() {
   fi
   echo "  ✗ aqua in image $IMAGE is OUT OF DATE:" >&2
   echo "      baked:     $baked" >&2
-  echo "      canonical: ${canon#v} (projects/golem-tools/manifest/aqua-version.txt)" >&2
+  echo "      canonical: ${canon#v} (toolchain/aqua-version.txt)" >&2
   return 1
 }
 
@@ -104,6 +104,6 @@ echo
 if [ "$rc" -eq 0 ]; then
   echo "IMAGE IS CURRENT"
 else
-  echo "RUNNER IMAGE IS OUT OF DATE: rebuild golem-runner from the current projects/golem-tools/manifest before publishing." >&2
+  echo "RUNNER IMAGE IS OUT OF DATE: rebuild golem-runner from the current toolchain/ before publishing." >&2
 fi
 exit "$rc"

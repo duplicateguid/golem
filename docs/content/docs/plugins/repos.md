@@ -59,7 +59,10 @@ gol plugin install plugin-manager
 
 `gol plugin install <name>`, `update` and `sync` resolve a name in this order:
 
-1. An installed plugin keeps the repo it was installed from.
+1. An installed plugin keeps the repo it was installed from. One exception: if that is a built-in
+   repo which no longer lists the name, and the built-in files give it to exactly one other repo
+   (as `cluster`, `report` and `tools` moved from `duplicateguid/golem` to
+   `duplicateguid/golem-plugins`), the plugin moves there and `gol` says so.
 2. `--repo owner/name`, or the `owner/name:plugin` form, takes the plugin from that repo, indexed
    or not. That repo is not built in, so its hooks need [consent](../hooks/).
 3. Otherwise the index: a built-in repo that lists the name wins. Among the other repos, the one

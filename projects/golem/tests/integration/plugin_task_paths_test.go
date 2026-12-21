@@ -18,7 +18,7 @@ func TestPluginTaskPreservesExecutablePath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Task is required to verify plugin task execution: %v", err)
 	}
-	for _, plugin := range []string{"cluster", "plugin-manager", "report", "tools"} {
+	for _, plugin := range []string{"plugin-manager"} {
 		t.Run(plugin, func(t *testing.T) {
 			for _, explicit := range []bool{false, true} {
 				name := "PATH fallback"

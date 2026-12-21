@@ -239,7 +239,7 @@ func includeSpec(v *yaml.Node) (path string, flatten bool) {
 //     decode path supplies the YAML 1.1 literals;
 //   - go-task v3.40.0, the minimum go-task core supports (toolreq's task
 //     requirement, internal/preflight/toolreq); the toolchain manifest's
-//     go-task/task pin (projects/golem-tools/manifest/aqua.yaml) is guarded to
+//     go-task/task pin (toolchain/aqua.yaml) is guarded to
 //     lie in that range.
 //
 // TestDecodeFlatten_GoTaskParity is the tripwire. It runs the `task` binary

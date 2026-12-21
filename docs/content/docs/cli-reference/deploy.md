@@ -347,7 +347,7 @@ own `values.yaml` is outside what it resolves. The warning does not appear on a
 real deploy, so run `--plan` before deploying a profile that uses `null`.
 
 > The merge behaviour described in this section was verified against **Helm
-> v4.3.1** — the version the [toolchain manifest](https://github.com/duplicateguid/golem/blob/main/projects/golem-tools/manifest/aqua.yaml)
+> v4.3.1** — the version the [toolchain manifest](https://github.com/duplicateguid/golem/blob/main/toolchain/aqua.yaml)
 > pins, and therefore the version the runner image ships and CI tests against —
 > and against **Helm v3.16.3**, the oldest version the equivalence was verified
 > against (Golem does not check or enforce a helm version). Both agree on every

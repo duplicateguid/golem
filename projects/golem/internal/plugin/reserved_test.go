@@ -191,7 +191,13 @@ func TestInstall_NamedPluginManagerIsNotBuiltIn(t *testing.T) {
 // cacheBuiltIn records that the built-in repo offers names, as a refresh does.
 func cacheBuiltIn(t *testing.T, c *index.Cache, names ...string) {
 	t.Helper()
-	cr := index.CachedRepo{Schema: index.CacheSchema, Repo: firstPartyRepo, Status: index.StatusOK,
+	cacheOffers(t, c, firstPartyRepo, names...)
+}
+
+// cacheOffers records that repo offers names, as a refresh does.
+func cacheOffers(t *testing.T, c *index.Cache, repo string, names ...string) {
+	t.Helper()
+	cr := index.CachedRepo{Schema: index.CacheSchema, Repo: repo, Status: index.StatusOK,
 		FetchedAt: "2026-12-17T00:00:00Z"}
 	for _, name := range names {
 		cr.Plugins = append(cr.Plugins, index.CachedPlugin{Name: name})
@@ -200,7 +206,7 @@ func cacheBuiltIn(t *testing.T, c *index.Cache, names ...string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeConfigFile(t, filepath.Join(c.Dir(), "duplicateguid__golem.json"), string(data))
+	writeConfigFile(t, filepath.Join(c.Dir(), strings.ReplaceAll(repo, "/", "__")+".json"), string(data))
 }
 
 // A reserved name only an added repo claims refreshes the built-in repos once:

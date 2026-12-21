@@ -49,17 +49,13 @@ func TestGoPluginsInstallFromLocalPath(t *testing.T) {
 		t.Skip("task is required to run the plugin build hook")
 	}
 
+	// The plugin manager is TUI-only: it has no non-interactive --help, so it
+	// is checked for its binary instead.
 	cases := []struct {
 		name   string
 		source string
-		// help is false for a TUI-only plugin, which has no non-interactive
-		// --help and exits without a TTY; it is checked for its binary instead.
-		help bool
 	}{
-		{name: "cluster", source: "golem-cluster", help: true},
 		{name: "plugin-manager", source: "golem-plugin-manager"},
-		{name: "report", source: "golem-report", help: true},
-		{name: "tools", source: "golem-tools", help: true},
 	}
 
 	for _, tc := range cases {
@@ -95,19 +91,10 @@ func TestGoPluginsInstallFromLocalPath(t *testing.T) {
 			}
 			assertDescribed(t, cfg, tc.name, versions[0])
 			bin := filepath.Join(versions[0], "bin", tc.source)
-			if !tc.help {
-				if info, err := os.Stat(bin); err != nil || info.Mode()&0o111 == 0 {
-					t.Fatalf("built command %s missing or not executable: %v", bin, err)
-				}
+			if info, err := os.Stat(bin); err != nil || info.Mode()&0o111 == 0 {
+				t.Fatalf("built command %s missing or not executable: %v", bin, err)
 			}
 			assertNotGroupOrOtherWritable(t, filepath.Dir(bin), bin)
-			if !tc.help {
-				return
-			}
-			out, err := runGolemPlugin(t, home, cfg, tc.name, "--help")
-			if err != nil {
-				t.Fatalf("%s --help failed: %v\n%s", tc.name, err, out)
-			}
 		})
 	}
 }

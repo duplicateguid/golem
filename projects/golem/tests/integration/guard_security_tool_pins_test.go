@@ -16,9 +16,8 @@ import (
 // Golem pins its security tooling in TWO places that had no structural
 // connection to each other:
 //
-//   - projects/golem-tools/manifest/aqua.yaml — the toolchain manifest,
-//     required tier, which decides what the `tools` plugin installs for a
-//     DEVELOPER and what the CI runner image bakes. (It was embedded in the CLI
+//   - toolchain/aqua.yaml — the toolchain manifest,
+//     required tier, which decides what the CI runner image bakes. (It was embedded in the CLI
 //     once; core now only declares a supported range.)
 //   - .github/workflows/*.y{a,}ml — the `syft-version:` input to the anchore
 //     installer action, which decides what CI actually executes when it

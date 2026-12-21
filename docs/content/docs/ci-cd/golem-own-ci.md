@@ -179,6 +179,6 @@ action from `./`.
   sha256 in `security-scanning.yml`. Raise them by hand, the Trivy pair
   together.
 - The aqua version `setup-golem` installs is a literal in its `action.yml`. A
-  guard test holds it equal to `projects/golem-tools/manifest/aqua-version.txt`,
+  guard test holds it equal to `toolchain/aqua-version.txt`,
   which Renovate does track, so a Renovate bump of that file needs the action
   raised by hand in the same pull request.

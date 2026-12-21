@@ -61,8 +61,6 @@ projects/golem-plugin-manager/golem-plugin-manager
 .copilot/mcp-config.json
 projects/golem/build/windows-test/
 
-projects/golem-tools/test-results/
-
 # The golem binaries CI jobs download into the checkout
 /.bin/
 

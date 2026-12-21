@@ -92,7 +92,7 @@ runs:
         fi
 
     # The aqua version is the toolchain manifest's pin
-    # (projects/golem-tools/manifest/aqua-version.txt); a guard test keeps them equal.
+    # (toolchain/aqua-version.txt); a guard test keeps them equal.
     - name: Install aqua
       if: inputs.toolchain == 'tools' && steps.aqua.outputs.present != 'true'
       uses: aquaproj/aqua-installer@5e54e5cee8a95ee2ce7c04cb993da6dfad13e59c # v3.1.2

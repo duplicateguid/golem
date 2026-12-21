@@ -42,7 +42,8 @@ gol plugin install tools
 Re-running it when the same version is already installed is a no-op. Upgrade
 an installed copy with `gol plugin update tools`.
 
-From a checkout of this repository you can also install it from source:
+It is released by `duplicateguid/golem-plugins`, a private repo, so `gh` must be authenticated with
+an account that can read it. From a checkout of that repository you can also install it from source:
 `gol plugin install ./projects/golem-tools` (needs Go and `task`).
 
 ## Quick start
@@ -251,7 +252,6 @@ registry.
 
 ## Platforms
 
-The prebuilt plugin is published for linux/amd64, matching the published
-`gol` binary. Elsewhere, install the plugin from source or install the tools
+The prebuilt plugin is published for linux/amd64. Elsewhere, install the plugin from source or install the tools
 by hand. `gol preflight` prints a manual download command for each required
 tool that is missing or below its minimum.

@@ -23,8 +23,8 @@ It is installed prebuilt from the Golem release matching your CLI (see
 [Plugins released with Golem](../distribution/#plugins-released-with-golem)). Use
 `--from-source duplicateguid/golem` only on platforms without a prebuilt package; it needs Go and
 task. Its index of the Golem plugins is the `manager` layer of the [plugin index](../repos/), so
-installing it is what makes `gol plugin install cluster` and the other names work before a
-`gol plugin repo refresh`.
+installing it tells `gol` which repo `cluster`, `report` and `tools` come from before a
+`gol plugin repo refresh`, and moves an existing install of one of them on its next update.
 
 ## The screen
 

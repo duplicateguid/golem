@@ -150,28 +150,10 @@ jobs:
       # not best-effort: ci.yaml's build_<name> jobs produce them, and a release
       # without one would leave `gol plugin install <name>` broken for that
       # version. linux/amd64 only, matching the published `gol` binary.
-      - name: Download first-party plugin package (cluster)
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: build-golem-cluster
-          path: ./artifacts/plugins
-
       - name: Download first-party plugin package (plugin-manager)
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: build-golem-plugin-manager
-          path: ./artifacts/plugins
-
-      - name: Download first-party plugin package (report)
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: build-golem-report
-          path: ./artifacts/plugins
-
-      - name: Download first-party plugin package (tools)
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: build-golem-tools
           path: ./artifacts/plugins
 
       # ONE DESCRIPTOR FOR THE PLUGIN PACKAGES. The release carries
@@ -207,10 +189,7 @@ jobs:
           REQUIRED_ASSETS: |
             ./artifacts/gol
             ./artifacts/gol.exe
-            ./artifacts/plugins/golem-plugin-cluster-linux-amd64.tar.gz
             ./artifacts/plugins/golem-plugin-plugin-manager-linux-amd64.tar.gz
-            ./artifacts/plugins/golem-plugin-report-linux-amd64.tar.gz
-            ./artifacts/plugins/golem-plugin-tools-linux-amd64.tar.gz
             ./artifacts/plugins/golem-plugins.yaml
         run: |
           set -euo pipefail
@@ -293,10 +272,7 @@ jobs:
           subject-path: |
             ./artifacts/gol
             ./artifacts/gol.exe
-            ./artifacts/plugins/golem-plugin-cluster-linux-amd64.tar.gz
             ./artifacts/plugins/golem-plugin-plugin-manager-linux-amd64.tar.gz
-            ./artifacts/plugins/golem-plugin-report-linux-amd64.tar.gz
-            ./artifacts/plugins/golem-plugin-tools-linux-amd64.tar.gz
             ./artifacts/plugins/golem-plugins.yaml
 
       - name: Publish release
@@ -309,10 +285,7 @@ jobs:
           files: |
             ./artifacts/gol
             ./artifacts/gol.exe
-            ./artifacts/plugins/golem-plugin-cluster-linux-amd64.tar.gz
             ./artifacts/plugins/golem-plugin-plugin-manager-linux-amd64.tar.gz
-            ./artifacts/plugins/golem-plugin-report-linux-amd64.tar.gz
-            ./artifacts/plugins/golem-plugin-tools-linux-amd64.tar.gz
             ./artifacts/plugins/golem-plugins.yaml
             ./artifacts/sboms/repo/*
             ./artifacts/sboms/images/*

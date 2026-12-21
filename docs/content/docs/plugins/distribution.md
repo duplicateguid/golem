@@ -143,14 +143,15 @@ descriptor and per-plugin release tags: see [Publishing a Plugin Repo](../publis
 
 ### Plugins released with Golem
 
-The plugins of `duplicateguid/golem` are on that repo's `core` track: every Golem release carries
-their prebuilt tarballs, for **linux/amd64** only, like the `gol` binary, and
-`gol plugin install <name>` takes the one from the release matching the running CLI. They go
-through the same integrity checks as any release asset.
+`plugin-manager` is on the `core` track of `duplicateguid/golem`: every Golem release carries its
+prebuilt tarball, for **linux/amd64** only, like the `gol` binary, and
+`gol plugin install plugin-manager` takes the one from the release matching the running CLI. It goes
+through the same integrity checks as any release asset. `cluster`, `report`, `tools` and `semver`
+are released by `duplicateguid/golem-plugins`.
 
-The release workflow (`.github/workflows/publish_release.yml`) downloads each such tarball, attests
-it with the same build-provenance step as the `gol` binaries, and attaches it to the release. The
-list of plugins is the plugin manager's index,
+The release workflow (`.github/workflows/publish_release.yml`) downloads each core-track tarball,
+attests it with the same build-provenance step as the `gol` binaries, and attaches it to the release.
+The list of plugins is the plugin manager's index,
 `projects/golem-plugin-manager/golem-plugin-index.yaml`: the release guards in
 `projects/golem/tests/integration/` fail until every core-track plugin it lists has a
 `build_plugin.yaml` job in `ci.yaml` and a tarball in `publish_release.yml`.
@@ -206,7 +207,7 @@ gol plugin install ./my-plugin
 gol plugin install /opt/plugins/golem-scan
 ```
 
-The directory is copied into the [plugin store](../store/). The `install` hook then runs in that copy, so a Go plugin installs from its own directory alone (`gol plugin install ./projects/golem-report`) without the rest of the monorepo. Local plugins can also be updated if the source path still exists — the installer compares versions and installs the source if it is newer.
+The directory is copied into the [plugin store](../store/). The `install` hook then runs in that copy, so a Go plugin installs from its own directory alone (`gol plugin install ./projects/golem-plugin-manager`) without the rest of the monorepo. Local plugins can also be updated if the source path still exists — the installer compares versions and installs the source if it is newer.
 
 A local directory must be written as a path (`./my-plugin`, not `my-plugin`): a bare name always
 goes to the [plugin index](../repos/#a-bare-name-never-means-a-folder).

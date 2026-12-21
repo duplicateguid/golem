@@ -31,7 +31,7 @@ import (
 
 const (
 	toolchainRenovateDockerfile   = "containers/golem-runner/Dockerfile"
-	toolchainRenovateAquaVersion  = "projects/golem-tools/manifest/aqua-version.txt"
+	toolchainRenovateAquaVersion  = "toolchain/aqua-version.txt"
 	toolchainRenovateRegistryDep  = "aquaproj/aqua-registry"
 	toolchainRenovateAquaDep      = "aquaproj/aqua"
 	toolchainRenovateInstallerDep = "aquaproj/aqua-installer"
@@ -271,7 +271,7 @@ func TestToolchainRenovateTracksManifestPins(t *testing.T) {
 // fail: a guard that is silent on the real files proves nothing unless it
 // reports the defects it exists for.
 func TestToolchainRenovateManifestFindings(t *testing.T) {
-	const manifest = "projects/golem-tools/manifest/aqua.yaml"
+	const manifest = harness.ToolchainManifestRelPath
 	pkgs := []harness.ManifestPackage{
 		{Name: "cli/cli", Version: "v2.102.0"},
 		{Name: "jqlang/jq", Version: "jq-1.7.1"},

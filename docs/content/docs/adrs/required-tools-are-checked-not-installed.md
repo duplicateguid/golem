@@ -69,9 +69,9 @@ installs tools with the developer's own aqua and aqua global config: the first
 - never adds lines to shell startup files: it prints the lines to add;
 - writes a `golem` registry file and its policy entry.
 
-The exact pins live once in `projects/golem-tools/manifest/` (`aqua.yaml`, `registry.yaml`,
-`aqua-policy.yaml`, `aqua-version.txt`, `aqua-min-version.txt`). The tools plugin embeds that
-manifest and the `golem-runner` image is built from it. A repository guard
+The exact pins live in `toolchain/` (`aqua.yaml`, `registry.yaml`, `aqua-policy.yaml`,
+`aqua-version.txt`), and the `golem-runner` image is built from them. The tools plugin, released by
+`duplicateguid/golem-plugins`, embeds its own copy; nothing keeps the two in step. A repository guard
 (`tests/integration/guard_toolchain_manifest_ranges_test.go`) keeps every pin of a core-required
 tool at or above core's minimum and keeps the binaries of the manifest's `required` tier equal to
 core's table.

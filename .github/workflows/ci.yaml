@@ -11,7 +11,7 @@ on:
     # REQUIRABILITY CONSTRAINT — read before making any check here required.
     # `paths-ignore` skips this whole workflow when *every* changed path matches, so a
     # docs-only or *.md-only PR never triggers `ci (golem)` and none of its checks
-    # (`gate`, the eight `build_*`, `integration_tests`) report at all. That is deliberate
+    # (`gate`, the `build_*` jobs, `integration_tests`) report at all. That is deliberate
     # and worth keeping: it saves a full pipeline on documentation-only changes.
     #
     # The cost of keeping it: none of these check *names* may be added to a ruleset as a
@@ -115,45 +115,11 @@ jobs:
       contents: read
       packages: read
 
-  build_cluster:
-    needs: build_golem
-    uses: ./.github/workflows/build_plugin.yaml
-    with:
-      plugin-name: cluster
-    secrets: inherit
-    permissions:
-      contents: read
-      packages: read
-
   build_plugin_manager:
     needs: build_golem
     uses: ./.github/workflows/build_plugin.yaml
     with:
       plugin-name: plugin-manager
-    secrets: inherit
-    permissions:
-      contents: read
-      packages: read
-
-  build_report:
-    needs: build_golem
-    uses: ./.github/workflows/build_plugin.yaml
-    with:
-      plugin-name: report
-    secrets: inherit
-    permissions:
-      contents: read
-      packages: read
-
-  # The opt-in `tools` plugin. build_plugin.yaml uploads its
-  # `gol plugin build` output as the `build-golem-tools` artifact
-  # (golem-plugin-tools-<os>-<arch>.tar.gz with bin/golem-tools), which the
-  # release attaches; publish_release must therefore need this job.
-  build_tools:
-    needs: build_golem
-    uses: ./.github/workflows/build_plugin.yaml
-    with:
-      plugin-name: tools
     secrets: inherit
     permissions:
       contents: read
@@ -165,15 +131,7 @@ jobs:
   # pull request builds can read its job's token. The two `needs:` lists must
   # stay equal.
   build_docker:
-    needs:
-      [
-        gate,
-        integration_tests,
-        build_cluster,
-        build_plugin_manager,
-        build_report,
-        build_tools,
-      ]
+    needs: [gate, integration_tests, build_plugin_manager]
     if: needs.gate.outputs.publish == 'true'
     uses: ./.github/workflows/build_docker.yml
     with:
@@ -187,15 +145,7 @@ jobs:
       packages: write
 
   validate_docker:
-    needs:
-      [
-        gate,
-        integration_tests,
-        build_cluster,
-        build_plugin_manager,
-        build_report,
-        build_tools,
-      ]
+    needs: [gate, integration_tests, build_plugin_manager]
     if: needs.gate.outputs.publish != 'true'
     uses: ./.github/workflows/build_docker.yml
     with:
@@ -221,16 +171,7 @@ jobs:
     # publish_release finished ~4 minutes before build_docker uploaded the SBOMs,
     # so the download could only ever miss. gate stays in the list because the
     # `if` below reads its output.
-    needs:
-      [
-        gate,
-        integration_tests,
-        build_cluster,
-        build_plugin_manager,
-        build_report,
-        build_tools,
-        build_docker,
-      ]
+    needs: [gate, integration_tests, build_plugin_manager, build_docker]
     if: needs.gate.outputs.publish == 'true'
     uses: ./.github/workflows/publish_release.yml
     secrets: inherit

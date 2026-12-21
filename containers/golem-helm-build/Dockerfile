@@ -12,7 +12,7 @@ FROM cgr.dev/chainguard/kubectl:latest@sha256:d1c68e7c6d9d49b41be63b97b038aa4752
 FROM ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e AS kubeconform
 
 # task: downloaded from its GitHub release and checked against the sha256 pinned here (from the release's
-# task_checksums.txt). Keep TASK_VERSION in step with go-task/task in projects/golem-tools/manifest/aqua.yaml.
+# task_checksums.txt). Keep TASK_VERSION in step with go-task/task in toolchain/aqua.yaml.
 FROM ${WOLFI_BASE} AS task
 ARG TARGETARCH
 # No renovate manager covers TASK_VERSION: bump it and both checksums by hand.

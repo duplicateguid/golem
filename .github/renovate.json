@@ -3,8 +3,8 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Toolchain manifest packages: every public `owner/repo@<version>` (or `owner/repo/subpackage@<version>`) package in the tools plugin's aqua.yaml. Packages without an `owner/` prefix resolve through the private golem registry and are not extracted; see the golem-registry packageRule. A bump that leaves core's supported range fails guard_toolchain_manifest_ranges_test. See docs/content/docs/ci-cd/aqua-manifest.md.",
-      "managerFilePatterns": ["/^projects/golem-tools/manifest/aqua\\.yaml$/"],
+      "description": "Toolchain manifest packages: every public `owner/repo@<version>` (or `owner/repo/subpackage@<version>`) package in toolchain/aqua.yaml. Packages without an `owner/` prefix resolve through the private golem registry and are not extracted; see the golem-registry packageRule. A bump that leaves core's supported range fails guard_toolchain_manifest_ranges_test. See docs/content/docs/ci-cd/aqua-manifest.md.",
+      "managerFilePatterns": ["/^toolchain/aqua\\.yaml$/"],
       "matchStrings": ["-\\s+name:\\s+(?<depName>[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+){1,2})@(?<currentValue>v?\\d[^\\s'\"]*)"],
       "datasourceTemplate": "github-releases",
       "versioningTemplate": "semver"
@@ -12,7 +12,7 @@
     {
       "customType": "regex",
       "description": "jq tags its releases `jq-<version>`, so its manifest pin carries that prefix. Match the bare version after it and strip the prefix from upstream tags.",
-      "managerFilePatterns": ["/^projects/golem-tools/manifest/aqua\\.yaml$/"],
+      "managerFilePatterns": ["/^toolchain/aqua\\.yaml$/"],
       "matchStrings": ["-\\s+name:\\s+(?<depName>jqlang/jq)@jq-(?<currentValue>\\d[^\\s'\"]*)"],
       "datasourceTemplate": "github-releases",
       "versioningTemplate": "semver",
@@ -21,7 +21,7 @@
     {
       "customType": "regex",
       "description": "The toolchain manifest's pinned aqua standard registry ref, annotated `# renovate: depName=aquaproj/aqua-registry`. A newer ref can change a package's asset templates, so the runner image build (and its smoke test) is the check on this bump.",
-      "managerFilePatterns": ["/^projects/golem-tools/manifest/aqua\\.yaml$/"],
+      "managerFilePatterns": ["/^toolchain/aqua\\.yaml$/"],
       "matchStrings": ["ref:\\s+(?<currentValue>v?\\d[^\\s'\"]*)\\s+#\\s*renovate:\\s*depName=(?<depName>[^\\s'\"]+)"],
       "datasourceTemplate": "github-releases",
       "versioningTemplate": "semver"
@@ -37,7 +37,7 @@
     {
       "customType": "regex",
       "description": "The one aqua pin read by the workflows (.github/scripts/aqua-version.sh). It must equal the Dockerfile's ARG AQUA_VERSION (check-aqua-version-drift.sh), so both move together (toolchain group; aqua group for majors).",
-      "managerFilePatterns": ["/^projects/golem-tools/manifest/aqua-version\\.txt$/"],
+      "managerFilePatterns": ["/^toolchain/aqua-version\\.txt$/"],
       "matchStrings": ["(?<currentValue>v\\d+\\.\\d+\\.\\d+)"],
       "depNameTemplate": "aquaproj/aqua",
       "datasourceTemplate": "github-releases",
@@ -57,7 +57,7 @@
     {
       "description": "Toolchain pins ride in ONE `toolchain` pull request for minor, patch, digest and pin updates, instead of the org-wide 'all dependencies' group and instead of one PR per pin. Majors are excluded on purpose: they stay separate pull requests (the must-move-together rules below group only the coupled pins).",
       "matchManagers": ["custom.regex"],
-      "matchFileNames": ["projects/golem-tools/manifest/aqua.yaml", "projects/golem-tools/manifest/aqua-version.txt", "containers/golem-runner/Dockerfile", ".github/workflows/*.yml", ".github/workflows/*.yaml"],
+      "matchFileNames": ["toolchain/aqua.yaml", "toolchain/aqua-version.txt", "containers/golem-runner/Dockerfile", ".github/workflows/*.yml", ".github/workflows/*.yaml"],
       "matchUpdateTypes": ["minor", "patch", "digest", "pin"],
       "groupName": "toolchain",
       "groupSlug": "toolchain"
@@ -65,7 +65,7 @@
     {
       "description": "Toolchain majors leave the org-wide 'all dependencies' group: each pin's major is its own pull request, because one breaking tool must not hold back the rest. The must-move-together rules below re-group the coupled pins' majors.",
       "matchManagers": ["custom.regex"],
-      "matchFileNames": ["projects/golem-tools/manifest/aqua.yaml", "projects/golem-tools/manifest/aqua-version.txt", "containers/golem-runner/Dockerfile", ".github/workflows/*.yml", ".github/workflows/*.yaml"],
+      "matchFileNames": ["toolchain/aqua.yaml", "toolchain/aqua-version.txt", "containers/golem-runner/Dockerfile", ".github/workflows/*.yml", ".github/workflows/*.yaml"],
       "matchUpdateTypes": ["major"],
       "groupName": null
     },
@@ -80,7 +80,7 @@
     {
       "description": "The golem registry's packages are bumped by hand. hauler is public but its definition is the hand-written registry.yaml entry, whose asset templates must be re-verified against each release.",
       "matchManagers": ["custom.regex"],
-      "matchFileNames": ["projects/golem-tools/manifest/aqua.yaml"],
+      "matchFileNames": ["toolchain/aqua.yaml"],
       "matchDepNames": ["hauler-dev/hauler"],
       "enabled": false
     },

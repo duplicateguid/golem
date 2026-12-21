@@ -40,12 +40,11 @@ func pluginReadmes(t *testing.T) []string {
 	if err != nil {
 		t.Fatalf("glob %s: %v", pattern, err)
 	}
-	// Four plugin READMEs exist today (cluster, plugin-manager, report,
-	// tools). Fail rather than pass over an empty glob.
-	if len(matches) < 4 {
-		t.Fatalf("found %d plugin READMEs at %s; expected at least 4. A glob that "+
-			"matches nothing makes this guard pass unconditionally.",
-			len(matches), pattern)
+	// The plugin manager's README is the one plugin README here. Fail rather
+	// than pass over an empty glob.
+	if len(matches) == 0 {
+		t.Fatalf("no plugin README at %s. A glob that matches nothing makes this "+
+			"guard pass unconditionally.", pattern)
 	}
 	return matches
 }
