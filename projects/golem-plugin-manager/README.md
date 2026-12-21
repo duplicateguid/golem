@@ -20,11 +20,15 @@ gol plugin-manager
 
 | Key | Action |
 |-----|--------|
-| `i` | Install selected plugin |
+| `1`-`4`, `]`, `[` | Switch tab: Installed, Available, Updates, Repos |
+| `Tab` | Move between the list and the detail pane |
+| `i` | Install selected plugin (on Installed: a missing required plugin) |
 | `u` | Update selected plugin |
 | `x` | Remove selected plugin |
 | `e` | Toggle enable/disable |
 | `b` | Roll back to the previous version |
+| `f` | Reinstall the selected plugin |
+| `s` | Sync the workspace when the current directory has a plugin lock |
 | `U` | Update every plugin that has an update |
 | `Space` | Mark or unmark the row; actions apply to the marked rows |
 | `Ctrl+A` | Mark every visible row; again to clear |
@@ -37,6 +41,7 @@ gol plugin-manager
 | `/` | Filter plugins |
 | `l` | Open or close the log of finished actions (`c` clears it) |
 | `Esc` | Back to plugin list from details view |
+| `?` | Show every key |
 | `q` | Quit (asks first while an action runs) |
 
 Every change opens a preview first (`enter` or `y` confirms, `esc` or `n`

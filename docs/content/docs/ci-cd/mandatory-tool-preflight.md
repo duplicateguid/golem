@@ -299,30 +299,41 @@ A docker command that runs and fails also asks the daemon whether it answers
 ## semver plugin check
 
 Golem takes repository versions from the `semver` plugin (golem-semver). The
-preflight reads the installed plugin's manifest (it runs no subprocess) and
-verifies its **major** matches the version Golem's `@v1` repo-version JSON
-contract requires:
+check runs for commands that resolve a version. It reads the installed plugin's
+manifest (it runs no subprocess) and verifies its version is inside the range
+this CLI accepts, `^1.0.0`: the
+[range](/docs/plugins/self-description/#version-ranges) of the `semver`
+requirement, built from the `@v1` repo-version JSON contract
+(`semverplugin.CompatibleMajor`):
 
 | Situation | Behaviour |
 | --- | --- |
-| **Compatible major** | Silent. |
-| **Not installed or unusable, command that resolves a version** | **Fail**, locally and in CI, with the install command. |
-| **Not installed or unusable, any other command** | Warn and continue, so the command that installs the plugin is never blocked. |
-| **Skewed major, local** | Warn and continue. |
-| **Skewed major, CI** | **Fail fast** (non-zero exit). |
+| **Version inside the range** | Silent. |
+| **Not installed or unusable, a command that resolves a version** | **Fail**, locally and in CI, with the install command. |
+| **Not installed or unusable, a command not in the operation map** | Warn and continue. Such a command is checked for every operation, and a warning never blocks the command that installs the plugin. |
+| **Outside the range, local** | Warn and continue. |
+| **Outside the range, CI** | **Fail fast** (non-zero exit). |
 | **Version unparseable** | Warn and continue (a skew cannot be proven). |
 
+This check is the only part of a command's preflight that reports `semver` as
+absent: commands that resolve no version say nothing about it. The
+[`gol preflight`](/docs/cli-reference/preflight/) report still lists it.
+
 Install the plugin with `gol plugin install semver` (see
-[`gol plugin install`](/docs/cli-reference/plugin/)). The check reads the
-compiled-in `semverplugin.CompatibleMajor`, the wire contract this CLI parses.
-For a skewed major, install a semver plugin of the required major, or use a
-Golem release that supports the one you have.
+[`gol plugin install`](/docs/cli-reference/plugin/)). For a version outside the
+range, the warning gives the command that installs one inside it,
+`gol plugin install 'semver@^1.0.0' --force`; or use a Golem release that
+supports the version you have. A [workspace lock](/docs/plugins/workspace/) that
+pins `semver` decides which installed version is checked inside that workspace.
 
 The installed plugin version, and whether it is compatible, is also shown in the
 [`gol preflight`](/docs/cli-reference/preflight/) report, alongside the CLI
 version, the reusable CI ref the generated workflows call (`v1`), and each
-plugin's `golemMajor` (a plugin whose major differs from the CLI is warned
-about, report-only).
+plugin's declared Golem versions. A plugin whose
+[`golemVersion` range](/docs/plugins/self-description/#golemversion-and-golemmajor)
+(or, without one, `golemMajor`) does not include the CLI is warned about,
+report-only: `plugin "x" supports Golem >=1.4.0 but this CLI is 1.2.0 — it may be
+incompatible (report-only; not disabled)`.
 
 ## Output
 

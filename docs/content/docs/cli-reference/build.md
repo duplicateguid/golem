@@ -3,7 +3,7 @@ title = "gol build"
 description = "Build projects, container images, and Helm charts."
 icon = "build"
 date = "2026-02-26T00:00:00+00:00"
-lastmod = "2026-04-08T00:00:00+00:00"
+lastmod = "2026-12-20T00:00:00+00:00"
 draft = false
 toc = true
 weight = 210
@@ -335,16 +335,40 @@ gol build plugin my-plugin --project-dir ./projects/golem-my-plugin --artifact-d
 |------|------|---------|-------------|
 | `--project-dir` | string | `projects/golem-<name>` | Path to the plugin project directory (derived from positional name if not set) |
 | `--artifact-dir` | string | `artifacts/projects/golem-<name>` | Artifact output directory |
+| `--no-descriptor` | bool | `false` | Do not write the `golem-plugins.yaml` repository and release descriptors |
 
 The build pipeline:
 
 1. Reads `version.yaml` (`major`, `minor`, `patch`) from the project directory
 2. Runs `task build` using the plugin's `Taskfile.yml` (Go plugins compile via `gol build go`; Taskfile plugins use a no-op)
 3. Stamps the computed version into `plugin.yaml`
-4. Creates `golem-plugin-<name>-<os>-<arch>.tar.gz` in the artifact directory
+4. Creates `golem-plugin-<name>-<os>-<arch>.tar.gz` in the artifact directory, marked prebuilt when it holds the command
 5. Copies test results to the artifact directory
+6. Records the plugin in the repository's `golem-plugins.yaml` and writes the release descriptor (`golem-plugins.yaml`, with the plugin's `version`, `golemVersion` and `platforms`) to the artifact directory, unless `--no-descriptor` is given. See [The repo descriptor](../../plugins/publishing/#the-repo-descriptor).
 
 The `--skip-validation` flag (inherited from `gol build`) is forwarded to the Taskfile build task.
+
+---
+
+### `gol build plugin-descriptor`
+
+Writes the `golem-plugins.yaml` of a release that carries several plugins. It takes the
+repository's root descriptor and overlays the `version`, `golemVersion` and `platforms` of each
+fragment written by `gol build plugin` on the matching entry. Directories are searched for
+`golem-plugins.yaml` files; root entries without a fragment are left out.
+
+```bash
+gol build plugin-descriptor --out release/golem-plugins.yaml ./artifacts/projects
+gol build plugin-descriptor --root ../plugins --out out.yaml a/golem-plugins.yaml
+```
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--out` | string | | File to write the release descriptor to (required) |
+| `--root` | string | `.` | Directory holding the repository's `golem-plugins.yaml` |
+
+It fails if no fragment is found, if a fragment names a plugin the root descriptor does not list,
+or if two fragments give one plugin different versions.
 
 ---
 

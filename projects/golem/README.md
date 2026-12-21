@@ -24,7 +24,7 @@ Golem is a CLI tool that auto-detects your project structure and provides comman
 | `gol completion` | Generate shell completion scripts                                            |
 | `gol version`    | Display the Golem CLI version                                                |
 
-`gol cluster` is provided by the first-party [`cluster` plugin](../golem-cluster/):
+`gol cluster` is provided by the [`cluster` plugin](../golem-cluster/):
 `gol plugin install cluster`.
 
 ### Overriding validate steps

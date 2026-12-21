@@ -22,7 +22,7 @@ them. The release branch is `main`.
 | `ci.yaml` | push to `main`, pull requests, manual dispatch (not for docs-only changes) | The pipeline. A `gate` job decides whether this run publishes (push or dispatch on `main` only); `assert_main_pr_is_ga_shaped` refuses a pull request to `main` whose `version.yaml` carries a prerelease `name:`. Then the jobs below. |
 | `build_golem.yml` | called by `ci.yaml` | Builds `gol` from source, computes the version with `golem-version`, and uploads the `golem` artifact. |
 | `integration_tests.yml` | called by `ci.yaml` | Integration and golden tests against that build (`setup-golem` in artifact mode). |
-| `build_plugin.yaml` | called by `ci.yaml`, once per first-party plugin | Builds a plugin archive with the `gol` from this run. |
+| `build_plugin.yaml` | called by `ci.yaml`, once per core-track plugin | Builds a plugin archive with the `gol` from this run. |
 | `build_docker.yml` | called by `ci.yaml` | Builds the images and, on a publishing run, pushes them to `ghcr.io/duplicateguid/golem`. |
 | `publish_chart.yml` | called by `ci.yaml` on a publishing run | Publishes `charts/golem-common`. |
 | `publish_release.yml` | called by `ci.yaml` on a publishing run | Creates the GitHub release and moves the `v<major>` tag. |
@@ -101,7 +101,7 @@ also refuses a `version.yaml` that carries a `name:` field, and a build whose
 `is_release` is false, so **every publish from `main` is a full release**;
 prereleases are never published from it. The version tag must be a plain
 `MAJOR.MINOR.PATCH`. It creates the release with `golem-release`. The release carries `gol`, `gol.exe`, the
-first-party plugin archives (`golem-plugin-<name>-linux-amd64.tar.gz`) and the
+archives of the core-track plugins the plugin manager's index lists (`golem-plugin-<name>-linux-amd64.tar.gz`) and the
 SBOMs; it fails if any of them is missing. On a full release it then moves the
 floating major tag (`v1`) to the release commit. Consumers' `@v1` references
 follow that tag.

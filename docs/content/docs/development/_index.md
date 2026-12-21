@@ -108,6 +108,11 @@ golem-plugins checkout:
 GOLEM_SEMVER_SOURCE=<golem-plugins checkout>/projects/golem-semver task bootstrap
 ```
 
+The value is passed to `gol plugin install`, so it must be written as a path:
+absolute, or starting with `./` or `../`. A bare relative path such as
+`golem-plugins/projects/golem-semver` is read as a plugin name and refused (see
+[A bare name never means a folder](/docs/plugins/repos/#a-bare-name-never-means-a-folder)).
+
 A local install copies that directory and runs the plugin's build hook, so it
 needs `task` and Go. A disabled or broken installed copy is not replaced: enable
 it with `gol plugin enable semver`, or reinstall it with

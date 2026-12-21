@@ -3,7 +3,7 @@ title = "Authoring Plugins"
 description = "Create Golem plugins with the plugin.yaml manifest schema."
 icon = "build"
 date = "2026-03-21T00:00:00+00:00"
-lastmod = "2026-03-21T00:00:00+00:00"
+lastmod = "2026-12-20T00:00:00+00:00"
 draft = false
 toc = true
 weight = 1
@@ -24,7 +24,8 @@ command: ./bin/my-plugin    # Path to executable (relative to plugin dir)
 enabled: true               # Optional (default: true)
 author: your-name
 homepage: https://example.com
-golemMajor: 1              # Golem major version this plugin targets
+golemVersion: ">=1.2.0 <2.0.0"  # Golem versions this plugin supports (or golemMajor: 1)
+describe: true              # Optional: answers __golem-describe
 parent: validate            # Optional: register under an existing command
 examples:                   # Required: usage examples shown in help
   - "gol validate my-plugin"
@@ -48,13 +49,10 @@ platforms:
 hooks:
   install: make build
   update: make build
-
-# Written automatically by `gol plugin install`
-source:
-  type: git
-  url: https://github.com/org/repo.git
-  ref: v1.0.0
 ```
+
+Where a plugin was installed from is recorded in the [plugin store](../store/#the-state-file), not
+in `plugin.yaml`.
 
 ### Required Fields
 
@@ -66,7 +64,7 @@ source:
 | `shortDescription` | One-line summary shown in `gol plugin list` and help |
 | `command` | Path to the executable, relative to the plugin directory |
 | `examples` | Array of usage example strings (at least one required) |
-| `golemMajor` | Golem major version this plugin targets (positive integer, e.g. `1`) |
+| `golemVersion` or `golemMajor` | At least one. `golemVersion` is the [range](../self-description/#version-ranges) of Golem versions the plugin supports; `golemMajor` (a positive integer, e.g. `1`) means every version of that major. When both are given `golemVersion` wins. See [`golemVersion` and `golemMajor`](../self-description/#golemversion-and-golemmajor). |
 
 ### Optional Fields
 
@@ -80,6 +78,7 @@ source:
 | `subcommands` | | Declared subcommands for shell completion |
 | `platforms` | | Platform-specific command overrides |
 | `hooks` | | Lifecycle hooks (`install`, `update`) |
+| `describe` | `false` | The plugin answers `__golem-describe` with its commands and flags (see [Self-description](../self-description/)) |
 | `prebuilt` | `false` | Set by `gol build plugin` in the release tarball when it holds the compiled command; hooks are then skipped. Do not set it in your project's `plugin.yaml` (see below) |
 
 ## Parent Command
@@ -154,6 +153,12 @@ Common uses:
 
 If a hook fails, the install/update operation is rolled back.
 
+A hook runs code on the user's machine, so a hook of a plugin from a repo that is not built in runs
+only with the user's [consent](../hooks/); without a terminal the install exits 3 instead. Hooks of
+plugins installed from a local path or a built-in repo run without asking. A
+[prebuilt](../distribution/#prebuilt-tarballs) package skips its hooks and needs no consent, so
+publish prebuilt packages where you can.
+
 ### Hooks run in the installed copy
 
 The plugin directory is **copied** to the install location before the hook runs, and the hook runs in that copy — not in your source tree or monorepo root. A hook must therefore not assume the surrounding repository exists: no `projects/<name>` layout, no root-level `artifacts/`. Resolve every path from the Taskfile's own directory with `{{.TASKFILE_DIR}}`, and write the command to the path your manifest's `command` names (`bin/golem-<name>`, relative to the plugin directory).
@@ -213,7 +218,7 @@ Golem injects these environment variables when running a plugin:
 | `GOLEM_ACTIVE_CLUSTER` | Currently selected cluster |
 | `GOLEM_VERBOSE` | `true` if `--verbose` flag is set |
 | `GOLEM_PLUGIN_NAME` | Name of the running plugin |
-| `GOLEM_PLUGIN_DIR` | Absolute path to the plugin directory |
+| `GOLEM_PLUGIN_DIR` | Absolute path to the directory of the version that runs, `<config-dir>/plugin-store/<name>/<version>`; for an `install` or `update` hook, the staging directory the new version is prepared in (see [What a plugin sees](../store/#what-a-plugin-sees)) |
 
 The same variables are exported to `install` and `update` hooks.
 
@@ -366,7 +371,7 @@ The version is separate from the main Golem CLI version. Each plugin is versione
 
 1. You set the version in `version.yaml` (e.g., `major: 1, minor: 0, patch: 0`)
 2. When you run `gol build plugin <name>`, the build reads `version.yaml` and stamps the computed `major.minor.patch` string into the `version` field of `plugin.yaml`
-3. The CI pipeline builds and tests the plugin (automated publishing will be added in a future release)
+3. You release the package under a tag your repo's tag pattern names; see [Publishing a Plugin Repo](../publishing/)
 
 ## Building Plugins
 
@@ -382,6 +387,7 @@ This command:
 2. Runs the plugin's Taskfile `build` task
 3. Stamps the version into `plugin.yaml`
 4. Packages the plugin as a platform-specific tarball in `artifacts/projects/golem-my-plugin/`
+5. Updates the repo descriptor `golem-plugins.yaml` and writes a release descriptor beside the tarball (skip with `--no-descriptor`)
 
 See [Distribution](../distribution/) for details on the build pipeline and artifact structure.
 

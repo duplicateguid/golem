@@ -58,7 +58,7 @@ failure in CI) protects the repo-version JSON contract (see
 
 ### The opt-in tools plugin installs
 
-The first-party `tools` plugin (see [Core and Plugin Boundary](../core-and-plugin-boundary/))
+The `tools` plugin (see [Core and Plugin Boundary](../core-and-plugin-boundary/))
 installs tools with the developer's own aqua and aqua global config: the first
 `AQUA_GLOBAL_CONFIG` entry, else `${XDG_CONFIG_HOME:-~/.config}/aquaproj-aqua/aqua.yaml`. It:
 

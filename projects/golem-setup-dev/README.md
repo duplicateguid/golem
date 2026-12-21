@@ -35,12 +35,12 @@ gol plugin install ./projects/golem-setup-dev
 gol plugin install myorg/golem-setup-dev
 ```
 
-Prefer `gol plugin install` over copying files by hand. Golem reads plugins
-from `<config-dir>/plugins`, resolved by `config.PluginDir()`. `--config <dir>`
-overrides `GOLEM_CONFIG_DIR`; otherwise Linux uses `$XDG_CONFIG_HOME/golem`
-(default `~/.config/golem`), while other platforms use `~/.golem`. Copying into
-a different directory leaves the plugin undiscovered. A hand-copy must also
-carry `lib/`, which holds the tool-version checking logic.
+Use `gol plugin install`; copying files by hand does not work. Golem keeps
+installed plugins in a versioned store, `<config-dir>/plugin-store`, and runs
+only the versions its state file records (see the
+[plugin store](../../docs/content/docs/plugins/store.md)). `gol plugin install`
+copies the whole directory, `lib/` included, which holds the tool-version
+checking logic.
 
 ## Exit Codes
 

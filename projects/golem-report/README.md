@@ -69,7 +69,7 @@ All diagnostics are best-effort — missing tools show "unknown".
 # From monorepo (local development)
 gol plugin install ./projects/golem-report
 
-# Prebuilt first-party install (from the golem release)
+# Prebuilt, by name (from the golem release matching your CLI)
 gol plugin install report
 
 # Fallback for platforms without a prebuilt asset

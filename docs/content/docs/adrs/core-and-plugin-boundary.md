@@ -22,6 +22,10 @@ needs core internals in-process cannot be a plugin.
 
 ## Decision
 
+This decision was revised on 2026-12-20, when an index of plugin repos replaced the list of
+first-party plugins compiled into core. Text changed or added by that revision is marked
+*(Revised 2026-12-20)*; where it replaced earlier text, the earlier wording is quoted after it.
+
 ### What stays in core
 
 The core binary holds every command that runs the pipeline or must import core `internal/` at run
@@ -36,12 +40,17 @@ share the in-process render plan (`internal/generators.RenderPlan`) and the owne
 
 ### Everything else is a plugin
 
-A plugin is a directory under the config directory's plugin directory with a `plugin.yaml`
-manifest. The manifest carries `apiVersion`, `name`, `version`, `command`, `golemMajor`, and
-optionally `parent`, `subcommands`, `platforms`, `hooks`, `enabled` and `prebuilt`.
+*(Revised 2026-12-20)* A plugin is a versioned directory in the config directory's
+[plugin store](/docs/plugins/store/) with a `plugin.yaml` manifest. The manifest carries
+`apiVersion`, `name`, `version`, `command`, `golemVersion` or `golemMajor`, and optionally
+`parent`, `subcommands`, `platforms`, `hooks`, `enabled`, `describe` and `prebuilt`. Originally:
+"a directory under the config directory's plugin directory", with a required `golemMajor` and no
+`golemVersion` or `describe`.
 
 Core discovers plugins before Cobra parses arguments and registers each as a command, so plugin
-subcommands and shell completion work natively.
+subcommands and shell completion work natively. *(Revised 2026-12-20)* Discovery runs no plugin
+code: flags come from the manifest or from the cached answer of a plugin that
+[describes itself](/docs/plugins/self-description/).
 
 ### The plugin contract
 
@@ -55,21 +64,46 @@ set:
 | `GOLEM_ACTIVE_CLUSTER` | The active cluster from `config.yaml` |
 | `GOLEM_VERBOSE` | Whether verbose mode is on |
 | `GOLEM_PLUGIN_NAME` | The plugin's name |
-| `GOLEM_PLUGIN_DIR` | The plugin's install directory |
+| `GOLEM_PLUGIN_DIR` | *(Revised 2026-12-20)* The directory of the plugin version that runs (originally "the plugin's install directory") |
 | `GOLEM_BIN` | The running `gol` binary |
 
 A plugin that calls back into the CLI uses `GOLEM_BIN`, never a bare `gol` on `PATH`. A plugin's
 non-zero exit code is passed through unchanged.
 
-A `golemMajor` that differs from the CLI's major is reported as a warning and never enforced.
+*(Revised 2026-12-20)* A `golemVersion` range (or `golemMajor`) that does not include the running
+CLI is reported as a warning and never enforced. Originally: "A `golemMajor` that differs from the
+CLI's major".
 
-### First-party plugins
+### An index names where plugins come from
 
-The first-party plugins (`cluster`, `plugin-manager`, `repo-health`, `report`, `setup-dev`,
-`tools`, `update-branches`) live in this repository under `projects/golem-<name>`. They are built
-and attached to every core release and install by bare name, `gol plugin install <name>`, from the
-release matching the running CLI (the latest release for a non-release build). Install is
-transactional: a failed install leaves nothing behind and restores what it displaced.
+*(Revised 2026-12-20; replaces the section "First-party plugins")* Core holds no list of plugins. `gol plugin install <name>` resolves the name
+through the [plugin index](/docs/plugins/repos/), a set of layers in order of trust: a **seed**
+compiled into core, the plugin manager's index, the repos the user adds, and the repos a
+workspace declares. The seed is the minimum core needs to bootstrap: the repo of the plugin
+manager and the repo of `semver`, the one plugin core requires, plus the reserved names that only
+built-in repos may supply. Everything else is learned from the index at run time, so adding a
+plugin to the Golem distribution changes the plugin manager's index, not core.
+
+Originally, under "First-party plugins": "The first-party plugins (`cluster`, `plugin-manager`,
+`repo-health`, `report`, `setup-dev`, `tools`, `update-branches`) live in this repository under
+`projects/golem-<name>`. They are built and attached to every core release and install by bare
+name, `gol plugin install <name>`, from the release matching the running CLI (the latest release
+for a non-release build). Install is transactional: a failed install leaves nothing behind and
+restores what it displaced."
+
+### Plugins live in their own repos
+
+*(Revised 2026-12-20)* Plugins are published from GitHub repos, each with a `golem-plugins.yaml` descriptor and its own
+release tags (see [Publishing a Plugin Repo](/docs/plugins/publishing/)). Core does not treat
+any repo as the home of plugins: `duplicateguid/golem` is one repo of the index, on the `core`
+track, whose plugins (`cluster`, `plugin-manager`, `repo-health`, `report`, `setup-dev`, `tools`,
+`update-branches`) are built and attached to every core release and install from the release
+matching the running CLI. `semver` comes from `duplicateguid/golem-plugins`, on the `own` track,
+released on its own. Install is transactional: a failed install leaves nothing behind and restores
+what it displaced. Hooks run without asking only for plugins installed from a local path or from
+a built-in repo: one in the seed, or one listed by the plugin manager's index as it ships. Every
+other repo's hooks, including those of repos the user adds, run only with
+[consent](/docs/plugins/hooks/).
 
 `cluster` is a plugin. It only edits `clusters` and `active-cluster` in `config.yaml`; core keeps
 reading those keys for `deploy`, `test` and `publish`, and keeps `deploy`'s kube-context guard.
@@ -83,10 +117,20 @@ unknown-command error, so no stand-in command holds the name.
 - Plugins get an independent lifecycle and give third parties a way to extend the CLI.
 - The `cluster` plugin has its own `config.yaml` reader and writer, so a change to the `clusters`
   schema is made in core and in the plugin.
-- A plugin's `--help` is answered from `plugin.yaml` and does not list its flags.
 - The `cluster` plugin exits 2 on a usage error, where core exits 1.
-- Adding a first-party plugin is one entry in `firstPartyPlugins`
+
+Consequences of the 2026-12-20 revision:
+
+- A plugin's `--help` is answered from `plugin.yaml`, or from its cached self-description, which
+  lists its flags. Originally it was answered from `plugin.yaml` alone and listed no flags.
+- Adding a plugin to the Golem release is an entry in the plugin manager's index
+  (`projects/golem-plugin-manager/golem-plugin-index.yaml`) plus its build job and release asset;
+  the release guards fail until they agree. Originally it was an entry in `firstPartyPlugins`
   (`internal/plugin/firstparty.go`) plus its release asset.
+- Anyone can publish plugins that install by name, from a repo the user adds. Such a repo cannot
+  supply a reserved name to a bare-name install; an explicit `owner/repo:name` or a local install
+  still can.
+- Before the plugin manager is installed or the index is refreshed, only the seed's names resolve.
 
 ## Alternatives considered
 
@@ -94,3 +138,5 @@ unknown-command error, so no stand-in command holds the name.
   pipeline path, and there is no stable contract to freeze.
 - **`generate`, `eject` and `update workspace` as plugins.** Rejected: a plugin cannot import the
   render plan, so drift detection could not compare against what `generate` writes.
+- **A list of first-party plugins compiled into core.** Replaced (2026-12-20): every new plugin
+  needed a core release, and core named one repo as the home of all plugins.

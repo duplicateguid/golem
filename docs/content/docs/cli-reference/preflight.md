@@ -3,7 +3,7 @@ title = "gol preflight"
 description = "Check the Golem toolchain against its supported version ranges and report versions, verdicts and shadowing. Never installs anything."
 icon = "checklist"
 date = "2026-02-26T00:00:00+00:00"
-lastmod = "2026-12-16T00:00:00+00:00"
+lastmod = "2026-12-20T00:00:00+00:00"
 draft = false
 toc = true
 weight = 242
@@ -63,7 +63,7 @@ The report opens with a **Versions** section that answers "what versions is
 Golem using?" — the running CLI, the installed [semver plugin](/docs/cli-reference/repo-version/)
 (and the major Golem requires), the tag of the
 [reusable workflows](/docs/ci-cd/reusable-workflows/) the generated CI calls, and
-each installed plugin's targeted Golem major:
+each installed plugin with the Golem major it declares:
 
 ```text
 Versions:
@@ -76,8 +76,13 @@ Versions:
 
 An installed semver plugin whose **major** differs from the one Golem's `@v1`
 repo-version JSON contract requires is flagged as incompatible, and a plugin
-whose `golemMajor` differs from the running CLI major is flagged too (report-only
-— it is never disabled). The implicit preflight
+whose supported Golem versions do not include the running CLI is flagged with
+`⚠ outside the golem versions it supports` (report-only — it is never
+disabled). The supported versions are the plugin's
+[`golemVersion` range](/docs/plugins/self-description/#golemversion-and-golemmajor),
+or, without one, every version of its `golemMajor`; a CLI that is not a release
+build is never flagged. The line shows `golemMajor 0` for a plugin that declares
+only `golemVersion`. The implicit preflight
 [enforces the semver contract](/docs/ci-cd/mandatory-tool-preflight/#semver-plugin-check):
 a skewed major **warns locally and hard-fails in CI**, and a command that needs a
 version fails when the plugin is missing.
