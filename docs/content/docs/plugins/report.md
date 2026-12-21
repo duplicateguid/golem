@@ -86,7 +86,7 @@ Output (JSON):
   "git_branch": "main",
   "git_commit": "abc12345",
   "git_dirty": "clean",
-  "plugins": "report, plugin-manager, repo-health"
+  "plugins": "report, plugin-manager, tools"
 }
 ```
 

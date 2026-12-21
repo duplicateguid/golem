@@ -48,8 +48,7 @@ func TestBuiltInPlugins(t *testing.T) {
 		wantCore []string
 	}{
 		{"fresh machine", func(t *testing.T) { usePluginDir(t) }, []string{pluginManagerName}},
-		{"with the plugin manager", useShippedIndex, []string{"cluster", pluginManagerName,
-			"repo-health", "report", "setup-dev", "tools", "update-branches"}},
+		{"with the plugin manager", useShippedIndex, []string{"cluster", pluginManagerName, "report", "tools"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

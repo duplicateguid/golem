@@ -13,7 +13,7 @@ import (
 func TestMain(m *testing.M) {
 	// No test reads the owner's gh credentials.
 	pluginpkg.SetGHLoggedInForTests(func() bool { return false })
-	os.Exit(config.RunIsolated(m))
+	os.Exit(pluginpkg.RunWithoutGH(func() int { return config.RunIsolated(m) }))
 }
 
 // requireNone leaves no plugin required for the rest of the test.

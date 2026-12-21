@@ -49,6 +49,10 @@ Four tabs, each a list with a detail pane:
 A plugin that holds a [reserved name](../repos/#reserved-names) from a repo that is not built in
 is marked `reserved name`, with the reason in its detail pane. Nothing is removed or disabled.
 
+A plugin whose repo [no longer offers it](../repos/#plugins-no-longer-offered) is marked
+`not offered`, with a `Warning` line in its detail pane naming that repo. It keeps working and is
+never removed for you.
+
 With a locale that is not UTF-8 the screen uses ASCII instead (`*`, `o`, `x`, `^`, `+`, `!`).
 While the terminal is smaller than 60×16 it shows only a notice, and only `q` and `ctrl+c` work.
 

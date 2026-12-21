@@ -162,34 +162,16 @@ jobs:
           name: build-golem-plugin-manager
           path: ./artifacts/plugins
 
-      - name: Download first-party plugin package (repo-health)
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: build-golem-repo-health
-          path: ./artifacts/plugins
-
       - name: Download first-party plugin package (report)
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: build-golem-report
           path: ./artifacts/plugins
 
-      - name: Download first-party plugin package (setup-dev)
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: build-golem-setup-dev
-          path: ./artifacts/plugins
-
       - name: Download first-party plugin package (tools)
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: build-golem-tools
-          path: ./artifacts/plugins
-
-      - name: Download first-party plugin package (update-branches)
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: build-golem-update-branches
           path: ./artifacts/plugins
 
       # ONE DESCRIPTOR FOR THE PLUGIN PACKAGES. The release carries
@@ -227,11 +209,8 @@ jobs:
             ./artifacts/gol.exe
             ./artifacts/plugins/golem-plugin-cluster-linux-amd64.tar.gz
             ./artifacts/plugins/golem-plugin-plugin-manager-linux-amd64.tar.gz
-            ./artifacts/plugins/golem-plugin-repo-health-linux-amd64.tar.gz
             ./artifacts/plugins/golem-plugin-report-linux-amd64.tar.gz
-            ./artifacts/plugins/golem-plugin-setup-dev-linux-amd64.tar.gz
             ./artifacts/plugins/golem-plugin-tools-linux-amd64.tar.gz
-            ./artifacts/plugins/golem-plugin-update-branches-linux-amd64.tar.gz
             ./artifacts/plugins/golem-plugins.yaml
         run: |
           set -euo pipefail
@@ -316,11 +295,8 @@ jobs:
             ./artifacts/gol.exe
             ./artifacts/plugins/golem-plugin-cluster-linux-amd64.tar.gz
             ./artifacts/plugins/golem-plugin-plugin-manager-linux-amd64.tar.gz
-            ./artifacts/plugins/golem-plugin-repo-health-linux-amd64.tar.gz
             ./artifacts/plugins/golem-plugin-report-linux-amd64.tar.gz
-            ./artifacts/plugins/golem-plugin-setup-dev-linux-amd64.tar.gz
             ./artifacts/plugins/golem-plugin-tools-linux-amd64.tar.gz
-            ./artifacts/plugins/golem-plugin-update-branches-linux-amd64.tar.gz
             ./artifacts/plugins/golem-plugins.yaml
 
       - name: Publish release
@@ -335,11 +311,8 @@ jobs:
             ./artifacts/gol.exe
             ./artifacts/plugins/golem-plugin-cluster-linux-amd64.tar.gz
             ./artifacts/plugins/golem-plugin-plugin-manager-linux-amd64.tar.gz
-            ./artifacts/plugins/golem-plugin-repo-health-linux-amd64.tar.gz
             ./artifacts/plugins/golem-plugin-report-linux-amd64.tar.gz
-            ./artifacts/plugins/golem-plugin-setup-dev-linux-amd64.tar.gz
             ./artifacts/plugins/golem-plugin-tools-linux-amd64.tar.gz
-            ./artifacts/plugins/golem-plugin-update-branches-linux-amd64.tar.gz
             ./artifacts/plugins/golem-plugins.yaml
             ./artifacts/sboms/repo/*
             ./artifacts/sboms/images/*

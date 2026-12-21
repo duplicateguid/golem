@@ -472,7 +472,7 @@ func TestShippedManagerIndex(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"cluster", "plugin-manager", "repo-health", "report", "setup-dev", "tools", "update-branches"}
+	want := []string{"cluster", "plugin-manager", "report", "tools"}
 	if !slices.Equal(core, want) {
 		t.Errorf("core-track names = %v, want %v", core, want)
 	}

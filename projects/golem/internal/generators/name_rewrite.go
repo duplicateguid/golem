@@ -40,6 +40,8 @@ var overrideSuffixes = []string{
 }
 
 // commandWords are the words that can follow the binary name in a command.
+// repo-health, setup-dev and update-branches are no longer offered, but stay:
+// an installed copy still runs, so an old reference to one must be rewritten.
 const commandWords = "build|ci|cluster|completion|config|deploy|eject|generate|help|plugin|preflight|publish|" +
 	"release|repo-health|repo-version|report|setup-dev|test|tools|update|update-branches|validate|version"
 

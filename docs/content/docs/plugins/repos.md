@@ -83,7 +83,7 @@ anything is read or written.
 ### Reserved names
 
 The seed reserves the names of the plugins the built-in repos publish: `cluster`,
-`plugin-manager`, `repo-health`, `report`, `semver`, `setup-dev`, `tools` and `update-branches`.
+`plugin-manager`, `report`, `semver` and `tools`.
 A reserved name is only ever taken from a built-in repo:
 
 - A lookup that would give a reserved name to a repo that is not built in is refused with
@@ -102,6 +102,18 @@ A plugin that already holds a reserved name from a repo that is not built in (in
 `gol`) is never removed or disabled automatically. `gol plugin list`, `gol plugin info` and the
 [plugin manager](../plugin-manager/) warn that it takes a reserved name: reinstall it from the
 built-in repo, or keep it with an explicit `--repo`.
+
+### Plugins no longer offered
+
+`repo-health`, `setup-dev` and `update-branches` were removed from `duplicateguid/golem`. Their
+names are not reserved and no built-in repo lists them, so `gol plugin install` answers
+`unknown-plugin`. An installed copy keeps working and is never removed or disabled for you. Once
+`duplicateguid/golem` has been fetched and its list lacks the name, `gol plugin list`,
+`gol plugin info` and the [Plugin Manager](../plugin-manager/) show a release install of it as no
+longer offered (health `unoffered`). The same applies to a release install from any repo whose
+fetched list drops the name; see [`gol plugin list`](../../cli-reference/plugin/) for the cases
+that are not marked. Only the repo it was installed from counts; another repo offering the same
+name does not change this.
 
 ### A bare name never means a folder
 

@@ -83,6 +83,7 @@ var errorKinds = []struct {
 	{pluginpkg.ErrDownloadFailed, codeDownloadFailed},
 	{pluginpkg.ErrIncompatiblePlatform, codeIncompatiblePlatform},
 	{pluginpkg.ErrNotInstalled, codeNotInstalled},
+	{pluginpkg.ErrNotOffered, codeNoAsset},
 	{pluginpkg.ErrInvalidName, codeInvalidName},
 	{pluginpkg.ErrInvalidVersion, codeInvalidVersion},
 	{pluginpkg.ErrStoreUnavailable, codeStoreUnavailable},

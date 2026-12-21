@@ -120,27 +120,6 @@ jobs:
       plugin-name: plugin-manager
     secrets: inherit
 
-  build_update_branches:
-    needs: build_golem
-    uses: ./.github/workflows/build_plugin.yaml
-    with:
-      plugin-name: update-branches
-    secrets: inherit
-
-  build_repo_health:
-    needs: build_golem
-    uses: ./.github/workflows/build_plugin.yaml
-    with:
-      plugin-name: repo-health
-    secrets: inherit
-
-  build_setup_dev:
-    needs: build_golem
-    uses: ./.github/workflows/build_plugin.yaml
-    with:
-      plugin-name: setup-dev
-    secrets: inherit
-
   build_report:
     needs: build_golem
     uses: ./.github/workflows/build_plugin.yaml
@@ -171,9 +150,6 @@ jobs:
         integration_tests,
         build_cluster,
         build_plugin_manager,
-        build_update_branches,
-        build_repo_health,
-        build_setup_dev,
         build_report,
         build_tools,
       ]
@@ -196,9 +172,6 @@ jobs:
         integration_tests,
         build_cluster,
         build_plugin_manager,
-        build_update_branches,
-        build_repo_health,
-        build_setup_dev,
         build_report,
         build_tools,
       ]
@@ -233,9 +206,6 @@ jobs:
         integration_tests,
         build_cluster,
         build_plugin_manager,
-        build_update_branches,
-        build_repo_health,
-        build_setup_dev,
         build_report,
         build_tools,
         build_docker,

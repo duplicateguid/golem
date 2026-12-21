@@ -79,6 +79,7 @@ func runList(cmd *cobra.Command, jsonOutput bool) error {
 	if err := printInstalled(w, installed, rows); err != nil {
 		return err
 	}
+	printNotes(w, installed, c.unofferedNote)
 	printReservedWarnings(w, c, installed)
 	printMissing(w, missing)
 	return nil
@@ -95,16 +96,21 @@ func printInstalled(w io.Writer, installed, rows []pluginRow) error {
 		return err
 	}
 	printPluginProblems(w, installed)
-	printWorkspaceOnlyNotes(w, installed)
+	printNotes(w, installed, func(r pluginRow) string {
+		if r.manifest == nil {
+			return ""
+		}
+		// Why the table shows it disabled elsewhere.
+		return workspaceOnlyNote(r.name)
+	})
 	return nil
 }
 
-// printWorkspaceOnlyNotes says of each plugin that only a workspace has why
-// the table shows it disabled elsewhere.
-func printWorkspaceOnlyNotes(w io.Writer, rows []pluginRow) {
+// printNotes prints what note says of each row, skipping the empty ones.
+func printNotes(w io.Writer, rows []pluginRow, note func(pluginRow) string) {
 	var notes []string
 	for _, r := range rows {
-		if note := workspaceOnlyNote(r.name); note != "" && r.manifest != nil {
+		if note := note(r); note != "" {
 			notes = append(notes, fmt.Sprintf("  %s: %s", r.name, note))
 		}
 	}

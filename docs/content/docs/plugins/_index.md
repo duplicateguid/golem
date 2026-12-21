@@ -43,23 +43,19 @@ come from the manifest, or from the cached answer of a plugin that
 ```
 <config-dir>/plugin-store/
 ├── state.json
-├── setup-dev/
+├── tools/
 │   └── 1.4.0/
 │       ├── plugin.yaml
-│       ├── Taskfile.yml
-│       ├── lib/               # check logic, invoked by the Taskfile
-│       └── bin/golem-setup-dev
-└── update-branches/
+│       └── bin/
+└── report/
     ├── 1.1.0/
     └── 1.2.0/
 ```
 
 A taskfile-based plugin keeps its decision logic in `lib/*.sh` rather than in a
 Taskfile command block. Logic in a command block is unreachable from the test
-suite, whose container has no `task`, so it cannot be covered by any test —
-which is how `repo-health` came to report failed checks and exit 0, and how
-`setup-dev doctor` came to accept any version of any tool. `gol plugin
-install` copies the whole plugin directory, so `lib/` travels with it.
+suite, whose container has no `task`, so it cannot be covered by any test.
+`gol plugin install` copies the whole plugin directory, so `lib/` travels with it.
 
 > **Note:** Cluster management (`gol cluster add/delete/show/status/switch`) is provided by the [cluster plugin](cluster/): `gol plugin install cluster`.
 
@@ -68,14 +64,14 @@ install` copies the whole plugin directory, so `lib/` travels with it.
 By default, plugins register as top-level Golem commands:
 
 ```bash
-gol setup-dev          # top-level plugin command
-gol update-branches    # top-level plugin command
+gol tools              # top-level plugin command
+gol report             # top-level plugin command
 ```
 
 Plugins can also register under an existing built-in command using the `parent` field in their manifest. This is useful for plugins that logically extend a built-in feature:
 
 ```bash
-gol validate repo-health       # plugin registered under 'validate'
+gol validate repo-lint         # a made-up plugin registered under 'validate'
 ```
 
 ### Plugin Lifecycle
@@ -102,9 +98,9 @@ Disabling a plugin keeps it on disk but prevents its commands from registering. 
 
 ### Independent Versioning
 
-Each plugin has its own `version.yaml` in its project directory (e.g., `projects/golem-setup-dev/version.yaml`). The version is stamped into `plugin.yaml` at build time by `gol build plugin`. A plugin is released with tags that follow its repo's tag pattern, so a change to one plugin does not require releasing others. See [Publishing a Plugin Repo](publishing/).
+Each plugin has its own `version.yaml` in its project directory (e.g., `projects/golem-report/version.yaml`). The version is stamped into `plugin.yaml` at build time by `gol build plugin`. A plugin is released with tags that follow its repo's tag pattern, so a change to one plugin does not require releasing others. See [Publishing a Plugin Repo](publishing/).
 
-The plugins of `duplicateguid/golem` (`cluster`, `tools`, `plugin-manager`, `report`, `update-branches`, `repo-health`, `setup-dev`) are on the `core` track: their prebuilt packages ship on every Golem release, and `gol plugin install <name>` installs the one from the release matching the running CLI. See [Tracks](repos/#tracks-how-releases-map-to-versions).
+The plugins of `duplicateguid/golem` (`cluster`, `tools`, `plugin-manager`, `report`) are on the `core` track: their prebuilt packages ship on every Golem release, and `gol plugin install <name>` installs the one from the release matching the running CLI. See [Tracks](repos/#tracks-how-releases-map-to-versions).
 
 ## Quick Start
 
@@ -135,14 +131,14 @@ gol plugin install ./path/to/my-plugin
 gol plugin list
 
 # Show plugin details
-gol plugin info setup-dev
+gol plugin info report
 
 # Update all plugins
 gol plugin update
 
 # Disable/enable a plugin
-gol plugin disable setup-dev
-gol plugin enable setup-dev
+gol plugin disable report
+gol plugin enable report
 ```
 
 ### Interactive Management
@@ -164,9 +160,6 @@ These plugins are published from `duplicateguid/golem` (`projects/golem-<name>/`
 | [Report](report/) | `gol report` | File bug reports, feature requests, and questions with auto-collected diagnostics |
 | [Tools](tools/) | `gol tools` | Opt-in installer (wizard, install, list, doctor) for the tools Golem uses |
 | [Plugin Manager](plugin-manager/) | `gol plugin-manager` | Interactive TUI for managing plugins |
-| setup-dev | `gol setup-dev` | Bootstrap local development environment |
-| repo-health | `gol validate repo-health` | Validate repository configuration |
-| update-branches | `gol update-branches` | Batch-update Git branches |
 | semver | used by `gol` | Version resolution; [required](repos/#required-plugins) |
 
 ## Next Steps

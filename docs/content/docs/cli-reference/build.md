@@ -326,8 +326,8 @@ gol build haul --output /tmp/my-bundle.tar.zst
 Build a Golem plugin for distribution. Reads the plugin's `version.yaml`, runs its Taskfile `build` task, stamps the version into `plugin.yaml`, and packages the result as a platform-specific tarball.
 
 ```bash
-gol build plugin setup-dev
-gol build plugin update-branches --skip-validation
+gol build plugin cluster
+gol build plugin report --skip-validation
 gol build plugin my-plugin --project-dir ./projects/golem-my-plugin --artifact-dir ./out
 ```
 

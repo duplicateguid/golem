@@ -871,7 +871,7 @@ func updateFromRelease(name, pluginDir string, manifest *PluginManifest, result 
 	}
 	if err != nil {
 		log.Debug("no release asset to update from", "plugin", name, "err", err)
-		result.Skipped, result.Error = true, err
+		result.Skipped, result.Error = true, notOffered(name, manifest.Source, err)
 		return result, nil
 	}
 

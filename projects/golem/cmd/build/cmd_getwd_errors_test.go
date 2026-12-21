@@ -104,14 +104,14 @@ func TestNewPluginCmd_RunE(t *testing.T) {
 			gotName = opts.PluginName
 			return nil
 		}
-		cmd.SetArgs([]string{"plugin", "repo-health"})
+		cmd.SetArgs([]string{"plugin", "report"})
 		cmd.SetOut(io.Discard)
 		cmd.SetErr(io.Discard)
 		if err := cmd.Execute(); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if gotName != "repo-health" {
-			t.Errorf("plugin name = %q, want repo-health", gotName)
+		if gotName != "report" {
+			t.Errorf("plugin name = %q, want report", gotName)
 		}
 	})
 
@@ -119,7 +119,7 @@ func TestNewPluginCmd_RunE(t *testing.T) {
 		cmd := newTestCmd()
 		stubFnVars(t)
 		buildPluginFn = func(builder.PluginBuildOptions) error { return errors.New("boom") }
-		cmd.SetArgs([]string{"plugin", "repo-health"})
+		cmd.SetArgs([]string{"plugin", "report"})
 		cmd.SetOut(io.Discard)
 		cmd.SetErr(io.Discard)
 		err := cmd.Execute()

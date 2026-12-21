@@ -133,7 +133,7 @@ Reinstall a plugin that is not usable with `gol plugin install <name> --force`.
 ```
 
 `--json` adds per plugin: `repo`, `builtin`, `required`, `requiredBy`, `requiredRange`, `health`
-(`ok`, `broken`, `inert`, `incompatible`, `unmigrated`, `reserved-name`) and `healthDetail`, `prebuilt`,
+(`ok`, `broken`, `inert`, `incompatible`, `unmigrated`, `reserved-name`, `unoffered`) and `healthDetail`, `prebuilt`,
 `activeVersion`, `previousVersion`, `installedVersions`, `available` (the newest version in the
 cache, its release tag, when it was fetched and whether that is stale), `updateAvailable`,
 `compatibility` (`status`, `golemVersion` range, running version), `lock` (`status`, `workspace`,
@@ -145,6 +145,22 @@ a repo that is not built in (for example by an older `gol`) is never removed or 
 and `info` print a warning, `takes a reserved name from <repo>; reinstall from the built-in repo
 or keep with `--repo``, and `--json` carries it in `healthDetail`, with `health`
 `reserved-name` (or after the detail of another problem).
+
+A working plugin is `unoffered` when it was installed from a repo's release and the last
+successfully fetched list of that repo no longer holds its name. Only the repo it was installed
+from counts; another repo offering the same name does not change this. It keeps working and is
+never removed or disabled for you: `list` and `info` add a note, `gol plugin update` skips it
+saying no repo offers it, `gol plugin install <name>` (with or without `--force`) over it fails
+with `no-asset` when the repo has no release of it, and `gol plugin remove <name>` removes it. A
+plugin with another problem keeps that `health`, with the note after its detail in `healthDetail`.
+It is not `unoffered`:
+
+- when the repo has never been fetched (offline, or before the first `gol plugin repo refresh`); a
+  later failed refresh keeps the last fetched list, so it does not change the answer;
+- when a built-in file (the seed or the plugin manager's index) still lists the name for the repo,
+  or the built-in files moved it to another repo that offers it;
+- when it was installed from a local directory or built from a clone (`--from-source`, a git URL);
+- when `reserved-name` applies: only `reserved-name` is shown.
 
 | Flag | Default | Description |
 |------|---------|-------------|
@@ -205,9 +221,9 @@ repo, even where a folder of that name exists.
 gol plugin install tools
 gol plugin install semver@^1.2
 gol plugin install lint --repo acme/golem-extras
-gol plugin install ./projects/golem-setup-dev
+gol plugin install ./projects/golem-tools
 gol plugin install acme/golem-scan@v1.2.0 --checksum sha256:<hex>
-gol plugin install setup-dev --from-source duplicateguid/golem --branch feature/new-plugin
+gol plugin install report --from-source duplicateguid/golem --branch feature/new-plugin
 ```
 
 #### By name

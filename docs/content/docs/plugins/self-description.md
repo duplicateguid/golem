@@ -102,7 +102,7 @@ EOF
 fi
 ```
 
-`projects/golem-repo-health/bin/golem-repo-health` is a complete example.
+`projects/golem-report/describe.go` is a complete example in Go.
 
 ## When `gol` asks
 
@@ -133,8 +133,8 @@ next update.
 `gol plugin search --json` also has a `described` field, but it means something else: that the
 offering repo publishes a `golem-plugins.yaml` [descriptor](../publishing/#the-repo-descriptor).
 
-The plugins of `duplicateguid/golem` (`cluster`, `plugin-manager`, `repo-health`, `report`,
-`setup-dev`, `tools` and `update-branches`) all describe themselves.
+The plugins of `duplicateguid/golem` (`cluster`, `plugin-manager`, `report` and `tools`) all
+describe themselves.
 
 ## Version ranges
 

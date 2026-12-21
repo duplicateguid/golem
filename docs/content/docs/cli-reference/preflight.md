@@ -71,7 +71,7 @@ Versions:
   semver plugin:      1.0.0  (compatible with ^1.0.0)
   golem CI ref:       v1
   plugins:
-    • repo-health 1.2.0 (golem >=1.0.0 <2.0.0)
+    • report 1.2.0 (golem >=1.0.0 <2.0.0)
 ```
 
 An installed semver plugin outside the version **range** Golem's `@v1`
@@ -84,7 +84,7 @@ disabled). The supported versions are the plugin's
 [`golemVersion` range](/docs/plugins/self-description/#golemversion-and-golemmajor),
 or, without one, every version of its `golemMajor`; a CLI that is not a release
 build is never flagged. The line shows that range, as `gol plugin list` does, so
-a plugin that declares only `golemVersion` shows it. (`repo-health` above declares
+a plugin that declares only `golemVersion` shows it. (`report` above declares
 only `golemMajor: 1`, which shows as `>=1.0.0 <2.0.0`; a plugin that declares
 `golemVersion: ^1.0.0` shows `^1.0.0`.) The implicit preflight
 [enforces the semver contract](/docs/ci-cd/mandatory-tool-preflight/#semver-plugin-check):

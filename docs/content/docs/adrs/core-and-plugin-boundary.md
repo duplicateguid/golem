@@ -96,9 +96,11 @@ restores what it displaced."
 *(Revised 2026-12-20)* Plugins are published from GitHub repos, each with a `golem-plugins.yaml` descriptor and its own
 release tags (see [Publishing a Plugin Repo](/docs/plugins/publishing/)). Core does not treat
 any repo as the home of plugins: `duplicateguid/golem` is one repo of the index, on the `core`
-track, whose plugins (`cluster`, `plugin-manager`, `repo-health`, `report`, `setup-dev`, `tools`,
-`update-branches`) are built and attached to every core release and install from the release
-matching the running CLI. `semver` comes from `duplicateguid/golem-plugins`, on the `own` track,
+track, whose plugins (`cluster`, `plugin-manager`, `report`, `tools`) are built and attached to
+every core release and install from the release matching the running CLI. `repo-health`,
+`setup-dev` and `update-branches` are no longer offered: an installed copy keeps working, is never
+removed automatically, and shows as no longer offered by the repo it came from. `semver` comes from
+`duplicateguid/golem-plugins`, on the `own` track,
 released on its own. Install is transactional: a failed install leaves nothing behind and restores
 what it displaced. Hooks run without asking only for plugins installed from a local path or from
 a built-in repo: one in the seed, or one listed by the plugin manager's index as it ships. Every

@@ -31,7 +31,7 @@ gol build plugin <name>
 For example:
 
 ```bash
-gol build plugin setup-dev
+gol build plugin report
 ```
 
 ### How It Works
@@ -53,12 +53,12 @@ The Taskfile `build` task varies depending on the plugin type:
 **Go plugins** (compiled binaries) invoke `gol build go` to compile the binary:
 
 ```yaml
-# Taskfile.yml for a Go plugin (e.g., update-branches)
+# Taskfile.yml for a Go plugin (e.g., report)
 version: "3"
 
 vars:
-  NAME: update-branches
-  BINARY: golem-update-branches
+  NAME: report
+  BINARY: golem-report
   BUILD_DIR: '{{.TASKFILE_DIR}}/.build'
 
 tasks:
@@ -75,7 +75,7 @@ The full task, and why it builds into a scratch directory, is in [Hooks run in t
 **Taskfile plugins** (no compilation needed) have a no-op build task:
 
 ```yaml
-# Taskfile.yml for a Taskfile plugin (e.g., setup-dev)
+# Taskfile.yml for a Taskfile plugin (e.g., a made-up setup-env)
 tasks:
   build:
     desc: "No-op build (taskfile plugin — no compilation needed)"
@@ -88,8 +88,8 @@ tasks:
 Build artifacts are placed in `artifacts/projects/golem-<name>/`:
 
 ```
-artifacts/projects/golem-setup-dev/
-├── golem-plugin-setup-dev-linux-amd64.tar.gz   # Distributable tarball
+artifacts/projects/golem-report/
+├── golem-plugin-report-linux-amd64.tar.gz      # Distributable tarball
 ├── golem-plugins.yaml                            # Release descriptor
 └── test-results/                                 # Test output (if applicable)
 ```
@@ -104,7 +104,7 @@ Plugins are distributed as platform-specific tarballs following the naming conve
 golem-plugin-<name>-<os>-<arch>.tar.gz
 ```
 
-For example: `golem-plugin-setup-dev-linux-amd64.tar.gz`
+For example: `golem-plugin-report-linux-amd64.tar.gz`
 
 ### Tarball Contents
 

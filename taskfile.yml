@@ -96,9 +96,6 @@ tasks:
       - build-cli
       # - build-golem-cluster
       # - build-golem-plugin-manager
-      # - build-golem-update-branches
-      # - build-golem-repo-health
-      # - build-golem-setup-dev
       # - build-golem-report
       # - build-golem-tools
     cmds:
@@ -554,18 +551,6 @@ tasks:
         silent: true
 
   # ADDED by golem — review and customize as needed
-  build-golem-update-branches:
-    desc: "Build golem-update-branches plugin"
-    deps:
-      # NOT self-hosting: golem compiles a plugin, so only property A applies.
-      - assert-bootstrap-designated
-    cmds:
-      - task: clean-project
-        vars:
-          PROJECT_NAME: golem-update-branches
-      - cmd: |-
-          "{{.GOLEM_BOOTSTRAP}}" build plugin update-branches {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}}
-
   build-golem-plugin-manager:
     desc: "Build golem-plugin-manager plugin"
     deps:
@@ -631,32 +616,6 @@ tasks:
     desc: "Stage artifacts for golem-helm-build container (no-op: self-contained context)"
     cmds:
       - cmd: 'true'
-
-  # ADDED by golem — review and customize as needed
-  build-golem-repo-health:
-    desc: "Build golem-repo-health plugin"
-    deps:
-      # NOT self-hosting: golem compiles a plugin, so only property A applies.
-      - assert-bootstrap-designated
-    cmds:
-      - task: clean-project
-        vars:
-          PROJECT_NAME: golem-repo-health
-      - cmd: |-
-          "{{.GOLEM_BOOTSTRAP}}" build plugin repo-health {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}}
-
-  # ADDED by golem — review and customize as needed
-  build-golem-setup-dev:
-    desc: "Build golem-setup-dev plugin"
-    deps:
-      # NOT self-hosting: golem compiles a plugin, so only property A applies.
-      - assert-bootstrap-designated
-    cmds:
-      - task: clean-project
-        vars:
-          PROJECT_NAME: golem-setup-dev
-      - cmd: |-
-          "{{.GOLEM_BOOTSTRAP}}" build plugin setup-dev {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}}
 
   # ─── Agentic Workflows ─────────────────────────────────────
   aw-compile:

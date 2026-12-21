@@ -510,7 +510,7 @@ func buildSubcommand(sub Subcommand, p *DiscoveredPlugin, envFn func() Execution
 		Annotations:        map[string]string{"type": "plugin"},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Delegating flags does not extend to --help: a leaf runs the
-			// same way its parent does, and `gol validate repo-health
+			// same way its parent does, and `gol validate lint
 			// yaml --help` ran the check before this guard.
 			if hasHelpFlag(args) {
 				return cmd.Help()

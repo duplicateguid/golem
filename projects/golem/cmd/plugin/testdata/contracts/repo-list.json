@@ -7,7 +7,7 @@
   ],
   "repos": [
     {"repo": "duplicateguid/golem", "layer": "seed", "builtin": true, "removable": false, "track": "core", "hooks": "trusted",
-     "plugins": ["cluster", "plugin-manager", "repo-health", "report", "setup-dev", "tools", "update-branches"],
+     "plugins": ["cluster", "plugin-manager", "report", "tools"],
      "cache": {"status": "ok", "fetchedAt": "2026-12-17T09:12:44Z", "stale": false, "error": ""}},
     {"repo": "duplicateguid/golem-plugins", "layer": "seed", "builtin": true, "removable": false, "track": "own", "hooks": "trusted",
      "plugins": ["semver"],

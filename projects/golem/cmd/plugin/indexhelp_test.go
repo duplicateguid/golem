@@ -65,7 +65,7 @@ func TestRequiredPluginIsNotDisabledOrRemoved(t *testing.T) {
 }
 
 func TestHelpIsGeneratedFromTheIndex(t *testing.T) {
-	const allCore = "cluster, plugin-manager, repo-health, report, setup-dev, tools, update-branches."
+	const allCore = "cluster, plugin-manager, report, tools."
 	installHelp := func(t *testing.T) string {
 		t.Helper()
 		stdout, _, err := runPlugin(t, "", "install", "--help")

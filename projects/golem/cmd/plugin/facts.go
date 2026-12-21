@@ -24,9 +24,13 @@ const (
 	// healthReserved is a plugin that holds a reserved name from a repo that
 	// is not built in (§1.9 point 10). It is a warning only.
 	healthReserved = "reserved-name"
+	// healthUnoffered is a working copy of a plugin a built-in repo dropped
+	// and no repo offers (§1.9 point 11).
+	healthUnoffered = "unoffered"
 
 	fmtReservedWarning = "takes a reserved name from %s; reinstall from the built-in repo or keep with `--repo`"
 	healthDetailJoin   = "; "
+	fmtUnoffered       = "no longer offered by %s; the installed copy keeps working"
 
 	compatOK      = pluginpkg.CompatCompatible
 	compatNot     = pluginpkg.CompatIncompatible
@@ -161,7 +165,8 @@ func (c catalog) facts(r pluginRow) pluginFacts {
 	if r.unmigrated != "" && f.Health == healthOK {
 		f.Health, f.HealthDetail = healthUnmigrated, cleanLine("not moved into the plugin store: "+r.unmigrated)
 	}
-	c.addReservedWarning(&f, r)
+	addHealthFinding(&f, healthReserved, c.reservedWarning(r.name, r.manifest))
+	addHealthFinding(&f, healthUnoffered, c.unofferedNote(r))
 	return f
 }
 
@@ -179,17 +184,28 @@ func (c catalog) reservedWarning(name string, m *pluginpkg.PluginManifest) strin
 	return cleanLine(fmt.Sprintf(fmtReservedWarning, repo))
 }
 
-// addReservedWarning records the reserved-name warning in f: as the health of
-// an otherwise healthy plugin, else after the problem already found.
-func (c catalog) addReservedWarning(f *pluginFacts, r pluginRow) {
-	warning := c.reservedWarning(r.name, r.manifest)
+// addHealthFinding records detail, when there is one, in f: as the health of an
+// otherwise healthy plugin, else after the problem already found.
+func addHealthFinding(f *pluginFacts, health, detail string) {
 	switch {
-	case warning == "":
+	case detail == "":
 	case f.Health == healthOK:
-		f.Health, f.HealthDetail = healthReserved, warning
+		f.Health, f.HealthDetail = health, detail
 	default:
-		f.HealthDetail += healthDetailJoin + warning
+		f.HealthDetail += healthDetailJoin + detail
 	}
+}
+
+// unofferedNote is the note on a loadable plugin its repo no longer offers, ""
+// for any other (see [pluginpkg.Unoffered]). Where the reserved-name warning
+// applies, only that one is shown.
+func (c catalog) unofferedNote(r pluginRow) string {
+	m := r.manifest
+	if m == nil || c.reservedWarning(r.name, m) != "" ||
+		!pluginpkg.Unoffered(c.ix, c.cache.Offers, r.name, m.Source) {
+		return ""
+	}
+	return cleanLine(fmt.Sprintf(fmtUnoffered, c.currentRepo(m.Source)))
 }
 
 // workspaceOnlyNote says that name was taken in by `gol plugin sync` for one

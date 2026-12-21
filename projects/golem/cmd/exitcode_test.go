@@ -28,17 +28,17 @@ func TestPluginAwareExitCode(t *testing.T) {
 		},
 		{
 			name: "a plugin's check-failed code survives",
-			err:  &pluginpkg.PluginExitError{PluginName: "repo-health", ExitCode: 1},
+			err:  &pluginpkg.PluginExitError{PluginName: "lint", ExitCode: 1},
 			want: 1,
 		},
 		{
 			name: "a plugin's bad-flag code survives rather than collapsing to 1",
-			err:  &pluginpkg.PluginExitError{PluginName: "repo-health", ExitCode: 2},
+			err:  &pluginpkg.PluginExitError{PluginName: "lint", ExitCode: 2},
 			want: 2,
 		},
 		{
 			name: "a plugin's unknown-subcommand code survives",
-			err:  &pluginpkg.PluginExitError{PluginName: "setup-dev", ExitCode: 3},
+			err:  &pluginpkg.PluginExitError{PluginName: "notes", ExitCode: 3},
 			want: 3,
 		},
 		{

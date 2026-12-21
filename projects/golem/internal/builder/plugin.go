@@ -22,7 +22,7 @@ import (
 type PluginBuildOptions struct {
 	// ProjectDir is the path to the plugin project directory.
 	ProjectDir string
-	// PluginName is the plugin name (e.g., "setup-dev").
+	// PluginName is the plugin name (e.g., "report").
 	PluginName string
 	// ArtifactDir is the output directory for the tar.gz and test-results.
 	ArtifactDir string

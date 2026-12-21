@@ -40,7 +40,7 @@ const driftNotice = "\x1b[38;2;224;175;104m⚠  23 golem-managed files are out o
 // reading the two as one stream is what failed, with
 // `invalid character '\x1b' looking for beginning of value`.
 func TestFetchInstalledIgnoresStderrDiagnostics(t *testing.T) {
-	const payload = `[{"name":"repo-health","version":"0.0.1","enabled":true},` +
+	const payload = `[{"name":"cluster","version":"0.0.1","enabled":true},` +
 		`{"name":"report","version":"0.0.2","enabled":true}]`
 
 	tests := []struct {
@@ -64,8 +64,8 @@ func TestFetchInstalledIgnoresStderrDiagnostics(t *testing.T) {
 			if len(got) != 2 {
 				t.Fatalf("got %d plugins, want 2 — stderr must not reach the parser", len(got))
 			}
-			if got[0].Name != "repo-health" || got[1].Name != "report" {
-				t.Errorf("parsed plugins = %+v, want repo-health and report", got)
+			if got[0].Name != "cluster" || got[1].Name != "report" {
+				t.Errorf("parsed plugins = %+v, want cluster and report", got)
 			}
 		})
 	}

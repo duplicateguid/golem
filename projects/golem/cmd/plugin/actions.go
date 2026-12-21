@@ -191,7 +191,8 @@ func updateOne(stderr io.Writer, name string, opts pluginpkg.UpdateOpts) (action
 	switch {
 	case res.Skipped:
 		r.Status, r.To = resultSkipped, ""
-		if res.Error != nil {
+		// The message of an unoffered skip already holds the whole reason.
+		if res.Error != nil && !errors.Is(res.Error, pluginpkg.ErrNotOffered) {
 			r.Message += ": " + cleanLine(res.Error.Error())
 		}
 		if noAsset(res) {

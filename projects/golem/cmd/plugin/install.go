@@ -77,12 +77,12 @@ Integrity:
 Examples:
   gol plugin install tools
   gol plugin install semver@^1.2
-  gol plugin install ./projects/golem-setup-dev
+  gol plugin install ./projects/golem-tools
   gol plugin install duplicateguid/golem-scan
   gol plugin install duplicateguid/golem-scan@v1.2.0
   gol plugin install duplicateguid/golem-scan --checksum sha256:<hex>
-  gol plugin install setup-dev --from-source duplicateguid/golem
-  gol plugin install setup-dev --from-source duplicateguid/golem --branch feature/new-plugin`,
+  gol plugin install report --from-source duplicateguid/golem
+  gol plugin install report --from-source duplicateguid/golem --branch feature/new-plugin`,
 		Args: nameArgs(cobra.ExactArgs(1), actionInstall, &jsonOutput, func(source string) error {
 			return pluginpkg.ValidateSource(source, pluginpkg.InstallOpts{FromSource: fromSource, Repo: repo})
 		}),

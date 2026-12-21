@@ -59,6 +59,7 @@ func runInfo(cmd *cobra.Command, name string) error {
 		printField(w, "Warning", c.reservedWarning(name, p.Manifest))
 		printField(w, "Described", describedLine(p.Manifest))
 		printField(w, "Note", workspaceOnlyNote(name))
+		printField(w, "Note", c.unofferedNote(pluginRow{name: p.Manifest.Name, manifest: p.Manifest}))
 		return nil
 	}
 

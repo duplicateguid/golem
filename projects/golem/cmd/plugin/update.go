@@ -152,6 +152,8 @@ func printUpdateResult(w io.Writer, r *pluginpkg.UpdateResult) {
 // updateMessage says what an update did to one plugin.
 func updateMessage(r *pluginpkg.UpdateResult) string {
 	switch {
+	case r.Skipped && errors.Is(r.Error, pluginpkg.ErrNotOffered):
+		return "skipped (" + r.Error.Error() + ")"
 	case noAsset(r):
 		return "skipped (" + codeNoAsset + ")"
 	case r.Skipped && errors.Is(r.Error, pluginpkg.ErrNoRelease):

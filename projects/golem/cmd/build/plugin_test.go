@@ -30,23 +30,23 @@ func TestExecutePluginBuild_DefaultPaths(t *testing.T) {
 	skipBuildValidation = true
 	t.Cleanup(func() { skipBuildValidation = origSkip })
 
-	err := executePluginBuild("setup-dev", "", "", false)
+	err := executePluginBuild("cluster", "", "", false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	wantProject := filepath.Join("projects", "golem-setup-dev")
+	wantProject := filepath.Join("projects", "golem-cluster")
 	if captured.ProjectDir != wantProject {
 		t.Errorf("expected ProjectDir %q, got %q", wantProject, captured.ProjectDir)
 	}
 
-	wantArtifact := filepath.Join("artifacts", "projects", "golem-setup-dev")
+	wantArtifact := filepath.Join("artifacts", "projects", "golem-cluster")
 	if captured.ArtifactDir != wantArtifact {
 		t.Errorf("expected ArtifactDir %q, got %q", wantArtifact, captured.ArtifactDir)
 	}
 
-	if captured.PluginName != "setup-dev" {
-		t.Errorf("expected PluginName %q, got %q", "setup-dev", captured.PluginName)
+	if captured.PluginName != "cluster" {
+		t.Errorf("expected PluginName %q, got %q", "cluster", captured.PluginName)
 	}
 
 	if !captured.SkipValidation {
@@ -69,7 +69,7 @@ func TestExecutePluginBuild_CustomPaths(t *testing.T) {
 	skipBuildValidation = false
 	t.Cleanup(func() { skipBuildValidation = origSkip })
 
-	err := executePluginBuild("repo-health", customProject, customArtifact, false)
+	err := executePluginBuild("report", customProject, customArtifact, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -82,8 +82,8 @@ func TestExecutePluginBuild_CustomPaths(t *testing.T) {
 		t.Errorf("expected ArtifactDir %q, got %q", customArtifact, captured.ArtifactDir)
 	}
 
-	if captured.PluginName != "repo-health" {
-		t.Errorf("expected PluginName %q, got %q", "repo-health", captured.PluginName)
+	if captured.PluginName != "report" {
+		t.Errorf("expected PluginName %q, got %q", "report", captured.PluginName)
 	}
 
 	if captured.SkipValidation {
@@ -133,7 +133,7 @@ func TestNewPluginCmd(t *testing.T) {
 	})
 
 	t.Run("Args_ExactlyOne", func(t *testing.T) {
-		if err := cmd.Args(cmd, []string{"setup-dev"}); err != nil {
+		if err := cmd.Args(cmd, []string{"cluster"}); err != nil {
 			t.Errorf("expected 1 arg to be valid: %v", err)
 		}
 		if err := cmd.Args(cmd, nil); err == nil {

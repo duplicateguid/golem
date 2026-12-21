@@ -19,7 +19,7 @@ var firstPartyRepoURL = repoURL(firstPartyRepo)
 var shippedIndexFile, _ = filepath.Abs("../../../golem-plugin-manager/" + index.ManagerFileName)
 
 // corePlugins is the core-track list with the plugin manager installed: the
-// seven plugins that follow the gol release.
+// plugins that follow the gol release.
 func corePlugins(t *testing.T) []string {
 	t.Helper()
 	data, err := os.ReadFile(shippedIndexFile)

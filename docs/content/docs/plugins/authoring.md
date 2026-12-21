@@ -97,7 +97,7 @@ With this setting, the plugin registers as `gol validate my-plugin` instead of `
 - If a plugin's name conflicts with an existing subcommand of the parent, the plugin is skipped with a warning
 - Core Golem commands can never be overridden by plugins
 
-**Example:** The `repo-health` plugin uses `parent: validate` to register as `gol validate repo-health`, grouping it with other validation commands like `gol validate charts` and `gol validate security`.
+**Example:** A plugin `repo-lint` that declares `parent: validate` registers as `gol validate repo-lint`, grouping it with other validation commands like `gol validate charts` and `gol validate security`.
 
 ## Examples Field
 
@@ -291,8 +291,7 @@ This is a delegation, not an oversight. What it requires of you:
   Cobra, both of which reject unknown flags by default.
 - A shell or Taskfile-backed plugin gets nothing for free. `task` **ignores**
   arguments it was not asked for, so a wrapper that forwards `"$@"` to it will
-  exit 0 on any typo. See `projects/golem-repo-health/bin/golem-repo-health`
-  for a wrapper that rejects them.
+  exit 0 on any typo. The wrapper must reject them itself.
 
 The one flag you must **not** consume is `--help`: the host intercepts it for
 plugin roots and subcommands and renders the manifest's help, so it never
@@ -311,8 +310,7 @@ your plugin can fail rather than returning 1 for all of them — a caller that
 cannot tell "the thing you asked about is broken" from "you typed the command
 wrong" can act on neither.
 
-The two shipped taskfile-backed plugins use this table, and a new plugin should
-follow it unless it has a reason not to:
+A new plugin should follow this table unless it has a reason not to:
 
 | Code | Meaning |
 |------|---------|
@@ -325,8 +323,7 @@ Taskfile-backed plugins need care here: **go-task collapses every failing
 command to 201** and reserves 200 for "task not found", discarding the status
 your own script exited with. So a `exit 1` inside a task is observed by the
 caller as 201, and a mistyped subcommand as 200. Translate both back before
-returning, as `projects/golem-repo-health/bin/golem-repo-health` and
-`projects/golem-setup-dev/bin/golem-setup-dev` do.
+returning.
 
 ## Platform-Specific Commands
 

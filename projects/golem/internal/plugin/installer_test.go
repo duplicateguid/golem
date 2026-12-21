@@ -2077,18 +2077,18 @@ func TestFetchReleaseAssetWithPluginName(t *testing.T) {
 			for _, a := range args {
 				if strings.Contains(a, "/releases") && !strings.Contains(a, "releases/tags") && !strings.Contains(a, "releases/latest") {
 					expectedSuffix := fmt.Sprintf("-%s-%s.tar.gz", runtime.GOOS, runtime.GOARCH)
-					return []byte("golem-plugin-setup-dev" + expectedSuffix + " https://example.com/setup-dev\n"), nil
+					return []byte("golem-plugin-scan-dev" + expectedSuffix + " https://example.com/scan-dev\n"), nil
 				}
 			}
 			return nil, fmt.Errorf("unexpected endpoint")
 		})
 
-		asset, err := fetchReleaseAsset("myorg", "repo", "", "setup-dev")
+		asset, err := fetchReleaseAsset("myorg", "repo", "", "scan-dev")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if asset.URL != "https://example.com/setup-dev" {
-			t.Errorf("asset.URL = %q, want %q", asset.URL, "https://example.com/setup-dev")
+		if asset.URL != "https://example.com/scan-dev" {
+			t.Errorf("asset.URL = %q, want %q", asset.URL, "https://example.com/scan-dev")
 		}
 	})
 

@@ -259,21 +259,40 @@ func resolveExplicit(name, repo, pluginDir string) (*indexedPlugin, bool, error)
 // name, "" when there is none: point 1 of §1.5 follows only installs whose
 // repo the index knows, so a direct install never redirects a name.
 func installedReleaseRepo(ix *index.Index, pluginDir, name string) string {
-	// The record is read even when the copy cannot be loaded, as it always was.
-	l, _ := locateActive(pluginDir, name)
-	if l.Dir == "" {
-		return ""
-	}
-	m, err := ParseManifest(filepath.Join(l.Dir, ManifestFileName))
-	if err != nil || m.Source == nil || m.Source.Type != sourceTypeRelease {
-		return ""
-	}
-	repo := recordedRepo(m.Source)
+	repo := SourceRepo(activeSource(pluginDir, name))
 	current, _ := ix.CurrentRepo(repo)
 	if _, ok := ix.Repo(current); !ok {
 		return ""
 	}
 	return repo
+}
+
+// activeSource is the source the installed copy of name records, nil when
+// there is none. The record is read even when the copy cannot be loaded.
+func activeSource(pluginDir, name string) *SourceInfo {
+	l, _ := locateActive(pluginDir, name)
+	if l.Dir == "" {
+		return nil
+	}
+	m, err := ParseManifest(filepath.Join(l.Dir, ManifestFileName))
+	if err != nil {
+		return nil
+	}
+	return m.Source
+}
+
+// droppedSource is the source of the installed copy p would replace when its
+// repo no longer offers the name (see [Unoffered]), nil otherwise.
+func droppedSource(p *indexedPlugin, pluginDir string) *SourceInfo {
+	if p.recorded == "" {
+		return nil
+	}
+	source := activeSource(pluginDir, p.name)
+	ix, c := LoadIndex()
+	if !Unoffered(ix, c.Offers, p.name, source) {
+		return nil
+	}
+	return source
 }
 
 // indexedRelease resolves the release install of name recorded in source
@@ -297,8 +316,14 @@ func indexedRelease(name string, source *SourceInfo) (*indexedPlugin, bool) {
 
 // installIndexed installs a plugin the index resolved.
 func installIndexed(p *indexedPlugin, pluginDir string, opts InstallOpts) (InstallResult, error) {
-	asset, ref, err := resolveIndexedAsset(p, opts.CLIVersion, true)
+	dropped := droppedSource(p, pluginDir)
+	// The build-from-source warning would lead nowhere for a dropped plugin.
+	asset, ref, err := resolveIndexedAsset(p, opts.CLIVersion, dropped == nil)
 	if err != nil {
+		// As for an update, a failed download says nothing about the plugin.
+		if dropped != nil && !errors.Is(err, ErrDownloadFailed) {
+			err = notOffered(p.name, dropped, err)
+		}
 		return InstallResult{}, err
 	}
 	return downloadAndInstallRelease(asset, repoURL(p.entry.Repo), ref, pluginDir, opts, p)

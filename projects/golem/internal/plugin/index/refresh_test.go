@@ -368,7 +368,7 @@ func TestParseReleasesDropsDraftsAndUnsafeTags(t *testing.T) {
 func TestParseAssetName(t *testing.T) {
 	tests := []struct{ asset, name, platform string }{
 		{"golem-plugin-cluster-linux-amd64.tar.gz", "cluster", "linux/amd64"},
-		{"golem-plugin-repo-health-darwin-arm64.tar.gz", "repo-health", "darwin/arm64"},
+		{"golem-plugin-repo-lint-darwin-arm64.tar.gz", "repo-lint", "darwin/arm64"},
 		{"golem-plugin-linux-amd64.tar.gz", "", ""},
 		{"golem-plugin-../x-linux-amd64.tar.gz", "", ""},
 		{"golem-plugin-a-Linux-amd64.tar.gz", "", ""},

@@ -183,8 +183,8 @@ func TestInstall_RefusesAnInvalidManifestName(t *testing.T) {
 
 func TestValidateName(t *testing.T) {
 	good := []string{
-		"cluster", "plugin-manager", "repo-health", "report", "setup-dev", "tools",
-		"update-branches", "semver", "a1",
+		"cluster", "plugin-manager", "repo-lint", "report", "dev-setup", "tools",
+		"sync-remotes", "semver", "a1",
 	}
 	for _, name := range good {
 		if err := ValidateName(name); err != nil {

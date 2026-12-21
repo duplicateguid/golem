@@ -346,7 +346,7 @@ func (d *detail) problem(p PluginItem) {
 	if text == "" {
 		text = p.Problem
 	}
-	if p.Health == healthReserved {
+	if p.Health == healthReserved || p.Health == healthUnoffered {
 		d.field(labelWarning, Warning, text, "")
 		return
 	}

@@ -869,7 +869,7 @@ func TestRegisterWithParent(t *testing.T) {
 
 	t.Run("registers_under_parent_command", func(t *testing.T) {
 		dir := t.TempDir()
-		createTestPluginWithParent(t, dir, "repo-health", "repo-health-bin", "validate")
+		createTestPluginWithParent(t, dir, "repo-lint", "repo-lint-bin", "validate")
 
 		plugins, err := Discover(dir)
 		if err != nil {
@@ -883,18 +883,18 @@ func TestRegisterWithParent(t *testing.T) {
 		Register(root, plugins, envFn)
 
 		// Plugin should be under validate, not root
-		child := newCommandIndex().find(validateCmd, "repo-health")
+		child := newCommandIndex().find(validateCmd, "repo-lint")
 		if child == nil {
-			t.Fatal("expected repo-health under validate, not found")
+			t.Fatal("expected repo-lint under validate, not found")
 		}
 		if child.Annotations["type"] != "plugin" {
 			t.Error("expected annotation type=plugin")
 		}
 
 		// Should NOT be a root child
-		rootChild := newCommandIndex().find(root, "repo-health")
+		rootChild := newCommandIndex().find(root, "repo-lint")
 		if rootChild != nil {
-			t.Error("repo-health should not be a direct child of root")
+			t.Error("repo-lint should not be a direct child of root")
 		}
 	})
 

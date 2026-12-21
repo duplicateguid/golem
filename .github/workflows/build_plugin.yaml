@@ -7,7 +7,7 @@ on:
       plugin-name:
         required: true
         type: string
-        description: Name of the plugin to build (e.g., plugin-manager, update-branches)
+        description: Name of the plugin to build (e.g., plugin-manager, report)
 
 jobs:
   build:

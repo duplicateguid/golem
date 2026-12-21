@@ -12,6 +12,7 @@ const (
 	healthInert        = "inert"
 	healthIncompatible = "incompatible"
 	healthReserved     = "reserved-name" // a reserved name held by a repo that is not built in
+	healthUnoffered    = "unoffered"     // no repo offers the plugin any more
 
 	lockUnlocked  = "unlocked"
 	lockSatisfied = "satisfied"

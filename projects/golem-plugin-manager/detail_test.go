@@ -51,6 +51,9 @@ func TestPluginDetail(t *testing.T) {
 		{name: "reserved name", edit: func(p *PluginItem) {
 			p.Health, p.HealthDetail = healthReserved, "takes a reserved name from acme/extras"
 		}, want: []string{"Warning   takes a reserved name from acme/extras"}},
+		{name: "not offered", edit: func(p *PluginItem) {
+			p.Health, p.HealthDetail = healthUnoffered, "no longer offered by duplicateguid/golem"
+		}, want: []string{"Warning   no longer offered by duplicateguid/golem"}},
 		{name: "lock missing", edit: func(p *PluginItem) {
 			p.Lock = Lock{Status: lockMissing, Version: "1.0.0", Workspace: "/w"}
 		}, want: []string{"locked 1.0.0 is not installed · /w"}},

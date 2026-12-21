@@ -121,12 +121,13 @@ func TestFirstPartyPluginsList(t *testing.T) {
 		name string
 		want bool
 	}{
+		{name: "cluster", want: true},
 		{name: "plugin-manager", want: true},
-		{name: "repo-health", want: true},
 		{name: "report", want: true},
-		{name: "setup-dev", want: true},
 		{name: "tools", want: true},
-		{name: "update-branches", want: true},
+		{name: "repo-health", want: false},
+		{name: "setup-dev", want: false},
+		{name: "update-branches", want: false},
 		{name: "unknown", want: false},
 		{name: "", want: false},
 	}

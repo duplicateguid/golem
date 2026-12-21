@@ -59,7 +59,7 @@ func TestGoPluginsInstallFromLocalPath(t *testing.T) {
 		{name: "cluster", source: "golem-cluster", help: true},
 		{name: "plugin-manager", source: "golem-plugin-manager"},
 		{name: "report", source: "golem-report", help: true},
-		{name: "update-branches", source: "golem-update-branches", help: true},
+		{name: "tools", source: "golem-tools", help: true},
 	}
 
 	for _, tc := range cases {
