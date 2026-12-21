@@ -164,6 +164,57 @@ func TestStage(t *testing.T) {
 	}
 }
 
+func TestReserveStagingAndStageAt(t *testing.T) {
+	s := openTestStore(t)
+	staging, err := s.ReserveStaging(pluginA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Reserving creates nothing: not the staging directory, not the plugin's.
+	if _, err := os.Stat(filepath.Dir(staging)); !os.IsNotExist(err) {
+		t.Fatalf("ReserveStaging created %s (stat err %v)", filepath.Dir(staging), err)
+	}
+	other, err := s.ReserveStaging(pluginA)
+	if err != nil || other == staging {
+		t.Errorf("two reservations gave %q and %q (%v)", staging, other, err)
+	}
+
+	commit, abort, err := s.StageAt(pluginA, staging)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !inFlight.has(staging) {
+		t.Errorf("%s is not in flight", staging)
+	}
+	if _, _, err := s.StageAt(pluginA, staging); err == nil {
+		t.Error("StageAt reused a directory that exists")
+	}
+	writeFiles(t, staging, map[string]string{manifestName: testManifest})
+	if err := commit(version1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(s.VersionDir(pluginA, version1), manifestName)); err != nil || inFlight.has(staging) {
+		t.Errorf("commit did not place the version: %v", err)
+	}
+	abort()
+
+	for name, bad := range map[string]string{
+		"another plugin's directory": filepath.Join(filepath.Dir(staging), "..", "other", stagingPrefix+"x"),
+		"not a staging name":         filepath.Join(filepath.Dir(staging), "1.0.0"),
+		"nested":                     filepath.Join(filepath.Dir(staging), "a", stagingPrefix+"x"),
+	} {
+		if _, _, err := s.StageAt(pluginA, bad); err == nil {
+			t.Errorf("StageAt accepted %s: %s", name, bad)
+		}
+	}
+	if _, err := s.ReserveStaging("../x"); !errors.Is(err, ErrInvalidName) {
+		t.Errorf("ReserveStaging escaped the store: %v", err)
+	}
+	if _, _, err := s.StageAt("../x", staging); !errors.Is(err, ErrInvalidName) {
+		t.Errorf("StageAt escaped the store: %v", err)
+	}
+}
+
 func TestDisplace(t *testing.T) {
 	s := openTestStore(t)
 	if err := InstallForTest(s.Dir(), testManifest, nil); err != nil {

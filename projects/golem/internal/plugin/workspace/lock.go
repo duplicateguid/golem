@@ -110,7 +110,7 @@ func AssetName(name, platform string) string {
 
 // ReadLock reads and checks the lock of w.
 func ReadLock(w Workspace) (*Lock, error) {
-	data, err := readFile(w.LockPath())
+	data, err := readKind(w.LockPath(), ErrInvalidLock)
 	if err != nil {
 		return nil, err
 	}

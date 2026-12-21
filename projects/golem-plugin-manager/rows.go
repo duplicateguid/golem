@@ -15,6 +15,7 @@ const (
 	badgeMissing      = "missing"
 	badgeIncompatible = "incompatible"
 	badgeInert        = "inert"
+	badgeReserved     = "reserved name"
 	badgeNotSynced    = "not synced"
 	badgeDisabled     = "disabled"
 	badgeQueued       = "queued"
@@ -92,6 +93,8 @@ func pluginMarker(g glyphs, p PluginItem) marker {
 		return marker{g.warn, Danger, badge{badgeIncompatible, Danger, true}}
 	case p.Health == healthInert:
 		return marker{g.warn, Warning, badge{text: badgeInert, role: Warning}}
+	case p.Health == healthReserved:
+		return marker{g.warn, Warning, badge{text: badgeReserved, role: Warning}}
 	case p.Lock.Status == lockMissing || p.Lock.Status == lockMismatch:
 		return marker{g.warn, Warning, badge{text: badgeNotSynced, role: Warning}}
 	case !p.Enabled:

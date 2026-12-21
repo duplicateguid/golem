@@ -3,6 +3,7 @@ package plugin
 import (
 	"bytes"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -214,6 +215,41 @@ func TestCurrentLock_Warnings(t *testing.T) {
 			}
 			if strings.Count(stderr.String(), "warning: "+tt.want) != 1 {
 				t.Errorf("stderr = %q, want one warning %q", stderr.String(), tt.want)
+			}
+		})
+	}
+}
+
+// TestCurrentLock_UnusableLockIsNotMissing: a lock that is a link or too large
+// is ignored with the warning that says so, not reported as absent.
+func TestCurrentLock_UnusableLockIsNotMissing(t *testing.T) {
+	tests := []struct {
+		name  string
+		setup func(t *testing.T, f syncFixture)
+	}{
+		{"symlink", func(t *testing.T, f syncFixture) {
+			target := filepath.Join(t.TempDir(), "lock")
+			writeRaw(t, target, "kind: x\n")
+			removeFile(t, f.ws.LockPath())
+			if err := os.Symlink(target, f.ws.LockPath()); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"oversize", func(t *testing.T, f syncFixture) {
+			writeRaw(t, f.ws.LockPath(), strings.Repeat("a", 1<<20+1))
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := syncedBesideActive(t)
+			tt.setup(t, f)
+			stderr := inDir(t, f.ws.Root, nil)
+			if _, err := LocateIn(f.pluginDir, syncName); err != nil {
+				t.Fatal(err)
+			}
+			got := stderr.String()
+			if !strings.Contains(got, "warning: ignoring the workspace lock: ") || strings.Contains(got, "has no lock") {
+				t.Errorf("stderr = %q, want the ignoring warning and not the no-lock one", got)
 			}
 		})
 	}

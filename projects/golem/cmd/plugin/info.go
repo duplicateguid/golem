@@ -56,6 +56,7 @@ func runInfo(cmd *cobra.Command, name string) error {
 		c.warnBeforeUpgrade(cmd.ErrOrStderr(), c.currentRepo(p.Manifest.Source))
 		status, detail := pluginpkg.ResolveStatus(cmd.Root(), p)
 		printInfoFields(w, p.Manifest, dir, status, singleLine(detail))
+		printField(w, "Warning", c.reservedWarning(name, p.Manifest))
 		printField(w, "Described", describedLine(p.Manifest))
 		printField(w, "Note", workspaceOnlyNote(name))
 		return nil

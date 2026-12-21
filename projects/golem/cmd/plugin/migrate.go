@@ -62,7 +62,7 @@ func newMigrateCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&opts.removeLegacy, "remove-legacy", false, "Delete the old plugin directory once every plugin in it is in the store")
 	cmd.Flags().BoolVar(&opts.includeFailed, "include-failed", false, "With --remove-legacy, also delete plugins the migration could not move")
-	cmd.Flags().BoolVar(&opts.dryRun, "dry-run", false, "Migrate and write nothing; report what --remove-legacy would delete")
+	cmd.Flags().BoolVar(&opts.dryRun, "dry-run", false, "Write nothing; report what would be migrated or, with --remove-legacy, deleted")
 	cmd.Flags().StringVar(&opts.reimport, flagReimport, "", "Bring back a removed plugin from the old directory")
 	cmd.Flags().BoolVar(&opts.json, jsonFlag, false, jsonFlagUsage)
 	cmd.MarkFlagsMutuallyExclusive(flagReimport, "dry-run")
@@ -73,13 +73,19 @@ func runMigrate(cmd *cobra.Command, opts migrateOpts) error {
 	doc := migrateDoc{Schema: jsonSchema, Action: actionMigrate}
 	pluginDir := config.PluginDir()
 	var err error
-	if !opts.dryRun {
+	if opts.dryRun {
+		// A dry run only reads the old directory. With --remove-legacy the
+		// removal check is what it predicts, and says what is wrong first.
+		if !opts.removeLegacy {
+			doc.Results, err = pluginpkg.PlanLegacyMigration(pluginDir)
+		}
+	} else {
 		doc.Results, err = migrate(pluginDir, opts.reimport)
 	}
 	if doc.Results == nil {
 		doc.Results = []store.MigrateResult{}
 	}
-	if err == nil && (opts.removeLegacy || opts.dryRun) {
+	if err == nil && opts.removeLegacy {
 		doc.Legacy, err = removeLegacy(pluginDir, opts)
 	}
 	if opts.json {
@@ -88,7 +94,7 @@ func runMigrate(cmd *cobra.Command, opts migrateOpts) error {
 		}
 		return emit(cmd.OutOrStdout(), doc, exitAs(exitCodeFor(err), err))
 	}
-	printMigration(cmd.OutOrStdout(), doc, opts.dryRun)
+	printMigration(cmd.OutOrStdout(), doc, err)
 	return exitAs(exitCodeFor(err), err)
 }
 
@@ -122,8 +128,10 @@ func removeLegacy(pluginDir string, opts migrateOpts) (*legacyDoc, error) {
 }
 
 // printMigration writes what the migration did, one line per plugin.
-func printMigration(w io.Writer, doc migrateDoc, dryRun bool) {
-	if len(doc.Results) == 0 && !dryRun {
+func printMigration(w io.Writer, doc migrateDoc, runErr error) {
+	// A removal line says what the run did, so it stands in for this one; an
+	// error says the run did not finish, so there is no "nothing to do".
+	if len(doc.Results) == 0 && doc.Legacy == nil && runErr == nil {
 		_, _ = fmt.Fprintln(w, "No plugins to migrate.")
 	}
 	for _, r := range doc.Results {

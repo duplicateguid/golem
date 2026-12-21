@@ -88,6 +88,33 @@ func TestFromMajor(t *testing.T) {
 	}
 }
 
+func TestRangeDisplay(t *testing.T) {
+	tests := []struct{ name, in, want string }{
+		{"major floor", ">=1.0.0-0 <2.0.0-0", ">=1.0.0 <2.0.0"},
+		{"caret", "^1.2.3", "^1.2.3"},
+		{"upper bound only", ">=1.2.3 <2.0.0-0", ">=1.2.3 <2.0.0"},
+		{"or sets", ">=1.0.0-0 <2.0.0-0 || >=3.0.0-0", ">=1.0.0 <2.0.0 || >=3.0.0"},
+		{"real prerelease", ">=1.0.0-rc.1", ">=1.0.0-rc.1"},
+		{"prerelease starting with zero", ">=1.0.0-0.3", ">=1.0.0-0.3"},
+		{"prerelease -01", ">=1.0.0-0a", ">=1.0.0-0a"},
+		{"no floor", ">=1.4.0 <2.0.0", ">=1.4.0 <2.0.0"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r, err := Parse(tt.in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := r.Display(); got != tt.want {
+				t.Errorf("Display() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+	if got := FromMajor(1).Display(); got != ">=1.0.0 <2.0.0" {
+		t.Errorf("FromMajor(1).Display() = %q", got)
+	}
+}
+
 func TestIntersect(t *testing.T) {
 	cases := []struct {
 		a, b  string

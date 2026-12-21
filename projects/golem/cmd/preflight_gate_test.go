@@ -257,7 +257,7 @@ func rangeCmdGateScenarios(t *testing.T) []rangeCmdGateScenario {
 				Versions: preflight.Versions{SemverVersion: "9.9.9", SemverCompatibleMajor: 1},
 			},
 			fatalWhenGating: true,
-			wantFinding:     []string{"semver plugin", "9.9.9", "major 1"},
+			wantFinding:     []string{"semver plugin", "9.9.9", "requires ^1.0.0"},
 		},
 		{
 			name: "a probe that did not complete is advisory in every mode",

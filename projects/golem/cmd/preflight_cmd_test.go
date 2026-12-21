@@ -262,7 +262,10 @@ func TestNewPreflightVersionError(t *testing.T) {
 			want: []string{"tool grype", "did not recognise", ">=0.115.0", "probe failed"}},
 		{name: "semver skew", report: preflight.Report{Versions: preflight.Versions{
 			SemverVersion: "2.0.0", SemverCompatibleMajor: 1}},
-			want: []string{"the semver plugin is 2.0.0 but this CLI requires major 1"}},
+			want: []string{"the semver plugin is 2.0.0 but this CLI requires ^1.0.0"}},
+		{name: "semver prerelease outside the range", report: preflight.Report{Versions: preflight.Versions{
+			SemverVersion: "1.0.0-rc.1", SemverCompatibleMajor: 1, SemverRange: "^1.0.0"}},
+			want: []string{"the semver plugin is 1.0.0-rc.1 but this CLI requires ^1.0.0"}},
 		{name: "no semver plugin", report: preflight.Report{Versions: preflight.Versions{SemverCompatibleMajor: 1}},
 			want: []string{"the semver plugin is not installed", "gol plugin install semver"}},
 	}

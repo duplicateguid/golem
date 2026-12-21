@@ -429,7 +429,7 @@ type hookRun struct {
 	kind     string
 	repo     string // the repo the package came from, "" when unknown
 	local    bool   // installed from a local path, whose hooks run unasked
-	dir      string // where the hook will run
+	dir      string // where the hook will run: the staging directory (placement.hookDir)
 	policy   HookPolicy
 }
 

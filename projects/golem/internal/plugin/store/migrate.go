@@ -30,6 +30,9 @@ const (
 	// StatusInterrupted is a plugin an I/O error stopped: the journal is kept
 	// and the next run tries again (§7.9).
 	StatusInterrupted = "interrupted"
+	// StatusWouldMigrate is what a dry run reports for a plugin the migration
+	// would take in.
+	StatusWouldMigrate = "would-migrate"
 )
 
 // ErrNoLegacyCopy is a re-import of a plugin the old directory does not hold.
@@ -194,6 +197,54 @@ func (s *Store) Migrate(opts MigrateOpts) ([]MigrateResult, error) {
 		results = append(results, r)
 	}
 	return results, m.finish()
+}
+
+// PlanMigration is a read-only walk of the legacy directory: it reports what
+// Migrate would do with each plugin, writes nothing and takes no lock, so it
+// does not create the store. A plugin Migrate would take in is
+// [StatusWouldMigrate].
+func (s *Store) PlanMigration(opts MigrateOpts) ([]MigrateResult, error) {
+	from, err := filepath.Abs(opts.Legacy)
+	if err != nil {
+		return nil, fmt.Errorf("resolving %s: %w", opts.Legacy, err)
+	}
+	st, err := s.State()
+	if err != nil {
+		return nil, err
+	}
+	m := &migration{s: s, opts: opts, from: from, st: st, prev: map[string]string{},
+		mf:    &MigratedFrom{Digests: map[string]string{}, Failed: map[string]string{}},
+		names: legacyPlugins(from)}
+	if st.MigratedFrom != nil && st.MigratedFrom.Dir == from {
+		m.prev = st.MigratedFrom.Digests
+	}
+	results := make([]MigrateResult, 0, len(m.names))
+	for _, name := range m.names {
+		results = append(results, m.plan(name))
+	}
+	return results, nil
+}
+
+// plan is what one would do with the legacy plugin in directory name, without
+// doing it.
+func (m *migration) plan(name string) MigrateResult {
+	r := MigrateResult{Name: name, Status: StatusSkipped}
+	if m.removed(name) {
+		r.Reason = fmt.Sprintf(reasonRemoved, name)
+		return r
+	}
+	lp, digest, err := m.read(name, filepath.Join(m.from, name))
+	if err != nil {
+		r.Status, r.Reason = StatusFailed, err.Error()
+		return r
+	}
+	r.Version = lp.Version
+	if m.keeps(name, digest) {
+		r.Reason = reasonInStore
+		return r
+	}
+	r.Status = StatusWouldMigrate
+	return r
 }
 
 // migration is one run of Migrate.

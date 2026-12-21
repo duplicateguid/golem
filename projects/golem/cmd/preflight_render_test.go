@@ -190,19 +190,25 @@ func TestPrintSemverVersion(t *testing.T) {
 		{
 			name:     "unresolved warns",
 			versions: preflight.Versions{SemverVersion: "", SemverCompatibleMajor: 1},
-			want:     []string{"unresolved", "requires major 1", "gol plugin install semver"},
+			want:     []string{"unresolved", "requires ^1.0.0", "gol plugin install semver"},
 			wantWarn: true,
 		},
 		{
 			name:     "skewed major warns",
 			versions: preflight.Versions{SemverVersion: "2.3.4", SemverCompatibleMajor: 1},
-			want:     []string{"2.3.4", "incompatible", "requires major 1"},
+			want:     []string{"2.3.4", "incompatible", "requires ^1.0.0"},
+			wantWarn: true,
+		},
+		{
+			name:     "a prerelease outside the range warns",
+			versions: preflight.Versions{SemverVersion: "1.0.0-rc.1", SemverCompatibleMajor: 1, SemverRange: "^1.0.0"},
+			want:     []string{"1.0.0-rc.1", "incompatible", "requires ^1.0.0"},
 			wantWarn: true,
 		},
 		{
 			name:     "compatible is informational",
 			versions: preflight.Versions{SemverVersion: "1.4.0", SemverCompatibleMajor: 1},
-			want:     []string{"1.4.0", "compatible major 1"},
+			want:     []string{"1.4.0", "compatible with ^1.0.0"},
 			wantWarn: false,
 		},
 	}
@@ -236,12 +242,18 @@ func TestPrintPluginVersions(t *testing.T) {
 		},
 		{
 			name:    "compatible plugin is informational",
-			plugins: []preflight.PluginVersion{{Name: "deploy", Version: "1.2.0", GolemMajor: 5, CompatibleWithCLI: true}},
-			want:    []string{"plugin deploy 1.2.0", "golemMajor 5"},
+			plugins: []preflight.PluginVersion{{Name: "deploy", Version: "1.2.0", GolemRange: "^5.0.0", CompatibleWithCLI: true}},
+			want:    []string{"plugin deploy 1.2.0 (golem ^5.0.0)"},
+		},
+		{
+			name:     "a golemVersion-only plugin never shows golemMajor 0",
+			plugins:  []preflight.PluginVersion{{Name: "demo", Version: "0.1.0", GolemRange: "^1.0.0", CompatibleWithCLI: false}},
+			want:     []string{"plugin demo 0.1.0 (golem ^1.0.0)", "outside the golem versions it supports"},
+			wantWarn: true,
 		},
 		{
 			name:     "incompatible plugin warns",
-			plugins:  []preflight.PluginVersion{{Name: "deploy", Version: "1.2.0", GolemMajor: 4, CompatibleWithCLI: false}},
+			plugins:  []preflight.PluginVersion{{Name: "deploy", Version: "1.2.0", GolemRange: "^4.0.0", CompatibleWithCLI: false}},
 			want:     []string{"plugin deploy 1.2.0", "outside the golem versions it supports"},
 			wantWarn: true,
 		},

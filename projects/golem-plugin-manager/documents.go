@@ -11,6 +11,7 @@ const (
 	healthBroken       = "broken"
 	healthInert        = "inert"
 	healthIncompatible = "incompatible"
+	healthReserved     = "reserved-name" // a reserved name held by a repo that is not built in
 
 	lockUnlocked  = "unlocked"
 	lockSatisfied = "satisfied"

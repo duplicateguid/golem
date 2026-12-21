@@ -233,6 +233,18 @@ func readFile(path string) ([]byte, error) {
 	return data, nil
 }
 
+// readKind is readFile for a file of the kind invalid names: a file that is
+// there but cannot be used (a link, not a file, too large, unreadable) is
+// invalid, so it is reported as the kind, while a missing file stays
+// [fs.ErrNotExist].
+func readKind(path string, invalid error) ([]byte, error) {
+	data, err := readFile(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("%w: %w", invalid, err)
+	}
+	return data, err
+}
+
 // openChecked opens path and proves that what was opened is the regular file
 // that was checked: a link swapped in between the check and the open names a
 // different file, so the two stats differ. O_NONBLOCK keeps the open of a

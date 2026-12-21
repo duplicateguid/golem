@@ -174,6 +174,8 @@ stays valid:
 - At least one of the two is required.
 - `golemMajor: N` alone means every version of major N (`>=N.0.0-0 <N+1.0.0-0`).
 - When both are present, `golemVersion` wins; a `golemMajor` outside it is a warning.
+- `gol` shows a range without the `-0` floor its comparisons use (`>=1.0.0 <2.0.0`); a
+  prerelease you write, such as `>=1.0.0-rc.1`, is shown as written.
 
 ```yaml
 golemVersion: ">=1.2.0 <2.0.0"

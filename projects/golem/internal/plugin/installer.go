@@ -78,8 +78,12 @@ type UpdateResult struct {
 	Name       string
 	OldVersion string
 	NewVersion string
-	UpToDate   bool
-	Skipped    bool // true if plugin has no updatable source
+	// activeVersion is the store's name for the active version the update
+	// started from: its directory, which differs from OldVersion (the
+	// manifest's) for a migrated version. placeUpdate requires it unchanged.
+	activeVersion string
+	UpToDate      bool
+	Skipped       bool // true if plugin has no updatable source
 	// Disabled records that the plugin was disabled before the update and
 	// still is. An update changes a plugin's code, not the user's decision
 	// about whether to run it, so the state is carried across and reported.
@@ -353,6 +357,41 @@ func installFromLocal(source, pluginDir string, opts InstallOpts) (manifest *Plu
 type stagedFrom struct {
 	dir  string
 	copy bool
+	// staging is the staging directory consent was asked for, which the
+	// placement creates and runs the hook in; "" when no one was asked.
+	staging string
+	// base is the version an update started from. The update is refused when
+	// it is no longer the plugin's active version once the store is locked;
+	// "" asks for nothing.
+	base string
+}
+
+// hookGate is the consent decision for a hook about to run in dir.
+type hookGate func(dir string) error
+
+// hookDir is the directory the hook of a placement runs in: its staging
+// directory. The consent prompt named this same value (see allowHook), so
+// what the user approves is where the hook runs.
+func (pl *placement) hookDir() string { return pl.staging }
+
+// askInstallHook asks consent for the install hook of manifest, a package in
+// srcDir, before the store is locked, and returns the staging directory it
+// named, for placeInstall. Without force a plugin already installed is
+// refused first, so a question is not asked for an install that cannot happen
+// (placeInstall checks again under the lock).
+func askInstallHook(pluginDir string, manifest *PluginManifest, srcDir string, force bool, gate hookGate) (string, error) {
+	if err := store.ValidateVersion(manifest.Version); err != nil {
+		return "", fmt.Errorf("refusing to install the plugin: %w", err)
+	}
+	if !force {
+		if err := refuseInstalledIn(pluginDir, manifest.Name); err != nil {
+			return "", err
+		}
+	}
+	if err := requirePrebuiltCommand(manifest, srcDir); err != nil {
+		return "", err
+	}
+	return allowHook(pluginDir, manifest.Name, gate)
 }
 
 // placeInstall installs the plugin in from as a new version in the store,
@@ -362,7 +401,7 @@ func placeInstall(pluginDir string, manifest *PluginManifest, from stagedFrom, f
 	if err := store.ValidateVersion(manifest.Version); err != nil {
 		return nil, fmt.Errorf("refusing to install the plugin: %w", err)
 	}
-	pl, err := beginPlacement(pluginDir, manifest.Name, force)
+	pl, err := beginPlacementAt(pluginDir, manifest.Name, force, from.staging)
 	if err != nil {
 		return nil, err
 	}
@@ -376,7 +415,7 @@ func placeInstall(pluginDir string, manifest *PluginManifest, from stagedFrom, f
 	if err := requirePrebuiltCommand(manifest, pl.staging); err != nil {
 		return nil, err
 	}
-	if err := runInstallHook(manifest, pl.staging); err != nil {
+	if err := runInstallHook(manifest, pl.hookDir()); err != nil {
 		return nil, err
 	}
 	if _, err := manifest.ResolveCommand(pl.staging); err != nil {
@@ -392,16 +431,6 @@ func placeInstall(pluginDir string, manifest *PluginManifest, from stagedFrom, f
 	}
 	manifest.Enabled = &enabled
 	return manifest, nil
-}
-
-// storeVersionDir is where version of plugin name is, or will be, in the
-// store of pluginDir: the directory a hook prompt names (§5.3).
-func storeVersionDir(pluginDir, name, version string) string {
-	s, err := store.Open(StoreDirFor(pluginDir))
-	if err != nil {
-		return ""
-	}
-	return s.VersionDir(name, version)
 }
 
 // activeDir is the directory of the active version of name, "" when it is
@@ -451,11 +480,11 @@ func installFromSource(pluginName, pluginDir string, opts InstallOpts) (manifest
 	if err := refuseReservedName(manifest.Name, url, pluginName); err != nil {
 		return nil, err
 	}
-	destDir := storeVersionDir(pluginDir, manifest.Name, manifest.Version)
-	if err := checkInstallHook(manifest, ConsentRepo(url), destDir, opts); err != nil {
+	staging, err := askInstallHook(pluginDir, manifest, projectDir, opts.Force, installHookGate(manifest, ConsentRepo(url), opts))
+	if err != nil {
 		return nil, err
 	}
-	return placeInstall(pluginDir, manifest, stagedFrom{dir: projectDir, copy: true}, opts.Force,
+	return placeInstall(pluginDir, manifest, stagedFrom{dir: projectDir, copy: true, staging: staging}, opts.Force,
 		&SourceInfo{Type: "git", URL: url, Ref: opts.Branch})
 }
 
@@ -523,11 +552,11 @@ func downloadAndInstallRelease(asset releaseAsset, url, ref, pluginDir string, o
 			return kept, keepErr
 		}
 	}
-	destDir := storeVersionDir(pluginDir, manifest.Name, manifest.Version)
-	if err := checkInstallHook(manifest, asset.Repo, destDir, opts); err != nil {
+	staging, err := askInstallHook(pluginDir, manifest, extractDir, opts.Force, installHookGate(manifest, asset.Repo, opts))
+	if err != nil {
 		return InstallResult{}, err
 	}
-	return newInstallResult(placeInstall(pluginDir, manifest, stagedFrom{dir: extractDir}, opts.Force,
+	return newInstallResult(placeInstall(pluginDir, manifest, stagedFrom{dir: extractDir, staging: staging}, opts.Force,
 		releaseSource(url, ref, asset, sha)))
 }
 
@@ -595,13 +624,13 @@ func installFromGitLegacy(url, ref, pluginDir string, opts InstallOpts) (manifes
 	if err := refuseReservedName(manifest.Name, url, ""); err != nil {
 		return nil, err
 	}
-	destDir := storeVersionDir(pluginDir, manifest.Name, manifest.Version)
-	if err := checkInstallHook(manifest, ConsentRepo(url), destDir, opts); err != nil {
+	staging, err := askInstallHook(pluginDir, manifest, tmpDir, opts.Force, installHookGate(manifest, ConsentRepo(url), opts))
+	if err != nil {
 		return nil, err
 	}
 	// The clone's tracked plugin.yaml is left as committed: the install record
 	// lives in the state file only (§5.9 ruling 4).
-	return placeInstall(pluginDir, manifest, stagedFrom{dir: tmpDir}, opts.Force,
+	return placeInstall(pluginDir, manifest, stagedFrom{dir: tmpDir, staging: staging}, opts.Force,
 		&SourceInfo{Type: "git", URL: url, Ref: ref})
 }
 
@@ -659,9 +688,10 @@ func updateWithOpts(name, pluginDir string, opts UpdateOpts) (*UpdateResult, err
 	}
 
 	result := &UpdateResult{
-		Name:       name,
-		OldVersion: manifest.Version,
-		Disabled:   !manifest.IsEnabled(),
+		Name:          name,
+		OldVersion:    manifest.Version,
+		activeVersion: loc.Version,
+		Disabled:      !manifest.IsEnabled(),
 	}
 
 	if manifest.Source == nil {
@@ -716,27 +746,28 @@ type gitUpdate struct {
 }
 
 // updateFromGit fetches and pulls the latest changes for a git-cloned plugin.
-// The pull happens in a copy of the active version staged in the store, so a
-// refused or failed update leaves the installed version exactly as it was;
-// the copy becomes a version of its own only once its hook has run (§7.2).
+// The pull happens in a scratch copy of the active version, outside the store
+// and so without its lock, so a refused or failed update leaves the installed
+// version and the store exactly as they were. The copy is staged and becomes a
+// version of its own only once consent was given and its hook has run (§7.2).
 func updateFromGit(g gitUpdate, manifest *PluginManifest, result *UpdateResult, hooks HookPolicy) (*UpdateResult, error) {
 	name := g.name
 	repo, err := gitOrigin(name, g.installed)
 	if err != nil {
 		return nil, err
 	}
-	pl, err := beginPlacement(g.pluginDir, name, true)
+	scratch, err := os.MkdirTemp("", "golem-plugin-update-*")
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf(errFmtCreatingTempDir, err)
 	}
-	defer pl.close()
-	if err := copyDir(g.installed, pl.staging); err != nil {
+	defer func() { _ = osRemoveAll(scratch) }()
+	if err := copyDir(g.installed, scratch); err != nil {
 		return nil, fmt.Errorf("copying %s to update it: %w", name, err)
 	}
-	if err := pullStaged(name, pl.staging); err != nil {
+	if err := pullStaged(name, scratch); err != nil {
 		return nil, err
 	}
-	updated, err := parseManifestFile(filepath.Join(pl.staging, ManifestFileName))
+	updated, err := parseManifestFile(filepath.Join(scratch, ManifestFileName))
 	if err != nil {
 		return nil, fmt.Errorf("reading updated manifest for %s: %w", name, err)
 	}
@@ -753,18 +784,14 @@ func updateFromGit(g gitUpdate, manifest *PluginManifest, result *UpdateResult, 
 		return nil, fmt.Errorf("updating %s: the new commit changes the install source in plugin.yaml; "+
 			"the update is refused", name)
 	}
-	if err := requirePrebuiltCommand(updated, pl.staging); err != nil {
+	if err := requirePrebuiltCommand(updated, scratch); err != nil {
 		return nil, fmt.Errorf("updating %s: %w", name, err)
 	}
-	dir := pl.versionDir(updated.Version)
-	run := hookRun{manifest: updated, kind: HookUpdate, repo: repo, dir: dir, policy: hooks}
-	if err := checkHookConsent(run); err != nil {
+	staging, err := allowHook(g.pluginDir, name, updateHookGate(updated, repo, hooks))
+	if err != nil {
 		return nil, err
 	}
-	if err := runUpdateHook(updated, pl.staging); err != nil {
-		return nil, fmt.Errorf("running update hook for %s: %w", name, err)
-	}
-	if err := pl.install(updated.Version, manifest.Source); err != nil {
+	if err := placeUpdate(name, g.pluginDir, updated, stagedFrom{dir: scratch, copy: true, staging: staging, base: result.activeVersion}, manifest.Source); err != nil {
 		return nil, err
 	}
 	return result, nil
@@ -819,12 +846,14 @@ func checkUpdatedName(name string, updated *PluginManifest, what string) error {
 	return nil
 }
 
-// checkInstallHook decides whether the install hook of manifest, from the
-// repo the package was fetched from, may run in destDir (§5.2).
-func checkInstallHook(manifest *PluginManifest, repo, destDir string, opts InstallOpts) error {
-	return checkHookConsent(hookRun{
-		manifest: manifest, kind: HookInstall, repo: repo, dir: destDir, policy: opts.Hooks,
-	})
+// installHookGate decides whether the install hook of manifest, from the repo
+// the package was fetched from, may run in the directory it is given (§5.2).
+func installHookGate(manifest *PluginManifest, repo string, opts InstallOpts) hookGate {
+	return func(dir string) error {
+		return checkHookConsent(hookRun{
+			manifest: manifest, kind: HookInstall, repo: repo, dir: dir, policy: opts.Hooks,
+		})
+	}
 }
 
 // updateFromRelease checks for a newer release and installs it if available.
@@ -893,25 +922,24 @@ func updateFromRelease(name, pluginDir string, manifest *PluginManifest, result 
 	}
 
 	source := releaseSource(target.url(manifest.Source), "", asset, sha)
-	if err := checkUpdateHook(updated, asset.Repo, pluginDir, opts); err != nil {
+	if _, err := ChildDir(pluginDir, updated.Name); err != nil {
 		return nil, err
 	}
 	if target.indexed != nil && target.indexed.moved() {
 		_, _ = fmt.Fprintf(indexStderr, "%s: %s is now %s\n", name, target.indexed.recorded, target.indexed.entry.Repo)
 	}
-	return applyReleaseUpdate(name, pluginDir, updated, extractDir, source, result)
+	return applyReleaseUpdate(name, pluginDir, updated, extractDir, source,
+		updateHookGate(updated, asset.Repo, opts.Hooks), result)
 }
 
-// checkUpdateHook decides whether the update hook of updated, a release from
-// repo it was fetched from, may run in the directory of its new version (§5.2).
-func checkUpdateHook(updated *PluginManifest, repo, pluginDir string, opts UpdateOpts) error {
-	if _, err := ChildDir(pluginDir, updated.Name); err != nil {
-		return err
+// updateHookGate decides whether the update hook of updated, a release from
+// repo it was fetched from, may run in the directory it is given (§5.2).
+func updateHookGate(updated *PluginManifest, repo string, policy HookPolicy) hookGate {
+	return func(dir string) error {
+		return checkHookConsent(hookRun{
+			manifest: updated, kind: HookUpdate, repo: repo, dir: dir, policy: policy,
+		})
 	}
-	dir := storeVersionDir(pluginDir, updated.Name, updated.Version)
-	return checkHookConsent(hookRun{
-		manifest: updated, kind: HookUpdate, repo: repo, dir: dir, policy: opts.Hooks,
-	})
 }
 
 // updateTarget is the asset an installed plugin updates to, and the index
@@ -1016,28 +1044,57 @@ func releaseSource(repoURL, ref string, asset releaseAsset, sha string) *SourceI
 
 // applyReleaseUpdate installs a new release as a version of its own, active
 // once its update hook has run (§7.2).
-func applyReleaseUpdate(name, pluginDir string, updated *PluginManifest, extractDir string, source *SourceInfo, result *UpdateResult) (*UpdateResult, error) {
+func applyReleaseUpdate(name, pluginDir string, updated *PluginManifest, extractDir string, source *SourceInfo, gate hookGate, result *UpdateResult) (*UpdateResult, error) {
 	if err := requirePrebuiltCommand(updated, extractDir); err != nil {
 		return nil, err
 	}
-	if err := placeUpdate(name, pluginDir, updated, stagedFrom{dir: extractDir}, source); err != nil {
+	staging, err := allowHook(pluginDir, name, gate)
+	if err != nil {
+		return nil, err
+	}
+	if err := placeUpdate(name, pluginDir, updated, stagedFrom{dir: extractDir, staging: staging, base: result.activeVersion}, source); err != nil {
 		return nil, err
 	}
 	return result, nil
 }
 
+// errChangedWhileAsked is the refusal of an update whose plugin was changed
+// by another gol while the user was being asked about its hook.
+var errChangedWhileAsked = errors.New("the plugin changed while you were asked; run update again")
+
+// requireActive refuses when name is no longer installed with base as its
+// active version, as it was when the update began. It runs under the store's
+// lock, so what it sees is what the update then replaces. base "" asks for
+// nothing.
+func (pl *placement) requireActive(base string) error {
+	if base == "" {
+		return nil
+	}
+	st, err := pl.s.State()
+	if err != nil {
+		return err
+	}
+	if p := st.Plugin(pl.name); p == nil || p.Active != base {
+		return fmt.Errorf("updating %s: %w", pl.name, errChangedWhileAsked)
+	}
+	return nil
+}
+
 // placeUpdate stages the tree in from, runs updated's update hook in it, and
-// makes it the active version of name.
+// makes it the active version of name, provided from.base is still active.
 func placeUpdate(name, pluginDir string, updated *PluginManifest, from stagedFrom, source *SourceInfo) error {
-	pl, err := beginPlacement(pluginDir, name, true)
+	pl, err := beginPlacementAt(pluginDir, name, true, from.staging)
 	if err != nil {
 		return err
 	}
 	defer pl.close()
+	if err := pl.requireActive(from.base); err != nil {
+		return err
+	}
 	if err := pl.fill(from.dir, from.copy); err != nil {
 		return fmt.Errorf("installing update: %w", err)
 	}
-	if err := runUpdateHook(updated, pl.staging); err != nil {
+	if err := runUpdateHook(updated, pl.hookDir()); err != nil {
 		return fmt.Errorf("running update hook: %w", err)
 	}
 	return pl.install(updated.Version, source)
@@ -1079,7 +1136,7 @@ func updateFromLocal(name, pluginDir string, manifest *PluginManifest, result *U
 		return nil, err
 	}
 	source := &SourceInfo{Type: "local", LocalPath: sourcePath}
-	if err := placeUpdate(name, pluginDir, sourceManifest, stagedFrom{dir: sourcePath, copy: true}, source); err != nil {
+	if err := placeUpdate(name, pluginDir, sourceManifest, stagedFrom{dir: sourcePath, copy: true, base: result.activeVersion}, source); err != nil {
 		return nil, err
 	}
 	return result, nil
@@ -1308,8 +1365,20 @@ const ghCredentialHelper = "!gh auth git-credential"
 
 // ghLoggedInFn reports whether gh is installed and holds a github.com token; a
 // seam for tests. The check is local and the token it prints is discarded.
-var ghLoggedInFn = func() bool {
+var ghLoggedInFn = ghHoldsToken
+
+// ghHoldsToken is the real [ghLoggedInFn]: it runs `gh auth token`.
+func ghHoldsToken() bool {
 	return exec.Command("gh", "auth", "token", "--hostname", githubHost).Run() == nil
+}
+
+// SetGHLoggedInForTests replaces the check of whether gh holds a github.com
+// token, so that tests of other packages never run the real `gh auth token`
+// and so never read the owner's credentials. It returns what restores it.
+func SetGHLoggedInForTests(fn func() bool) (restore func()) {
+	orig := ghLoggedInFn
+	ghLoggedInFn = fn
+	return func() { ghLoggedInFn = orig }
 }
 
 // gitCredentialArgs returns the `-c` options that let git authenticate to

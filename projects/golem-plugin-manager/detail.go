@@ -22,6 +22,7 @@ const (
 	labelLock      = "Lock"
 	labelRequired  = "Required"
 	labelProblem   = "Problem"
+	labelWarning   = "Warning"
 	labelExamples  = "Examples"
 	labelStatus    = "Status"
 	labelRelease   = "Release"
@@ -344,6 +345,10 @@ func (d *detail) problem(p PluginItem) {
 	text := p.HealthDetail
 	if text == "" {
 		text = p.Problem
+	}
+	if p.Health == healthReserved {
+		d.field(labelWarning, Warning, text, "")
+		return
 	}
 	d.field(labelProblem, Danger, text, "")
 }

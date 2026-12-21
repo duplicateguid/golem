@@ -153,7 +153,8 @@ func migrateOnce(s *store.Store, pluginDir string) {
 	results, err := s.Migrate(MigrateOptions(pluginDir, false))
 	a := stopped{reason: reasonUnfinished, plugins: interrupted(results)}
 	if err != nil {
-		a.reason = err.Error()
+		// The refusal that quotes this reason names the store as unwritable.
+		a.reason = strings.TrimPrefix(err.Error(), store.ErrUnavailable.Error()+": ")
 	} else if len(a.plugins) == 0 {
 		return
 	}
@@ -733,6 +734,19 @@ func MigrateLegacy(pluginDir, restore string) ([]store.MigrateResult, error) {
 	return results, nil
 }
 
+// PlanLegacyMigration is what MigrateLegacy would do, found by reading only:
+// it writes nothing, and with no flat plugin directory it finds nothing.
+func PlanLegacyMigration(pluginDir string) ([]store.MigrateResult, error) {
+	s, err := store.Open(StoreDirFor(pluginDir))
+	if err != nil {
+		return nil, err
+	}
+	if _, err := os.Stat(pluginDir); errors.Is(err, os.ErrNotExist) {
+		return []store.MigrateResult{}, nil
+	}
+	return s.PlanMigration(MigrateOptions(pluginDir, true))
+}
+
 // RemoveLegacy deletes the flat plugin directory pluginDir when §7.7 allows
 // it, and returns the plugins it held.
 func RemoveLegacy(pluginDir string, includeFailed, dryRun bool) (string, []string, error) {
@@ -972,11 +986,11 @@ func currentLock() *activeLock {
 	if !ok {
 		return nil
 	}
-	if !w.HasLock() {
+	l, err := workspace.ReadLock(w)
+	if errors.Is(err, os.ErrNotExist) {
 		warnOnce(noLockWarning)
 		return nil
 	}
-	l, err := workspace.ReadLock(w)
 	if err != nil {
 		warnOnce(fmt.Sprintf("ignoring the workspace lock: %s", index.CleanLine(err.Error())))
 		return nil

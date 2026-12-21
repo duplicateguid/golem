@@ -73,7 +73,7 @@ func (d *Declaration) Names() []string {
 
 // ReadDeclaration reads and checks the declaration of w.
 func ReadDeclaration(w Workspace) (*Declaration, error) {
-	data, err := readFile(w.DeclarationPath())
+	data, err := readKind(w.DeclarationPath(), ErrInvalidDeclaration)
 	if err != nil {
 		return nil, err
 	}

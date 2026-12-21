@@ -98,6 +98,11 @@ A reserved name is only ever taken from a built-in repo:
 `gol plugin install --help` does not mention reserved names; the refusal message names the
 explicit form.
 
+A plugin that already holds a reserved name from a repo that is not built in (installed by an older
+`gol`) is never removed or disabled automatically. `gol plugin list`, `gol plugin info` and the
+[plugin manager](../plugin-manager/) warn that it takes a reserved name: reinstall it from the
+built-in repo, or keep it with an explicit `--repo`.
+
 ### A bare name never means a folder
 
 `gol plugin install tools` always looks `tools` up in the index, even when a folder `tools` exists

@@ -135,9 +135,12 @@ func TestUpdate_ConsentRequired(t *testing.T) {
 	c := r.Consent
 	want := []string{"plugin", "update", hookedPlugin, "--allow-hook-sha256",
 		pluginpkg.HookSHA256("touch " + hookMarker), "--remember", flagJSON}
-	// The hook would run in the store directory of the new version.
+	// The hook would run in a staging directory beside the versions, which
+	// becomes the directory of the new version once the update succeeds.
 	newDir := filepath.Join(filepath.Dir(dir), "0.3.0")
-	if c.Repo != extrasRepo || c.Reason != pluginpkg.ReasonRepoNotAllowed || c.WorkingDir != newDir ||
+	inStaging := filepath.Dir(c.WorkingDir) == filepath.Dir(dir) &&
+		strings.HasPrefix(filepath.Base(c.WorkingDir), ".staging-")
+	if c.Repo != extrasRepo || c.Reason != pluginpkg.ReasonRepoNotAllowed || !inStaging ||
 		c.Hooks.Update != "touch "+hookMarker || !slices.Equal(c.Retry, want) {
 		t.Errorf("consent = %+v", c)
 	}
@@ -145,6 +148,10 @@ func TestUpdate_ConsentRequired(t *testing.T) {
 	// hook did not run.
 	if v := installedVersionOf(t, hookedPlugin); v != "0.2.0" || markerExists(dir) {
 		t.Errorf("installed %s, hook ran %v; want 0.2.0 untouched", v, markerExists(dir))
+	}
+	// The staging directory named in the refusal is removed again.
+	if _, err := os.Stat(c.WorkingDir); !os.IsNotExist(err) {
+		t.Errorf("the staging directory %s outlives the refusal (stat err %v)", c.WorkingDir, err)
 	}
 
 	// The retry the screen would run allows, runs and remembers the hook.
@@ -191,6 +198,13 @@ func TestInstall_ConsentFromSource(t *testing.T) {
 	}
 	if dir := installedDirOf(config.PluginDir(), hookedPlugin); dir != "" {
 		t.Fatalf("the plugin was installed at %s", dir)
+	}
+	// A refused install leaves nothing, not even an empty directory.
+	if _, err := os.Stat(filepath.Join(pluginpkg.StoreDirFor(config.PluginDir()), hookedPlugin)); !os.IsNotExist(err) {
+		t.Fatalf("the refused install left a directory in the store (stat err %v)", err)
+	}
+	if _, err := os.Stat(c.WorkingDir); !os.IsNotExist(err) {
+		t.Fatalf("the staging directory %s outlives the refusal (stat err %v)", c.WorkingDir, err)
 	}
 
 	// --allow-hooks alone runs the hook and stores nothing.

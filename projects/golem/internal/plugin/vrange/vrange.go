@@ -12,6 +12,7 @@ package vrange
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -402,6 +403,14 @@ func setMatches(set []comparator, v semver) bool {
 
 // String is the range as written, whitespace collapsed.
 func (r Range) String() string { return r.text }
+
+// floorSuffixRe is the "-0" prerelease floor on a comparator's version.
+var floorSuffixRe = regexp.MustCompile(`(\d+\.\d+\.\d+)-0(\s|$)`)
+
+// Display is the range as a user would write it, for messages only: the "-0"
+// floor that caret, tilde and major ranges put on their bounds is left out. A
+// real prerelease such as "-rc.1" is kept. Comparing uses String.
+func (r Range) Display() string { return floorSuffixRe.ReplaceAllString(r.text, "$1$2") }
 
 // FromMajor is every version of major n: ">=N.0.0-0 <N+1.0.0-0".
 func FromMajor(n int) Range {

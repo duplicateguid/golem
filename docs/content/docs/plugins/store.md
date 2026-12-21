@@ -109,13 +109,15 @@ gol plugin migrate --reimport scan       # bring back a plugin you removed from 
 |------|--------|
 | `--remove-legacy` | Delete the old directory, only when every plugin in it is in the store and none of them changed since. Otherwise it refuses with `legacy-in-use` and says why. |
 | `--include-failed` | With `--remove-legacy`: also delete plugins the migration could not move. |
-| `--dry-run` | Migrate and write nothing; report what `--remove-legacy` would delete. |
+| `--dry-run` | Write nothing. Reports, read-only, what the migration would do (`would-migrate` per plugin) or, with `--remove-legacy`, only what would be deleted. |
 | `--reimport <name>` | Bring back a removed plugin from the old directory. Not with `--dry-run`. |
-| `--json` | One result per plugin, with `status` `migrated`, `skipped`, `failed` or `interrupted`, and a `reason`. |
+| `--json` | One result per plugin, with `status` `migrated`, `skipped`, `failed`, `interrupted` or (`--dry-run`) `would-migrate`, and a `reason`. |
 
-With no old plugin directory, plain `gol plugin migrate` prints `No plugins to migrate.` and exits
-0, but `--dry-run` and `--remove-legacy --dry-run` fail with `legacy-in-use`, exit 1 ("the old
-plugin directory is still needed: … cannot be read").
+With no old plugin directory, `gol plugin migrate` and `gol plugin migrate --dry-run` print
+`No plugins to migrate.` and exit 0 (`--json`: an empty `results` and no `legacy`). With
+`--remove-legacy` there is nothing to delete, so it fails with `legacy-in-use` (exit 1), and
+`--remove-legacy --dry-run` fails the same way, as it predicts that run. An old directory that
+exists but cannot be read also fails with `legacy-in-use`, exit 1.
 
 How it behaves:
 

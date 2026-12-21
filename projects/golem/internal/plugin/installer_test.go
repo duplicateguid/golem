@@ -2497,7 +2497,7 @@ func TestApplyReleaseUpdate(t *testing.T) {
 		}
 		result := &UpdateResult{Name: name, OldVersion: "1.0.0", NewVersion: "2.0.0"}
 
-		got, err := applyReleaseUpdate(name, pluginDir, updated, extractDir, &SourceInfo{Type: "release", AssetName: "asset.tar.gz"}, result)
+		got, err := applyReleaseUpdate(name, pluginDir, updated, extractDir, &SourceInfo{Type: "release", AssetName: "asset.tar.gz"}, nil, result)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -2525,7 +2525,7 @@ func TestApplyReleaseUpdate(t *testing.T) {
 		updated := &PluginManifest{Name: name, Version: "2.0.0"}
 		result := &UpdateResult{Name: name}
 
-		_, err := applyReleaseUpdate(name, pluginDir, updated, t.TempDir(), &SourceInfo{Type: "release", AssetName: "a.tar.gz"}, result)
+		_, err := applyReleaseUpdate(name, pluginDir, updated, t.TempDir(), &SourceInfo{Type: "release", AssetName: "a.tar.gz"}, nil, result)
 		if err == nil {
 			t.Fatal("expected error, got nil")
 		}
@@ -2539,7 +2539,7 @@ func TestApplyReleaseUpdate(t *testing.T) {
 		result := &UpdateResult{Name: name}
 
 		// extractDir does not exist → moveDir (os.Rename) will fail
-		_, err := applyReleaseUpdate(name, pluginDir, updated, "/nonexistent/extract", &SourceInfo{Type: "release", AssetName: "a.tar.gz"}, result)
+		_, err := applyReleaseUpdate(name, pluginDir, updated, "/nonexistent/extract", &SourceInfo{Type: "release", AssetName: "a.tar.gz"}, nil, result)
 		if err == nil {
 			t.Fatal("expected error, got nil")
 		}
@@ -2571,7 +2571,7 @@ func TestApplyReleaseUpdate(t *testing.T) {
 			return fmt.Errorf("hook exploded")
 		})
 
-		_, err := applyReleaseUpdate(name, pluginDir, updated, extractDir, &SourceInfo{Type: "release", AssetName: "asset.tar.gz"}, result)
+		_, err := applyReleaseUpdate(name, pluginDir, updated, extractDir, &SourceInfo{Type: "release", AssetName: "asset.tar.gz"}, nil, result)
 		if err == nil {
 			t.Fatal("expected error, got nil")
 		}

@@ -5,9 +5,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin"
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/vrange"
 	"github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq"
 	"github.com/duplicateguid/golem/projects/golem/internal/semverplugin"
 )
@@ -116,6 +118,10 @@ type Versions struct {
 	SemverVersion string
 	// SemverCompatibleMajor is the semver plugin major this CLI is built against.
 	SemverCompatibleMajor int
+	// SemverRange is the range of semver plugin versions this CLI accepts (the
+	// semver requirement's range), the one the preflight check judges by. When
+	// empty, the range of SemverCompatibleMajor is used.
+	SemverRange string
 	// ReusableCIRef is the ref the generated CI calls Golem's reusable
 	// workflows and actions at (e.g. "v1").
 	ReusableCIRef string
@@ -129,8 +135,10 @@ type PluginVersion struct {
 	Name string
 	// Version is the plugin's manifest version.
 	Version string
-	// GolemMajor is the Golem major the plugin targets (manifest golemMajor).
-	GolemMajor int
+	// GolemRange is the range of golem versions the plugin supports: its
+	// golemVersion, else the range of its golemMajor. It is "" when the
+	// manifest gives neither.
+	GolemRange string
 	// CompatibleWithCLI reports whether the plugin's supported golem versions
 	// (golemVersion, else golemMajor) hold the running CLI. When that cannot be
 	// told (a build that is not a release, or no range) this is true (nothing
@@ -138,18 +146,29 @@ type PluginVersion struct {
 	CompatibleWithCLI bool
 }
 
-// SemverSkewed reports whether a resolved semver plugin version's major differs
-// from the major this CLI requires. A "" (unresolved) version is not skewed
-// (it is simply unknown), so it does not count.
+// RequiredSemverRange is the range of semver plugin versions this CLI
+// requires: SemverRange, else every version of SemverCompatibleMajor.
+func (v Versions) RequiredSemverRange() string {
+	if v.SemverRange != "" {
+		return v.SemverRange
+	}
+	return "^" + strconv.Itoa(v.SemverCompatibleMajor) + ".0.0"
+}
+
+// SemverSkewed reports whether a resolved semver plugin version lies outside
+// the range this CLI requires, the same test the preflight check applies. A ""
+// (unresolved) or unparsable version, or range, is not skewed (it is simply
+// unknown), so it does not count.
 func (v Versions) SemverSkewed() bool {
 	if v.SemverVersion == "" {
 		return false
 	}
-	major, err := semverplugin.MajorOf(v.SemverVersion)
+	accepted, err := vrange.Parse(v.RequiredSemverRange())
 	if err != nil {
 		return false
 	}
-	return major != v.SemverCompatibleMajor
+	in, err := accepted.Contains(v.SemverVersion)
+	return err == nil && !in
 }
 
 // MissingTools returns the tools that do not resolve on PATH at all.
@@ -317,6 +336,7 @@ func buildVersions(opts ReportOptions, discovered []*plugin.DiscoveredPlugin) Ve
 		CLIMajor:              opts.CLIMajor,
 		SemverVersion:         opts.SemverVersion,
 		SemverCompatibleMajor: semverplugin.CompatibleMajor,
+		SemverRange:           semverRangeFn(),
 		ReusableCIRef:         opts.ReusableCIRef,
 		Plugins:               pluginVersions(discovered, opts.CLIVersion),
 	}
@@ -331,11 +351,11 @@ func pluginVersions(discovered []*plugin.DiscoveredPlugin, cliVersion string) []
 		if p == nil || p.Manifest == nil {
 			continue
 		}
-		status, _ := plugin.Compatibility(p.Manifest, cliVersion)
+		status, golemRange := plugin.Compatibility(p.Manifest, cliVersion)
 		out = append(out, PluginVersion{
 			Name:              p.Manifest.Name,
 			Version:           p.Manifest.Version,
-			GolemMajor:        p.Manifest.GolemMajor,
+			GolemRange:        golemRange,
 			CompatibleWithCLI: status != plugin.CompatIncompatible,
 		})
 	}
@@ -379,20 +399,31 @@ func renderVersions(w io.Writer, v Versions) {
 }
 
 // renderSemverVersion formats the semver plugin cell, appending the required
-// major and a skew marker when the installed major is incompatible or
+// range and a skew marker when the installed version is outside it or
 // unresolved.
 func renderSemverVersion(v Versions) string {
+	required := v.RequiredSemverRange()
 	if v.SemverVersion == "" {
-		return fmt.Sprintf("(unresolved; requires major %d)", v.SemverCompatibleMajor)
+		return fmt.Sprintf("(unresolved; requires %s)", required)
 	}
 	if v.SemverSkewed() {
-		return fmt.Sprintf("%s  ⚠ incompatible: requires major %d", v.SemverVersion, v.SemverCompatibleMajor)
+		return fmt.Sprintf("%s  ⚠ incompatible: requires %s", v.SemverVersion, required)
 	}
-	return fmt.Sprintf("%s  (compatible major %d)", v.SemverVersion, v.SemverCompatibleMajor)
+	return fmt.Sprintf("%s  (compatible with %s)", v.SemverVersion, required)
+}
+
+// PluginLabel is a plugin's name, version and supported golem versions, as the
+// report shows it: "demo 0.1.0 (golem ^1.0.0)", without the parenthesis when the
+// manifest names no range.
+func (p PluginVersion) PluginLabel() string {
+	if p.GolemRange == "" {
+		return p.Name + " " + p.Version
+	}
+	return fmt.Sprintf("%s %s (golem %s)", p.Name, p.Version, p.GolemRange)
 }
 
 // renderPluginVersions writes one line per installed plugin with its version and
-// targeted Golem major, marking any whose major differs from the CLI.
+// supported golem versions, marking any that do not hold the running CLI.
 func renderPluginVersions(w io.Writer, plugins []PluginVersion) {
 	if len(plugins) == 0 {
 		_, _ = fmt.Fprintln(w, "  plugins:           (none installed)")
@@ -400,7 +431,7 @@ func renderPluginVersions(w io.Writer, plugins []PluginVersion) {
 	}
 	_, _ = fmt.Fprintln(w, "  plugins:")
 	for _, p := range plugins {
-		line := fmt.Sprintf("    • %s %s (golemMajor %d)", p.Name, p.Version, p.GolemMajor)
+		line := "    • " + p.PluginLabel()
 		if !p.CompatibleWithCLI {
 			line += "  ⚠ outside the golem versions it supports"
 		}

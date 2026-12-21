@@ -297,6 +297,35 @@ func TestMigrate_Results(t *testing.T) {
 	}
 }
 
+// TestPlanMigration: a plan names what a migration would do and writes
+// nothing; once migrated, the same plan says the plugins are already in.
+func TestPlanMigration(t *testing.T) {
+	f := newFixture(t)
+	plan, err := f.store.PlanMigration(f.opts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, r := range plan {
+		got[r.Name] = r.Status
+	}
+	want := map[string]string{pluginA: StatusWouldMigrate, pluginB: StatusWouldMigrate,
+		pluginBroken: StatusFailed, pluginEmpty: StatusFailed}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("plan = %v, want %v", got, want)
+	}
+	if _, err := os.Stat(f.store.Dir()); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the plan created the store: %v", err)
+	}
+	if _, err := f.store.Migrate(f.opts()); err != nil {
+		t.Fatal(err)
+	}
+	plan, err = f.store.PlanMigration(f.opts())
+	if err != nil || plan[0].Status != StatusSkipped || plan[0].Reason != reasonInStore {
+		t.Errorf("plan after migrating = %+v, %v", plan, err)
+	}
+}
+
 func assertStrippedManifest(t *testing.T, dir string) {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(dir, manifestName))

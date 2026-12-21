@@ -37,6 +37,12 @@ type placement struct {
 // Unless replace is set, a plugin already in the store is refused, as an
 // install over an install always was.
 func beginPlacement(pluginDir, name string, replace bool) (*placement, error) {
+	return beginPlacementAt(pluginDir, name, replace, "")
+}
+
+// beginPlacementAt is beginPlacement into the staging directory that
+// reserveStaging named, or a new one when staging is "".
+func beginPlacementAt(pluginDir, name string, replace bool, staging string) (*placement, error) {
 	// Nothing is created for a name that cannot be a directory of the store.
 	if _, err := ChildDir(pluginDir, name); err != nil {
 		return nil, err
@@ -58,12 +64,64 @@ func beginPlacement(pluginDir, name string, replace bool) (*placement, error) {
 			return nil, err
 		}
 	}
-	staging, commit, abort, err := s.Stage(name)
+	staging, commit, abort, err := stageDir(s, name, staging)
 	if err != nil {
 		unlock()
 		return nil, err
 	}
 	return &placement{s: s, name: name, staging: staging, commit: commit, abort: abort, unlock: unlock}, nil
+}
+
+// stageDir creates the staging directory of name: want when it is not "", else
+// a new one.
+func stageDir(s *store.Store, name, want string) (string, func(string) error, func(), error) {
+	if want == "" {
+		return s.Stage(name)
+	}
+	commit, abort, err := s.StageAt(name, want)
+	return want, commit, abort, err
+}
+
+// reserveStaging names the staging directory a hook of name will run in,
+// before the store is locked or anything is created, so that the question
+// asked about the hook and the hook's working directory are one value.
+func reserveStaging(pluginDir, name string) (string, error) {
+	if _, err := ChildDir(pluginDir, name); err != nil {
+		return "", err
+	}
+	s, err := store.Open(StoreDirFor(pluginDir))
+	if err != nil {
+		return "", err
+	}
+	if err := store.ValidateName(name); err != nil {
+		return "", fmt.Errorf("%w %q: %w", ErrInvalidName, name, err)
+	}
+	return s.ReserveStaging(name)
+}
+
+// refuseInstalledIn is refuseInstalled for the store of pluginDir, read
+// without its lock: an early answer, which placement checks again locked.
+func refuseInstalledIn(pluginDir, name string) error {
+	s, err := store.Open(StoreDirFor(pluginDir))
+	if err != nil {
+		return err
+	}
+	return refuseInstalled(s, name)
+}
+
+// allowHook asks consent for the hook of name, naming the directory it will
+// run in, and returns that directory. The store is not locked and nothing is
+// created: a refusal leaves no trace, and an open question blocks no other
+// gol. The directory is handed on to the placement that runs the hook.
+func allowHook(pluginDir, name string, gate hookGate) (string, error) {
+	staging, err := reserveStaging(pluginDir, name)
+	if err != nil {
+		return "", err
+	}
+	if gate == nil {
+		return staging, nil
+	}
+	return staging, gate(staging)
 }
 
 // refuseInstalled refuses an install of name when it is installed.

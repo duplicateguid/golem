@@ -27,17 +27,18 @@ func Compatibility(m *PluginManifest, cliVersion string) (status, golemRange str
 	if !ok {
 		return CompatUnknown, ""
 	}
+	shown := r.Display()
 	if !index.IsReleaseVersion(cliVersion) {
-		return CompatUnknown, r.String()
+		return CompatUnknown, shown
 	}
 	in, err := r.Contains(cliVersion)
 	switch {
 	case err != nil:
-		return CompatUnknown, r.String()
+		return CompatUnknown, shown
 	case in:
-		return CompatCompatible, r.String()
+		return CompatCompatible, shown
 	default:
-		return CompatIncompatible, r.String()
+		return CompatIncompatible, shown
 	}
 }
 

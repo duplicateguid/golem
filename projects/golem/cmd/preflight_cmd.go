@@ -244,8 +244,8 @@ func writeVersionFindings(b *strings.Builder, r preflight.Report) {
 	case r.Versions.SemverVersion == "":
 		_, _ = fmt.Fprintf(b, "\n  • %v: %s", semverplugin.ErrNotInstalled, semverplugin.InstallHint)
 	case r.Versions.SemverSkewed():
-		_, _ = fmt.Fprintf(b, "\n  • the semver plugin is %s but this CLI requires major %d",
-			r.Versions.SemverVersion, r.Versions.SemverCompatibleMajor)
+		_, _ = fmt.Fprintf(b, "\n  • the semver plugin is %s but this CLI requires %s",
+			r.Versions.SemverVersion, r.Versions.RequiredSemverRange())
 	}
 }
 
@@ -296,14 +296,14 @@ func printVersions(v preflight.Versions) {
 func printSemverVersion(v preflight.Versions) {
 	switch {
 	case v.SemverVersion == "":
-		generators.PrintWarn(fmt.Sprintf("semver plugin: unresolved (requires major %d) — %s",
-			v.SemverCompatibleMajor, semverplugin.InstallHint))
+		generators.PrintWarn(fmt.Sprintf("semver plugin: unresolved (requires %s) — %s",
+			v.RequiredSemverRange(), semverplugin.InstallHint))
 	case v.SemverSkewed():
-		generators.PrintWarn(fmt.Sprintf("semver plugin: %s — incompatible, requires major %d",
-			v.SemverVersion, v.SemverCompatibleMajor))
+		generators.PrintWarn(fmt.Sprintf("semver plugin: %s — incompatible, requires %s",
+			v.SemverVersion, v.RequiredSemverRange()))
 	default:
-		generators.PrintInfo(fmt.Sprintf("semver plugin: %s (compatible major %d)",
-			v.SemverVersion, v.SemverCompatibleMajor))
+		generators.PrintInfo(fmt.Sprintf("semver plugin: %s (compatible with %s)",
+			v.SemverVersion, v.RequiredSemverRange()))
 	}
 }
 
@@ -315,7 +315,7 @@ func printPluginVersions(plugins []preflight.PluginVersion) {
 		return
 	}
 	for _, p := range plugins {
-		line := fmt.Sprintf("plugin %s %s (golemMajor %d)", p.Name, p.Version, p.GolemMajor)
+		line := "plugin " + p.PluginLabel()
 		if p.CompatibleWithCLI {
 			generators.PrintInfo(line)
 		} else {

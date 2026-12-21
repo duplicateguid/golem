@@ -62,7 +62,9 @@ them produced.
 Every command takes `--json` and then writes exactly one JSON document to stdout; diagnostics stay
 on stderr. `gol plugin list --json` is an array; every other document is an object whose first key
 is `"schema": 1`. A command that fails still writes its document, with
-`"error": {"code": "<code>", "message": "<one line>"}`, and the exit code above. The documents
+`"error": {"code": "<code>", "message": "<one line>"}`, and the exit code above. Usage errors
+(missing arguments, an unknown flag, a flag combination the command refuses) are the exception:
+they write nothing to stdout, print the error on stderr and exit 1. The documents
 match the golden files in `projects/golem/cmd/plugin/testdata/contracts/`.
 
 `install`, `update`, `remove`, `enable`, `disable` and `rollback` write an action result: `action`
@@ -131,12 +133,18 @@ Reinstall a plugin that is not usable with `gol plugin install <name> --force`.
 ```
 
 `--json` adds per plugin: `repo`, `builtin`, `required`, `requiredBy`, `requiredRange`, `health`
-(`ok`, `broken`, `inert`, `incompatible`, `unmigrated`) and `healthDetail`, `prebuilt`,
+(`ok`, `broken`, `inert`, `incompatible`, `unmigrated`, `reserved-name`) and `healthDetail`, `prebuilt`,
 `activeVersion`, `previousVersion`, `installedVersions`, `available` (the newest version in the
 cache, its release tag, when it was fetched and whether that is stale), `updateAvailable`,
 `compatibility` (`status`, `golemVersion` range, running version), `lock` (`status`, `workspace`,
 `version`), `describe` (`static`, `ok`, `failed`) and `described`. Nothing in it reaches the
 network.
+
+A plugin that holds a [reserved name](../../plugins/repos/#reserved-names) but was installed from
+a repo that is not built in (for example by an older `gol`) is never removed or disabled. `list`
+and `info` print a warning, `takes a reserved name from <repo>; reinstall from the built-in repo
+or keep with `--repo``, and `--json` carries it in `healthDetail`, with `health`
+`reserved-name` (or after the detail of another problem).
 
 | Flag | Default | Description |
 |------|---------|-------------|
@@ -448,15 +456,19 @@ first. See [Workspace Plugins](../../plugins/workspace/).
 Moves the plugins of the old flat plugin directory into the versioned
 [plugin store](../../plugins/store/#migration-from-the-flat-directory), resuming an interrupted
 migration and adding plugins an older `gol` changed since as inactive versions. It also runs by
-itself at start-up. The old directory is left as it was. With no old directory, plain `migrate`
-prints `No plugins to migrate.` (exit 0), while `--dry-run`, with or without `--remove-legacy`,
-fails with `legacy-in-use`, exit 1.
+itself at start-up. The old directory is left as it was. With no old directory, `migrate` and
+`migrate --dry-run` print `No plugins to migrate.` (exit 0); with an old directory, `--dry-run`
+reads it and reports one `would-migrate` result per plugin (exit 0) without writing anything.
+`migrate --remove-legacy` has nothing
+to delete and fails with `legacy-in-use` (exit 1), and so does `migrate --remove-legacy --dry-run`,
+which predicts that run. An old directory that exists but cannot be read also fails with
+`legacy-in-use`, exit 1.
 
 | Flag | Default | Description |
 |------|---------|-------------|
 | `--remove-legacy` | `false` | Delete the old plugin directory once every plugin in it is in the store |
 | `--include-failed` | `false` | With `--remove-legacy`, also delete plugins the migration could not move |
-| `--dry-run` | `false` | Migrate and write nothing; report what `--remove-legacy` would delete |
+| `--dry-run` | `false` | Write nothing; report what the migration would do (`would-migrate` per plugin) or, with `--remove-legacy`, only what would be deleted |
 | `--reimport` | | Bring back a removed plugin from the old directory |
 | `--json` | `false` | Output in JSON format |
 

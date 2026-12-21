@@ -11,6 +11,8 @@ import (
 // TestMain runs the tests with a temp HOME and XDG directories, so the index
 // and cache the commands read are never the user's (see IsolateForTests).
 func TestMain(m *testing.M) {
+	// No test reads the owner's gh credentials.
+	pluginpkg.SetGHLoggedInForTests(func() bool { return false })
 	os.Exit(config.RunIsolated(m))
 }
 

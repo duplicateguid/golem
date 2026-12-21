@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -61,10 +62,26 @@ func requiredLocalHint(name string) string {
 	if !ok || !req.Mandatory {
 		return ""
 	}
-	_, short, _ := strings.Cut(req.Repo, "/")
+	checkout := "<checkout>"
+	if repo := providingRepo(name); repo != "" {
+		_, short, _ := strings.Cut(repo, "/")
+		checkout = "<" + short + " checkout>"
+	}
 	return fmt.Sprintf("; %s is required by gol, so reinstall it with `gol plugin install %s --force` "+
-		"(from a release, once one exists) or `gol plugin install <%s checkout>/projects/golem-%s --force`",
-		name, name, short, name)
+		"(from a release, once one exists) or `gol plugin install %s/projects/golem-%s --force`",
+		name, name, checkout, name)
+}
+
+// providingRepo is the repo the plugin index lists as providing name, "" when
+// no entry does.
+func providingRepo(name string) string {
+	ix, _ := LoadIndex()
+	for _, e := range ix.Repos() {
+		if slices.Contains(e.Provides, name) {
+			return e.Repo
+		}
+	}
+	return ""
 }
 
 // RequiredPluginCode is the error code of a refusal to disable or remove a

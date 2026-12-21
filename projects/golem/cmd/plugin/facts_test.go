@@ -19,9 +19,9 @@ func TestCompatibilityOf(t *testing.T) {
 		want      string
 		wantRange string
 	}{
-		{name: "same major", running: "1.5.0", major: 1, want: compatOK, wantRange: ">=1.0.0-0 <2.0.0-0"},
-		{name: "other major", running: "v2.0.0", major: 1, want: compatNot, wantRange: ">=1.0.0-0 <2.0.0-0"},
-		{name: "development build", running: "dev", major: 1, want: compatUnknown, wantRange: ">=1.0.0-0 <2.0.0-0"},
+		{name: "same major", running: "1.5.0", major: 1, want: compatOK, wantRange: ">=1.0.0 <2.0.0"},
+		{name: "other major", running: "v2.0.0", major: 1, want: compatNot, wantRange: ">=1.0.0 <2.0.0"},
+		{name: "development build", running: "dev", major: 1, want: compatUnknown, wantRange: ">=1.0.0 <2.0.0"},
 		{name: "no golemMajor", running: "1.5.0", want: compatUnknown},
 		{name: "range holds it", running: "1.5.0", golemVer: ">=1.2.0 <2.0.0", want: compatOK, wantRange: ">=1.2.0 <2.0.0"},
 		{name: "range below it", running: "1.1.0", major: 1, golemVer: "^1.2", want: compatNot, wantRange: "^1.2"},

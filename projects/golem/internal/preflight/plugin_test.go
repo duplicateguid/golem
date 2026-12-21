@@ -166,7 +166,7 @@ func TestPluginCheck_IncompatibleWarnsOnly(t *testing.T) {
 		wantContains []string
 		wantSilent   bool
 	}{
-		{name: "mismatch warns local", cliVersion: "5.1.0", ci: false, wantContains: []string{"⚠️", `"stale"`, "supports Golem >=4.0.0-0 <5.0.0-0", "CLI is 5.1.0", "report-only"}},
+		{name: "mismatch warns local", cliVersion: "5.1.0", ci: false, wantContains: []string{"⚠️", `"stale"`, "supports Golem >=4.0.0 <5.0.0", "CLI is 5.1.0", "report-only"}},
 		{name: "mismatch warns CI severity", cliVersion: "5.1.0", ci: true, wantContains: []string{"warning: ", `"stale"`, "supports Golem"}},
 		{name: "a build that is not a release disables the comparison", cliVersion: "dev", wantSilent: true},
 		{name: "no version disables the comparison", cliVersion: "", wantSilent: true},

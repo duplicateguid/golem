@@ -79,6 +79,7 @@ func runList(cmd *cobra.Command, jsonOutput bool) error {
 	if err := printInstalled(w, installed, rows); err != nil {
 		return err
 	}
+	printReservedWarnings(w, c, installed)
 	printMissing(w, missing)
 	return nil
 }
@@ -109,6 +110,16 @@ func printWorkspaceOnlyNotes(w io.Writer, rows []pluginRow) {
 	}
 	if len(notes) > 0 {
 		_, _ = fmt.Fprintf(w, "\n%s\n", strings.Join(notes, "\n"))
+	}
+}
+
+// printReservedWarnings names each installed plugin that holds a reserved name
+// from a repo that is not built in.
+func printReservedWarnings(w io.Writer, c catalog, rows []pluginRow) {
+	for _, r := range rows {
+		if warning := c.reservedWarning(r.name, r.manifest); warning != "" {
+			_, _ = fmt.Fprintf(w, "\nWarning: %s %s.\n", r.name, warning)
+		}
 	}
 }
 

@@ -48,6 +48,9 @@ func TestPluginDetail(t *testing.T) {
 		{name: "incompatible", edit: func(p *PluginItem) {
 			p.Compatibility = Compatibility{Status: compatNot, GolemVersion: "<1.0.0", Running: "1.5.0"}
 		}, want: []string{"<1.0.0  ✗ incompatible with 1.5.0"}},
+		{name: "reserved name", edit: func(p *PluginItem) {
+			p.Health, p.HealthDetail = healthReserved, "takes a reserved name from acme/extras"
+		}, want: []string{"Warning   takes a reserved name from acme/extras"}},
 		{name: "lock missing", edit: func(p *PluginItem) {
 			p.Lock = Lock{Status: lockMissing, Version: "1.0.0", Workspace: "/w"}
 		}, want: []string{"locked 1.0.0 is not installed · /w"}},

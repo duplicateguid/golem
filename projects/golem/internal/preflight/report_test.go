@@ -331,8 +331,9 @@ func TestRenderReport_Golden(t *testing.T) {
 			SemverCompatibleMajor: 1,
 			ReusableCIRef:         "v1",
 			Plugins: []PluginVersion{
-				{Name: "generate", Version: "1.2.0", GolemMajor: 5, CompatibleWithCLI: true},
-				{Name: "legacy", Version: "0.9.0", GolemMajor: 4, CompatibleWithCLI: false},
+				{Name: "generate", Version: "1.2.0", GolemRange: "^5.0.0", CompatibleWithCLI: true},
+				{Name: "legacy", Version: "0.9.0", GolemRange: "^4.0.0", CompatibleWithCLI: false},
+				{Name: "demo", Version: "0.1.0", GolemRange: ">=5.0.0 <7.0.0", CompatibleWithCLI: true},
 			},
 		},
 		PluginRequirements: 2,
@@ -368,11 +369,12 @@ func TestRenderReport_Golden(t *testing.T) {
 	want := "" +
 		"Versions:\n" +
 		"  golem CLI:         5.1.0\n" +
-		"  semver plugin:     1.2.0  (compatible major 1)\n" +
+		"  semver plugin:     1.2.0  (compatible with ^1.0.0)\n" +
 		"  golem CI ref:      v1\n" +
 		"  plugins:\n" +
-		"    • generate 1.2.0 (golemMajor 5)\n" +
-		"    • legacy 0.9.0 (golemMajor 4)  ⚠ outside the golem versions it supports\n" +
+		"    • generate 1.2.0 (golem ^5.0.0)\n" +
+		"    • legacy 0.9.0 (golem ^4.0.0)  ⚠ outside the golem versions it supports\n" +
+		"    • demo 0.1.0 (golem >=5.0.0 <7.0.0)\n" +
 		"Tools:\n" +
 		// Every version below is an OBSERVATION of the binary at the path beside
 		// it; the range is what this CLI supports, never a claim about the file.
@@ -407,7 +409,7 @@ func TestRenderReport_EmptyAndSkewed(t *testing.T) {
 			r:    Report{Versions: Versions{SemverCompatibleMajor: 1}},
 			want: []string{
 				"  golem CLI:         (unknown)\n",
-				"  semver plugin:     (unresolved; requires major 1)\n",
+				"  semver plugin:     (unresolved; requires ^1.0.0)\n",
 				"  plugins:           (none installed)\n",
 				"Tools:\n  (none)\n",
 			},
@@ -415,7 +417,23 @@ func TestRenderReport_EmptyAndSkewed(t *testing.T) {
 		{
 			name: "skewed semver plugin",
 			r:    Report{Versions: Versions{SemverVersion: "2.0.0", SemverCompatibleMajor: 1}},
-			want: []string{"  semver plugin:     2.0.0  ⚠ incompatible: requires major 1\n"},
+			want: []string{"  semver plugin:     2.0.0  ⚠ incompatible: requires ^1.0.0\n"},
+		},
+		{
+			name: "a prerelease outside the required range is incompatible",
+			r:    Report{Versions: Versions{SemverVersion: "1.0.0-rc.1", SemverCompatibleMajor: 1, SemverRange: "^1.0.0"}},
+			want: []string{"  semver plugin:     1.0.0-rc.1  ⚠ incompatible: requires ^1.0.0\n"},
+		},
+		{
+			name: "a plugin that declares only golemVersion shows its range",
+			r: Report{Versions: Versions{Plugins: []PluginVersion{
+				{Name: "demo", Version: "0.1.0", GolemRange: "^1.0.0", CompatibleWithCLI: false},
+				{Name: "bare", Version: "0.2.0", CompatibleWithCLI: true},
+			}}},
+			want: []string{
+				"    • demo 0.1.0 (golem ^1.0.0)  ⚠ outside the golem versions it supports\n",
+				"    • bare 0.2.0\n",
+			},
 		},
 	}
 	for _, tc := range tests {

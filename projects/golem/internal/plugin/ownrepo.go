@@ -112,7 +112,7 @@ func rangeLabel(r vrange.Range, constrained bool) string {
 	if m := wholeMajorRe.FindStringSubmatch(r.String()); m != nil && m[1] != "0" {
 		return m[1] + ".x"
 	}
-	return r.String()
+	return r.Display()
 }
 
 func newestTried(tags []string) string {

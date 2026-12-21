@@ -36,6 +36,8 @@ func TestPluginMarker(t *testing.T) {
 			badge: badgeIncompatible},
 		{name: "inert", item: installed(func(p *PluginItem) { p.Health = healthInert }), symbol: "!",
 			badge: badgeInert},
+		{name: "reserved name", item: installed(func(p *PluginItem) { p.Health = healthReserved }), symbol: "!",
+			badge: badgeReserved},
 		{name: "lock missing", item: installed(func(p *PluginItem) { p.Lock.Status = lockMissing }), symbol: "!",
 			badge: badgeNotSynced},
 		{name: "lock mismatch", item: installed(func(p *PluginItem) { p.Lock.Status = lockMismatch }), symbol: "!",

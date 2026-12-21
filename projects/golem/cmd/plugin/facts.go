@@ -21,6 +21,12 @@ const (
 	healthIncompatible = "incompatible"
 	// healthUnmigrated is a plugin still read from the old directory.
 	healthUnmigrated = "unmigrated"
+	// healthReserved is a plugin that holds a reserved name from a repo that
+	// is not built in (§1.9 point 10). It is a warning only.
+	healthReserved = "reserved-name"
+
+	fmtReservedWarning = "takes a reserved name from %s; reinstall from the built-in repo or keep with `--repo`"
+	healthDetailJoin   = "; "
 
 	compatOK      = pluginpkg.CompatCompatible
 	compatNot     = pluginpkg.CompatIncompatible
@@ -155,7 +161,35 @@ func (c catalog) facts(r pluginRow) pluginFacts {
 	if r.unmigrated != "" && f.Health == healthOK {
 		f.Health, f.HealthDetail = healthUnmigrated, cleanLine("not moved into the plugin store: "+r.unmigrated)
 	}
+	c.addReservedWarning(&f, r)
 	return f
+}
+
+// reservedWarning is the warning for a plugin that holds a reserved name from
+// a repo that is not built in, "" for any other. It only reports: nothing is
+// removed or disabled (§1.9 point 10).
+func (c catalog) reservedWarning(name string, m *pluginpkg.PluginManifest) string {
+	if m == nil || !c.ix.Reserved(name) {
+		return ""
+	}
+	repo := c.currentRepo(m.Source)
+	if repo == "" || c.ix.Trusted(repo) {
+		return ""
+	}
+	return cleanLine(fmt.Sprintf(fmtReservedWarning, repo))
+}
+
+// addReservedWarning records the reserved-name warning in f: as the health of
+// an otherwise healthy plugin, else after the problem already found.
+func (c catalog) addReservedWarning(f *pluginFacts, r pluginRow) {
+	warning := c.reservedWarning(r.name, r.manifest)
+	switch {
+	case warning == "":
+	case f.Health == healthOK:
+		f.Health, f.HealthDetail = healthReserved, warning
+	default:
+		f.HealthDetail += healthDetailJoin + warning
+	}
 }
 
 // workspaceOnlyNote says that name was taken in by `gol plugin sync` for one

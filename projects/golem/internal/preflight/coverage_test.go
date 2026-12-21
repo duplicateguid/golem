@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin"
+	"github.com/duplicateguid/golem/projects/golem/internal/plugin/vrange"
 )
 
 // coverage_test.go holds small branch-coverage tests for accessors, defaults
@@ -77,6 +78,10 @@ func TestVersionsSemverSkewed(t *testing.T) {
 		{name: "unparsable version is not skewed", versions: Versions{SemverVersion: "not-a-version", SemverCompatibleMajor: 5}},
 		{name: "matching major is not skewed", versions: Versions{SemverVersion: "v5.1.0", SemverCompatibleMajor: 5}},
 		{name: "differing major is skewed", versions: Versions{SemverVersion: "v4.1.0", SemverCompatibleMajor: 5}, want: true},
+		{name: "a prerelease of the required major is outside ^1.0.0", versions: Versions{SemverVersion: "1.0.0-rc.1", SemverCompatibleMajor: 1, SemverRange: "^1.0.0"}, want: true},
+		{name: "a version below the range floor is skewed", versions: Versions{SemverVersion: "1.1.0", SemverCompatibleMajor: 1, SemverRange: "^1.2.0"}, want: true},
+		{name: "a version inside the range is not skewed", versions: Versions{SemverVersion: "1.2.3", SemverCompatibleMajor: 1, SemverRange: "^1.2.0"}},
+		{name: "an unparsable range is not skewed", versions: Versions{SemverVersion: "1.2.3", SemverRange: "not a range"}},
 	}
 
 	for _, tt := range tests {
@@ -96,7 +101,8 @@ func TestRenderSemverVersion(t *testing.T) {
 	}{
 		{name: "unresolved", versions: Versions{SemverCompatibleMajor: 5}, want: "unresolved"},
 		{name: "skewed", versions: Versions{SemverVersion: "v4.1.0", SemverCompatibleMajor: 5}, want: "incompatible"},
-		{name: "compatible", versions: Versions{SemverVersion: "v5.1.0", SemverCompatibleMajor: 5}, want: "compatible major 5"},
+		{name: "compatible", versions: Versions{SemverVersion: "v5.1.0", SemverCompatibleMajor: 5}, want: "compatible with ^5.0.0"},
+		{name: "prerelease is incompatible with the range", versions: Versions{SemverVersion: "1.0.0-rc.1", SemverRange: "^1.0.0"}, want: "incompatible: requires ^1.0.0"},
 	}
 
 	for _, tt := range tests {
@@ -144,6 +150,10 @@ func TestPluginVersions(t *testing.T) {
 		{},
 		{Manifest: &plugin.PluginManifest{Name: "matching", Version: "1.0.0", GolemMajor: 5}},
 		{Manifest: &plugin.PluginManifest{Name: "skewed", Version: "2.0.0", GolemMajor: 4}},
+		{Manifest: &plugin.PluginManifest{Name: "ranged", Version: "0.1.0", GolemVersion: "^5.0.0"}},
+	}
+	wantRanges := []string{
+		vrange.FromMajor(5).Display(), vrange.FromMajor(4).Display(), "^5.0.0",
 	}
 
 	tests := []struct {
@@ -155,14 +165,14 @@ func TestPluginVersions(t *testing.T) {
 		{
 			name:           "a release CLI flags the skewed plugin",
 			cliVersion:     "5.1.0",
-			wantNames:      []string{"matching", "skewed"},
-			wantCompatible: []bool{true, false},
+			wantNames:      []string{"matching", "skewed", "ranged"},
+			wantCompatible: []bool{true, false, true},
 		},
 		{
 			name:           "a build that is not a release treats everything as compatible",
 			cliVersion:     "dev",
-			wantNames:      []string{"matching", "skewed"},
-			wantCompatible: []bool{true, true},
+			wantNames:      []string{"matching", "skewed", "ranged"},
+			wantCompatible: []bool{true, true, true},
 		},
 	}
 
@@ -175,7 +185,7 @@ func TestPluginVersions(t *testing.T) {
 			}
 			for i, pv := range got {
 				want := PluginVersion{
-					Name: tt.wantNames[i], Version: pv.Version, GolemMajor: pv.GolemMajor,
+					Name: tt.wantNames[i], Version: pv.Version, GolemRange: wantRanges[i],
 					CompatibleWithCLI: tt.wantCompatible[i],
 				}
 				if pv != want {
@@ -183,6 +193,21 @@ func TestPluginVersions(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestBuildVersionsCarriesTheSemverRange pins that the report judges the semver
+// plugin by the range the preflight check uses.
+func TestBuildVersionsCarriesTheSemverRange(t *testing.T) {
+	swapVar(t, &semverRangeFn, func() string { return "^1.0.0" })
+
+	got := buildVersions(ReportOptions{SemverVersion: "1.0.0-rc.1"}, nil)
+
+	if got.SemverRange != "^1.0.0" {
+		t.Errorf("SemverRange = %q, want ^1.0.0", got.SemverRange)
+	}
+	if !got.SemverSkewed() {
+		t.Error("1.0.0-rc.1 must be skewed against ^1.0.0, as the preflight check judges it")
 	}
 }
 

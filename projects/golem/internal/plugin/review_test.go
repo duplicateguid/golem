@@ -280,6 +280,35 @@ func TestLocate_UnfinishedMigration(t *testing.T) {
 	}
 }
 
+// TestUnavailableMessageNamedOnce: a store that cannot be created is refused
+// with one "cannot be written" prefix, not two.
+func TestUnavailableMessageNamedOnce(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("HOME", root)
+	t.Setenv("XDG_CONFIG_HOME", root)
+	pluginDir := config.PluginDir()
+	writePluginFiles(t, filepath.Join(pluginDir, flatPlugin), flatPlugin, version1, flatPlugin)
+	storeDir := StoreDirFor(pluginDir)
+	if err := os.MkdirAll(storeDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(storeDir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(storeDir, 0o700) })
+	if f, err := os.OpenFile(filepath.Join(storeDir, "probe"), os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
+		_ = f.Close()
+		t.Skip("the store directory is writable despite its mode (running as root?)")
+	}
+	err := Remove(flatPlugin, pluginDir)
+	if !errors.Is(err, ErrStoreUnavailable) {
+		t.Fatalf("err = %v, want %v", err, ErrStoreUnavailable)
+	}
+	if n := strings.Count(err.Error(), ErrStoreUnavailable.Error()); n != 1 {
+		t.Errorf("%q names the store as unwritable %d times", err, n)
+	}
+}
+
 func TestUpdateConsent_RefusedWhileUnfinished(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("HOME", root)

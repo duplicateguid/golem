@@ -494,10 +494,55 @@ func (s *Store) Stage(name string) (staging string, commit func(version string) 
 	if err != nil {
 		return "", nil, nil, fmt.Errorf("creating a staging directory for %s: %w", name, err)
 	}
+	commit, abort = s.stagingHandles(name, pdir, staging)
+	return staging, commit, abort, nil
+}
+
+// ReserveStaging names a staging directory a later StageAt will create for
+// name, without creating anything or taking the lock: so that a question can
+// name the directory a hook will run in before the store is locked.
+func (s *Store) ReserveStaging(name string) (string, error) {
+	pdir, err := s.PluginDir(name)
+	if err != nil {
+		return "", err
+	}
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", fmt.Errorf("naming a staging directory for %s: %w", name, err)
+	}
+	return filepath.Join(pdir, stagingPrefix+hex.EncodeToString(b[:])), nil
+}
+
+// StageAt is Stage for the directory ReserveStaging named. It fails when that
+// directory is not a staging directory of name or already exists.
+func (s *Store) StageAt(name, staging string) (commit func(version string) error, abort func(), err error) {
+	pdir, err := s.PluginDir(name)
+	if err != nil {
+		return nil, nil, err
+	}
+	if filepath.Dir(staging) != pdir || !strings.HasPrefix(filepath.Base(staging), stagingPrefix) {
+		return nil, nil, fmt.Errorf("%s is not a staging directory of %s", staging, name)
+	}
+	if err := os.MkdirAll(pdir, dirMode); err != nil {
+		return nil, nil, fmt.Errorf("creating %s: %w", pdir, err)
+	}
+	if err := os.Mkdir(staging, dirMode); err != nil {
+		return nil, nil, fmt.Errorf("creating the staging directory for %s: %w", name, err)
+	}
+	commit, abort = s.stagingHandles(name, pdir, staging)
+	return commit, abort, nil
+}
+
+// stagingHandles registers staging as in flight and returns the functions
+// that move it into the store and remove it.
+func (s *Store) stagingHandles(name, pdir, staging string) (commit func(version string) error, abort func()) {
 	inFlight.add(staging)
 	abort = func() {
 		inFlight.remove(staging)
 		_ = os.RemoveAll(staging)
+		// A plugin's directory this staging created and nothing else uses
+		// goes with it; one with versions in it stays (Remove fails).
+		_ = os.Remove(pdir)
 	}
 	commit = func(version string) error {
 		dst, err := s.VersionPath(name, version)
@@ -514,7 +559,7 @@ func (s *Store) Stage(name string) (staging string, commit func(version string) 
 		syncDir(pdir)
 		return nil
 	}
-	return staging, commit, abort, nil
+	return commit, abort
 }
 
 // Displace moves the directory of version of name aside, so a replacement can

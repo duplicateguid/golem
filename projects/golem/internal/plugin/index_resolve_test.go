@@ -92,6 +92,30 @@ func TestSafeAssetName(t *testing.T) {
 	}
 }
 
+// TestRequiredLocalHint_RepoFromTheIndex: the checkout the hint names is the
+// repo the index lists as providing the plugin, and none when no entry does.
+func TestRequiredLocalHint_RepoFromTheIndex(t *testing.T) {
+	const widget, ghost = "widget", "ghost"
+	orig := mandatoryRequirements
+	mandatoryRequirements = []PluginRequirement{
+		{Name: widget, Repo: "unused/literal", Mandatory: true},
+		{Name: ghost, Repo: "unused/literal", Mandatory: true},
+	}
+	t.Cleanup(func() { mandatoryRequirements = orig })
+	useIndexConfigDir(t)
+	writeConfigFile(t, filepath.Join(indexConfigDirFn(), index.UserFileName),
+		"apiVersion: golem.udit.ca/v1\nkind: PluginIndex\nrepos:\n  - repo: acme/widget-src\n    provides: ["+widget+"]\n")
+
+	if got := requiredLocalHint(widget); !strings.Contains(got, "<widget-src checkout>/projects/golem-widget --force") ||
+		strings.Contains(got, "unused") {
+		t.Errorf("requiredLocalHint(widget) = %q, want the providing repo", got)
+	}
+	got := requiredLocalHint(ghost)
+	if !strings.Contains(got, "<checkout>/projects/golem-ghost --force") || strings.Contains(got, "golem-plugins") {
+		t.Errorf("requiredLocalHint(ghost) = %q, want no repo name", got)
+	}
+}
+
 func TestRequiredLocalHint(t *testing.T) {
 	if got := requiredLocalHint("tools"); got != "" {
 		t.Errorf("requiredLocalHint(tools) = %q, want none", got)

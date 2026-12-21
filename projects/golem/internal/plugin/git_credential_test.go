@@ -82,13 +82,29 @@ esac
 func TestGhLoggedIn(t *testing.T) {
 	for _, loggedIn := range []bool{true, false} {
 		fakeGh(t, loggedIn)
-		if got := ghLoggedInFn(); got != loggedIn {
-			t.Errorf("ghLoggedInFn() = %v, want %v", got, loggedIn)
+		if got := ghHoldsToken(); got != loggedIn {
+			t.Errorf("ghHoldsToken() = %v, want %v", got, loggedIn)
 		}
 	}
 	t.Setenv("PATH", t.TempDir())
-	if ghLoggedInFn() {
+	if ghHoldsToken() {
 		t.Error("ghLoggedInFn() = true without gh on PATH")
+	}
+}
+
+// TestSetGHLoggedInForTests: the seam replaces the check and puts it back, and
+// the package's tests start with the check stubbed to "not logged in".
+func TestSetGHLoggedInForTests(t *testing.T) {
+	if ghLoggedInFn() {
+		t.Fatal("the test binary starts with a real gh check")
+	}
+	restore := SetGHLoggedInForTests(func() bool { return true })
+	if !ghLoggedInFn() {
+		t.Error("the stub was not installed")
+	}
+	restore()
+	if ghLoggedInFn() {
+		t.Error("restore did not put the check back")
 	}
 }
 
@@ -137,7 +153,11 @@ func TestGitCredentialArgs_UserHelpersNeverGetTheGhToken(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skipf("git not available: %v", err)
 	}
+	// The fake gh on PATH is what the real check runs, never the owner's gh.
 	fakeGh(t, true)
+	orig := ghLoggedInFn
+	ghLoggedInFn = ghHoldsToken
+	t.Cleanup(func() { ghLoggedInFn = orig })
 	args := gitCredentialArgs()
 
 	if got := storedCredentials(t, args); got != "" {

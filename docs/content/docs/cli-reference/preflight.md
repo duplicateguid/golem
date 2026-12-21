@@ -61,30 +61,34 @@ It has two modes:
 
 The report opens with a **Versions** section that answers "what versions is
 Golem using?" — the running CLI, the installed [semver plugin](/docs/cli-reference/repo-version/)
-(and the major Golem requires), the tag of the
+(and the version range Golem requires), the tag of the
 [reusable workflows](/docs/ci-cd/reusable-workflows/) the generated CI calls, and
-each installed plugin with the Golem major it declares:
+each installed plugin with the Golem versions it supports:
 
 ```text
 Versions:
   golem CLI:          1.0.0
-  semver plugin:      1.0.0  (compatible major 1)
+  semver plugin:      1.0.0  (compatible with ^1.0.0)
   golem CI ref:       v1
   plugins:
-    • repo-health 1.2.0 (golemMajor 1)
+    • repo-health 1.2.0 (golem >=1.0.0 <2.0.0)
 ```
 
-An installed semver plugin whose **major** differs from the one Golem's `@v1`
-repo-version JSON contract requires is flagged as incompatible, and a plugin
+An installed semver plugin outside the version **range** Golem's `@v1`
+repo-version JSON contract requires (`^1.0.0`; the report names it, and a
+prerelease of the floor version, such as `1.0.0-rc.1`, is outside it, while `1.2.0-rc.1` is inside) is flagged as incompatible, the
+same judgement the preflight check makes, and a plugin
 whose supported Golem versions do not include the running CLI is flagged with
 `⚠ outside the golem versions it supports` (report-only — it is never
 disabled). The supported versions are the plugin's
 [`golemVersion` range](/docs/plugins/self-description/#golemversion-and-golemmajor),
 or, without one, every version of its `golemMajor`; a CLI that is not a release
-build is never flagged. The line shows `golemMajor 0` for a plugin that declares
-only `golemVersion`. The implicit preflight
+build is never flagged. The line shows that range, as `gol plugin list` does, so
+a plugin that declares only `golemVersion` shows it. (`repo-health` above declares
+only `golemMajor: 1`, which shows as `>=1.0.0 <2.0.0`; a plugin that declares
+`golemVersion: ^1.0.0` shows `^1.0.0`.) The implicit preflight
 [enforces the semver contract](/docs/ci-cd/mandatory-tool-preflight/#semver-plugin-check):
-a skewed major **warns locally and hard-fails in CI**, and a command that needs a
+a semver plugin outside the required range **warns locally and hard-fails in CI**, and a command that needs a
 version fails when the plugin is missing.
 
 ### Tools report

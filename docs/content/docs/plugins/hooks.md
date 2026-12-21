@@ -37,7 +37,7 @@ $ gol plugin install notes --repo acme/golem-extras
 notes 0.3.0 from acme/golem-extras will run this hook on your machine:
 
   install: make build
-  in:     /home/me/.config/golem/plugin-store/notes/…
+  in:     /home/me/.config/golem/plugin-store/notes/.staging-8f3c1a
 
 This runs code from acme/golem-extras on your machine. Allowing it trusts that repo's code, not only this command.
 acme/golem-extras is not a built-in repo. Allow its hooks? [y]es always / [o]nce / [N]o
@@ -50,10 +50,15 @@ acme/golem-extras is not a built-in repo. Allow its hooks? [y]es always / [o]nce
   repo, so its hooks then stop with `hooks-denied` until you change it with
   [`gol plugin repo hooks`](#setting-a-repos-answer). At a changed-hook prompt it refuses this run.
 
-The `in:` line shows the plugin's version directory. An install or update hook actually runs in a
-staging copy of the new version, which becomes the version directory once the install or update
-succeeds (see
-[What a plugin sees](../store/#what-a-plugin-sees)).
+The `in:` line shows the directory the hook then runs in, the same path `GOLEM_PLUGIN_DIR` holds:
+the staging copy of the new version, which becomes the version directory once the install or
+update succeeds (see
+[What a plugin sees](../store/#what-a-plugin-sees)). Its name is chosen anew for each run. The
+question is asked before the directory is created and while the plugin store is not locked, so
+another `gol` can use the store meanwhile; the directory exists only once you allow the hook. A
+refused install or update leaves the store exactly as it was, with no staging directory and no
+empty directory for a plugin that was never installed. The `workingDir` of a `consent-required`
+result names that same path, and it is not there afterwards.
 
 A hook that was allowed is asked about again when its text changes (`hook-changed`) or when a
 plugin starts running a hook it never ran before (`hook-new`). For a changed hook the prompt
@@ -84,7 +89,7 @@ again:
   "reason": "hook-changed",
   "hooks": {"install": "", "update": "make build && ./bin/notes migrate --all"},
   "approved": {"update": "make build && ./bin/notes migrate"},
-  "workingDir": "/home/u/.config/golem/plugin-store/notes/0.3.0",
+  "workingDir": "/home/u/.config/golem/plugin-store/notes/.staging-8f3c1a",
   "retry": ["plugin", "update", "notes", "--allow-hook-sha256", "6272…be89f", "--remember", "--json"]
 }
 ```

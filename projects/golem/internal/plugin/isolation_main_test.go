@@ -15,5 +15,7 @@ import (
 func TestMain(m *testing.M) {
 	refreshIndexFn = func(*index.Index, *index.Cache) {}
 	refreshRepoFn = func(*index.Index, *index.Cache, string) []index.RefreshResult { return nil }
+	// No test reads the owner's gh credentials; one that needs a login says so.
+	ghLoggedInFn = func() bool { return false }
 	os.Exit(config.RunIsolated(m))
 }

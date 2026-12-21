@@ -214,15 +214,119 @@ func TestMigrateText(t *testing.T) {
 	}
 }
 
-// TestMigrate_DryRunWritesNothing: a dry run migrates nothing, so a removed
-// plugin stays removed and the store is not touched.
+// TestMigrate_DryRunWritesNothing: a dry run over a never migrated directory
+// reports what it would migrate, exits 0 and does not touch the store.
 func TestMigrate_DryRunWritesNothing(t *testing.T) {
 	migrateEnv(t)
-	if _, _, err := runPlugin(t, "", "migrate", "--dry-run", flagJSON); err == nil {
-		t.Error("a dry run over a never migrated directory passed")
+	stdout, _, err := runPlugin(t, "", "migrate", "--dry-run", flagJSON)
+	if err != nil {
+		t.Fatalf("a dry run over a never migrated directory failed: %v", err)
+	}
+	doc := decode[migrateResultDoc](t, stdout)
+	statuses := map[string]string{}
+	for _, r := range doc.Results {
+		statuses[r.Name] = r.Status
+	}
+	if doc.Error != nil || doc.Legacy != nil || statuses[notesPlugin] != store.StatusWouldMigrate ||
+		statuses["broken"] != store.StatusFailed {
+		t.Errorf("document = %+v", doc)
+	}
+	stdout, _, err = runPlugin(t, "", "migrate", "--dry-run")
+	if err != nil || !strings.Contains(stdout, "notes v0.3.0: would-migrate") || strings.Contains(stdout, "No plugins") {
+		t.Errorf("dry run text = %q, %v", stdout, err)
 	}
 	if _, err := os.Stat(pluginpkg.StoreDirFor(config.PluginDir())); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the dry run wrote a store: %v", err)
+	}
+}
+
+// TestMigrate_RemoveLegacyDryRunUnmigrated: the in-use refusal stays, and the
+// nothing-to-migrate line is never printed before an error.
+func TestMigrate_RemoveLegacyDryRunUnmigrated(t *testing.T) {
+	migrateEnv(t)
+	stdout, _, err := runPlugin(t, "", "migrate", flagRemove, "--dry-run")
+	assertExit(t, err, cmdutil.ExitFailure)
+	if strings.Contains(stdout, "No plugins to migrate.") {
+		t.Errorf("stdout = %q", stdout)
+	}
+}
+
+// TestMigrate_NoLegacyDirectoryRemoveRefused: with no old plugin directory
+// --remove-legacy is refused with legacy-in-use, and a dry run says the same.
+func TestMigrate_NoLegacyDirectoryRemoveRefused(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+	}{
+		{"remove_legacy", []string{"migrate", flagRemove}},
+		{"remove_legacy_dry_run", []string{"migrate", flagRemove, "--dry-run"}},
+		{"remove_legacy_include_failed_dry_run", []string{"migrate", flagRemove, "--include-failed", "--dry-run"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name+"/text", func(t *testing.T) {
+			newTestEnv(t)
+			stdout, _, err := runPlugin(t, "", tt.args...)
+			assertExit(t, err, cmdutil.ExitFailure)
+			if strings.Contains(stdout, "No plugins to migrate.") {
+				t.Errorf("%v = %q, want no nothing-to-migrate line before the refusal", tt.args, stdout)
+			}
+		})
+		t.Run(tt.name+"/json", func(t *testing.T) {
+			newTestEnv(t)
+			stdout, _, err := runPlugin(t, "", append(tt.args, flagJSON)...)
+			assertExit(t, err, cmdutil.ExitFailure)
+			if doc := decode[migrateResultDoc](t, stdout); doc.Error == nil || doc.Error.Code != codeLegacyInUse {
+				t.Errorf("%v --json = %q, want %s", tt.args, stdout, codeLegacyInUse)
+			}
+		})
+	}
+}
+
+// TestMigrate_NoLegacyDirectory: with no old plugin directory a plain migrate,
+// with or without --dry-run, has nothing to report and exits 0.
+func TestMigrate_NoLegacyDirectory(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+	}{
+		{"plain", []string{"migrate"}},
+		{"dry_run", []string{"migrate", "--dry-run"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name+"/text", func(t *testing.T) {
+			newTestEnv(t)
+			stdout, _, err := runPlugin(t, "", tt.args...)
+			if err != nil || !strings.Contains(stdout, "No plugins to migrate.") {
+				t.Errorf("%v = %q, %v; want the nothing-to-migrate line and exit 0", tt.args, stdout, err)
+			}
+		})
+		t.Run(tt.name+"/json", func(t *testing.T) {
+			newTestEnv(t)
+			stdout, _, err := runPlugin(t, "", append(tt.args, flagJSON)...)
+			doc := decode[migrateResultDoc](t, stdout)
+			if err != nil || doc.Error != nil || doc.Legacy != nil || doc.Results == nil || len(doc.Results) != 0 {
+				t.Errorf("%v --json = %q, %v; want an empty result and exit 0", tt.args, stdout, err)
+			}
+		})
+	}
+}
+
+// TestMigrate_UnreadableLegacyDirectoryStillFails: an old directory that is
+// there but cannot be read is not the same as none.
+func TestMigrate_UnreadableLegacyDirectoryStillFails(t *testing.T) {
+	newTestEnv(t)
+	// A configuration directory below a regular file: the old directory's path
+	// cannot be looked up (not a directory), which is not the same as absent.
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(config.OverrideConfigDir(filepath.Join(file, "config")))
+
+	stdout, _, err := runPlugin(t, "", "migrate", flagRemove, "--dry-run", flagJSON)
+	assertExit(t, err, cmdutil.ExitFailure)
+	if doc := decode[migrateResultDoc](t, stdout); doc.Error == nil || doc.Error.Code != codeLegacyInUse {
+		t.Errorf("document = %q, want %s", stdout, codeLegacyInUse)
 	}
 }
 
