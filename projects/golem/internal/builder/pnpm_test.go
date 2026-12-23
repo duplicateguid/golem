@@ -752,7 +752,7 @@ func TestRewriteLcovSourcePaths(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := rewriteLcovSourcePaths(tc.in, "webapp")
+			got := rewriteLcovSourcePaths(tc.in, "projects/webapp")
 			if got != tc.want {
 				t.Errorf("rewriteLcovSourcePaths(%q) = %q; want %q", tc.in, got, tc.want)
 			}

@@ -197,6 +197,7 @@ golem/
 │       ├── builder/          # Docker build/push, Helm build, SBOM
 │       ├── config/           # config.yaml management (XDG dir on Linux, ~/.golem elsewhere, explicit overrides)
 │       ├── generators/       # gol generate wizard (presets, TUI, code gen) + read-only RenderPlan API
+│       ├── layout/           # Source directory names, and the .golem.yaml that overrides them
 │       ├── semverplugin/     # client of the semver plugin's `repo-version`
 │       ├── taskrunner/       # Task command execution
 │       ├── validate/         # Helm validation, Grype security scanning

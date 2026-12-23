@@ -27,6 +27,10 @@ repository itself, and any single step can be taken over by the team.
 
 ### Generation from the layout
 
+The directory names are a default. A repository that chose others names them in
+[`.golem.yaml`](../../configuration/golem-yaml/), and everything below follows. The file moves the
+source directories and nothing else: what is built is still read from the layout.
+
 `gol generate` (and `gol generate all`) writes `taskfile.yml`, `sonar-project.properties`,
 `.gitignore`, a Hugo documentation site, the `ci.yaml` workflow and the `documentation.yaml` Pages
 workflow from what the repository contains.

@@ -65,7 +65,7 @@ Examples:
 
 func executePluginBuild(name, projectDir, artifactDir string, noDescriptor bool) error {
 	if projectDir == "" {
-		projectDir = filepath.Join("projects", "golem-"+name)
+		projectDir = builder.ResolveProjectDir("golem-"+name, "")
 	}
 	if artifactDir == "" {
 		artifactDir = filepath.Join("artifacts", "projects", "golem-"+name)

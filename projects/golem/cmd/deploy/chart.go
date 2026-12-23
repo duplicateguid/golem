@@ -14,6 +14,7 @@ import (
 	"github.com/duplicateguid/golem/projects/golem/internal/chartprofile"
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
+	"github.com/duplicateguid/golem/projects/golem/internal/layout"
 	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
 
 	"github.com/spf13/cobra"
@@ -410,7 +411,7 @@ func ensureChartArchive(workDir, chartName, chartPath, semver string, skipBuild 
 		return fmt.Errorf("chart archive %s not found and --skip-build is set: run 'gol build charts' first", chartPath)
 	}
 	if !slices.Contains(chartNames(workDir), chartName) {
-		return fmt.Errorf("chart archive %s not found and there is no %s/%s to build it from", chartPath, chartsDirName, chartName)
+		return fmt.Errorf("chart archive %s not found and there is no %s/%s to build it from", chartPath, layout.For(workDir).HelmCharts, chartName)
 	}
 	cmdlog.Printf("Chart archive %s not found; building charts with version %s (use --skip-build to disable)\n", chartPath, semver)
 	if err := scBuildChartsFn(workDir, semver, "", ""); err != nil {

@@ -11,6 +11,7 @@ import (
 	"github.com/duplicateguid/golem/projects/golem/internal/builder"
 	"github.com/duplicateguid/golem/projects/golem/internal/chartprofile"
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
+	"github.com/duplicateguid/golem/projects/golem/internal/layout"
 	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
 	"github.com/duplicateguid/golem/projects/golem/internal/version"
 )
@@ -199,7 +200,7 @@ func TestRepoChartOverrideIsNotJudgedAgainstCharts(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			root := t.TempDir()
-			mkdirOrFail(t, filepath.Join(root, chartsDirName, "local-chart"))
+			mkdirOrFail(t, filepath.Join(root, layout.DefaultHelmCharts, "local-chart"))
 			rel := writeRepoChartOverride(t, root, planTestCluster, planTestProfile, repoChart)
 			t.Cleanup(stubGuard(&configGetCluster, func(string) (*config.ClusterConfig, error) {
 				return &config.ClusterConfig{KubeContext: "ctx"}, nil

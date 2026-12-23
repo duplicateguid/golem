@@ -453,6 +453,10 @@ func init() {
 		sudoutil.SetNeverPrompt(nonInteractiveRequested(cmd))
 		logVersionBanner(cmd)
 		runAutoUpdate(cmd)
+		// After the update, so a layout only a newer gol reads is judged by it.
+		if err := applyLayout(cmd); err != nil {
+			return err
+		}
 		return runPreflight(cmd)
 	}
 }

@@ -52,28 +52,28 @@ func TestDetectRepoShape(t *testing.T) {
 		{
 			name:  "all-empty",
 			setup: func(_ *testing.T, _ string) {},
-			want:  RepoShape{},
+			want:  RepoShape{HelmChartsDir: "helm-charts"},
 		},
 		{
 			name: "projects-only",
 			setup: func(t *testing.T, root string) {
 				makeDir(t, root, filepath.Join("projects", "api"))
 			},
-			want: RepoShape{HasProjects: true},
+			want: RepoShape{HasProjects: true, HelmChartsDir: "helm-charts"},
 		},
 		{
 			name: "containers-only",
 			setup: func(t *testing.T, root string) {
 				writeDockerfile(t, root, "svc", "")
 			},
-			want: RepoShape{HasContainers: true},
+			want: RepoShape{HasContainers: true, HelmChartsDir: "helm-charts"},
 		},
 		{
 			name: "charts-only",
 			setup: func(t *testing.T, root string) {
 				makeDir(t, root, filepath.Join("helm-charts", "web"))
 			},
-			want: RepoShape{HasCharts: true},
+			want: RepoShape{HasCharts: true, HelmChartsDir: "helm-charts"},
 		},
 		{
 			name: "mixed-no-docker-deps",
@@ -82,7 +82,7 @@ func TestDetectRepoShape(t *testing.T) {
 				writeDockerfile(t, root, "svc", "")
 				makeDir(t, root, filepath.Join("helm-charts", "web"))
 			},
-			want: RepoShape{HasProjects: true, HasContainers: true, HasCharts: true},
+			want: RepoShape{HasProjects: true, HasContainers: true, HasCharts: true, HelmChartsDir: "helm-charts"},
 		},
 		{
 			name: "docker-needs-projects",
@@ -90,7 +90,7 @@ func TestDetectRepoShape(t *testing.T) {
 				makeDir(t, root, filepath.Join("projects", "api"))
 				writeDockerfile(t, root, "runner", "api")
 			},
-			want: RepoShape{HasProjects: true, HasContainers: true, DockerNeedsProjects: true},
+			want: RepoShape{HasProjects: true, HasContainers: true, DockerNeedsProjects: true, HelmChartsDir: "helm-charts"},
 		},
 	}
 
@@ -130,6 +130,7 @@ func TestDetectRepoShapeRegistryOverrides(t *testing.T) {
 		HasProjects:        true,
 		PrereleaseRegistry: "custom-prerelease.example.com",
 		ReleaseRegistry:    "custom-release.example.com",
+		HelmChartsDir:      "helm-charts",
 	}
 	if got != want {
 		t.Errorf("DetectRepoShape() = %+v, want %+v", got, want)

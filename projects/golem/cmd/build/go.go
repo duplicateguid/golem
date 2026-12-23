@@ -11,6 +11,7 @@ import (
 
 	"github.com/duplicateguid/golem/projects/golem/internal/builder"
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
+	"github.com/duplicateguid/golem/projects/golem/internal/layout"
 	"github.com/duplicateguid/golem/projects/golem/internal/version"
 
 	"github.com/spf13/cobra"
@@ -275,10 +276,10 @@ func executeGoBuild(args []string, flags goBuildFlags) error {
 
 	// Auto-infer coverage path prefix from positional project name.
 	// When a project lives under projects/<name>, coverage paths need to be
-	// rewritten from the module name to "projects/<name>" for SonarQube.
+	// rewritten from the module name to that path for SonarQube.
 	coveragePrefix := flags.coveragePrefix
 	if coveragePrefix == "" && projectName != "" {
-		coveragePrefix = path.Join("projects", projectName)
+		coveragePrefix = path.Join(layout.For(".").Projects, projectName)
 	}
 
 	pType, err := resolveGoProjectType(flags, projectDir)

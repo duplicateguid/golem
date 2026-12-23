@@ -8,6 +8,8 @@ import (
 	"strconv"
 
 	"github.com/charmbracelet/log"
+
+	"github.com/duplicateguid/golem/projects/golem/internal/layout"
 )
 
 // getUID and getGID are package-level vars so tests can stub them via stubGuard.
@@ -85,7 +87,7 @@ func BuildCharts(repoRoot, semver, helmBuildImage, pullPolicy string) error {
 		return fmt.Errorf("resolving repo root: %w", err)
 	}
 
-	chartsDir := filepath.Join(absRoot, "helm-charts")
+	chartsDir := filepath.Join(absRoot, layout.For(absRoot).HelmCharts)
 	if _, err := os.Stat(chartsDir); os.IsNotExist(err) {
 		log.Infof("No charts directory found at %s, nothing to build", chartsDir)
 		return nil
@@ -123,6 +125,7 @@ func runHelmBuildContainer(repoRoot, semver, helmBuildImage, pullPolicy, command
 	}
 	args = append(args, DockerUserFlag()...)
 	args = append(args, SupplementaryGroupArgs()...)
+	args = append(args, HelmChartsDirArgs(repoRoot)...)
 	args = append(args,
 		"--mount", mountArg,
 		"-e", fmt.Sprintf("SEMVER=%s", semver),
@@ -133,6 +136,17 @@ func runHelmBuildContainer(repoRoot, semver, helmBuildImage, pullPolicy, command
 	label := fmt.Sprintf("helm %s", command)
 	cmd := exec.Command("docker", args...)
 	return Runner.RunCmd(label, cmd)
+}
+
+// HelmChartsDirArgs returns the Docker flags that tell the golem-helm-build
+// container where the repository at repoRoot keeps its charts: none when that is
+// the conventional directory, which the container uses by default.
+func HelmChartsDirArgs(repoRoot string) []string {
+	dir := layout.For(repoRoot).HelmCharts
+	if dir == layout.DefaultHelmCharts {
+		return nil
+	}
+	return []string{"-e", "HELM_CHARTS_DIR=" + dir}
 }
 
 // SupplementaryGroupArgs returns Docker --group-add flags for each of the

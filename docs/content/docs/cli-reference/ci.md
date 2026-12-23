@@ -23,7 +23,8 @@ surface**.
 
 `ci detect` reuses the same detection logic that drives `ci.yaml` generation:
 `has-*` flags come from the presence of `projects/`, `images/` and
-`helm-charts/` directories, `docker-needs-projects` reflects the `golem.depends-on`
+`helm-charts/` directories (or the ones
+[`.golem.yaml`](../../configuration/golem-yaml/) names), `docker-needs-projects` reflects the `golem.depends-on`
 labels on container Dockerfiles, and the registry fields mirror the configured
 docker remotes.
 
@@ -40,6 +41,7 @@ preflight so it stays fast and dependency-free inside CI.
 | `docker-needs-projects` | bool | At least one container depends on a project (via `LABEL golem.depends-on`). |
 | `prerelease-registry` | string | Prerelease registry override, or empty when the default registry is used. |
 | `release-registry` | string | Release registry override, or empty when the default registry is used. |
+| `helm-charts-dir` | string | The directory the charts are in: `helm-charts` unless `.golem.yaml` moves it. |
 
 Booleans render as `true`/`false` in both output modes and the field ordering
 is deterministic.
@@ -51,7 +53,7 @@ gol ci detect
 ```
 
 ```json
-{"has-projects":true,"has-containers":false,"has-charts":true,"docker-needs-projects":false,"prerelease-registry":"","release-registry":""}
+{"has-projects":true,"has-containers":false,"has-charts":true,"docker-needs-projects":false,"prerelease-registry":"","release-registry":"","helm-charts-dir":"helm-charts"}
 ```
 
 ### GitHub Actions output
@@ -70,6 +72,7 @@ has-charts=true
 docker-needs-projects=false
 prerelease-registry=
 release-registry=
+helm-charts-dir=helm-charts
 ```
 
 ### Flags

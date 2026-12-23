@@ -20,7 +20,7 @@ func projectsRepo(t *testing.T, names ...string) string {
 		t.Fatalf("write version.yaml: %v", err)
 	}
 	for _, n := range names {
-		if err := os.MkdirAll(filepath.Join(root, projectsDirName, n), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Join(root, "projects", n), 0o755); err != nil {
 			t.Fatalf("mkdir %s: %v", n, err)
 		}
 	}

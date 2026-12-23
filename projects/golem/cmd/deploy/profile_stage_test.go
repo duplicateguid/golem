@@ -163,7 +163,7 @@ func TestProfileStage_LabelsAcrossSurfaces(t *testing.T) {
 //   - chartNames (cmd/deploy/profile.go) produces the known-chart set that
 //     chartprofile.Validate and the override resolution work from.
 //
-// Both are os.ReadDir + entry.IsDir() over chartsDirName under the same
+// Both are os.ReadDir + entry.IsDir() over layout.DefaultHelmCharts under the same
 // repoRoot — one reports *whether any* subdirectory exists, the other reports
 // *which*. So install-charts skipped ⟺ the known-chart set is empty, and with an
 // empty chart set a named profile is already a hard error from

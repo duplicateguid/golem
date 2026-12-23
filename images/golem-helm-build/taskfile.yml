@@ -4,13 +4,14 @@ version: 3
 env:
   # Set the workspace to the mounted git repo
   WORKSPACE: "repo"
+  # HELM_CHARTS_DIR is where the repo keeps its charts; gol passes it when .golem.yaml moves them
   CHARTS:
-    sh: for dir in $(ls -d {{.WORKSPACE}}/helm-charts/*/); do basename ${dir%/}; done
+    sh: for dir in $(ls -d {{.WORKSPACE}}/{{.HELM_CHARTS_DIR | default "helm-charts"}}/*/); do basename ${dir%/}; done
   # Set the VERBOSE_FLAG to `--verbose` if the VERBOSE environment variable is set, otherwise leave it empty
   VERBOSE_FLAG: "{{if .VERBOSE}}--verbose{{else}}{{end}}"
 
 vars:
-  CHARTS_DIR: "{{.WORKSPACE}}/helm-charts"
+  CHARTS_DIR: '{{.WORKSPACE}}/{{.HELM_CHARTS_DIR | default "helm-charts"}}'
   CHART_ARTIFACTS_DIR: "{{.WORKSPACE}}/artifacts/charts"
   BUILD_DIR: "{{.CHART_ARTIFACTS_DIR}}/templated"
   VALIDATION_RESULTS: "{{.CHART_ARTIFACTS_DIR}}/validation-results.json"
@@ -153,7 +154,7 @@ tasks:
           var: OUTPUT_FILES
         cmd: |
           if [ -f {{.ITEM}} ]; then
-            sed -i 's|{{.BUILD_DIR}}|helm-charts|g' {{.ITEM}}
+            sed -i 's|{{.BUILD_DIR}}|{{.HELM_CHARTS_DIR | default "helm-charts"}}|g' {{.ITEM}}
             sed -i 's|repo/||g' {{.ITEM}}
           fi
         silent: true

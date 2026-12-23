@@ -87,7 +87,7 @@ func TestLanguageBuildCmd_UnsupportedDefault(t *testing.T) {
 func TestListProjectDirs_NonNotExistError(t *testing.T) {
 	workDir := t.TempDir()
 	// Create a regular file where the projects/ directory is expected.
-	if err := os.WriteFile(filepath.Join(workDir, projectsDirName), []byte("x"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(workDir, "projects"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -104,7 +104,7 @@ func TestListProjectDirs_NonNotExistError(t *testing.T) {
 // project enumeration fails.
 func TestBuildProjectsDefault_EnumerateError(t *testing.T) {
 	workDir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(workDir, projectsDirName), []byte("x"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(workDir, "projects"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 

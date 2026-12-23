@@ -9,6 +9,7 @@ import (
 
 	"github.com/charmbracelet/log"
 	"github.com/duplicateguid/golem/projects/golem/internal/builder"
+	"github.com/duplicateguid/golem/projects/golem/internal/layout"
 	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
 )
 
@@ -27,7 +28,7 @@ func ValidateCharts(repoRoot, semver, helmBuildImage, pullPolicy string) error {
 		return fmt.Errorf("resolving repo root: %w", err)
 	}
 
-	chartsDir := filepath.Join(absRoot, "helm-charts")
+	chartsDir := filepath.Join(absRoot, layout.For(absRoot).HelmCharts)
 	if _, err := os.Stat(chartsDir); os.IsNotExist(err) {
 		log.Infof("No charts directory found at %s, nothing to validate", chartsDir)
 		return nil
@@ -61,6 +62,7 @@ func ValidateCharts(repoRoot, semver, helmBuildImage, pullPolicy string) error {
 	}
 	args = append(args, builder.DockerUserFlag()...)
 	args = append(args, builder.SupplementaryGroupArgs()...)
+	args = append(args, builder.HelmChartsDirArgs(absRoot)...)
 	args = append(args,
 		"--mount", mountArg,
 		"-e", fmt.Sprintf("SEMVER=%s", semver),

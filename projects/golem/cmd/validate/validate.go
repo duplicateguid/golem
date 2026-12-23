@@ -10,6 +10,7 @@ import (
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdrunner"
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
 	"github.com/duplicateguid/golem/projects/golem/internal/ejectcli"
+	"github.com/duplicateguid/golem/projects/golem/internal/layout"
 	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
 	internalvalidate "github.com/duplicateguid/golem/projects/golem/internal/validate"
 	"github.com/duplicateguid/golem/projects/golem/internal/version"
@@ -126,7 +127,7 @@ func runValidateStep(workDir, taskName string, builtin func() error) error {
 // failed"; wrapping it again here repeated the phrase in the rendered summary,
 // which is the line a CI job tail shows.
 func builtinValidateCharts(workDir, semver string) error {
-	if hasSubdirsFn(filepath.Join(workDir, "helm-charts")) {
+	if hasSubdirsFn(filepath.Join(workDir, layout.For(workDir).HelmCharts)) {
 		cmdlog.Println("  Validating Helm charts...")
 		if err := RunHelmValidation(workDir, semver, "", ""); err != nil {
 			return err

@@ -835,7 +835,7 @@ func TestBuildTaskNode(t *testing.T) {
 }
 
 func TestStageArtifactsContainerTaskYAML(t *testing.T) {
-	result := stageArtifactsContainerTaskYAML("runner", []string{"api", "worker"})
+	result := stageArtifactsContainerTaskYAML("images", "runner", []string{"api", "worker"})
 	assertContains(t, result, "runner")
 	assertContains(t, result, "api")
 	assertContains(t, result, "worker")
@@ -844,7 +844,7 @@ func TestStageArtifactsContainerTaskYAML(t *testing.T) {
 }
 
 func TestStageArtifactsContainerTaskYAML_NestedName(t *testing.T) {
-	result := stageArtifactsContainerTaskYAML("base/secure/go", []string{"api"})
+	result := stageArtifactsContainerTaskYAML("images", "base/secure/go", []string{"api"})
 	// Container paths in mkdir/cp should keep slashes (valid filesystem path).
 	assertContains(t, result, "images/base/secure/go/artifacts/api")
 	assertContains(t, result, "base/secure/go")

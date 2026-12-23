@@ -29,6 +29,9 @@ your-repo/
     └── workflows/   # CI workflows (generated)
 ```
 
+A repository that uses other names for `helm-charts/`, `images/` or `projects/` lists
+them in [`.golem.yaml`](../../configuration/golem-yaml/).
+
 Only the directories you need have to exist. What lands in `artifacts/` is listed
 under [Artifacts](../../ci-cd/#artifacts).
 

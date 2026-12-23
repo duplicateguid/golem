@@ -14,6 +14,7 @@ import (
 
 	"github.com/duplicateguid/golem/projects/golem/internal/chartprofile"
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
+	"github.com/duplicateguid/golem/projects/golem/internal/layout"
 )
 
 const (
@@ -36,7 +37,7 @@ func profileRepo(t *testing.T, charts []string, layers []overrideLayer) string {
 	root := t.TempDir()
 
 	for _, chart := range charts {
-		if err := os.MkdirAll(filepath.Join(root, chartsDirName, chart), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Join(root, layout.DefaultHelmCharts, chart), 0o755); err != nil {
 			t.Fatalf("mkdir chart %s: %v", chart, err)
 		}
 	}

@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strings"
 	"unicode"
+
+	"github.com/duplicateguid/golem/projects/golem/internal/layout"
 )
 
 // This file owns the single definition of the `stage-artifacts-<container>`
@@ -113,13 +115,13 @@ func validateContainerNames(names []string) error {
 }
 
 // ValidateContainerDirs applies validateContainerNames to the container
-// directories detected under <root>/images, using the same enumeration as
+// directories detected under the images directory of root, using the same enumeration as
 // `gol generate` (listContainerDirs, which includes nested Dockerfile
 // directories). internal/eject calls it so that eject refuses the repositories
 // RenderPlan refuses, even though its own listing sees only immediate
 // sub-directories.
 func ValidateContainerDirs(root string) error {
-	return validateContainerNames(listContainerDirs(filepath.Join(root, "images")))
+	return validateContainerNames(listContainerDirs(filepath.Join(root, layout.For(root).Images)))
 }
 
 // renderedContainerNames returns every container name the plan may turn into a

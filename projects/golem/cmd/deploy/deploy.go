@@ -14,6 +14,7 @@ import (
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
 	"github.com/duplicateguid/golem/projects/golem/internal/explain"
+	"github.com/duplicateguid/golem/projects/golem/internal/layout"
 	"github.com/duplicateguid/golem/projects/golem/internal/pipeline"
 	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
 	"github.com/duplicateguid/golem/projects/golem/internal/version"
@@ -350,7 +351,7 @@ func runFullDeploy(d Deps, clusterName string, skipVal bool, runTst bool) error 
 // requested. Both are skipped when there are no charts.
 func installAndTestCharts(d Deps, workDir, clusterName, kubeContext string, runTst bool) error {
 	cmdlog.Println("\n── Step 3: Install Helm charts ──")
-	if !hasSubdirsFn(filepath.Join(workDir, "helm-charts")) {
+	if !hasSubdirsFn(filepath.Join(workDir, layout.For(workDir).HelmCharts)) {
 		cmdlog.Println("  Helm chart installation: N/A (no charts found)")
 		return nil
 	}
@@ -393,7 +394,7 @@ func genericDeployPipeline(d Deps, clusterName string, clusterCfg *config.Cluste
 	if err != nil {
 		return nil, fmt.Errorf(errGetWd, err)
 	}
-	hasCharts := hasSubdirsFn(filepath.Join(workDir, "helm-charts"))
+	hasCharts := hasSubdirsFn(filepath.Join(workDir, layout.For(workDir).HelmCharts))
 
 	p := &pipeline.Pipeline{
 		Title: "gol deploy --cluster " + clusterName,

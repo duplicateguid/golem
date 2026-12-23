@@ -22,6 +22,7 @@ import (
 	"github.com/charmbracelet/log"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
+	"github.com/duplicateguid/golem/projects/golem/internal/layout"
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
 	"github.com/duplicateguid/golem/projects/golem/internal/plugin/vrange"
@@ -463,14 +464,19 @@ func installFromSource(pluginName, pluginDir string, opts InstallOpts) (manifest
 		return nil, err
 	}
 
-	projectDir := filepath.Join(tmpDir, "projects", "golem-"+pluginName)
+	dirs, err := layout.Load(tmpDir)
+	if err != nil {
+		return nil, err
+	}
+	projectPath := dirs.Projects + "/golem-" + pluginName
+	projectDir := filepath.Join(tmpDir, filepath.FromSlash(projectPath))
 	if _, err := osStat(projectDir); err != nil {
-		return nil, fmt.Errorf("plugin %q not found in repository: expected projects/golem-%s/ directory", pluginName, pluginName)
+		return nil, fmt.Errorf("plugin %q not found in repository: expected %s/ directory", pluginName, projectPath)
 	}
 
 	manifest, err = ParseManifest(filepath.Join(projectDir, ManifestFileName))
 	if err != nil {
-		return nil, fmt.Errorf("invalid plugin manifest in projects/golem-%s/: %w", pluginName, err)
+		return nil, fmt.Errorf("invalid plugin manifest in %s/: %w", projectPath, err)
 	}
 
 	if _, err := pluginDestDir(pluginDir, manifest.Name); err != nil {

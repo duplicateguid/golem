@@ -87,7 +87,7 @@ The `# golem:keep` comment at the top of a generated file that marks it as user-
 _Avoid_: Lock marker, protected file, owned file
 
 **Convention**:
-A file-system pattern that Golem auto-detects to infer build behavior (e.g., `projects/` for buildable projects, `images/` for Docker builds, `helm-charts/` for Helm charts).
+A file-system pattern that Golem auto-detects to infer build behavior (e.g., `projects/` for buildable projects, `images/` for Docker builds, `helm-charts/` for Helm charts). A **Workspace** can rename these directories in `.golem.yaml`.
 _Avoid_: Rule, heuristic, detection pattern
 
 ### Versioning

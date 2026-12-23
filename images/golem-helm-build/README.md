@@ -89,6 +89,7 @@ docker run --rm \
 ### Environment Variables
 
 - **`SEMVER`** (required for build/package): The desired chart version
+- **`HELM_CHARTS_DIR`** (optional, default `helm-charts`): The directory of the repository that holds the charts. `gol` sets it when the repository's `.golem.yaml` moves them
 - **`VERBOSE`** (optional): Set to `1` or any non-empty value to enable verbose output from Semgrep and other tools
 - **`WORKSPACE`** (internal): Automatically set to `repo` (the mounted repository path)
 - **`SEMGREP_SEND_METRICS`** (baked into the image, `off`): Disables Semgrep metrics so a scan never tries to reach `semgrep.dev`

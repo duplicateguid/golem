@@ -7,6 +7,7 @@ import (
 
 	"charm.land/huh/v2"
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
+	"github.com/duplicateguid/golem/projects/golem/internal/layout"
 )
 
 // getDockerRemoteFn is a package-level variable for testability.
@@ -33,7 +34,7 @@ func (g *DockerWorkflowGenerator) Description() string {
 func (g *DockerWorkflowGenerator) Requires() []string { return []string{"CI Orchestrator"} }
 
 func (g *DockerWorkflowGenerator) Detect(root string) bool {
-	return DirExists(filepath.Join(root, "images")) && len(g.ctx.Containers) > 0
+	return DirExists(filepath.Join(root, layout.For(root).Images)) && len(g.ctx.Containers) > 0
 }
 
 func (g *DockerWorkflowGenerator) SetConfirmed(v bool) { g.confirmed = v }

@@ -77,13 +77,19 @@ jobs:
           path: artifacts/projects/
           if-no-files-found: warn
 
-      # Files the build generated under helm-charts/ that git does not track (for
+      # An older gol does not report the directory and only reads helm-charts/.
+      - name: Find the charts directory
+        id: layout
+        run: gol ci detect --github-output >> "$GITHUB_OUTPUT"
+
+      # Files the build generated in the charts directory that git does not track (for
       # example CRDs copied into a chart's templates/). build-helm's fresh
       # checkout lacks them, so they travel as the chart-inputs artifact. The
       # manifest is always written, even when it lists nothing, so build-helm
       # can tell "generated nothing" from "artifact went missing".
       - name: Pack build-generated chart inputs
         env:
+          CHARTS_DIR: ${{ steps.layout.outputs.helm-charts-dir || 'helm-charts' }}
           CHART_INPUTS_DIR: artifacts/chart-inputs
           CHART_INPUTS_MANIFEST: chart-inputs.manifest
         run: |
@@ -91,8 +97,8 @@ jobs:
           mkdir -p "$CHART_INPUTS_DIR"
           manifest="${CHART_INPUTS_DIR}/${CHART_INPUTS_MANIFEST}"
           : > "$manifest"
-          [ -d helm-charts ] || exit 0
-          git ls-files -z --others -- helm-charts | while IFS= read -r -d '' f; do
+          [ -d "$CHARTS_DIR" ] || exit 0
+          git ls-files -z --others -- "$CHARTS_DIR" | while IFS= read -r -d '' f; do
             mkdir -p "$CHART_INPUTS_DIR/$(dirname "$f")"
             cp -p "$f" "$CHART_INPUTS_DIR/$f"
             echo "$f" >> "$manifest"

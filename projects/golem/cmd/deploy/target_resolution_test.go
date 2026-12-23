@@ -11,6 +11,7 @@ import (
 
 	"github.com/duplicateguid/golem/projects/golem/internal/chartprofile"
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
+	"github.com/duplicateguid/golem/projects/golem/internal/layout"
 	"github.com/duplicateguid/golem/projects/golem/internal/version"
 )
 
@@ -99,7 +100,7 @@ func buildTargetRepo(t *testing.T, fx targetFixture) string {
 
 	root := t.TempDir()
 	for _, chart := range []string{targetChart, otherChart} {
-		if err := os.MkdirAll(filepath.Join(root, chartsDirName, chart), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Join(root, layout.DefaultHelmCharts, chart), 0o755); err != nil {
 			t.Fatalf("creating chart dir %s: %v", chart, err)
 		}
 	}

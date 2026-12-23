@@ -76,6 +76,11 @@ jobs:
           toolchain: tools
           github-token: ${{ secrets.GOLEM_TOKEN || github.token }}
 
+      # An older gol does not report the directory and only reads helm-charts/.
+      - name: Find the charts directory
+        id: layout
+        run: gol ci detect --github-output >> "$GITHUB_OUTPUT"
+
       - name: Download build-generated chart inputs
         if: ${{ inputs.has-projects }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
@@ -85,11 +90,12 @@ jobs:
           path: artifacts/chart-inputs/
 
       # The manifest marks the artifact as present and is not itself restored.
-      # Copies each packed file into place. Only files under helm-charts/ are
+      # Copies each packed file into place. Only files in the charts directory are
       # accepted, and an existing file is never overwritten: the pack side
       # carries only untracked files, so a collision is unexpected.
       - name: Restore build-generated chart inputs
         env:
+          CHARTS_DIR: ${{ steps.layout.outputs.helm-charts-dir || 'helm-charts' }}
           CHART_INPUTS_DIR: artifacts/chart-inputs
           CHART_INPUTS_MANIFEST: chart-inputs.manifest
           EXPECT_CHART_INPUTS: ${{ inputs.expect-chart-inputs }}
@@ -106,8 +112,8 @@ jobs:
           cd "$CHART_INPUTS_DIR"
           find . -type f ! -path "./${CHART_INPUTS_MANIFEST}" -print0 | while IFS= read -r -d '' f; do
             rel="${f#./}"
-            if [[ "$rel" != helm-charts/* || "$rel" == *..* ]]; then
-              echo "::error::refusing chart input outside helm-charts/: ${rel}"
+            if [[ "$rel" != "$CHARTS_DIR"/* || "$rel" == *..* ]]; then
+              echo "::error::refusing chart input outside ${CHARTS_DIR}/: ${rel}"
               exit 1
             fi
             if [ -e "$GITHUB_WORKSPACE/$rel" ]; then
@@ -141,11 +147,12 @@ jobs:
       - name: Check generated chart artifacts match committed
         if: ${{ inputs.chart-drift-check != 'off' }}
         env:
+          CHARTS_DIR: ${{ steps.layout.outputs.helm-charts-dir || 'helm-charts' }}
           CHART_DRIFT_CHECK: ${{ inputs.chart-drift-check }}
         run: |
           set -euo pipefail
-          [ -d helm-charts ] || exit 0
-          drift="$(git diff --name-only -- helm-charts; git ls-files --others --exclude-standard -- 'helm-charts/**/values.schema.json')"
+          [ -d "$CHARTS_DIR" ] || exit 0
+          drift="$(git diff --name-only -- "$CHARTS_DIR"; git ls-files --others --exclude-standard -- "${CHARTS_DIR}/**/values.schema.json")"
           if [ -z "$drift" ]; then
             echo "chart sources match the build"
             exit 0
@@ -155,7 +162,7 @@ jobs:
           while IFS= read -r f; do
             echo "::${level} file=${f}::generated chart file differs from the committed copy; commit the regenerated file"
           done <<< "$drift"
-          { echo '### Chart drift'; echo '```diff'; git diff -- helm-charts; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo '### Chart drift'; echo '```diff'; git diff -- "$CHARTS_DIR"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           [ "$level" = warning ] || exit 1
 
       - name: Upload helm artifacts
