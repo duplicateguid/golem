@@ -34,9 +34,8 @@ change, however often it runs.
 - **End-to-end tests** (tag `e2e`) are opt-in and run against real build
   images; each skips when its image is absent.
 - **Binary coverage** comes from `task integration:local-cover`.
-- **Repository invariants** (banned terms, bootstrap wiring, toolchain pins,
-  docs agreeing with sources, removed vocabulary) are guards in the integration
-  tier.
+- **Repository invariants** (bootstrap wiring, toolchain pins, docs agreeing with
+  sources, removed vocabulary) are guards in the integration tier.
 
 ### Isolation
 

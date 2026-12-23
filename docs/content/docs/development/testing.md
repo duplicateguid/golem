@@ -533,20 +533,6 @@ A marker only counts when it begins a comment (`//`, `#`, or `<!--`), so prose t
 
 The sweep also fails on a marker that exempts nothing, so a marker has to be removed once the text it covers goes away.
 
-## Retired-Name Guard
-
-`.github/scripts/assert-no-banned-terms.sh` fails when a retired vendor or feature name, or the name this tool had before, appears in file contents, file names or commit messages. Every term is checked against the working tree, the index and every commit of a range. The term tables are at the top of the script. The only exception is the former tool name in the content of `projects/golem/internal/generators/previous_name.go` and `projects/golem/internal/generators/testdata/previous_name_workspace.txtar`, which the workspace name migration needs; those two files are still checked for every other term. Checksum files (`go.sum`, lock files) are matched on everything except their hash columns. `tests/integration/guard_banned_terms_test.go` runs it against the repository.
-
-```bash
-.github/scripts/assert-no-banned-terms.sh               # working tree
-.github/scripts/assert-no-banned-terms.sh --staged      # the index
-.github/scripts/assert-no-banned-terms.sh main..HEAD    # every commit in a range
-```
-
-A term retired after history that contains it was committed goes in `LATE_TERMS`. The working tree and the index are always checked for those, but a commit range checks them only in `LATE_TERMS_SINCE` and its descendants, because older history is not rewritten. If that commit is not part of `HEAD`'s history (a rewritten or shallow clone), every commit is checked for every term. A rebase or squash that replaces the commit needs the constant updated.
-
-Binary files are scanned too. A large compressed asset can match by chance; re-encode it until it does not.
-
 ## Environment Variables
 
 These are set automatically by the task runner, but are useful to know for debugging:
