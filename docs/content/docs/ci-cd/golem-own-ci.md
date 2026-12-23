@@ -29,7 +29,8 @@ them. The release branch is `main`.
 | `documentation.yaml` | push to `main` under `docs/`, manual dispatch | Builds and deploys this site by calling `golem-docs.yaml`. |
 | `consumer-smoke.yml` | pull requests and pushes to `main` that touch `golem-*.yaml` or an action | Runs `golem-ci.yaml` against this repository the way a consumer would, with `golem-source: artifact` and `publish: false`. |
 | `pr-conventions.yml` | every pull request | The `version.yaml` bump check and the conventional title check. |
-| `security-scanning.yml` | every pull request | Semgrep, Trivy and zizmor. |
+| `security-scanning.yml` | every pull request | Semgrep and Trivy. |
+| `zizmor.yml` | every pull request | Zizmor on the workflows and actions. |
 | `docs-link-check.yml` | pull requests that change `docs/` or a root `*.md` file | Builds the site, checks every internal link and anchor, and runs the docs-agreement tests (`tests/integration/docsagreement`). |
 
 `ci.yaml` ignores changes under `docs/` and to root `*.md` files. Because a
@@ -101,14 +102,16 @@ A summary job posts the outcome as one comment on the pull request.
 - **Semgrep** runs the official image, pinned by digest, with public rulesets.
 - **Trivy** scans the file system. It is downloaded at a pinned version and its
   archive's sha256 is checked; no third-party Trivy action is used.
-- **Zizmor** checks the workflows and actions. It is installed from PyPI at a
-  pinned version and sha256, and set up in `.github/zizmor.yml`.
 
-Semgrep and Trivy are **advisory**: findings are reported in the pull request comment and
+Both are **advisory**: findings are reported in the pull request comment and
 the job log and do not fail the run. No SARIF is uploaded, because code scanning
 is not available on a private personal repository.
 
-A zizmor finding **fails** its job. Fix it, or keep it with a
+### `zizmor.yml`
+
+Zizmor checks the workflows and actions. It is installed from PyPI at a pinned
+version and sha256, and its rules are in `.github/zizmor.yml`. A finding
+**fails** the run. Fix it, or keep it with a
 `# zizmor: ignore[rule] reason` comment on the lines it names. To run the same
 check locally:
 
@@ -184,9 +187,9 @@ the smoke run exercises a changed action too.
 
 - `task -d charts/golem-common test`, the chart's own tests, is not run by any
   workflow.
-- Renovate does not track the Semgrep image digest or the Trivy and zizmor
-  versions and sha256s in `security-scanning.yml`. Raise them by hand, each
-  version with its sha256.
+- Renovate does not track the Semgrep image digest or the Trivy version and
+  sha256 in `security-scanning.yml`, or the zizmor pair in `zizmor.yml`. Raise
+  them by hand, each version with its sha256.
 - The aqua version `setup-golem` installs is a literal in its `action.yml`. A
   guard test holds it equal to `toolchain/aqua-version.txt`,
   which Renovate does track, so a Renovate bump of that file needs the action

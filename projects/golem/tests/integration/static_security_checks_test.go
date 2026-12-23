@@ -2,7 +2,7 @@
 
 package integration
 
-// Behaviour tests for pr-conventions.yml and security-scanning.yml: the scripts
+// Behaviour tests for pr-conventions.yml, security-scanning.yml and zizmor.yml: the scripts
 // they call in .github/scripts, and their own `run:` blocks against fake `gh`,
 // `curl`, `docker` and `trivy`, so no network, token or scanner is needed. The
 // docs-only classifier step has its own file, static_checks_docs_only_test.go.
@@ -25,6 +25,7 @@ import (
 
 const (
 	securityWorkflow = "security-scanning.yml"
+	zizmorWorkflow   = "zizmor.yml"
 
 	staticChecksJob = "pr-conventions"
 	semgrepJob      = "semgrep"
@@ -706,7 +707,7 @@ func TestSecurityScansAreAdvisoryAndPinned(t *testing.T) {
 // TestZizmorBlocksAndIsPinned holds the workflow scan to what makes it a gate:
 // a finding fails the job, and what is installed is the pinned wheel.
 func TestZizmorBlocksAndIsPinned(t *testing.T) {
-	doc := readChecksDoc(t, securityWorkflow)
+	doc := readChecksDoc(t, zizmorWorkflow)
 	job := doc.Jobs[zizmorJob]
 
 	if !regexp.MustCompile(`^\d+\.\d+\.\d+$`).MatchString(job.Env["ZIZMOR_VERSION"]) ||
@@ -731,11 +732,11 @@ func TestZizmorBlocksAndIsPinned(t *testing.T) {
 	requireOutcome(t, out, err, true, "--config .github/zizmor.yml --persona pedantic .github")
 }
 
-// TestCheckWorkflowsAreSafeOnPullRequests pins what keeps the two pull_request
+// TestCheckWorkflowsAreSafeOnPullRequests pins what keeps these pull_request
 // workflows safe and usable: no expression is spliced into a script, only the
 // summary job may write, and it does not try to on a fork.
 func TestCheckWorkflowsAreSafeOnPullRequests(t *testing.T) {
-	for _, file := range []string{staticChecksWorkflow, securityWorkflow} {
+	for _, file := range []string{staticChecksWorkflow, securityWorkflow, zizmorWorkflow} {
 		t.Run(file, func(t *testing.T) {
 			doc := readChecksDoc(t, file)
 			if _, ok := doc.On["pull_request"]; !ok || len(doc.On) != 1 {

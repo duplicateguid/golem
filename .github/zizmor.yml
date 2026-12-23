@@ -1,5 +1,5 @@
 # What zizmor reports on the workflows and actions here. It runs on every pull
-# request (security-scanning.yml) with the pedantic persona, which is what finds
+# request (workflows/zizmor.yml) with the pedantic persona, which is what finds
 # workflows without a permissions block. A finding that stays is recorded where
 # it is, in a `zizmor: ignore[rule]` comment with its reason.
 rules:
