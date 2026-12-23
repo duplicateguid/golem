@@ -5,7 +5,7 @@ The .NET build image `gol build dotnet` runs in
 
 Multi-stage on `cgr.dev/chainguard/dotnet-sdk:latest-dev`, pinned by digest
 (the free tier has no version tags; Renovate moves the digest). `yq`, which the
-wrapper reads `project-build-config.yaml` with, is built in a builder stage.
+wrapper reads `build-config.yaml` with, is built in a builder stage.
 
 The image carries only the newest SDK and runtime (.NET 11 at the pinned
 digest). Older target frameworks still build, with their targeting packs
@@ -24,7 +24,7 @@ git-ignored). Publishing with
 `gol publish images --registry ghcr.io/duplicateguid/golem` gives the image
 its published name.
 
-## CLI contract (`build_test_publish.sh`)
+## CLI contract (`build.sh`)
 
 The project is mounted at `/app`.
 
@@ -38,7 +38,7 @@ Arguments are never evaluated by a shell. NuGet sources come from the project's
 `nuget.config`, else nuget.org. A `.sln` in the project root is used, else one
 nested below it; finding more than one is an error.
 
-## `project-build-config.yaml`
+## `build-config.yaml`
 
 ```yaml
 testCategories:        # default: UnitTest. Only these categories run
@@ -51,6 +51,11 @@ pack:
 extraCommands:         # shell command lines, run after --commands
   - echo "$VERSION"
 ```
+
+Before golem 1.8.0 this file was called `project-build-config.yaml`. The old
+name is not read: a project that has only that file fails with a message asking
+to rename it. The file name must match the image, so use `gol` and the image
+from the same side of 1.8.0.
 
 `extraArgs` is split into arguments the way a shell splits words, honouring
 quotes, but nothing in it is expanded: `$VAR` and `$(...)` stay literal.

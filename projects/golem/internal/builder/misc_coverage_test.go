@@ -15,14 +15,14 @@ import (
 // by making the config path a directory (EISDIR).
 func TestParseDotnetBuildConfig_ReadError(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, "project-build-config.yaml"), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "build-config.yaml"), 0755); err != nil {
 		t.Fatalf("setup: %v", err)
 	}
 	_, err := ParseDotnetBuildConfig(dir)
 	if err == nil {
 		t.Fatal("ParseDotnetBuildConfig() error = nil, want a read failure")
 	}
-	if !strings.Contains(err.Error(), "reading project-build-config.yaml") {
+	if !strings.Contains(err.Error(), "reading build-config.yaml") {
 		t.Errorf("ParseDotnetBuildConfig() error = %v, want it to mention reading the config", err)
 	}
 }
@@ -68,7 +68,7 @@ func TestBuildDotnetProject_ConfigReadError(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "App.sln"), []byte("solution"), 0644); err != nil {
 		t.Fatalf("setup: %v", err)
 	}
-	if err := os.MkdirAll(filepath.Join(dir, "project-build-config.yaml"), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "build-config.yaml"), 0755); err != nil {
 		t.Fatalf("setup: %v", err)
 	}
 	err := BuildDotnetProject(DotnetBuildOptions{
@@ -78,7 +78,7 @@ func TestBuildDotnetProject_ConfigReadError(t *testing.T) {
 	if err == nil {
 		t.Fatal("BuildDotnetProject() error = nil, want a config read failure")
 	}
-	if !strings.Contains(err.Error(), "reading project-build-config.yaml") {
+	if !strings.Contains(err.Error(), "reading build-config.yaml") {
 		t.Errorf("BuildDotnetProject() error = %v, want it to mention reading the config", err)
 	}
 }
@@ -90,7 +90,7 @@ func TestBuildDotnetProject_CopyArtifactsError(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "App.sln"), []byte("solution"), 0644); err != nil {
 		t.Fatalf("setup: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "project-build-config.yaml"),
+	if err := os.WriteFile(filepath.Join(dir, "build-config.yaml"),
 		[]byte("publish:\n  - project: App/App.csproj\n"), 0644); err != nil {
 		t.Fatalf("setup: %v", err)
 	}

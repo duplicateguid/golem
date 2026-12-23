@@ -3,7 +3,7 @@
 # build-go: the Go build image `gol build go` runs in (builder.DefaultGoBuildImage,
 # published as ghcr.io/duplicateguid/golem/build-go:<MAJOR>-latest).
 #
-# CLI contract (build-and-test): build|test|test-only, -ldflags <value>,
+# CLI contract (build.sh): build|test|test-only, -ldflags <value>,
 # -o <path>, --test-arg <value> (repeatable), --skip-coverage; the project is
 # mounted at /app. See images/build-go/README.md.
 #
@@ -41,7 +41,7 @@ ENV CGO_ENABLED=0 \
     GOCACHE=/tmp/go-cache \
     GOMODCACHE=/tmp/go-mod-cache \
     TEST_RESULTS_DIR=/app/artifacts/test-results \
-    ENTRYPOINT_BUILD_CMD=/usr/bin/build-and-test \
+    ENTRYPOINT_BUILD_CMD=/usr/bin/build.sh \
     ENTRYPOINT_WORKDIR=/app \
     ENTRYPOINT_CACHE_DIRS="/tmp/go-cache /tmp/go-mod-cache"
 
@@ -53,7 +53,7 @@ RUN mkdir -p "${TEST_RESULTS_DIR}" \
     && chmod 1777 /tmp/go-cache /tmp/go-mod-cache
 
 COPY --from=builder /out/gotestsum /usr/bin/gotestsum
-COPY --chmod=755 build-and-test /usr/bin/build-and-test
+COPY --chmod=755 build.sh /usr/bin/build.sh
 COPY --chmod=755 entrypoint.sh /usr/bin/entrypoint.sh
 
 ENTRYPOINT ["/usr/bin/entrypoint.sh"]

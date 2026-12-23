@@ -5,7 +5,7 @@
 # locally as localhost/build-dotnet; `gol publish images --registry
 # ghcr.io/duplicateguid/golem` gives it its published name.
 #
-# CLI contract (build_test_publish.sh): --commands build,test,publish,pack
+# CLI contract (build.sh): --commands build,test,publish,pack
 # --version <v> [extra dotnet args...]; the project is mounted at /app. See
 # images/build-dotnet/README.md.
 #
@@ -39,11 +39,11 @@ RUN mkdir -p /app && chown -R nonroot:nonroot /app
 # DOTNET_ROLL_FORWARD lets the tests of an older target framework run on it.
 ENV DOTNET_CLI_HOME=/tmp \
     DOTNET_ROLL_FORWARD=Major \
-    ENTRYPOINT_BUILD_CMD=/build/build_test_publish.sh \
+    ENTRYPOINT_BUILD_CMD=/build/build.sh \
     ENTRYPOINT_WORKDIR=/app
 
 COPY --from=builder /out/yq /usr/bin/yq
-COPY --chmod=755 build_test_publish.sh /build/build_test_publish.sh
+COPY --chmod=755 build.sh /build/build.sh
 COPY --chmod=755 entrypoint.sh /usr/bin/entrypoint.sh
 
 WORKDIR /app

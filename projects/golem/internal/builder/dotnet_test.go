@@ -292,7 +292,7 @@ func TestParseDotnetBuildConfig_PublishOnly(t *testing.T) {
   - project: MyApp/MyApp.csproj
     extraArgs: ""
 `
-	if err := os.WriteFile(filepath.Join(tmp, "project-build-config.yaml"), []byte(yaml), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(tmp, "build-config.yaml"), []byte(yaml), 0644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -316,7 +316,7 @@ func TestParseDotnetBuildConfig_PackOnly(t *testing.T) {
 	yaml := `pack:
   - project: MyLib/MyLib.csproj
 `
-	if err := os.WriteFile(filepath.Join(tmp, "project-build-config.yaml"), []byte(yaml), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(tmp, "build-config.yaml"), []byte(yaml), 0644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -342,7 +342,7 @@ func TestParseDotnetBuildConfig_Both(t *testing.T) {
 pack:
   - project: MyLib/MyLib.csproj
 `
-	if err := os.WriteFile(filepath.Join(tmp, "project-build-config.yaml"), []byte(yaml), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(tmp, "build-config.yaml"), []byte(yaml), 0644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -372,7 +372,7 @@ func TestParseDotnetBuildConfig_Missing(t *testing.T) {
 
 func TestParseDotnetBuildConfig_Invalid(t *testing.T) {
 	tmp := t.TempDir()
-	if err := os.WriteFile(filepath.Join(tmp, "project-build-config.yaml"), []byte(":\ninvalid: [yaml"), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(tmp, "build-config.yaml"), []byte(":\ninvalid: [yaml"), 0644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -424,10 +424,10 @@ func TestSuggestBuildConfig_NoCsproj(t *testing.T) {
 
 // --- BuildDotnetProject tests ---
 
-// writeBuildConfigYaml is a test helper that writes a project-build-config.yaml in dir.
+// writeBuildConfigYaml is a test helper that writes a build-config.yaml in dir.
 func writeBuildConfigYaml(t *testing.T, dir, content string) {
 	t.Helper()
-	if err := os.WriteFile(filepath.Join(dir, "project-build-config.yaml"), []byte(content), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "build-config.yaml"), []byte(content), 0644); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -619,13 +619,36 @@ func TestBuildDotnetProject_NoYaml(t *testing.T) {
 	})
 
 	if err == nil {
-		t.Fatal("expected error when project-build-config.yaml is missing")
+		t.Fatal("expected error when build-config.yaml is missing")
 	}
-	if !strings.Contains(err.Error(), "project-build-config.yaml not found") {
-		t.Errorf("expected 'project-build-config.yaml not found' in error, got %q", err.Error())
+	if !strings.Contains(err.Error(), "build-config.yaml not found") {
+		t.Errorf("expected 'build-config.yaml not found' in error, got %q", err.Error())
 	}
 	if !strings.Contains(err.Error(), "publish") {
 		t.Errorf("expected suggestion containing 'publish' in error, got %q", err.Error())
+	}
+}
+
+func TestBuildDotnetProject_RenamedYaml(t *testing.T) {
+	tmp := t.TempDir()
+	writeSln(t, tmp)
+	if err := os.WriteFile(filepath.Join(tmp, "project-build-config.yaml"), []byte("publish:\n  - project: MyApp/MyApp.csproj\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	fake, cleanup := installFakeRunner(nil)
+	defer cleanup()
+
+	err := BuildDotnetProject(DotnetBuildOptions{ProjectDir: tmp, ProjectName: "myapp", Semver: "1.0.0"})
+
+	if err == nil {
+		t.Fatal("expected error when only project-build-config.yaml exists")
+	}
+	if !strings.Contains(err.Error(), "Rename yours to build-config.yaml") {
+		t.Errorf("expected the error to ask for a rename, got %q", err.Error())
+	}
+	if len(fake.Commands) != 0 {
+		t.Errorf("expected no container to run, got %v", fake.Commands)
 	}
 }
 
@@ -678,7 +701,7 @@ func TestBuildDotnetProject_EmptyYaml(t *testing.T) {
 
 func TestParseDotnetBuildConfig_EmptyFile(t *testing.T) {
 	tmp := t.TempDir()
-	if err := os.WriteFile(filepath.Join(tmp, "project-build-config.yaml"), []byte(""), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(tmp, "build-config.yaml"), []byte(""), 0644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -724,7 +747,7 @@ func TestBuildDotnetProject_ConfigSuggestionForLibrary(t *testing.T) {
 	})
 
 	if err == nil {
-		t.Fatal("expected error when project-build-config.yaml is missing")
+		t.Fatal("expected error when build-config.yaml is missing")
 	}
 	if !strings.Contains(err.Error(), "pack") {
 		t.Errorf("expected suggestion to contain 'pack' for library project, got %q", err.Error())

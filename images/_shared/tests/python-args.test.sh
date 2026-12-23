@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Argument tests for images/build-python/build-python.sh, run on the host
+# Argument tests for images/build-python/build.sh, run on the host
 # with stub python, uv and poetry: every value reaches exactly its own tool as
 # the bytes the caller wrote, the build-system and lockfile rules reject what
 # they should, and the mounted project is left as it was found. The image itself
@@ -13,7 +13,7 @@ set -uo pipefail
 # shellcheck source-path=SCRIPTDIR source=entrypoint-args.test.sh
 . "$(dirname -- "${BASH_SOURCE[0]}")/entrypoint-args.test.sh"
 
-readonly PYTHON_SCRIPT="${REPO_ROOT}/images/build-python/build-python.sh"
+readonly PYTHON_SCRIPT="${REPO_ROOT}/images/build-python/build.sh"
 readonly PYPROJECT_TEXT='[project]
 name = "my-app"
 version = "0.1.0"'
@@ -312,7 +312,7 @@ rejection_cases() {
 help_case() {
   new_project requirements.txt
   run_py "help" -- --help
-  check "--help prints usage and succeeds" 0 grep -Fq "Usage: build-python.sh" "${LAST_STDOUT}"
+  check "--help prints usage and succeeds" 0 grep -Fq "Usage: build.sh" "${LAST_STDOUT}"
 }
 
 main() {

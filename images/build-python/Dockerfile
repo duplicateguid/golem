@@ -5,7 +5,7 @@
 # locally as localhost/build-python; `gol publish images --registry
 # ghcr.io/duplicateguid/golem` gives it its published name.
 #
-# CLI contract (build-python.sh): --commands test,lint,wheel,onefile
+# CLI contract (build.sh): --commands test,lint,wheel,onefile
 # --version <v> --name <n> --build-system <uv|poetry|requirements|auto>
 # [--linter <ruff|pylint>] [--pytest-marker <expr>] [--workdir <dir>] and the
 # repeatable --install-arg, --test-arg, --lint-arg, --wheel-arg, --onefile-arg;
@@ -60,7 +60,7 @@ ENV PYTHONFAULTHANDLER=1 \
     POETRY_CACHE_DIR=/app/cache/pypoetry \
     UV_CACHE_DIR=/app/cache/uv \
     UV_PYTHON_DOWNLOADS=never \
-    ENTRYPOINT_BUILD_CMD=/usr/bin/build-python.sh \
+    ENTRYPOINT_BUILD_CMD=/usr/bin/build.sh \
     ENTRYPOINT_WORKDIR=/app \
     ENTRYPOINT_CACHE_DIRS="/app/cache /app/cache/pypoetry /app/cache/uv /app/cache/pip /app/artifacts /app/artifacts/runtime"
 
@@ -69,7 +69,7 @@ WORKDIR /app
 COPY --from=builder /out /usr
 COPY --from=builder /opt/poetry /opt/poetry
 COPY --from=builder /usr/bin/ldd /usr/bin/ldd
-COPY --chmod=755 build-python.sh /usr/bin/build-python.sh
+COPY --chmod=755 build.sh /usr/bin/build.sh
 COPY --chmod=755 entrypoint.sh /usr/bin/entrypoint.sh
 
 RUN ln -s /opt/poetry/bin/poetry /usr/bin/poetry \

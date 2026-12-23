@@ -16,8 +16,17 @@ const (
 	DefaultDotnetBuildImage = ImageRegistryPrefix + "build-dotnet" + defaultImageTag
 )
 
-// ErrBuildConfigNotFound is returned when project-build-config.yaml does not exist.
-var ErrBuildConfigNotFound = errors.New("project-build-config.yaml not found")
+const (
+	// dotnetBuildConfigFile names the file that selects what a .NET build
+	// publishes and packs.
+	dotnetBuildConfigFile = "build-config.yaml"
+	// renamedDotnetBuildConfigFile is the name golem before 1.8.0 required. It
+	// is only used to tell its owner to rename it.
+	renamedDotnetBuildConfigFile = "project-build-config.yaml"
+)
+
+// ErrBuildConfigNotFound is returned when build-config.yaml does not exist.
+var ErrBuildConfigNotFound = errors.New("build-config.yaml not found")
 
 // DotnetBuildConfigEntry represents a single project entry in a publish or pack list.
 type DotnetBuildConfigEntry struct {
@@ -25,7 +34,7 @@ type DotnetBuildConfigEntry struct {
 	ExtraArgs string `yaml:"extraArgs,omitempty"`
 }
 
-// DotnetBuildConfig represents the contents of project-build-config.yaml.
+// DotnetBuildConfig represents the contents of build-config.yaml.
 type DotnetBuildConfig struct {
 	Publish        []DotnetBuildConfigEntry `yaml:"publish,omitempty"`
 	Pack           []DotnetBuildConfigEntry `yaml:"pack,omitempty"`
@@ -33,26 +42,26 @@ type DotnetBuildConfig struct {
 	ExtraCommands  []string                 `yaml:"extraCommands,omitempty"`
 }
 
-// ParseDotnetBuildConfig reads and parses project-build-config.yaml from projectDir.
+// ParseDotnetBuildConfig reads and parses build-config.yaml from projectDir.
 // Returns ErrBuildConfigNotFound if the file does not exist.
 func ParseDotnetBuildConfig(projectDir string) (*DotnetBuildConfig, error) {
-	configPath := filepath.Join(projectDir, "project-build-config.yaml")
+	configPath := filepath.Join(projectDir, dotnetBuildConfigFile)
 	data, err := os.ReadFile(configPath)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil, ErrBuildConfigNotFound
 		}
-		return nil, fmt.Errorf("reading project-build-config.yaml: %w", err)
+		return nil, fmt.Errorf("reading build-config.yaml: %w", err)
 	}
 
 	var config DotnetBuildConfig
 	if err := yaml.Unmarshal(data, &config); err != nil {
-		return nil, fmt.Errorf("parsing project-build-config.yaml: %w", err)
+		return nil, fmt.Errorf("parsing build-config.yaml: %w", err)
 	}
 	return &config, nil
 }
 
-// SuggestBuildConfig returns a suggested project-build-config.yaml content string.
+// SuggestBuildConfig returns a suggested build-config.yaml content string.
 // It uses csproj detection to tailor the suggestion. Defaults to publish.
 func SuggestBuildConfig(projectDir string) string {
 	pt, reason := DetectDotnetProjectType(projectDir)
@@ -67,16 +76,27 @@ func SuggestBuildConfig(projectDir string) string {
     extraArgs: "" # optional extra args to pass to the publish command`
 }
 
+// missingBuildConfigError explains how to provide the build config that absDir
+// lacks. projectDir is the directory as the caller named it.
+func missingBuildConfigError(projectDir, absDir string) error {
+	if _, err := os.Stat(filepath.Join(absDir, renamedDotnetBuildConfigFile)); err == nil {
+		return fmt.Errorf("%s not found in %s, but %s is there.\nThe file was renamed in golem 1.8.0. Rename yours to %s",
+			dotnetBuildConfigFile, projectDir, renamedDotnetBuildConfigFile, dotnetBuildConfigFile)
+	}
+	return fmt.Errorf("%s not found in %s.\nThis file is required. Create one with the following content:\n\n%s",
+		dotnetBuildConfigFile, projectDir, SuggestBuildConfig(absDir))
+}
+
 // DotnetBuildOptions configures a .NET project build.
 type DotnetBuildOptions struct {
-	// ProjectDir is the path to the .NET project directory (contains .sln + project-build-config.yaml).
+	// ProjectDir is the path to the .NET project directory (contains .sln + build-config.yaml).
 	ProjectDir string
 	// ProjectName is the project name for artifact output.
 	ProjectName string
 	// ArtifactDir is the output directory for build artifacts.
 	// Defaults to artifacts/projects/<ProjectName> if empty.
 	ArtifactDir string
-	// BuildImage is the Docker image for builds (entrypoint: build_test_publish.sh).
+	// BuildImage is the Docker image for builds (entrypoint: build.sh).
 	// Defaults to DefaultDotnetBuildImage if empty.
 	BuildImage string
 	// SkipValidation skips running tests and other validation steps.
@@ -112,10 +132,10 @@ func (o *DotnetBuildOptions) resolveDotnetDefaults() {
 }
 
 // BuildDotnetProject builds a .NET project using the dotnet-sdk container.
-// The container's entrypoint (build_test_publish.sh) handles solution discovery,
+// The container's entrypoint (build.sh) handles solution discovery,
 // building, testing, and publishing/packing.
 //
-// Commands are determined from project-build-config.yaml:
+// Commands are determined from build-config.yaml:
 //   - publish entries → append "publish"
 //   - pack entries → append "pack"
 //   - both → append "publish,pack"
@@ -145,18 +165,17 @@ func BuildDotnetProject(opts DotnetBuildOptions) error {
 		return fmt.Errorf("no .sln file found in %s", opts.ProjectDir)
 	}
 
-	// Parse project-build-config.yaml to determine commands
+	// Parse build-config.yaml to determine commands
 	config, err := ParseDotnetBuildConfig(absDir)
 	if err != nil {
 		if errors.Is(err, ErrBuildConfigNotFound) {
-			suggestion := SuggestBuildConfig(absDir)
-			return fmt.Errorf("project-build-config.yaml not found in %s.\nThis file is required. Create one with the following content:\n\n%s", opts.ProjectDir, suggestion)
+			return missingBuildConfigError(opts.ProjectDir, absDir)
 		}
 		return err
 	}
 
 	if len(config.Publish) == 0 && len(config.Pack) == 0 {
-		return fmt.Errorf("project-build-config.yaml in %s must have at least one 'publish' or 'pack' entry", opts.ProjectDir)
+		return fmt.Errorf("build-config.yaml in %s must have at least one 'publish' or 'pack' entry", opts.ProjectDir)
 	}
 
 	// Build commands list: always build, optionally test, then publish/pack from config

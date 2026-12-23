@@ -207,7 +207,7 @@ jobs:
 
   # Real-image end-to-end gate for `gol build python`. Unlike the hermetic
   # integration job above (which stubs the docker binary), this job runs the
-  # actual build-python.sh entrypoint in the hardened python image against every
+  # actual build.sh entrypoint in the hardened python image against every
   # supported mechanism.
   #
   # The job pulls the published image and, when that fails, builds it from

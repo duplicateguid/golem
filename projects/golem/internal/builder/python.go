@@ -168,7 +168,7 @@ func (o *PythonBuildOptions) testEnabled() bool {
 }
 
 // BuildPythonProject builds a Python project using the hardened
-// build-python container. The container's entrypoint (build-python.sh)
+// build-python container. The container's entrypoint (build.sh)
 // resolves the build system, installs dependencies, runs validation, and
 // produces any requested distributable into /app/artifacts.
 func BuildPythonProject(opts PythonBuildOptions) error {

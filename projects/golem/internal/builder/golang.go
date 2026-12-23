@@ -294,7 +294,7 @@ type GoBuildOptions struct {
 	// Use "./cmd" for kubebuilder/operator-sdk projects with cmd/main.go.
 	BuildPackage string
 	// ExtraArgs are arbitrary caller-supplied arguments forwarded verbatim
-	// to the build image's build-and-test entrypoint (CI path) or the local
+	// to the build image's build.sh entrypoint (CI path) or the local
 	// Go toolchain (local path).
 	//
 	// Placement: ExtraArgs always come after every golem-generated flag, so
@@ -710,7 +710,7 @@ func goBuildTargetFor(platform GoPlatform, validating bool) goBuildTarget {
 // testArgDockerArgs converts each GoBuildOptions.TestArgs entry into its own
 // "--test-arg <value>" pair for the Docker command line, preserving caller
 // order. One value per occurrence: this never joins multiple values into a
-// single --test-arg, since the image's build-and-test entrypoint requires
+// single --test-arg, since the image's build.sh entrypoint requires
 // each occurrence to consume exactly one value.
 func testArgDockerArgs(testArgs []string) []string {
 	args := make([]string, 0, len(testArgs)*2)

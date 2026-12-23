@@ -1,14 +1,16 @@
 #!/bin/bash
 #
 # build-dotnet wrapper: runs the commands named by --commands against the
-# project mounted at /app, as described by its project-build-config.yaml.
+# project mounted at /app, as described by its build-config.yaml.
 # Arguments and config values are only ever passed to 'dotnet' as argv
 # elements; only the config file's extraCommands are run by a shell.
 set -euo pipefail
 shopt -s inherit_errexit
 
 readonly APP_DIR="/app"
-readonly BUILD_CONFIG="./project-build-config.yaml"
+readonly BUILD_CONFIG="./build-config.yaml"
+# The name golem before 1.8.0 used; only checked to report the rename.
+readonly RENAMED_BUILD_CONFIG="./project-build-config.yaml"
 readonly VERSION_FILE="./version.yaml"
 readonly DEFAULT_TEST_CATEGORY="UnitTest"
 readonly RUN_SETTINGS="DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover"
@@ -62,6 +64,14 @@ parse_args() {
       *) passthrough_args+=("$1"); shift ;;
     esac
   done
+}
+
+# A project that still has the old file name would otherwise build with the
+# default test category and no extraCommands.
+check_renamed_config() {
+  if [ -f "${RENAMED_BUILD_CONFIG}" ] && [ ! -f "${BUILD_CONFIG}" ]; then
+    die "${RENAMED_BUILD_CONFIG} was renamed to ${BUILD_CONFIG} in golem 1.8.0. Rename the file and use gol 1.8.0 or newer."
+  fi
 }
 
 version_field() {
@@ -184,6 +194,7 @@ run_extra_commands() {
 main() {
   parse_args "$@"
   cd "${APP_DIR}" || die "${APP_DIR} does not exist. Mount or copy your code to ${APP_DIR}."
+  check_renamed_config
   echo "commands: ${commands[*]}"
   find_solution
   resolve_version

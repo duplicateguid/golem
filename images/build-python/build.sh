@@ -49,7 +49,7 @@ ONEFILE_ARGS=()
 
 usage() {
   cat <<'USAGE'
-Usage: build-python.sh --commands <csv> --version <ver> --name <name> \
+Usage: build.sh --commands <csv> --version <ver> --name <name> \
                        --build-system <uv|poetry|requirements|auto> \
                        [--linter <ruff|pylint>] [--pytest-marker <expr>] [--workdir <dir>] \
                        [--install-arg <v>] [--test-arg <v>] [--lint-arg <v>] \
@@ -81,9 +81,9 @@ verbatim and in order). An unrecognised argument is an error.
 Values for a step that --commands did not request are ignored.
 
 Examples:
-  build-python.sh --commands test,lint --version 1.2.3 --name myproj --build-system uv
-  build-python.sh --commands test,lint,wheel --version 1.2.3 --name myproj --build-system poetry
-  build-python.sh --commands test,onefile --version 1.2.3 --name mytool --build-system uv \
+  build.sh --commands test,lint --version 1.2.3 --name myproj --build-system uv
+  build.sh --commands test,lint,wheel --version 1.2.3 --name myproj --build-system poetry
+  build.sh --commands test,onefile --version 1.2.3 --name mytool --build-system uv \
                   --test-arg -x --onefile-arg --collect-all=mytool
 USAGE
   exit "${1:-1}"

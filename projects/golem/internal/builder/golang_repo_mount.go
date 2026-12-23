@@ -17,7 +17,7 @@ const (
 	// flagWorkdir sets the container working directory.
 	flagWorkdir = "--workdir"
 	// envEntrypointWorkdirPrefix and envTestResultsDirPrefix point the build
-	// image's entrypoint and build-and-test at the nested project directory.
+	// image's entrypoint and build.sh at the nested project directory.
 	envEntrypointWorkdirPrefix = "ENTRYPOINT_WORKDIR="
 	envTestResultsDirPrefix    = "TEST_RESULTS_DIR="
 	// argBuildVCSOff disables VCS stamping, which would otherwise find the
