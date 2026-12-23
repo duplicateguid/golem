@@ -77,11 +77,20 @@ func (t *tracker) progress() (done, total int, fraction float64) {
 
 func (t *tracker) barLine(th theme, width int, now time.Time) string {
 	done, total, fraction := t.progress()
+	elapsed := now.Sub(t.started)
+	remaining, known := t.remaining(now)
+	if known {
+		fraction = float64(elapsed) / float64(max(1, elapsed+remaining))
+	}
 	t.shown = max(t.shown, fraction)
 
 	left := " " + th.brand.Render(ansi.Truncate(t.opts.Title, max(10, width/2), "…")) + "  "
 	right := fmt.Sprintf("  %d of %d", done, total)
-	clock := " · " + wholeSeconds(now.Sub(t.started))
+	clock := " · " + wholeSeconds(elapsed)
+	if known {
+		right = fmt.Sprintf("  %d%%", int(t.shown*100))
+		clock += " · about " + wholeSeconds(remaining+time.Second) + " left"
+	}
 	space := width - ansi.StringWidth(left) - ansi.StringWidth(right) - ansi.StringWidth(clock) - 2
 	if space < minBarWidth {
 		return left + th.bold.Render(strings.TrimSpace(right)) + th.muted.Render(clock)

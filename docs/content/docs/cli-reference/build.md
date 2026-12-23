@@ -150,7 +150,7 @@ When `--skip-validation` is set, Golem passes `{{.SKIP_VALIDATION_ARG}}` through
 
 ### Progress Display
 
-On a terminal, `gol build` shows its steps as a tree that updates in place: what is done, what is running and for how long, and what is still to come. The top line has the overall progress, and the last lines of output are shown below the tree. When the command ends, a summary with one line per step stays in the scrollback.
+On a terminal, `gol build` shows its steps as a tree that updates in place: what is done, what is running and for how long, and what is still to come. The top line has the overall progress, with the time left once `gol` has [timed the same steps before](../../configuration/config-yaml/#saved-times), and the last lines of output are shown below the tree. When the command ends, a summary with one line per step stays in the scrollback.
 
 In CI, when the output is piped, and with `--verbose`, the output is printed line by line instead.
 

@@ -13,8 +13,10 @@ import (
 	"github.com/duplicateguid/golem/projects/golem/internal/builder"
 	"github.com/duplicateguid/golem/projects/golem/internal/chartprofile"
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
+	"github.com/duplicateguid/golem/projects/golem/internal/cmdrunner"
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
 	"github.com/duplicateguid/golem/projects/golem/internal/layout"
+	"github.com/duplicateguid/golem/projects/golem/internal/live"
 	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
 
 	"github.com/spf13/cobra"
@@ -112,30 +114,9 @@ Examples:
 			if err := checkNamespaceHandoff(args[0]); err != nil {
 				return err
 			}
-			installOpts := chartInstallOpts{
-				chartName:       args[0],
-				timeout:         chartTimeout,
-				profile:         Profile(),
-				clusterName:     Cluster(),
-				namespace:       namespace,
-				createNamespace: createNamespace,
-				skipBuild:       chartSkipBuild,
-			}
-
-			if cmd.Flags().Changed("repo") {
-				if chartRepo == "" {
-					return fmt.Errorf("--repo cannot be empty")
-				}
-				if chartVersion == "" {
-					return fmt.Errorf("--version cannot be empty when --repo is used")
-				}
-				return deployHelmChartFromRepo(repoChartInstallOpts{
-					chartInstallOpts: installOpts,
-					repo:             chartRepo,
-					version:          chartVersion,
-				})
-			}
-			return deployHelmChart(deps, installOpts)
+			return cmdrunner.Timed("Deploy chart", live.KindChart, args[0], func() error {
+				return deployOneChart(cmd, args[0])
+			})
 		}),
 	}
 
@@ -149,6 +130,35 @@ Examples:
 	addEjectFlags(cmd)
 
 	return cmd
+}
+
+// deployOneChart deploys the named chart of this repository, or of the Helm
+// repository that --repo names.
+func deployOneChart(cmd *cobra.Command, name string) error {
+	installOpts := chartInstallOpts{
+		chartName:       name,
+		timeout:         chartTimeout,
+		profile:         Profile(),
+		clusterName:     Cluster(),
+		namespace:       namespace,
+		createNamespace: createNamespace,
+		skipBuild:       chartSkipBuild,
+	}
+
+	if cmd.Flags().Changed("repo") {
+		if chartRepo == "" {
+			return fmt.Errorf("--repo cannot be empty")
+		}
+		if chartVersion == "" {
+			return fmt.Errorf("--version cannot be empty when --repo is used")
+		}
+		return deployHelmChartFromRepo(repoChartInstallOpts{
+			chartInstallOpts: installOpts,
+			repo:             chartRepo,
+			version:          chartVersion,
+		})
+	}
+	return deployHelmChart(deps, installOpts)
 }
 
 // chartInstallOpts describes one chart installation as the deploy surface knows

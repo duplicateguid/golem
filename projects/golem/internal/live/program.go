@@ -141,6 +141,7 @@ func (t *tracker) runVisible(fn func() error) error {
 	if t.opts.Chart {
 		t.printPlain(t.chart(th, width))
 	}
+	t.recordRun(workErr)
 	return t.reported(workErr)
 }
 

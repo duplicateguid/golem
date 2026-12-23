@@ -87,6 +87,7 @@ func Execute() {
 	}
 	cmdlog.Version = Version
 	registerPlugins()
+	useHistory(os.Args[1:])
 
 	err := fang.Execute(
 		context.Background(),

@@ -512,6 +512,10 @@ func ensureConfigDir() error {
 	return nil
 }
 
+// EnsureConfigDir creates the config directory, for files other than
+// config.yaml that are kept in it.
+func EnsureConfigDir() error { return ensureConfigDir() }
+
 // configDirAvailable reports why configDir can be neither used as it is nor
 // created by a later write. It creates nothing.
 func configDirAvailable() error {
@@ -879,6 +883,7 @@ func registerDefaults() {
 	// Set completion-file default based on the resolved config directory.
 	setCompletionFileDefault()
 	viper.SetDefault("always-show-timeline", false)
+	viper.SetDefault("save-stats", true)
 	viper.SetDefault("docker-network-host", true)
 	viper.SetDefault("use-sudo", true)
 	viper.SetDefault(keyFloatingTagPattern, DefaultFloatingTagPattern)
@@ -1020,6 +1025,12 @@ func ShowTaskOutput() bool {
 // each step ran without --timeline.
 func AlwaysShowTimeline() bool {
 	return viper.GetBool("always-show-timeline")
+}
+
+// SaveStats reports whether build, deploy and test save how long they took and
+// how they ended. Defaults to true.
+func SaveStats() bool {
+	return viper.GetBool("save-stats")
 }
 
 // DockerNetworkHost reports whether docker build invocations should use
