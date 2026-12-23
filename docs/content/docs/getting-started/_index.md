@@ -3,7 +3,7 @@ title = "Getting Started"
 description = "Install Golem and set up your first project."
 icon = "rocket_launch"
 date = "2026-02-26T00:00:00+00:00"
-lastmod = "2026-02-26T00:00:00+00:00"
+lastmod = "2026-12-23T00:00:00+00:00"
 draft = false
 toc = true
 weight = 100
@@ -23,5 +23,6 @@ Golem is a **convention-based build orchestrator** that:
 
 - [Installation](installation/) — Install the Golem CLI
 - [Quickstart](quickstart/) — Set up and build your first project in minutes
+- [Repository layout](repository-layout/) — The directories Golem looks for and what it does with each
 - [Helm test profiles](helm-test-profiles/) — Lay out QA scenarios as override profiles, deploy one with `--profile`, and run your tests
 - [Migrating Helm tests to profiles with AI](migrating-helm-tests-to-profiles/) — A copy-paste prompt that lets an AI assistant move an existing Helm test setup to profiles

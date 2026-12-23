@@ -62,8 +62,6 @@ only on self-hosted runners prepared for it.
 
 - A change to the CI contract ships with a Golem release; there is no second
   release process to keep in step.
-- Until the first release is cut, the `v1` tag does not exist and every
-  generated `@v1` reference fails to resolve.
 - Inside a called `golem-*.yaml`, actions are `$/` references, which resolve to
   the same commit as the workflow. The smoke run exercises a change to an action
   before it is released, and a consumer that pins a workflow to a commit gets

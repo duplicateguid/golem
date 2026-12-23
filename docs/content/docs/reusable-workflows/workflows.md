@@ -1,12 +1,13 @@
 +++
 title = "Reusable Workflows"
+aliases = ["/docs/ci-cd/reusable-workflows/"]
 description = "The seven reusable workflows a consuming repository calls from duplicateguid/golem: inputs, permissions, artifacts and the @v1 tag policy."
 icon = "account_tree"
 date = "2026-12-16T00:00:00+00:00"
-lastmod = "2026-12-16T00:00:00+00:00"
+lastmod = "2026-12-23T00:00:00+00:00"
 draft = false
 toc = true
-weight = 406
+weight = 410
 +++
 
 Golem serves its consumer CI from its own repository. A consuming repository
@@ -18,7 +19,7 @@ duplicateguid/golem/.github/workflows/golem-<name>.yaml@v1
 
 and the workflows call the [composite actions](../actions/) from the same
 repository at the same tag. Golem's own CI uses the same actions and runs
-`golem-ci.yaml` against itself (see [Golem's own CI](../golem-own-ci/)).
+`golem-ci.yaml` against itself (see [Golem's own CI](../../ci-cd/golem-own-ci/)).
 
 ## Tag policy
 
@@ -36,11 +37,6 @@ repository at the same tag. Golem's own CI uses the same actions and runs
   everything it uses from this repository. `$/` needs Actions runner 2.336.0 or
   newer; GitHub-hosted runners have it, a self-hosted `runs-on` must be updated.
 
-{{< alert context="warning" >}}
-Until the first 1.x release is cut, the `v1` tag does not exist and every `@v1`
-reference fails to resolve.
-{{< /alert >}}
-
 ## Execution model
 
 Every job runs **directly on the runner** named by the `runs-on` input
@@ -53,15 +49,11 @@ toolchain (`toolchain: tools`).
 The reason is that `gol build` starts sibling containers that bind-mount the
 workspace. Inside a GitHub `container:` job there is no Docker socket and the
 workspace path is not the host path. The
-[`golem-runner` image](../ci-runner-image/) is still built and published for
+[`golem-runner` image](../../ci-cd/ci-runner-image/) is still built and published for
 local and self-hosted use, but it is no longer part of the consumer contract.
 
-{{< alert context="warning" >}}
-`setup-golem` installs the `semver` plugin by default and the workflows do not
-override it. That plugin has no release yet, so until it has one every job that
-installs `gol` fails at plugin install (see
-[`setup-golem`](../actions/#setup-golem)).
-{{< /alert >}}
+`setup-golem` also installs the `semver` plugin, which computes the version, from
+`duplicateguid/golem-plugins`. The workflows do not override that.
 
 ## Common inputs and secret
 
@@ -97,7 +89,7 @@ the run's own `GITHUB_TOKEN` with `packages: write`; no registry secret is read.
 
 | Workflow | Inputs beyond the common ones | What it does |
 |----------|-------------------------------|--------------|
-| `golem-ci.yaml` | `publish` (`true`), `chart-drift-check` (`warn`), `post-build-images-task`, `image-registry`, `chart-registry`, `publish-images-ref`, `release-files`, `docs-path` (`docs`) | The single entry: detects the repository shape and runs the stages below. See [Single-Entry CI](../single-entry-ci/). |
+| `golem-ci.yaml` | `publish` (`true`), `chart-drift-check` (`warn`), `post-build-images-task`, `image-registry`, `chart-registry`, `publish-images-ref`, `release-files`, `docs-path` (`docs`) | The single entry: detects the repository shape and runs the stages below. See [Single-Entry CI](../../ci-cd/single-entry-ci/). |
 | `golem-build-projects.yaml` | none | Runs `gol build projects` and uploads the `build-projects` artifact. |
 | `golem-build-docker.yaml` | `has-projects` (`true`), `post-build-images-task`, `image-registry`, `publish-images-ref`, `publish` (`false`) | Builds the images and, when allowed, publishes them with `gol publish images`. |
 | `golem-build-helm.yaml` | `has-projects` (`true`), `expect-chart-inputs` (`false`), `chart-drift-check` (`warn`) | Lints and packages the charts and uploads the `charts` artifact. |
@@ -186,4 +178,4 @@ jobs:
 `gol eject ci` writes this layout for every stage (its `set_version` job
 inherits the workflow-level `contents: read` instead of declaring its own
 block); see
-[Single-Entry CI](../single-entry-ci/#gol-eject-ci).
+[Single-Entry CI](../../ci-cd/single-entry-ci/#gol-eject-ci).

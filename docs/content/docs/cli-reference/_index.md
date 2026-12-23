@@ -3,7 +3,7 @@ title = "CLI Reference"
 description = "Complete reference for all Golem CLI commands and flags."
 icon = "terminal"
 date = "2026-02-26T00:00:00+00:00"
-lastmod = "2026-04-08T00:00:00+00:00"
+lastmod = "2026-12-23T00:00:00+00:00"
 draft = false
 toc = true
 weight = 200
@@ -69,6 +69,24 @@ tool's flags below it.
 | [`update`](update/) | Check for and install CLI updates |
 | [`validate`](validate/) | Validate Helm charts and run security scans |
 | [`version`](version/) | Display the Golem CLI tool version |
+
+### Common subcommands
+
+| Command | Description |
+|---------|-------------|
+| [`gol generate all [--update]`](generate/#generate-all--non-interactive-batch-generation) | Run every applicable generator without prompts; `--update` refreshes existing generated files |
+| [`gol build projects <name...>`](build/) | Build one or more projects (no names = all) |
+| [`gol build images <name...>`](build/) | Build container images (no names = all) |
+| [`gol build charts`](build/) | Lint and package all Helm charts |
+| [`gol build --plan`](build/#previewing-the-build-pipeline), [`gol publish --plan`](publish/#previewing-publish-steps) | Show which steps run a built-in default and which an overriding task, without running them |
+| [`gol eject task [step]`](eject/#eject-task--override-file--flatten-include) | Take ownership of a taskfile step in `golem-tasks.yaml` |
+| [`gol eject workflow [name]`](eject/#eject-workflow--in-place-golemkeep-marker) | Take ownership of a generated workflow with a `# golem:keep` marker |
+| [`gol validate charts`](validate/) | Validate Helm charts with containerized linting |
+| [`gol validate security`](validate/) | Run Grype security scans |
+| [`gol publish images`](publish/#gol-publish-images) | Push container images to a registry |
+| [`gol deploy s3-assets`](deploy/#gol-deploy-s3-assets) | Sync S3 assets to a cluster |
+| [`gol config edit`](config/) | Open the config file in your editor |
+| [`gol cluster add`, `delete`, `show`, `status`, `switch`](../plugins/cluster/) | Manage clusters (cluster plugin) |
 
 ## Quick Examples
 

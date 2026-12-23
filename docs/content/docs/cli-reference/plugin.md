@@ -3,7 +3,7 @@ title = "gol plugin"
 description = "Manage Golem plugins: install, update, roll back, sync a workspace, and manage the repos of the plugin index."
 icon = "extension"
 date = "2026-03-21T00:00:00+00:00"
-lastmod = "2026-12-20T00:00:00+00:00"
+lastmod = "2026-12-23T00:00:00+00:00"
 draft = false
 toc = true
 weight = 240
@@ -239,7 +239,7 @@ track decides the release:
 - **own track**: the newest stable release of that plugin, by the repo's tag pattern, inside the
   range if one is given. `semver`, required for version resolution, comes from
   `duplicateguid/golem-plugins` (tags `projects/golem-semver/v<version>`), newest release in
-  `^1.0.0`. While that repo has no release, install it from a checkout or from source:
+  `^1.0.0`. To install it from a checkout or from source instead:
 
 ```bash
 gol plugin install <golem-plugins checkout>/projects/golem-semver

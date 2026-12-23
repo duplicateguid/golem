@@ -3,14 +3,15 @@ title = "CI/CD Integration"
 description = "Run Golem in GitHub Actions with the reusable workflows and actions served from the Golem repository."
 icon = "sync"
 date = "2026-02-26T00:00:00+00:00"
-lastmod = "2026-12-16T00:00:00+00:00"
+lastmod = "2026-12-23T00:00:00+00:00"
 draft = false
 toc = true
 weight = 400
 +++
 
 Golem's CI for GitHub Actions lives in the Golem repository itself: three
-composite actions and seven reusable workflows in `duplicateguid/golem`, called
+composite actions and seven
+[reusable workflows](../reusable-workflows/) in `duplicateguid/golem`, called
 at the floating `v1` tag. A consuming repository carries one short `ci.yaml`
 that calls them; Golem's own CI uses the same actions.
 
@@ -27,9 +28,9 @@ that calls them; Golem's own CI uses the same actions.
 
 - [Single-Entry CI Contract](single-entry-ci/): the generated `ci.yaml`, what it
   runs, ejection, and moving CI generated against the old shared repositories
-- [Reusable Workflows](reusable-workflows/): inputs, permissions, artifacts and
-  the tag policy
-- [Composite Actions](actions/): `setup-golem`, `golem-version`, `golem-release`
+- [Reusable Workflows and Actions](../reusable-workflows/): a section of its own,
+  with every workflow and action, the tag policy, permissions and
+  [Zizmor](../reusable-workflows/zizmor/)
 - [Golem's Own CI](golem-own-ci/): how Golem checks, builds and releases itself,
   and where images, the `golem-common` chart and releases are published
 - [Mandatory tool preflight](mandatory-tool-preflight/), the
