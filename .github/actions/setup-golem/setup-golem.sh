@@ -190,6 +190,23 @@ sync_plugins() {
 		fail "'gol plugin sync' failed for $(printable "$workspace/$LOCK_FILE"); run 'gol plugin sync' locally to see why."
 }
 
+# export_aqua_config hands later steps what aqua's shims need to run the tools
+# `gol tools install` added: aqua reads its global config and policy only from
+# the environment. The defaults are the paths `gol tools` resolves, and a value
+# the caller set is left alone.
+export_aqua_config() {
+	local config="${AQUA_GLOBAL_CONFIG:-}" root="${AQUA_ROOT_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/aquaproj-aqua}"
+	append_to "${GITHUB_PATH:-}" "$root/bin"
+	if [ -z "$config" ]; then
+		config="${XDG_CONFIG_HOME:-$HOME/.config}/aquaproj-aqua/aqua.yaml"
+		append_to "${GITHUB_ENV:-}" "AQUA_GLOBAL_CONFIG=$config"
+	fi
+	if [ -z "${AQUA_POLICY_CONFIG:-}" ]; then
+		config="${config#"${config%%[!:]*}"}"
+		append_to "${GITHUB_ENV:-}" "AQUA_POLICY_CONFIG=$(dirname "${config%%:*}")/aqua-policy.yaml"
+	fi
+}
+
 cmd_plugins() {
 	local toolchain="${TOOLCHAIN:-$TOOLCHAIN_NONE}" sync="${PLUGIN_SYNC:-$SYNC_AUTO}" name tools_listed=false
 	local -a names=()
@@ -212,6 +229,7 @@ cmd_plugins() {
 	command -v aqua >/dev/null || fail "toolchain 'tools' needs aqua on PATH."
 	[ "$tools_listed" = true ] || install_plugin "$TOOLCHAIN_TOOLS"
 	"$BINARY" tools install --yes
+	export_aqua_config
 }
 
 case "${1:-}" in

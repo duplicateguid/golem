@@ -27,7 +27,7 @@ the toolchain.
 | `version` | `1-latest` | Release mode only. `<major>-latest`, `<major>.<minor>-latest` or an exact `X.Y.Z`; a leading `v` is accepted. A `gol` already on `PATH` is used as it is. |
 | `artifact-name` | `golem` | Artifact mode only. |
 | `plugins` | `semver` | Whitespace-separated plugin names installed with `gol plugin install <name>`. Empty installs none. |
-| `toolchain` | `none` | `tools`: install the `tools` plugin and run `gol tools install`, installing aqua first when it is absent. `none`: the caller provides the toolchain. |
+| `toolchain` | `none` | `tools`: install the `tools` plugin and run `gol tools install`, installing aqua first when it is absent. Later steps get `AQUA_GLOBAL_CONFIG`, `AQUA_POLICY_CONFIG` and aqua's `bin` directory on `PATH`. `none`: the caller provides the toolchain. |
 | `github-token` | `github.token` | Token for the release and plugin downloads, exported as `GH_TOKEN`. Pass `secrets.GOLEM_TOKEN` while the Golem repositories are private. |
 
 Outputs: `golem-path` (absolute path of `gol`) and `golem-version` (the

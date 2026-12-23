@@ -110,6 +110,11 @@ func TestOperationsForCommand(t *testing.T) {
 			want: []toolreq.Operation{},
 		},
 		{
+			name: "installing the required tools demands none of them",
+			path: "tools install",
+			want: []toolreq.Operation{},
+		},
+		{
 			name: "unmapped command falls back to the whole tier",
 			path: "something-new",
 			want: toolreq.AllOperations(),
@@ -180,6 +185,10 @@ func TestComposedPreflightCheck_ScopesToolSpecificChecks(t *testing.T) {
 		{
 			name: "deploy profiles list demands no toolchain",
 			path: "deploy profiles list",
+		},
+		{
+			name: "tools install demands no toolchain",
+			path: "tools install",
 		},
 		{
 			name: "unmapped command still gets the whole tier",

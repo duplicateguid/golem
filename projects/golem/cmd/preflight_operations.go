@@ -78,6 +78,10 @@ var commandOperations = map[string][]toolreq.Operation{
 	"generate": {},
 	"plugin":   {},
 	"update":   {},
+
+	// `tools` is the tools plugin, which installs and reports on the required
+	// tools: demanding them first would leave CI no way to install them.
+	"tools": {},
 }
 
 // operationsForCommand resolves the operations cmd performs by walking the
