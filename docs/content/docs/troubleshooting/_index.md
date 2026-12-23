@@ -376,14 +376,12 @@ gol publish images --registry your-registry.com
 
 ## AI-Powered Error Analysis
 
-Golem offers on-demand AI-powered error analysis in **timeline mode** (`--timeline`). After a step fails, pressing `e` streams a focused diagnosis that includes:
+After a command fails, run [`gol explain`](../cli-reference/explain/). It passes the log of the failure to the GitHub Copilot CLI and streams a diagnosis that includes:
 
 - **Error/warning summary** — key failures extracted from the logs
 - **Root cause analysis** — likely underlying causes
 - **Suggested fixes** — actionable steps to resolve each issue
 - **Preventative measures** — how to avoid similar issues in the future
-
-The failed step's output is saved to `logs/<step-name>-failure.log` and passed to the Copilot CLI. This keeps the analysis focused on the relevant error rather than the full pipeline log, which can be thousands of lines long.
 
 ### Configuration
 

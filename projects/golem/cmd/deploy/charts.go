@@ -6,7 +6,9 @@ import (
 	"path/filepath"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
+	"github.com/duplicateguid/golem/projects/golem/internal/cmdrunner"
 	"github.com/duplicateguid/golem/projects/golem/internal/layout"
+	"github.com/duplicateguid/golem/projects/golem/internal/live"
 	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
 
 	"github.com/spf13/cobra"
@@ -64,7 +66,7 @@ Examples:
 			if planActive() {
 				return handleEjectOrPlan([]string{"install-charts", "test-charts"}, hcRunHelmTests)
 			}
-			return deployAllCharts(Cluster(), hcRunHelmTests)
+			return cmdrunner.Live(false, nil, func() error { return deployAllCharts(Cluster(), hcRunHelmTests) })
 		}),
 	}
 
@@ -98,15 +100,24 @@ func deployAllCharts(clusterName string, runTst bool) error {
 	// Install charts via task runner with drop-in variables.
 	cmdlog.Printf("Installing Helm charts to cluster %q\n", clusterName)
 	defer exportNamespaceHandoff()()
+	plan := []live.StepPlan{{Name: stepInstallCharts}}
+	if runTst {
+		plan = append(plan, live.StepPlan{Name: stepTestCharts})
+	}
+	live.Plan(plan...)
 	installVars := buildInstallVars(clusterName, clusterCfg.KubeContext, deps.Verbose())
-	if err := deps.TaskRunner.RunWithVars(workDir, "install-charts", installVars); err != nil {
+	if err := live.Step(stepInstallCharts, func() error {
+		return deps.TaskRunner.RunWithVars(workDir, "install-charts", installVars)
+	}); err != nil {
 		return fmt.Errorf("failed to install charts: %w", err)
 	}
 
 	// Run Helm tests only when explicitly requested.
 	if runTst {
 		testVars := buildTestVars(clusterName, deps.Verbose())
-		if err := deps.TaskRunner.RunWithVars(workDir, "test-charts", testVars); err != nil {
+		if err := live.Step(stepTestCharts, func() error {
+			return deps.TaskRunner.RunWithVars(workDir, "test-charts", testVars)
+		}); err != nil {
 			return fmt.Errorf("failed to test charts: %w", err)
 		}
 	}

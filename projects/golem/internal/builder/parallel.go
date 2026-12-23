@@ -1,44 +1,17 @@
 package builder
 
 import (
-	"bytes"
-	"context"
 	"fmt"
 	"os"
-	"os/signal"
 	"runtime"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/charmbracelet/log"
+	"github.com/duplicateguid/golem/projects/golem/internal/live"
 	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
 )
-
-// syncBuffer is a concurrency-safe bytes.Buffer used to capture output
-// from parallel builds without interleaving partial writes.
-type syncBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
-}
-
-func (sb *syncBuffer) Write(p []byte) (int, error) {
-	sb.mu.Lock()
-	defer sb.mu.Unlock()
-	return sb.buf.Write(p)
-}
-
-func (sb *syncBuffer) String() string {
-	sb.mu.Lock()
-	defer sb.mu.Unlock()
-	return sb.buf.String()
-}
-
-func (sb *syncBuffer) Len() int {
-	sb.mu.Lock()
-	defer sb.mu.Unlock()
-	return sb.buf.Len()
-}
 
 // imageStatus represents the current state of an image build for display.
 type imageStatus int
@@ -52,23 +25,6 @@ const (
 	statusSkipped
 )
 
-// spinnerFrames are the braille glyphs cycled to animate a building image in
-// TTY mode. The set is immutable.
-const spinnerFrames = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
-
-// spinnerRunes is the precomputed rune view of spinnerFrames, built once to
-// avoid per-tick allocations during animation.
-var spinnerRunes = []rune(spinnerFrames)
-
-// spinnerInterval is how often the animation advances. It is a var (not a
-// const) only so tests can shrink it for fast, deterministic runs.
-var spinnerInterval = 100 * time.Millisecond
-
-// spinnerFrame returns the spinner glyph for frame index i, wrapping around.
-func spinnerFrame(i int) rune {
-	return spinnerRunes[i%len(spinnerRunes)]
-}
-
 // progressLabels describe the work a progress display is reporting on. The
 // display is shared by the parallel build and parallel push sessions, which
 // differ only in how their work is named.
@@ -77,72 +33,83 @@ type progressLabels struct {
 	skipReason string // why an image was skipped, e.g. "dependency failed"
 }
 
+// BuildImagesCommand builds the images whose names follow it.
+const BuildImagesCommand = "gol build images"
+
 var (
 	buildLabels = progressLabels{verb: "building", skipReason: "dependency failed"}
 	pushLabels  = progressLabels{verb: "pushing", skipReason: "an earlier push failed"}
 )
 
-// progressDisplay manages the multi-line progress output for a parallel
-// session. In TTY mode, it redraws the status block in place. In non-TTY
-// mode, it appends lines as state changes occur.
+// progressDisplay reports the state of every image in a parallel session. The
+// live tree shows it when there is one. Otherwise each change is a line of its
+// own.
 type progressDisplay struct {
-	mu       sync.Mutex
-	names    []string
-	nameToIx map[string]int
-	statuses []imageStatus
-	elapsed  []time.Duration
-	labels   progressLabels
-	isTTY    bool
-	rendered bool // whether we've rendered at least once
-	frame    int  // current spinner animation frame (TTY mode)
-
-	stopCh chan struct{} // signals the animation goroutine to stop
-	doneCh chan struct{} // closed when the animation goroutine has exited
+	mu     sync.Mutex
+	labels progressLabels
 }
 
-// newProgressDisplay creates a build progress display.
-func newProgressDisplay(images []DockerImage, isTTY bool) *progressDisplay {
-	return newProgressDisplayWithLabels(images, isTTY, buildLabels)
-}
-
-// newProgressDisplayWithLabels creates a progress display whose status lines
-// are worded with the given labels.
-func newProgressDisplayWithLabels(images []DockerImage, isTTY bool, labels progressLabels) *progressDisplay {
-	names := make([]string, len(images))
-	nameToIx := make(map[string]int, len(images))
-	for i, img := range images {
-		names[i] = img.Name
-		// First occurrence wins, matching the linear scan this replaces.
-		if _, dup := nameToIx[img.Name]; !dup {
-			nameToIx[img.Name] = i
-		}
+// setStatus records that image name is now in state s. err is why it failed.
+func (p *progressDisplay) setStatus(name string, s imageStatus, elapsed time.Duration, err error) {
+	live.SetItem(name, s.live(), err)
+	if live.Visible() {
+		return
 	}
-	return &progressDisplay{
-		names:    names,
-		nameToIx: nameToIx,
-		statuses: make([]imageStatus, len(images)),
-		elapsed:  make([]time.Duration, len(images)),
-		labels:   labels,
-		isTTY:    isTTY,
-	}
-}
-
-func (p *progressDisplay) setStatus(name string, s imageStatus, elapsed time.Duration) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.renderLine(name, s, elapsed)
+}
 
-	// O(1) lookup: setStatus is called on every build transition and the
-	// linear scan it replaces ran under the mutex, serializing all builders.
-	if i, ok := p.nameToIx[name]; ok {
-		p.statuses[i] = s
-		p.elapsed[i] = elapsed
+// live is the state as the live tree knows it.
+func (s imageStatus) live() live.Status {
+	switch s {
+	case statusBuilding:
+		return live.Running
+	case statusDone:
+		return live.Done
+	case statusFailed:
+		return live.Failed
+	case statusSkipped:
+		return live.Skipped
+	case statusPending, statusWaiting:
+		return live.Waiting
+	default:
+		return live.Waiting
 	}
+}
 
-	if p.isTTY {
-		p.renderTTY()
-	} else {
-		p.renderLine(name, s, elapsed)
+// ImageItems announces images to the live tree. retry is the command that,
+// followed by an image's name, handles only that image.
+func ImageItems(images []DockerImage, retry string) []live.ItemPlan {
+	names := make(map[string]bool, len(images))
+	for _, img := range images {
+		names[img.Name] = true
 	}
+	items := make([]live.ItemPlan, len(images))
+	for i, img := range images {
+		items[i] = live.ItemPlan{
+			Kind: live.KindImage, Name: img.Name, Dir: img.Dir, Aliases: img.Aliases,
+			Retry: retry + " " + img.Name,
+		}
+		for _, dep := range img.DependsOn {
+			if dep != img.Name && names[dep] {
+				items[i].After = dep
+				break
+			}
+		}
+	}
+	return items
+}
+
+// withDisplay runs a session that starts commands at the same time. They cannot
+// each draw on the terminal, so without a live tree they get one together.
+func withDisplay(title string, fn func() error) error {
+	if live.Visible() || taskrunner.IsVerbose() || !taskrunner.IsTTY() {
+		return fn()
+	}
+	return live.Run(live.Options{Title: title, Visible: true}, func() error {
+		return live.Step(title, fn)
+	})
 }
 
 func (p *progressDisplay) renderLine(name string, s imageStatus, elapsed time.Duration) {
@@ -160,98 +127,6 @@ func (p *progressDisplay) renderLine(name string, s imageStatus, elapsed time.Du
 	case statusWaiting:
 		// no output
 	}
-}
-
-func (p *progressDisplay) renderTTY() {
-	// Move cursor up to overwrite previous render.
-	if p.rendered {
-		_, _ = fmt.Fprintf(os.Stderr, "\033[%dA", len(p.names))
-	}
-	p.rendered = true
-
-	for i, name := range p.names {
-		// Clear the line and write the current status.
-		_, _ = fmt.Fprintf(os.Stderr, "\033[2K")
-		switch p.statuses[i] {
-		case statusPending:
-			_, _ = fmt.Fprintf(os.Stderr, "  ○ %s pending\n", name)
-		case statusWaiting:
-			_, _ = fmt.Fprintf(os.Stderr, "  ◌ %s waiting for deps...\n", name)
-		case statusBuilding:
-			_, _ = fmt.Fprintf(os.Stderr, "  %c %s %s...\n", spinnerFrame(p.frame), name, p.labels.verb)
-		case statusDone:
-			_, _ = fmt.Fprintf(os.Stderr, "  ✓ %s completed (%s)\n", name, p.elapsed[i].Round(time.Millisecond))
-		case statusFailed:
-			_, _ = fmt.Fprintf(os.Stderr, "  ✗ %s failed (%s)\n", name, p.elapsed[i].Round(time.Millisecond))
-		case statusSkipped:
-			_, _ = fmt.Fprintf(os.Stderr, "  ⊘ %s skipped (%s)\n", name, p.labels.skipReason)
-		}
-	}
-}
-
-// startAnimation launches a background goroutine that animates the spinner for
-// building images. It is a no-op outside TTY mode or if already started.
-func (p *progressDisplay) startAnimation() {
-	if !p.isTTY || p.stopCh != nil {
-		return
-	}
-	stopCh := make(chan struct{})
-	doneCh := make(chan struct{})
-	p.stopCh = stopCh
-	p.doneCh = doneCh
-	go p.animate(stopCh, doneCh)
-}
-
-// animate advances the spinner frame on a fixed interval until stopped.
-func (p *progressDisplay) animate(stopCh <-chan struct{}, doneCh chan<- struct{}) {
-	ticker := time.NewTicker(spinnerInterval)
-	defer ticker.Stop()
-	defer close(doneCh)
-	for {
-		select {
-		case <-stopCh:
-			return
-		case <-ticker.C:
-			p.tick()
-		}
-	}
-}
-
-// tick advances the animation frame and redraws the block, but only while at
-// least one image is building. It stays quiet otherwise so no escape codes are
-// emitted before a build actually starts.
-func (p *progressDisplay) tick() {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if !p.hasBuildingLocked() {
-		return
-	}
-	p.frame++
-	p.renderTTY()
-}
-
-// hasBuildingLocked reports whether any image is currently building. The caller
-// must hold p.mu.
-func (p *progressDisplay) hasBuildingLocked() bool {
-	for _, s := range p.statuses {
-		if s == statusBuilding {
-			return true
-		}
-	}
-	return false
-}
-
-// stopAnimation stops the animation goroutine and blocks until it has exited,
-// guaranteeing no further rendering occurs after this returns. It is idempotent
-// and a no-op outside TTY mode.
-func (p *progressDisplay) stopAnimation() {
-	if !p.isTTY || p.stopCh == nil {
-		return
-	}
-	close(p.stopCh)
-	<-p.doneCh
-	p.stopCh = nil
-	p.doneCh = nil
 }
 
 // MaxParallelBuilds limits the number of concurrent docker build processes.
@@ -390,46 +265,6 @@ func (s *buildState) skippedCount() int {
 	return len(s.skipped)
 }
 
-// setupSharedOutput routes the output of concurrently executed commands
-// through a single shared buffer when running interactively, so multiple
-// Bubble Tea TUI programs do not fight over the terminal. It returns the
-// buffer (nil when no redirection was installed) and a cleanup function the
-// caller must defer. Output is suppressed on success and dumped by the caller
-// on failure. A signal-aware context allows clean cancellation on SIGINT.
-func setupSharedOutput(count int, useTTY bool) (*syncBuffer, func()) {
-	noop := func() {
-		// No redirection was installed, so there is nothing to restore.
-	}
-	if count <= 1 || !useTTY {
-		return nil, noop
-	}
-	// taskrunner encapsulates pipeline state per-runner, so we coordinate it
-	// via the PipelineController the configured Runner implements.
-	pc, ok := Runner.(taskrunner.PipelineController)
-	if !ok {
-		return nil, noop
-	}
-	if sink, _ := pc.GetPipelineState(); sink != nil {
-		return nil, noop
-	}
-	buf := &syncBuffer{}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	restore := pc.SetPipelineState(buf, ctx)
-	return buf, func() {
-		restore()
-		stop()
-	}
-}
-
-// dumpOutput writes the captured shared output under the given heading so the
-// user can diagnose a failure. It is a no-op when nothing was captured.
-func dumpOutput(buf *syncBuffer, heading string) {
-	if buf == nil || buf.Len() == 0 {
-		return
-	}
-	_, _ = fmt.Fprintf(os.Stderr, "\n── %s ──\n%s\n", heading, buf.String())
-}
-
 // buildParallel builds all images concurrently, respecting DependsOn ordering.
 // Images with no inter-image dependencies start immediately; images that
 // depend on other container images wait for those to complete first.
@@ -437,22 +272,21 @@ func dumpOutput(buf *syncBuffer, heading string) {
 // continue building even if an unrelated image fails.
 // Concurrency is bounded by MaxParallelBuilds.
 //
-// In TTY mode, a fixed-position progress block is redrawn in place so each
-// image's status line is updated rather than appended. In non-TTY/CI mode,
-// lines are appended as status changes occur.
+// On a terminal the live tree shows each image. In non-TTY/CI mode, lines are
+// appended as status changes occur.
 func buildParallel(images []DockerImage, semver, baseVersion, releaseTag string, labels ImageLabels) error {
+	return withDisplay("Build container images", func() error {
+		return buildImages(images, semver, baseVersion, releaseTag, labels)
+	})
+}
+
+func buildImages(images []DockerImage, semver, baseVersion, releaseTag string, labels ImageLabels) error {
 	if err := detectCycle(images); err != nil {
 		return err
 	}
 
-	// In verbose mode, disable the TUI so command output streams cleanly.
-	useTTY := taskrunner.IsTTY() && !taskrunner.IsVerbose()
-	outputBuf, cleanup := setupSharedOutput(len(images), useTTY)
-	defer cleanup()
-
-	progress := newProgressDisplay(images, useTTY)
-	progress.startAnimation()
-	defer progress.stopAnimation()
+	live.Items(ImageItems(images, BuildImagesCommand)...)
+	progress := &progressDisplay{labels: buildLabels}
 
 	state := newBuildState(images)
 
@@ -471,11 +305,11 @@ func buildParallel(images []DockerImage, semver, baseVersion, releaseTag string,
 			defer close(state.done[img.Name])
 
 			if hasImageDeps(img, state.imageNames) {
-				progress.setStatus(img.Name, statusWaiting, 0)
+				progress.setStatus(img.Name, statusWaiting, 0, nil)
 			}
 
 			if !state.waitForDeps(img) {
-				progress.setStatus(img.Name, statusSkipped, 0)
+				progress.setStatus(img.Name, statusSkipped, 0, nil)
 				state.recordSkip(img.Name)
 				return
 			}
@@ -484,7 +318,7 @@ func buildParallel(images []DockerImage, semver, baseVersion, releaseTag string,
 			sem <- struct{}{}
 			defer func() { <-sem }()
 
-			progress.setStatus(img.Name, statusBuilding, 0)
+			progress.setStatus(img.Name, statusBuilding, 0, nil)
 			imgStart := time.Now()
 
 			err := BuildImage(img, semver, baseVersion, releaseTag, labels)
@@ -492,18 +326,17 @@ func buildParallel(images []DockerImage, semver, baseVersion, releaseTag string,
 			elapsed := time.Since(imgStart).Round(time.Millisecond)
 
 			if err != nil {
-				progress.setStatus(img.Name, statusFailed, elapsed)
+				progress.setStatus(img.Name, statusFailed, elapsed, err)
 				state.recordError(img.Name, err)
 			} else {
-				progress.setStatus(img.Name, statusDone, elapsed)
+				progress.setStatus(img.Name, statusDone, elapsed, nil)
 			}
 		}(img)
 	}
 
 	wg.Wait()
-	progress.stopAnimation()
 
-	reportBuildSummary(len(images), state, outputBuf, time.Since(start).Round(time.Millisecond))
+	reportBuildSummary(len(images), state, time.Since(start).Round(time.Millisecond))
 	return state.firstErr
 }
 
@@ -522,9 +355,8 @@ func newBuildState(images []DockerImage) *buildState {
 	return state
 }
 
-// reportBuildSummary writes the end-of-session tally, dumping the captured
-// command output when any build failed.
-func reportBuildSummary(total int, state *buildState, outputBuf *syncBuffer, elapsed time.Duration) {
+// reportBuildSummary writes the end-of-session tally.
+func reportBuildSummary(total int, state *buildState, elapsed time.Duration) {
 	failed := len(state.imgErr)
 	skipped := state.skippedCount()
 	if state.firstErr == nil {
@@ -532,8 +364,6 @@ func reportBuildSummary(total int, state *buildState, outputBuf *syncBuffer, ela
 		return
 	}
 	_, _ = fmt.Fprintf(os.Stderr, "\n%d/%d images built (%d failed, %d skipped, %s)\n", total-failed-skipped, total, failed, skipped, elapsed)
-	// Dump captured build output so the user can diagnose the failure.
-	dumpOutput(outputBuf, "Build output")
 }
 
 // hasImageDeps returns true if any of img's dependencies are other container images.

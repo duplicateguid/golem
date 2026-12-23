@@ -11,6 +11,7 @@ import (
 
 	"github.com/duplicateguid/golem/projects/golem/internal/builder"
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
+	"github.com/duplicateguid/golem/projects/golem/internal/cmdrunner"
 	"github.com/duplicateguid/golem/projects/golem/internal/layout"
 	"github.com/duplicateguid/golem/projects/golem/internal/version"
 
@@ -203,7 +204,7 @@ Using local images with --build-image:
 			}
 			return nil
 		},
-		RunE: cmdlog.WrapRunE("build", wireRunners, func(cmd *cobra.Command, args []string) error {
+		RunE: cmdlog.WrapRunE("build", wireRunners, cmdrunner.LiveRunE("Build", "project", func(cmd *cobra.Command, args []string) error {
 			if err := validatePlatformsFlag(cmd, flags.platforms); err != nil {
 				return err
 			}
@@ -214,7 +215,7 @@ Using local images with --build-image:
 			}
 			cmdlog.Println("Go build complete")
 			return nil
-		}),
+		})),
 	}
 
 	cmd.Flags().StringVar(&flags.projectDir, "project-dir", "", "Path to the Go project directory (derived from positional name if not set)")

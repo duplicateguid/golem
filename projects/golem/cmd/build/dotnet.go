@@ -6,6 +6,7 @@ import (
 
 	"github.com/duplicateguid/golem/projects/golem/internal/builder"
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
+	"github.com/duplicateguid/golem/projects/golem/internal/cmdrunner"
 
 	"github.com/spf13/cobra"
 )
@@ -53,7 +54,7 @@ Examples:
   gol build dotnet --project-dir ./projects/myapp --project-name myapp
   gol build dotnet myapp --env NUGET_XMLDOC_MODE=skip -- --no-restore`,
 		Args: maxPositionalArgs(1),
-		RunE: cmdlog.WrapRunE("build", wireRunners, func(cmd *cobra.Command, args []string) error {
+		RunE: cmdlog.WrapRunE("build", wireRunners, cmdrunner.LiveRunE("Build", "project", func(cmd *cobra.Command, args []string) error {
 			positional, passthrough := splitDashArgs(cmd, args)
 			if err := executeDotnetBuild(positional, dotnetBuildParams{
 				projectDir:  dotnetProjectDir,
@@ -68,7 +69,7 @@ Examples:
 			}
 			cmdlog.Println(".NET build complete")
 			return nil
-		}),
+		})),
 	}
 
 	cmd.Flags().StringVar(&dotnetProjectDir, "project-dir", "", "Path to the .NET project directory (derived from positional name if not set)")

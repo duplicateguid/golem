@@ -2,10 +2,8 @@ package builder
 
 import (
 	"bufio"
-	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -574,8 +572,8 @@ func TestProgressDisplay_LabelsWordStatusLines(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			out := captureStderr(t, func() {
-				p := newProgressDisplayWithLabels([]DockerImage{{Name: "img"}}, false, tt.labels)
-				p.setStatus("img", tt.status, 0)
+				p := &progressDisplay{labels: tt.labels}
+				p.setStatus("img", tt.status, 0, nil)
 			})
 			if !strings.Contains(out, tt.wantLine) {
 				t.Errorf("output = %q, want it to contain %q", out, tt.wantLine)
@@ -584,167 +582,19 @@ func TestProgressDisplay_LabelsWordStatusLines(t *testing.T) {
 	}
 }
 
-func TestSetupSharedOutput_NoRedirectionWhenNotApplicable(t *testing.T) {
+func TestPushImages_SingleImageReportsNoProgress(t *testing.T) {
 	_, restore := installFakeRunner(nil)
 	defer restore()
 
-	tests := []struct {
-		name   string
-		count  int
-		useTTY bool
-	}{
-		{"single image", 1, true},
-		{"no images", 0, true},
-		{"non-tty", 4, false},
-		{"runner is not a pipeline controller", 4, true},
+	var err error
+	out := captureStderr(t, func() {
+		err = pushImages(makeImages(1), testPushSpec())
+	})
+	if err != nil {
+		t.Fatalf("pushImages() = %v, want nil", err)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			buf, cleanup := setupSharedOutput(tt.count, tt.useTTY)
-			defer cleanup()
-			if buf != nil {
-				t.Errorf("setupSharedOutput() buffer = %v, want nil", buf)
-			}
-		})
-	}
-}
-
-// pipelineRunner is a fakeRunner that also implements
-// taskrunner.PipelineController so the shared-output path can be exercised.
-type pipelineRunner struct {
-	*fakeRunner
-	sink     io.Writer
-	ctx      context.Context
-	restored bool
-}
-
-func (p *pipelineRunner) SetPipelineState(sink io.Writer, ctx context.Context) func() {
-	prevSink, prevCtx := p.sink, p.ctx
-	p.sink, p.ctx = sink, ctx
-	return func() {
-		p.sink, p.ctx = prevSink, prevCtx
-		p.restored = true
-	}
-}
-
-func (p *pipelineRunner) GetPipelineState() (io.Writer, context.Context) {
-	return p.sink, p.ctx
-}
-
-func TestSetupSharedOutput_InstallsSinkWhenPipelineIsIdle(t *testing.T) {
-	runner := &pipelineRunner{fakeRunner: &fakeRunner{}}
-	defer stubGuard[taskrunner.CommandRunner](&Runner, runner)()
-
-	buf, cleanup := setupSharedOutput(3, true)
-	if buf == nil {
-		t.Fatal("setupSharedOutput() buffer = nil, want a shared buffer")
-	}
-	if runner.sink != io.Writer(buf) {
-		t.Errorf("runner sink = %v, want the returned buffer", runner.sink)
-	}
-	if runner.ctx == nil {
-		t.Error("runner ctx = nil, want a signal-aware context")
-	}
-
-	cleanup()
-	if !runner.restored {
-		t.Error("cleanup() did not restore the previous pipeline state")
-	}
-	if runner.sink != nil {
-		t.Errorf("runner sink after cleanup = %v, want nil", runner.sink)
-	}
-}
-
-func TestSetupSharedOutput_SkipsWhenPipelineAlreadyActive(t *testing.T) {
-	existing := &syncBuffer{}
-	runner := &pipelineRunner{fakeRunner: &fakeRunner{}, sink: existing}
-	defer stubGuard[taskrunner.CommandRunner](&Runner, runner)()
-
-	buf, cleanup := setupSharedOutput(3, true)
-	defer cleanup()
-	if buf != nil {
-		t.Errorf("setupSharedOutput() buffer = %v, want nil when a sink is already installed", buf)
-	}
-	if runner.sink != io.Writer(existing) {
-		t.Errorf("runner sink = %v, want the pre-existing sink untouched", runner.sink)
-	}
-}
-
-func TestDumpOutput(t *testing.T) {
-	populated := &syncBuffer{}
-	_, _ = populated.Write([]byte("boom"))
-
-	tests := []struct {
-		name    string
-		buf     *syncBuffer
-		wantOut string
-	}{
-		{"nil buffer writes nothing", nil, ""},
-		{"empty buffer writes nothing", &syncBuffer{}, ""},
-		{"populated buffer writes heading and body", populated, "── Push output ──\nboom"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			out := captureStderr(t, func() { dumpOutput(tt.buf, "Push output") })
-			if tt.wantOut == "" {
-				if out != "" {
-					t.Errorf("output = %q, want empty", out)
-				}
-				return
-			}
-			if !strings.Contains(out, tt.wantOut) {
-				t.Errorf("output = %q, want it to contain %q", out, tt.wantOut)
-			}
-		})
-	}
-}
-
-func TestPipelineSinkActive(t *testing.T) {
-	tests := []struct {
-		name   string
-		runner taskrunner.CommandRunner
-		want   bool
-	}{
-		{"runner is not a pipeline controller", &fakeRunner{}, false},
-		{"pipeline idle", &pipelineRunner{fakeRunner: &fakeRunner{}}, false},
-		{"pipeline sink installed", &pipelineRunner{fakeRunner: &fakeRunner{}, sink: &syncBuffer{}}, true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			defer stubGuard(&Runner, tt.runner)()
-			if got := pipelineSinkActive(); got != tt.want {
-				t.Errorf("pipelineSinkActive() = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
-// TestPushImages_SerialPathDrawsNoProgressBlock covers the two cases in which
-// the parallel progress block would race another renderer for the terminal:
-// a single image, and a pipeline sink that already owns the output.
-func TestPushImages_SerialPathDrawsNoProgressBlock(t *testing.T) {
-	tests := []struct {
-		name   string
-		count  int
-		runner taskrunner.CommandRunner
-	}{
-		{"single image", 1, &fakeRunner{}},
-		{"pipeline sink active", 3, &pipelineRunner{fakeRunner: &fakeRunner{}, sink: &syncBuffer{}}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			defer stubGuard(&Runner, tt.runner)()
-			var err error
-			out := captureStderr(t, func() {
-				err = pushImages(makeImages(tt.count), testPushSpec())
-			})
-			if err != nil {
-				t.Fatalf("pushImages() = %v, want nil", err)
-			}
-			if strings.Contains(out, "pushed successfully") || strings.Contains(out, "pushing...") {
-				t.Errorf("serial path wrote progress output %q, want none", out)
-			}
-		})
+	if strings.Contains(out, "pushed successfully") || strings.Contains(out, "pushing...") {
+		t.Errorf("a single push wrote progress output %q, want none", out)
 	}
 }
 

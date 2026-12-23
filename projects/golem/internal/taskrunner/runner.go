@@ -1,7 +1,7 @@
 package taskrunner
 
 import (
-	"bufio"
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -12,15 +12,12 @@ import (
 	"sync"
 	"time"
 
-	"charm.land/bubbles/v2/spinner"
-	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/log"
+	"github.com/duplicateguid/golem/projects/golem/internal/live"
 	"github.com/duplicateguid/golem/projects/golem/internal/toolexec"
 	"github.com/mattn/go-isatty"
 )
-
-const maxOutputLines = 15
 
 // cancelGracePeriod is how long we wait after sending SIGINT before
 // escalating to SIGKILL when a context is cancelled. It is a var rather than a
@@ -31,8 +28,7 @@ var cancelGracePeriod = 5 * time.Second
 // the configured sink. All mutable state is instance-scoped, eliminating
 // package-level globals.
 //
-// Create via NewTaskRunner. Safe for concurrent use once constructed; pipeline
-// state is mutex-protected internally.
+// Create via NewTaskRunner. Safe for concurrent use once constructed.
 type TaskRunner struct {
 	// outputSink receives a copy of all command output (for command logging).
 	// Nil means no logging.
@@ -41,11 +37,6 @@ type TaskRunner struct {
 	// showTaskOutput controls whether successful task output stays visible
 	// in the TUI after completion.
 	showTaskOutput bool
-
-	// pipelineMu guards pipelineSink and pipelineCtx.
-	pipelineMu   sync.Mutex
-	pipelineSink io.Writer
-	pipelineCtx  context.Context
 
 	// preflightFn and runCmdFn are internal seams for unit tests.
 	preflightFn func(dir, taskName string) error
@@ -71,7 +62,7 @@ func NewTaskRunner(opts ...Option) *TaskRunner {
 	r := &TaskRunner{
 		preflightFn: RunPreflight,
 	}
-	// runCmdFn must close over r so it can read r.outputSink and pipeline state.
+	// runCmdFn must close over r so it can read r.outputSink.
 	r.runCmdFn = r.execCmd
 	for _, o := range opts {
 		o(r)
@@ -81,11 +72,6 @@ func NewTaskRunner(opts ...Option) *TaskRunner {
 
 // NewTestTaskRunner returns a TaskRunner that calls stubFn instead of
 // executing real commands. Preflight is skipped. Intended for unit tests only.
-//
-// Note: since the stub bypasses execCmd, calls to SetPipelineState on this
-// runner will mutate internal state but the sink redirection will never be
-// observed by the stub function. Tests that need pipeline-aware execution
-// should use NewTaskRunner with appropriate options instead.
 func NewTestTaskRunner(stubFn func(label string, cmd *exec.Cmd) error) *TaskRunner {
 	return &TaskRunner{
 		preflightFn: func(string, string) error { return nil },
@@ -147,44 +133,13 @@ func (r *TaskRunner) RunWithVars(dir, taskName string, vars map[string]string) e
 	return r.runCmdFn(label, cmd)
 }
 
-// RunCmd executes an arbitrary command, routing output through TUI / direct /
-// pipeline mode as appropriate. Satisfies the CommandRunner interface.
+// RunCmd executes an arbitrary command, showing its output in the live tree or
+// streaming it, as appropriate. Satisfies the CommandRunner interface.
 //
 // The caller must NOT set cmd.Stdout or cmd.Stderr — RunCmd takes ownership
 // of those fields.
 func (r *TaskRunner) RunCmd(label string, cmd *exec.Cmd) error {
 	return r.runCmdFn(label, cmd)
-}
-
-// SetPipelineState atomically sets the pipeline sink and context, returning a
-// function that restores the previous values. The caller must invoke the
-// returned function when done (typically via defer).
-func (r *TaskRunner) SetPipelineState(sink io.Writer, ctx context.Context) func() {
-	r.pipelineMu.Lock()
-	prev, prevCtx := r.pipelineSink, r.pipelineCtx
-	r.pipelineSink, r.pipelineCtx = sink, ctx
-	r.pipelineMu.Unlock()
-	return func() {
-		r.pipelineMu.Lock()
-		r.pipelineSink, r.pipelineCtx = prev, prevCtx
-		r.pipelineMu.Unlock()
-	}
-}
-
-// GetPipelineState returns a snapshot of the current pipeline sink and context.
-func (r *TaskRunner) GetPipelineState() (io.Writer, context.Context) {
-	r.pipelineMu.Lock()
-	defer r.pipelineMu.Unlock()
-	return r.pipelineSink, r.pipelineCtx
-}
-
-// PipelineController exposes pipeline sink/context management to callers
-// outside this package (notably the builder's parallel image build) that need
-// to coordinate a shared output sink across concurrently executed commands.
-// *TaskRunner satisfies this interface.
-type PipelineController interface {
-	SetPipelineState(sink io.Writer, ctx context.Context) func()
-	GetPipelineState() (io.Writer, context.Context)
 }
 
 // repoRoot caches the git repository root path for relative path display.
@@ -332,55 +287,24 @@ func (r *TaskRunner) execCmd(label string, cmd *exec.Cmd) error {
 	return toolexec.Explain(toolexec.Name(cmd.Path), r.dispatchCmd(label, cmd))
 }
 
-// dispatchCmd runs cmd in the mode the runner is in: captured into the pipeline
-// sink, streamed directly, or behind the TUI spinner.
+// dispatchCmd runs cmd behind the live tree of the command, or streams its
+// output when there is nobody to draw a tree for or the user wants to see all
+// of it. A command that has no tree gets one of its own.
 func (r *TaskRunner) dispatchCmd(label string, cmd *exec.Cmd) error {
-	if sink, pCtx := r.GetPipelineState(); sink != nil {
-		return runCmdToSink(label, cmd, sink, pCtx)
+	if live.Visible() {
+		return r.runCmdLive(label, cmd)
 	}
-
-	// In verbose mode, bypass the TUI spinner and stream output directly.
 	if verbose || !IsTTY() {
 		return r.runCmdDirect(label, cmd)
 	}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	m := newBuildModel(label, cancel, r.showTaskOutput)
-	p := newProgramFn(m)
-
-	go runCmdAsync(ctx, p, label, cmd)
-
-	finalModel, err := p.Run()
-	if err != nil {
-		return fmt.Errorf("TUI error: %w", err)
-	}
-
-	fm := finalModel.(buildModel)
-
-	// Write all captured lines to the output sink for command logging.
-	if r.outputSink != nil && len(fm.allLines) > 0 {
-		for _, line := range fm.allLines {
-			_, _ = fmt.Fprintln(r.outputSink, line)
-		}
-	}
-
-	if fm.err != nil {
-		// Dump the full buffered output so the user can see what went
-		// wrong — the TUI only showed the last N lines while running.
-		if len(fm.allLines) > 0 {
-			_, _ = fmt.Fprintln(os.Stderr)
-			_, _ = fmt.Fprintln(os.Stderr, headerFail.Render(fmt.Sprintf("── Full output: %s ──", label)))
-			for _, line := range fm.allLines {
-				_, _ = fmt.Fprintln(os.Stderr, "  "+line)
-			}
-			_, _ = fmt.Fprintln(os.Stderr)
-		}
-		return fm.err
-	}
-
-	return nil
+	return live.Run(live.Options{
+		Title:      label,
+		Visible:    true,
+		KeepOutput: r.showTaskOutput,
+		Success:    func() string { return "" },
+	}, func() error {
+		return live.Step(label, func() error { return r.runCmdLive(label, cmd) })
+	})
 }
 
 // runCmdDirect executes a command without the TUI, streaming output directly
@@ -402,27 +326,26 @@ func (r *TaskRunner) runCmdDirect(label string, cmd *exec.Cmd) error {
 }
 
 // interruptOnCancel starts a goroutine that sends SIGINT to the process when
-// ctx is cancelled, escalating to SIGKILL after cancelGracePeriod if the
-// process is still running. Call the returned stop function when the command
-// exits to prevent the goroutine from leaking.
-func interruptOnCancel(ctx context.Context, cmd *exec.Cmd) (stop func()) {
+// ctx is cancelled, escalating to SIGKILL when killed is closed, or after
+// cancelGracePeriod, if the process is still running. Call the returned stop
+// function when the command exits to prevent the goroutine from leaking.
+func interruptOnCancel(ctx context.Context, killed <-chan struct{}, cmd *exec.Cmd) (stop func()) {
 	done := make(chan struct{})
-	if ctx != nil {
-		go func() {
-			select {
-			case <-ctx.Done():
-				if cmd.Process != nil {
-					_ = cmd.Process.Signal(os.Interrupt)
-					select {
-					case <-done:
-					case <-time.After(cancelGracePeriod):
-						_ = cmd.Process.Kill()
-					}
-				}
-			case <-done:
-			}
-		}()
-	}
+	go func() {
+		select {
+		case <-done:
+			return
+		case <-ctx.Done():
+			_ = cmd.Process.Signal(os.Interrupt)
+		}
+		select {
+		case <-done:
+			return
+		case <-killed:
+		case <-time.After(cancelGracePeriod):
+		}
+		_ = cmd.Process.Kill()
+	}()
 	return func() { close(done) }
 }
 
@@ -445,14 +368,6 @@ var isTTYFn = func() bool {
 	return isatty.IsTerminal(os.Stdout.Fd()) || isatty.IsCygwinTerminal(os.Stdout.Fd())
 }
 
-// newProgramFn constructs the bubbletea program driven by the TUI branch of
-// [TaskRunner.execCmd]. Production builds the default program, which reads and
-// writes the controlling terminal; tests substitute a headless program so that
-// branch is exercisable in an environment with no /dev/tty.
-var newProgramFn = func(m tea.Model) *tea.Program {
-	return tea.NewProgram(m)
-}
-
 // buildTaskCmd creates the *exec.Cmd for a task invocation with optional
 // KEY=VALUE variable arguments.
 func buildTaskCmd(dir, taskName string, vars map[string]string) *exec.Cmd {
@@ -466,191 +381,33 @@ func buildTaskCmd(dir, taskName string, vars map[string]string) *exec.Cmd {
 	return cmd
 }
 
-// runCmdToSink executes a command with stdout and stderr redirected to the
-// given sink. Used by the pipeline timeline view to capture output from
-// builder functions without launching per-task TUI spinners.
-func runCmdToSink(label string, cmd *exec.Cmd, sink io.Writer, ctx context.Context) error {
-	cmd.Stdout = sink
-	cmd.Stderr = sink
+// runCmdLive runs cmd with its output going to the live tree. The output sink
+// gets it in one piece at the end, so commands that run at the same time do not
+// mix their lines in the log.
+func (r *TaskRunner) runCmdLive(label string, cmd *exec.Cmd) error {
+	ctx := live.Context()
+	if ctx.Err() != nil {
+		return fmt.Errorf("%s: %w", label, live.ErrInterrupted)
+	}
+	view := live.CommandOutput(label)
+	defer func() { _ = view.Close() }()
+	out := io.Writer(view)
+	if r.outputSink != nil {
+		var all bytes.Buffer
+		defer func() { _, _ = r.outputSink.Write(all.Bytes()) }()
+		out = io.MultiWriter(view, &all)
+	}
+	cmd.Stdout = out
+	cmd.Stderr = out
 
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("%s failed to start: %w", label, err)
 	}
-
-	stop := interruptOnCancel(ctx, cmd)
-
+	stop := interruptOnCancel(ctx, live.Killed(), cmd)
 	err := cmd.Wait()
 	stop()
-
 	if err != nil {
 		return fmt.Errorf("%s exited with error: %w", label, err)
 	}
 	return nil
-}
-
-// ---------- bubbletea messages ----------
-
-type outputMsg string
-type taskDoneMsg struct{ err error }
-
-// ---------- model ----------
-
-type buildModel struct {
-	label          string
-	spinner        spinner.Model
-	lines          []string // last N lines for the live view
-	allLines       []string // ALL lines — dumped on failure
-	done           bool
-	err            error
-	cancelFn       context.CancelFunc // kills subprocess on ctrl+c
-	showTaskOutput bool               // show output on success
-}
-
-func newBuildModel(label string, cancel context.CancelFunc, showTaskOutput bool) buildModel {
-	s := spinner.New()
-	s.Spinner = spinner.Dot
-	s.Style = lipgloss.NewStyle().Foreground(lipgloss.Color("12"))
-
-	return buildModel{
-		label:          label,
-		spinner:        s,
-		cancelFn:       cancel,
-		showTaskOutput: showTaskOutput,
-	}
-}
-
-func (m buildModel) Init() tea.Cmd {
-	return m.spinner.Tick
-}
-
-func (m buildModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	switch msg := msg.(type) {
-
-	case outputMsg:
-		line := string(msg)
-		m.allLines = append(m.allLines, line)
-		m.lines = append(m.lines, line)
-		if len(m.lines) > maxOutputLines {
-			m.lines = m.lines[len(m.lines)-maxOutputLines:]
-		}
-		return m, nil
-
-	case taskDoneMsg:
-		m.done = true
-		m.err = msg.err
-		return m, tea.Quit
-
-	case spinner.TickMsg:
-		var cmd tea.Cmd
-		m.spinner, cmd = m.spinner.Update(msg)
-		return m, cmd
-
-	case tea.KeyMsg:
-		if msg.String() == "ctrl+c" {
-			if m.cancelFn != nil {
-				m.cancelFn()
-			}
-			m.done = true
-			m.err = fmt.Errorf("interrupted")
-			return m, tea.Quit
-		}
-	}
-
-	return m, nil
-}
-
-var (
-	headerRunning = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("12"))
-	headerSuccess = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("10"))
-	headerFail    = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("9"))
-	outputStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
-	failMsgStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("9"))
-)
-
-func (m buildModel) View() tea.View { return tea.NewView(m.viewContent()) }
-
-// viewContent renders the model to a plain string.
-func (m buildModel) viewContent() string {
-	var b strings.Builder
-
-	// Header
-	if !m.done {
-		_, _ = fmt.Fprintf(&b, "%s %s\n",
-			m.spinner.View(),
-			headerRunning.Render(fmt.Sprintf("Running %s", m.label)))
-	} else if m.err != nil {
-		_, _ = fmt.Fprintln(&b, headerFail.Render(fmt.Sprintf("✗ %s failed", m.label)))
-	} else {
-		_, _ = fmt.Fprintln(&b, headerSuccess.Render(fmt.Sprintf("✓ %s completed", m.label)))
-	}
-
-	// Output window — last N lines of output.
-	// On success, output is hidden unless showTaskOutput was set.
-	showOutput := !m.done || m.err != nil || m.showTaskOutput
-	if showOutput && len(m.lines) > 0 {
-		_, _ = fmt.Fprintln(&b)
-		for _, line := range m.lines {
-			_, _ = fmt.Fprintln(&b, outputStyle.Render("  "+line))
-		}
-	}
-
-	// Error detail on failure
-	if m.done && m.err != nil {
-		_, _ = fmt.Fprintln(&b)
-		_, _ = fmt.Fprintln(&b, failMsgStyle.Render(fmt.Sprintf("  %v", m.err)))
-	}
-
-	return b.String()
-}
-
-// ---------- async command execution ----------
-
-// runCmdAsync starts the command process and streams output lines into the
-// bubbletea program via p.Send(). When the process ends it sends taskDoneMsg.
-// If ctx is cancelled (e.g. ctrl+c in TUI), the subprocess receives SIGINT.
-func runCmdAsync(ctx context.Context, p *tea.Program, label string, cmd *exec.Cmd) {
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		p.Send(taskDoneMsg{err: fmt.Errorf("failed to create stdout pipe: %w", err)})
-		return
-	}
-	cmd.Stderr = cmd.Stdout
-
-	if err := cmd.Start(); err != nil {
-		p.Send(taskDoneMsg{err: fmt.Errorf("failed to start command: %w", err)})
-		return
-	}
-
-	stop := interruptOnCancel(ctx, cmd)
-
-	streamOutput(p, stdout)
-
-	err = cmd.Wait()
-	stop()
-
-	if err != nil {
-		p.Send(taskDoneMsg{err: fmt.Errorf("%s exited with error: %w", label, err)})
-		return
-	}
-
-	p.Send(taskDoneMsg{err: nil})
-}
-
-// streamOutput reads lines from r and sends each as an outputMsg to the program.
-//
-// It reads until r ends, whatever the length of a line. A bufio.Scanner stops
-// at a line over 64 KB, and a command whose output nobody reads blocks forever
-// once the pipe is full.
-func streamOutput(p *tea.Program, r io.Reader) {
-	br := bufio.NewReader(r)
-	for {
-		line, err := br.ReadString('\n')
-		if line != "" {
-			line = strings.TrimSuffix(line, "\n")
-			p.Send(outputMsg(strings.TrimSuffix(line, "\r")))
-		}
-		if err != nil {
-			return
-		}
-	}
 }

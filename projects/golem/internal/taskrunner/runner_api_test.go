@@ -3,11 +3,9 @@ package taskrunner
 import (
 	"bytes"
 	"context"
-	"os/exec"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 )
 
 func TestWithShowTaskOutput(t *testing.T) {
@@ -249,51 +247,5 @@ func TestPrintVerboseShellCommand(t *testing.T) {
 				t.Errorf("output = %q, want it to contain the ▶ prefix", out)
 			}
 		})
-	}
-}
-
-func TestRunCmdToSink_StartFailure(t *testing.T) {
-	sink := &bytes.Buffer{}
-
-	err := runCmdToSink("start-fail", exec.Command("/nonexistent/taskrunner/binary"), sink, context.Background())
-	if err == nil {
-		t.Fatal("expected an error when the binary cannot be started, got nil")
-	}
-	if !strings.Contains(err.Error(), "start-fail failed to start") {
-		t.Errorf("error = %q, want it to name the label and the start failure", err)
-	}
-}
-
-func TestInterruptOnCancel_EscalatesToKill(t *testing.T) {
-	origGrace := cancelGracePeriod
-	t.Cleanup(func() { cancelGracePeriod = origGrace })
-	cancelGracePeriod = 100 * time.Millisecond
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	// The shell ignores SIGINT and then execs sleep, so the disposition is
-	// inherited: only SIGKILL can end this process. exec also guarantees a
-	// single process, so no orphan holds the output pipe open.
-	cmd := exec.Command("sh", "-c", `trap "" INT; exec sleep 30`)
-	sink := &bytes.Buffer{}
-
-	go func() {
-		time.Sleep(150 * time.Millisecond)
-		cancel()
-	}()
-
-	start := time.Now()
-	err := runCmdToSink("kill-escalation", cmd, sink, ctx)
-	elapsed := time.Since(start)
-
-	if err == nil {
-		t.Fatal("expected an error when the process is killed, got nil")
-	}
-	if !strings.Contains(err.Error(), "signal: killed") {
-		t.Errorf("error = %q, want it to report SIGKILL — SIGINT alone cannot stop this process", err)
-	}
-	if elapsed > 10*time.Second {
-		t.Errorf("took %v, want the SIGKILL escalation to fire after the grace period", elapsed)
 	}
 }

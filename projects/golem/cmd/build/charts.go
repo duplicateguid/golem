@@ -5,7 +5,9 @@ import (
 
 	"github.com/duplicateguid/golem/projects/golem/internal/builder"
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
+	"github.com/duplicateguid/golem/projects/golem/internal/cmdrunner"
 	"github.com/duplicateguid/golem/projects/golem/internal/ejectcli"
+	"github.com/duplicateguid/golem/projects/golem/internal/live"
 
 	"github.com/spf13/cobra"
 )
@@ -37,7 +39,9 @@ Packaged charts are written to artifacts/charts/.`,
 			if handled, err := handleBuildPlan(&chartsEjectFlags, workDir, ejectScope(workDir, buildChartsSelector)); handled {
 				return err
 			}
-			return executeHelmChartsBuild()
+			return cmdrunner.Live(false, nil, func() error {
+				return live.Step(stepBuildCharts, executeHelmChartsBuild)
+			})
 		}),
 	}
 

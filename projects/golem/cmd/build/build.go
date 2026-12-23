@@ -1,8 +1,6 @@
 package build
 
 import (
-	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -13,10 +11,8 @@ import (
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdrunner"
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
 	"github.com/duplicateguid/golem/projects/golem/internal/ejectcli"
-	"github.com/duplicateguid/golem/projects/golem/internal/explain"
-	"github.com/duplicateguid/golem/projects/golem/internal/pipeline"
+	"github.com/duplicateguid/golem/projects/golem/internal/live"
 	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
 	"github.com/duplicateguid/golem/projects/golem/internal/version"
 
@@ -68,7 +64,6 @@ var (
 	resolveProjectDirFn = builder.ResolveProjectDir
 	newGitLabelerFn     = func(workDir string) gitLabeler { return version.NewGitClient(workDir) }
 	hasSubdirsFn        = taskrunner.HasSubdirs
-	buildPipelineFn     = buildPipeline
 
 	// newTaskRunnerForCmd creates the TaskRunner used by command handlers.
 	// Tests can stub this to inject a test runner; the default delegates to
@@ -82,88 +77,6 @@ var (
 // call so state does not leak across command executions in the same process.
 func wireRunners(w io.Writer) {
 	deps.TaskRunner = cmdrunner.WireBuilderValidate(w, newTaskRunnerForCmd)
-}
-
-func buildPipeline(runner *taskrunner.TaskRunner, skipValidation, genSBOM bool) (*pipeline.Pipeline, error) {
-	workDir, err := getwdFn()
-	if err != nil {
-		return nil, fmt.Errorf(errGetWd, err)
-	}
-
-	if err := checkRepoReady(workDir); err != nil {
-		return nil, err
-	}
-
-	result, err := deps.ResolveVersion(workDir)
-	if err != nil {
-		return nil, fmt.Errorf(errComputeVersion, err)
-	}
-	semver := result.VersionTag
-	releaseTag := ""
-	if !result.IsRelease {
-		releaseTag = "latest-dev"
-	}
-
-	app := applicabilityFor(workDir, skipValidation, genSBOM)
-
-	p := &pipeline.Pipeline{
-		Title: "gol build",
-		Steps: []pipeline.StepEntry{
-			{
-				Name:      "Validate Helm charts",
-				Condition: func() bool { return app.skipReasonFor(taskValidateCharts) == "" },
-				Run: func(ctx context.Context, sink io.Writer) error {
-					return runStepOrBuiltin(runner, workDir, taskValidateCharts, func() error {
-						return deps.RunHelmValidation(workDir, semver, helmBuildImage, helmPullPolicy)
-					})
-				},
-			},
-			{
-				Name:      "Build projects",
-				Condition: func() bool { return app.skipReasonFor(taskBuildProjects) == "" },
-				Run: func(ctx context.Context, sink io.Writer) error {
-					return runBuildProjects(runner, workDir, skipValidation)
-				},
-			},
-			{
-				Name:      "Generate SBOM",
-				Condition: func() bool { return app.skipReasonFor(generateSBOMName) == "" },
-				Run: func(ctx context.Context, sink io.Writer) error {
-					return runStepOrBuiltin(runner, workDir, generateSBOMName, func() error {
-						if err := removeAllFn(builder.SBOMOutputDir); err != nil {
-							return fmt.Errorf("failed to clean SBOM output directory: %w", err)
-						}
-						repoName := filepath.Base(workDir)
-						return generateRepoSBOMFn(workDir, repoName, semver, builder.SBOMOutputDir)
-					})
-				},
-			},
-			{
-				Name:      "Build Helm charts",
-				Condition: func() bool { return app.skipReasonFor(taskBuildCharts) == "" },
-				Run: func(ctx context.Context, sink io.Writer) error {
-					return runStepOrBuiltin(runner, workDir, taskBuildCharts, func() error {
-						return buildChartsFn(workDir, semver, helmBuildImage, helmPullPolicy)
-					})
-				},
-			},
-			{
-				Name:      "Build container images",
-				Condition: func() bool { return app.skipReasonFor(taskBuildImages) == "" },
-				Run: func(ctx context.Context, sink io.Writer) error {
-					return runStepOrBuiltinVars(runner, workDir, taskBuildImages, sbomArgVars(genSBOM), func() error {
-						if err := runStageArtifacts(runner, workDir, taskStageArtifacts); err != nil {
-							return err
-						}
-						labels := buildImageLabelsFn(workDir, semver)
-						return buildAllFn(containerDir, semver, result.BaseVersion, releaseTag, genSBOM, labels)
-					})
-				},
-			},
-		},
-	}
-
-	return p, nil
 }
 
 // NewBuildCmd creates and returns the build command with all sub-commands
@@ -220,7 +133,7 @@ To take ownership of a step, use the 'gol eject' subcommands.`,
 
 	cmd.PersistentFlags().BoolVar(&skipBuildValidation, "skip-validation", false, "Skip running validations before building")
 	cmd.PersistentFlags().BoolVar(&generateSBOM, generateSBOMName, false, "Generate SBOMs for container images and the repository (used by CI/CD)")
-	cmd.Flags().BoolVar(&showTimeline, "timeline", false, "Show pipeline timeline view during build")
+	cmd.Flags().BoolVar(&showTimeline, "timeline", false, "Print a chart of when each step ran after the build")
 	buildEjectFlags.Register(cmd)
 
 	cmd.AddCommand(newDotnetCmd())
@@ -240,8 +153,7 @@ To take ownership of a step, use the 'gol eject' subcommands.`,
 }
 
 // runBuildE is the RunE body for the top-level build command. It short-circuits
-// on --plan/--dry-run (rendering the pipeline preview), then either drives the
-// interactive timeline pipeline (TTY) or runs the sequential full build.
+// on --plan/--dry-run (rendering the pipeline preview), then runs the full build.
 // Extracted from NewBuildCmd to keep that constructor's cognitive complexity
 // within budget.
 func runBuildE(cmd *cobra.Command, args []string) error {
@@ -252,18 +164,17 @@ func runBuildE(cmd *cobra.Command, args []string) error {
 	if handled, err := handleBuildPlan(&buildEjectFlags, workDir, nil); handled {
 		return err
 	}
-	if (showTimeline || config.AlwaysShowTimeline()) && taskrunner.IsTTY() {
-		p, err := buildPipelineFn(deps.TaskRunner, skipBuildValidation, generateSBOM)
+	semver := ""
+	success := func() string { return "Built " + semver }
+	return cmdrunner.Live(showTimeline, success, func() error {
+		built, err := RunFullBuild(deps.TaskRunner, skipBuildValidation, generateSBOM)
 		if err != nil {
 			return err
 		}
-		return handlePipelineResult(p.Run(deps.TaskRunner, deps.TaskRunner.OutputSinkWriter()))
-	}
-	if _, err := RunFullBuild(deps.TaskRunner, skipBuildValidation, generateSBOM); err != nil {
-		return err
-	}
-	cmdlog.Println("Build complete")
-	return nil
+		semver = built
+		cmdlog.Println("Build complete")
+		return nil
+	})
 }
 
 // semver. It is shared between the build and deploy commands. The runner is
@@ -292,17 +203,27 @@ func RunFullBuild(runner *taskrunner.TaskRunner, skipValidation, genSBOM bool) (
 
 	app := applicabilityFor(workDir, skipValidation, genSBOM)
 
-	steps := []func() error{
-		func() error { return runValidationStep(runner, workDir, semver, skipValidation, app.hasCharts) },
-		func() error { return runBuildProjects(runner, workDir, skipValidation) },
-		func() error { return runRepoSBOMStep(runner, workDir, semver, genSBOM) },
-		func() error { return runBuildChartsStep(runner, workDir, semver, app.hasCharts) },
-		func() error {
+	live.Plan(PlanFullBuild(workDir, skipValidation, genSBOM)...)
+	steps := []struct {
+		name, task string
+		run        func() error
+	}{
+		{stepValidateCharts, taskValidateCharts, func() error {
+			return runValidationStep(runner, workDir, semver, skipValidation, app.hasCharts)
+		}},
+		{stepBuildProjects, taskBuildProjects, func() error { return runBuildProjects(runner, workDir, skipValidation) }},
+		{stepRepoSBOM, generateSBOMName, func() error { return runRepoSBOMStep(runner, workDir, semver, genSBOM) }},
+		{stepBuildCharts, taskBuildCharts, func() error { return runBuildChartsStep(runner, workDir, semver, app.hasCharts) }},
+		{stepBuildImages, taskBuildImages, func() error {
 			return runBuildImagesStep(runner, workDir, semver, result.BaseVersion, releaseTag, genSBOM, app.hasContainers)
-		},
+		}},
 	}
 	for _, step := range steps {
-		if err := step(); err != nil {
+		run := step.run
+		if app.skipReasonFor(step.task) == "" {
+			run = func() error { return live.Step(step.name, step.run) }
+		}
+		if err := run(); err != nil {
 			return "", err
 		}
 	}
@@ -484,18 +405,6 @@ func resolveProjectType(projectType, projectDir string, detectFn func(string) (b
 // ContainerDir returns the current --container-dir flag value.
 func ContainerDir() string {
 	return containerDir
-}
-
-// handlePipelineResult inspects the error returned by pipeline.Run. If the
-// user pressed the explain shortcut, it invokes AI error analysis before
-// returning the original pipeline error.
-func handlePipelineResult(err error) error {
-	var explainReq *pipeline.ExplainRequestedError
-	if errors.As(err, &explainReq) {
-		_ = explain.AnalyzeFileWithSpinner(explainReq.LogFile, config.AIModel())
-		return explainReq.Err
-	}
-	return err
 }
 
 // HelmBuildImage returns the current --helm-image override, or empty when unset

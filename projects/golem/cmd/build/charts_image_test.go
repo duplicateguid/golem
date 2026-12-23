@@ -135,7 +135,7 @@ func TestBuildChartsCmd_HelmImageReset(t *testing.T) {
 	assertHelmBuildCommands(t, *commands, "registry.example.com/duplicateguid/golem/golem-helm-build:1-latest", builder.DefaultPullPolicy)
 }
 
-func TestBuildPipelines_HelmImageDefault(t *testing.T) {
+func TestBuildCmd_HelmImageDefault(t *testing.T) {
 	tests := []struct {
 		name, pull, want string
 	}{
@@ -144,28 +144,13 @@ func TestBuildPipelines_HelmImageDefault(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Run("sequential", func(t *testing.T) {
-				root, commands := newHelmImageBuildCmd(t)
-				viper.Set("registries.pull", tt.pull)
-				root.SetArgs([]string{"build"})
-				if err := root.Execute(); err != nil {
-					t.Fatal(err)
-				}
-				assertHelmBuildCommands(t, *commands, tt.want, builder.DefaultPullPolicy)
-			})
-			t.Run("timeline", func(t *testing.T) {
-				_, commands := newHelmImageBuildCmd(t)
-				viper.Set("registries.pull", tt.pull)
-				wireRunners(io.Discard)
-				defer wireRunners(nil)
-				p := mustBuildPipeline(t, false, false)
-				for _, step := range []int{0, 3} {
-					if err := runStep(t, p, step); err != nil {
-						t.Fatal(err)
-					}
-				}
-				assertHelmBuildCommands(t, *commands, tt.want, builder.DefaultPullPolicy)
-			})
+			root, commands := newHelmImageBuildCmd(t)
+			viper.Set("registries.pull", tt.pull)
+			root.SetArgs([]string{"build"})
+			if err := root.Execute(); err != nil {
+				t.Fatal(err)
+			}
+			assertHelmBuildCommands(t, *commands, tt.want, builder.DefaultPullPolicy)
 		})
 	}
 }

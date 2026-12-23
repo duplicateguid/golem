@@ -4,7 +4,9 @@ import (
 	"fmt"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
+	"github.com/duplicateguid/golem/projects/golem/internal/cmdrunner"
 	"github.com/duplicateguid/golem/projects/golem/internal/ejectcli"
+	"github.com/duplicateguid/golem/projects/golem/internal/live"
 
 	"github.com/spf13/cobra"
 )
@@ -39,7 +41,9 @@ Examples:
 			if handled, err := handleBuildPlan(&projectsEjectFlags, workDir, ejectScope(workDir, buildProjectsSelector)); handled {
 				return err
 			}
-			return executeProjectsBuild(args)
+			return cmdrunner.Live(false, nil, func() error {
+				return live.Step(stepBuildProjects, func() error { return executeProjectsBuild(args) })
+			})
 		}),
 	}
 

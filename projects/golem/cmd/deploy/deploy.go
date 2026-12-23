@@ -1,21 +1,19 @@
 package deploy
 
 import (
-	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 
+	"github.com/duplicateguid/golem/projects/golem/cmd/build"
 	"github.com/duplicateguid/golem/projects/golem/internal/builder"
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdrunner"
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/explain"
 	"github.com/duplicateguid/golem/projects/golem/internal/layout"
-	"github.com/duplicateguid/golem/projects/golem/internal/pipeline"
+	"github.com/duplicateguid/golem/projects/golem/internal/live"
 	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
 	"github.com/duplicateguid/golem/projects/golem/internal/version"
 
@@ -52,12 +50,10 @@ var (
 	// root PersistentPreRunE, the chart install, charts, images…), so
 	// one stub must cover them all; a second alias would silently fall
 	// through to real configuration.
-	configGetCluster        = config.GetCluster
-	osGetwd                 = os.Getwd
-	builderPushAll          = builder.PushAll
-	genericDeployPipelineFn = genericDeployPipeline
-	hasSubdirsFn            = taskrunner.HasSubdirs
-	deployIsTTYFn           = taskrunner.IsTTY
+	configGetCluster = config.GetCluster
+	osGetwd          = os.Getwd
+	builderPushAll   = builder.PushAll
+	hasSubdirsFn     = taskrunner.HasSubdirs
 
 	// newTaskRunnerForCmd creates the TaskRunner used by command handlers.
 	// Tests can stub this to inject a test runner; the default delegates to
@@ -175,7 +171,10 @@ Namespace:
 			if planActive() {
 				return handleEjectOrPlan(nil, runHelmTests)
 			}
-			return runFullDeploy(deps, cluster, skipValidation, runHelmTests)
+			success := func() string { return fmt.Sprintf("Deployed to %q", cluster) }
+			return cmdrunner.Live(showTimeline, success, func() error {
+				return runFullDeploy(deps, cluster, skipValidation, runHelmTests)
+			})
 		}),
 	}
 
@@ -185,7 +184,7 @@ Namespace:
 	cmd.Flags().BoolVar(&skipValidation, "skip-validation", false, "Skip running validations")
 	cmd.Flags().BoolVar(&runHelmTests, "run-helm-tests", false, "Run Helm tests after chart installation")
 	cmd.Flags().StringVar(&helmTimeout, "timeout", "", "Helm install/test timeout (e.g. 10m, 30m). Overrides timeout in generated taskfile.")
-	cmd.Flags().BoolVar(&showTimeline, "timeline", false, "Show pipeline timeline view during deploy")
+	cmd.Flags().BoolVar(&showTimeline, "timeline", false, "Print a chart of when each step ran after the deploy")
 	addNamespaceFlags(cmd)
 	addEjectFlags(cmd)
 
@@ -301,12 +300,13 @@ func runFullDeploy(d Deps, clusterName string, skipVal bool, runTst bool) error 
 		return err
 	}
 
-	// Timeline mode: use pipeline TUI instead of sequential execution.
-	if (showTimeline || config.AlwaysShowTimeline()) && deployIsTTYFn() {
-		return runDeployTimeline(d, clusterName, clusterCfg, skipVal, runTst)
-	}
-
 	cmdlog.Printf("Deploying to cluster %q (kube-context: %s)\n", clusterName, clusterCfg.KubeContext)
+
+	workDir, err := osGetwd()
+	if err != nil {
+		return fmt.Errorf(errGetWd, err)
+	}
+	live.Plan(planFullDeploy(d, workDir, clusterCfg, skipVal, runTst)...)
 
 	// Step 1: Full build pipeline
 	cmdlog.Println("\n── Step 1: Build ──")
@@ -317,11 +317,6 @@ func runFullDeploy(d Deps, clusterName string, skipVal bool, runTst bool) error 
 
 	// Step 2: Push container images to all registries
 	cmdlog.Println("\n── Step 2: Push container images ──")
-	workDir, err := osGetwd()
-	if err != nil {
-		return fmt.Errorf(errGetWd, err)
-	}
-
 	result, err := d.ResolveVersion(workDir)
 	if err != nil {
 		return fmt.Errorf("failed to compute version for release tag: %w", err)
@@ -333,7 +328,9 @@ func runFullDeploy(d Deps, clusterName string, skipVal bool, runTst bool) error 
 
 	for _, registry := range clusterCfg.Registries {
 		cmdlog.Printf("Pushing images to %s...\n", registry)
-		if err := builderPushAll(d.ContainerDir(), semver, result.BaseVersion, releaseTag, registry, builder.PushOptions{}); err != nil {
+		if err := live.Step(pushStep(registry), func() error {
+			return builderPushAll(d.ContainerDir(), semver, result.BaseVersion, releaseTag, registry, builder.PushOptions{})
+		}); err != nil {
 			return fmt.Errorf("failed to push images to %s: %w", registry, err)
 		}
 	}
@@ -356,7 +353,9 @@ func installAndTestCharts(d Deps, workDir, clusterName, kubeContext string, runT
 		return nil
 	}
 	installVars := buildInstallVars(clusterName, kubeContext, d.Verbose())
-	if err := deps.TaskRunner.RunWithVars(workDir, "install-charts", installVars); err != nil {
+	if err := live.Step(stepInstallCharts, func() error {
+		return deps.TaskRunner.RunWithVars(workDir, "install-charts", installVars)
+	}); err != nil {
 		return fmt.Errorf("failed to install charts: %w", err)
 	}
 
@@ -365,91 +364,50 @@ func installAndTestCharts(d Deps, workDir, clusterName, kubeContext string, runT
 	}
 	cmdlog.Println("\n── Step 4: Test Helm charts ──")
 	testVars := buildTestVars(clusterName, d.Verbose())
-	if err := deps.TaskRunner.RunWithVars(workDir, "test-charts", testVars); err != nil {
+	if err := live.Step(stepTestCharts, func() error {
+		return deps.TaskRunner.RunWithVars(workDir, "test-charts", testVars)
+	}); err != nil {
 		return fmt.Errorf("failed to test charts: %w", err)
 	}
 	return nil
 }
 
-func runDeployTimeline(d Deps, clusterName string, clusterCfg *config.ClusterConfig, skipVal, runTst bool) error {
-	defer setPrereleaseEnv(prereleaseNameFrom(d))()
+// Names of the deploy steps in the live tree.
+const (
+	stepBuildImages   = "Build container images"
+	stepInstallCharts = "Install Helm charts"
+	stepTestCharts    = "Test Helm charts"
+)
 
-	p, err := genericDeployPipelineFn(d, clusterName, clusterCfg, skipVal, runTst)
+func pushStep(registry string) string { return "Push images to " + registry }
 
-	if err != nil {
-		return err
+// planFullDeploy lists the steps [runFullDeploy] will run, for the live tree.
+func planFullDeploy(d Deps, workDir string, clusterCfg *config.ClusterConfig, skipVal, runTst bool) []live.StepPlan {
+	plan := build.PlanFullBuild(workDir, skipVal, d.GenerateSBOM())
+	dirs := layout.For(workDir)
+	if hasSubdirsFn(filepath.Join(workDir, dirs.Images)) {
+		for _, registry := range clusterCfg.Registries {
+			plan = append(plan, live.StepPlan{Name: pushStep(registry), Items: imageItems(d.ContainerDir())})
+		}
 	}
-
-	pipeErr := p.Run(deps.TaskRunner, deps.TaskRunner.OutputSinkWriter())
-	var explainReq *pipeline.ExplainRequestedError
-	if errors.As(pipeErr, &explainReq) {
-		_ = explain.AnalyzeFileWithSpinner(explainReq.LogFile, config.AIModel())
-		return explainReq.Err
+	if !hasSubdirsFn(filepath.Join(workDir, dirs.HelmCharts)) {
+		return plan
 	}
-	return pipeErr
+	plan = append(plan, live.StepPlan{Name: stepInstallCharts})
+	if runTst {
+		plan = append(plan, live.StepPlan{Name: stepTestCharts})
+	}
+	return plan
 }
 
-func genericDeployPipeline(d Deps, clusterName string, clusterCfg *config.ClusterConfig, skipVal, runTst bool) (*pipeline.Pipeline, error) {
-	workDir, err := osGetwd()
+// imageItems lists the images that will be pushed. The push reports a directory
+// it cannot read, so the plan does not.
+func imageItems(containerDir string) []live.ItemPlan {
+	images, err := builderDiscoverDockerfiles(containerDir)
 	if err != nil {
-		return nil, fmt.Errorf(errGetWd, err)
+		return nil
 	}
-	hasCharts := hasSubdirsFn(filepath.Join(workDir, layout.For(workDir).HelmCharts))
-
-	p := &pipeline.Pipeline{
-		Title: "gol deploy --cluster " + clusterName,
-		Steps: []pipeline.StepEntry{
-			{
-				Name: "Build",
-				Run: func(ctx context.Context, sink io.Writer) error {
-					_, err := d.RunFullBuild(deps.TaskRunner, skipVal, d.GenerateSBOM())
-					return err
-				},
-			},
-			{
-				Name: "Push container images",
-				Run: func(ctx context.Context, sink io.Writer) error {
-					workDir, err := osGetwd()
-					if err != nil {
-						return fmt.Errorf(errGetWd, err)
-					}
-					result, err := d.ResolveVersion(workDir)
-					if err != nil {
-						return fmt.Errorf("failed to compute version for release tag: %w", err)
-					}
-					semver := result.VersionTag
-					releaseTag := ""
-					if !result.IsRelease {
-						releaseTag = "latest-dev"
-					}
-					for _, registry := range clusterCfg.Registries {
-						_, _ = fmt.Fprintf(sink, "Pushing images to %s...\n", registry)
-						if err := builderPushAll(d.ContainerDir(), semver, result.BaseVersion, releaseTag, registry, builder.PushOptions{}); err != nil {
-							return fmt.Errorf("failed to push images to %s: %w", registry, err)
-						}
-					}
-					return nil
-				},
-			},
-			{
-				Name:      "Install Helm charts",
-				Condition: func() bool { return hasCharts },
-				Run: func(ctx context.Context, sink io.Writer) error {
-					return deps.TaskRunner.RunWithVars(workDir, "install-charts",
-						buildInstallVars(clusterName, clusterCfg.KubeContext, d.Verbose()))
-				},
-			},
-			{
-				Name:      "Test Helm charts",
-				Condition: func() bool { return hasCharts && runTst },
-				Run: func(ctx context.Context, sink io.Writer) error {
-					return deps.TaskRunner.RunWithVars(workDir, "test-charts",
-						buildTestVars(clusterName, d.Verbose()))
-				},
-			},
-		},
-	}
-	return p, nil
+	return builder.ImageItems(images, builder.DeployImagesCommand)
 }
 
 // Cluster returns the current --cluster flag value. Sub-command files in

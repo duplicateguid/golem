@@ -44,6 +44,30 @@ func (s *Session) Writer() io.Writer {
 	return &lockedWriter{s: s}
 }
 
+// FailureLog is the file the active session is written to when its command
+// fails, or "" without a session.
+func FailureLog() string {
+	if activeSession == nil {
+		return ""
+	}
+	return activeSession.logFile("failure")
+}
+
+func (s *Session) logFile(status string) string {
+	return fmt.Sprintf("logs/%s-%s.log", s.commandName, status)
+}
+
+// RouteLogger sends the output of charmbracelet/log to os.Stderr and the active
+// session. The logger keeps the writer it is given, so call this again after
+// os.Stderr was replaced.
+func RouteLogger() {
+	if activeSession == nil {
+		log.SetOutput(os.Stderr)
+		return
+	}
+	log.SetOutput(io.MultiWriter(os.Stderr, activeSession.Writer()))
+}
+
 // logs returns the session buffer content as a string (thread-safe).
 func (s *Session) logs() string {
 	s.mu.Lock()
@@ -102,7 +126,12 @@ func WrapRunE(commandName string, setSinks func(io.Writer), fn func(*cobra.Comma
 		// A command can run another in-process; the outer one keeps logging after.
 		outer := activeSession
 		activeSession = sess
-		defer func() { activeSession = outer }()
+		// charmbracelet/log v0.4.x has no getter for the current writer,
+		// so we default to os.Stderr (the library's own default).
+		defer func() {
+			activeSession = outer
+			RouteLogger()
+		}()
 
 		if setSinks != nil {
 			setSinks(sess.Writer())
@@ -110,16 +139,7 @@ func WrapRunE(commandName string, setSinks func(io.Writer), fn func(*cobra.Comma
 		}
 
 		// Capture charmbracelet/log output into the session buffer too.
-		// charmbracelet/log v0.4.x has no getter for the current writer,
-		// so we default to os.Stderr (the library's own default).
-		log.SetOutput(io.MultiWriter(os.Stderr, sess.Writer()))
-		defer func() {
-			if outer != nil {
-				log.SetOutput(io.MultiWriter(os.Stderr, outer.Writer()))
-				return
-			}
-			log.SetOutput(os.Stderr)
-		}()
+		RouteLogger()
 
 		cmd.SilenceUsage = true
 		cmd.SilenceErrors = true
@@ -144,7 +164,7 @@ func (s *Session) finish(err error) {
 		return
 	}
 
-	filename := fmt.Sprintf("logs/%s-%s.log", s.commandName, status)
+	filename := s.logFile(status)
 
 	title := "Golem Build Log"
 	if s.commandName == "deploy" {

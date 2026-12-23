@@ -89,6 +89,7 @@ mindmap
     eject
       task
       workflow
+    explain
     version
     repo-version   (forwards to the `semver` plugin)
     update

@@ -6,6 +6,7 @@ import (
 
 	"github.com/duplicateguid/golem/projects/golem/internal/builder"
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
+	"github.com/duplicateguid/golem/projects/golem/internal/cmdrunner"
 
 	"github.com/spf13/cobra"
 )
@@ -72,7 +73,7 @@ Examples:
   gol build pnpm --project-dir . --project-name web-app
   gol build pnpm myapp --env NODE_OPTIONS=--max-old-space-size=4096 -- --mode production`,
 		Args: maxPositionalArgs(1),
-		RunE: cmdlog.WrapRunE("build", wireRunners, func(cmd *cobra.Command, args []string) error {
+		RunE: cmdlog.WrapRunE("build", wireRunners, cmdrunner.LiveRunE("Build", "project", func(cmd *cobra.Command, args []string) error {
 			positional, passthrough := splitDashArgs(cmd, args)
 			if err := executePnpmBuild(positional, pnpmBuildParams{
 				projectDir:       pnpmProjectDir,
@@ -94,7 +95,7 @@ Examples:
 			}
 			cmdlog.Println("pnpm build complete")
 			return nil
-		}),
+		})),
 	}
 
 	cmd.Flags().StringVar(&pnpmProjectDir, "project-dir", "", "Path to the pnpm project directory (derived from positional name if not set)")

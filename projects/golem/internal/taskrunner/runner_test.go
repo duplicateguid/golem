@@ -2,9 +2,7 @@ package taskrunner
 
 import (
 	"bytes"
-	"context"
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,10 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
-	"charm.land/bubbles/v2/spinner"
-	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/log"
 )
 
@@ -365,198 +360,7 @@ func TestTaskRunner_SatisfiesCommandRunner(t *testing.T) {
 
 // ---------- buildModel ----------
 
-func TestBuildModel_Init(t *testing.T) {
-	m := newBuildModel("test", nil, false)
-	cmd := m.Init()
-	if cmd == nil {
-		t.Error("Init should return a non-nil Cmd (spinner tick)")
-	}
-}
-
 // ---------- buildModel.Update ----------
-
-func TestBuildModel_Update_OutputMsg(t *testing.T) {
-	tests := []struct {
-		name      string
-		existing  []string // pre-populated lines
-		msg       outputMsg
-		wantLines int
-		wantAll   int
-	}{
-		{
-			name:      "first line",
-			msg:       outputMsg("hello"),
-			wantLines: 1,
-			wantAll:   1,
-		},
-		{
-			name:      "accumulates lines",
-			existing:  []string{"a", "b"},
-			msg:       outputMsg("c"),
-			wantLines: 3,
-			wantAll:   3,
-		},
-		{
-			name:      "trims to maxOutputLines",
-			existing:  make([]string, maxOutputLines),
-			msg:       outputMsg("overflow"),
-			wantLines: maxOutputLines,
-			wantAll:   maxOutputLines + 1,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			m := newBuildModel("test", nil, false)
-			m.lines = append(m.lines, tt.existing...)
-			m.allLines = append(m.allLines, tt.existing...)
-
-			result, cmd := m.Update(tt.msg)
-			rm := result.(buildModel)
-			if cmd != nil {
-				t.Error("outputMsg should return nil cmd")
-			}
-			if len(rm.lines) != tt.wantLines {
-				t.Errorf("lines len = %d, want %d", len(rm.lines), tt.wantLines)
-			}
-			if len(rm.allLines) != tt.wantAll {
-				t.Errorf("allLines len = %d, want %d", len(rm.allLines), tt.wantAll)
-			}
-		})
-	}
-}
-
-func TestBuildModel_Update_TaskDoneMsg(t *testing.T) {
-	tests := []struct {
-		name    string
-		err     error
-		wantErr bool
-	}{
-		{name: "success", err: nil},
-		{name: "failure", err: fmt.Errorf("exit 1"), wantErr: true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			m := newBuildModel("test", nil, false)
-			result, cmd := m.Update(taskDoneMsg{err: tt.err})
-			rm := result.(buildModel)
-			if !rm.done {
-				t.Error("done should be true")
-			}
-			if tt.wantErr && rm.err == nil {
-				t.Error("expected error in model")
-			}
-			if !tt.wantErr && rm.err != nil {
-				t.Errorf("unexpected error: %v", rm.err)
-			}
-			if cmd == nil {
-				t.Error("taskDoneMsg should return tea.Quit cmd")
-			}
-		})
-	}
-}
-
-func TestBuildModel_Update_KeyMsg(t *testing.T) {
-	tests := []struct {
-		name     string
-		key      tea.KeyMsg
-		wantDone bool
-	}{
-		{
-			name:     "ctrl+c interrupts",
-			key:      tea.KeyPressMsg{Mod: tea.ModCtrl, Code: 'c'},
-			wantDone: true,
-		},
-		{
-			name:     "other key ignored",
-			key:      tea.KeyPressMsg{Code: tea.KeyEnter},
-			wantDone: false,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			m := newBuildModel("test", nil, false)
-			result, _ := m.Update(tt.key)
-			rm := result.(buildModel)
-			if rm.done != tt.wantDone {
-				t.Errorf("done = %v, want %v", rm.done, tt.wantDone)
-			}
-			if tt.wantDone && rm.err == nil {
-				t.Error("interrupted model should have error")
-			}
-		})
-	}
-}
-
-func TestBuildModel_Update_SpinnerTick(t *testing.T) {
-	m := newBuildModel("test", nil, false)
-	result, cmd := m.Update(spinner.TickMsg{})
-	_ = result.(buildModel) // assert type
-	// spinner.Update returns a tick command
-	_ = cmd
-}
-
-func TestBuildModel_View(t *testing.T) {
-	tests := []struct {
-		name        string
-		model       func() buildModel
-		wantContain []string
-	}{
-		{
-			name:        "running no output",
-			model:       func() buildModel { return newBuildModel("test-label", nil, false) },
-			wantContain: []string{"test-label"},
-		},
-		{
-			name: "running with output lines",
-			model: func() buildModel {
-				m := newBuildModel("compile", nil, false)
-				m.lines = []string{"line1", "line2"}
-				return m
-			},
-			wantContain: []string{"compile", "line1", "line2"},
-		},
-		{
-			name: "done success",
-			model: func() buildModel {
-				m := newBuildModel("test-label", nil, false)
-				m.done = true
-				return m
-			},
-			wantContain: []string{"completed"},
-		},
-		{
-			name: "done error",
-			model: func() buildModel {
-				m := newBuildModel("test-label", nil, false)
-				m.done = true
-				m.err = os.ErrNotExist
-				return m
-			},
-			wantContain: []string{"failed"},
-		},
-		{
-			name: "done error with output lines",
-			model: func() buildModel {
-				m := newBuildModel("build", nil, false)
-				m.done = true
-				m.err = fmt.Errorf("compile error")
-				m.lines = []string{"error: undefined ref"}
-				return m
-			},
-			wantContain: []string{"failed", "error: undefined ref", "compile error"},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			v := tt.model().viewContent()
-			for _, want := range tt.wantContain {
-				if !strings.Contains(v, want) {
-					t.Errorf("view should contain %q, got:\n%s", want, v)
-				}
-			}
-		})
-	}
-}
 
 // ---------- RunCmd verbose command logging ----------
 
@@ -620,72 +424,7 @@ func TestRunCmd_VerboseLogging(t *testing.T) {
 
 // ---------- ctrl+c cancellation ----------
 
-func TestBuildModel_CtrlC_CallsCancelFn(t *testing.T) {
-	cancelled := false
-	cancel := func() { cancelled = true }
-
-	m := newBuildModel("test", cancel, false)
-	result, _ := m.Update(tea.KeyPressMsg{Mod: tea.ModCtrl, Code: 'c'})
-	rm := result.(buildModel)
-
-	if !rm.done {
-		t.Error("done should be true after ctrl+c")
-	}
-	if rm.err == nil || rm.err.Error() != "interrupted" {
-		t.Errorf("err = %v, want 'interrupted'", rm.err)
-	}
-	if !cancelled {
-		t.Error("cancelFn should have been called on ctrl+c")
-	}
-}
-
-func TestBuildModel_CtrlC_NilCancelFn(t *testing.T) {
-	// Ensure ctrl+c with nil cancelFn does not panic.
-	m := newBuildModel("test", nil, false)
-	result, _ := m.Update(tea.KeyPressMsg{Mod: tea.ModCtrl, Code: 'c'})
-	rm := result.(buildModel)
-
-	if !rm.done {
-		t.Error("done should be true after ctrl+c")
-	}
-}
-
 // ---------- runCmdToSink with context cancellation ----------
-
-func TestRunCmdToSink_ContextCancel(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-
-	var buf bytes.Buffer
-	cmd := exec.Command("sleep", "2")
-
-	errCh := make(chan error, 1)
-	go func() {
-		errCh <- runCmdToSink("sleep-test", cmd, &buf, ctx)
-	}()
-
-	// Cancel after a short delay to give the process time to start.
-	// Using a timer avoids reading cmd.Process from a second goroutine
-	// which would be a data race.
-	timer := time.AfterFunc(200*time.Millisecond, cancel)
-	defer timer.Stop()
-
-	select {
-	case err := <-errCh:
-		if err == nil {
-			t.Fatal("expected error from cancelled command")
-		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("timed out waiting for cancelled command to exit")
-	}
-}
-
-func TestRunCmdToSink_NilContext(t *testing.T) {
-	var buf bytes.Buffer
-	cmd := exec.Command("echo", "hello")
-	if err := runCmdToSink("echo-test", cmd, &buf, nil); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-}
 
 // ---------- verbose mode tests ----------
 
@@ -1035,34 +774,5 @@ func TestRedactArgs(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-// TaskRunner must satisfy PipelineController so external callers (e.g. the
-// builder's parallel image build) can coordinate the shared pipeline sink.
-var _ PipelineController = (*TaskRunner)(nil)
-
-func TestPipelineState_SetGetRestore(t *testing.T) {
-	tr := NewTaskRunner()
-
-	if sink, ctx := tr.GetPipelineState(); sink != nil || ctx != nil {
-		t.Fatalf("new runner pipeline state = (%v, %v), want (nil, nil)", sink, ctx)
-	}
-
-	var buf bytes.Buffer
-	ctx := context.Background()
-	restore := tr.SetPipelineState(&buf, ctx)
-
-	gotSink, gotCtx := tr.GetPipelineState()
-	if gotSink != &buf {
-		t.Errorf("sink after Set = %v, want %v", gotSink, &buf)
-	}
-	if gotCtx != ctx {
-		t.Errorf("ctx after Set = %v, want %v", gotCtx, ctx)
-	}
-
-	restore()
-	if sink, gotCtx := tr.GetPipelineState(); sink != nil || gotCtx != nil {
-		t.Errorf("pipeline state after restore = (%v, %v), want (nil, nil)", sink, gotCtx)
 	}
 }

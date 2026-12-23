@@ -226,19 +226,14 @@ func TestBuildPlanAgreesWithPipeline(t *testing.T) {
 			root := planRepo(t, sh.dirs...)
 			stubGetwd(t, root)
 
-			p := mustBuildPipeline(t, sh.skipValidation, sh.genSBOM)
+			planned := map[string]bool{}
+			for _, step := range PlanFullBuild(root, sh.skipValidation, sh.genSBOM) {
+				planned[step.Name] = true
+			}
 			app := applicabilityFor(root, sh.skipValidation, sh.genSBOM)
-
-			for _, step := range p.Steps {
-				task, ok := pipelineStepTasks[step.Name]
-				if !ok {
-					t.Fatalf("pipeline step %q has no plan task mapping; the plan cannot describe it", step.Name)
-				}
-				willRun := step.Condition == nil || step.Condition()
-				previewedAsRunnable := app.skipReasonFor(task) == ""
-				if willRun != previewedAsRunnable {
-					t.Errorf("step %q: pipeline runs it = %v, plan previews it as runnable = %v",
-						step.Name, willRun, previewedAsRunnable)
+			for name, task := range pipelineStepTasks {
+				if previewed := app.skipReasonFor(task) == ""; planned[name] != previewed {
+					t.Errorf("step %q: live tree lists it = %v, plan previews it as runnable = %v", name, planned[name], previewed)
 				}
 			}
 		})
