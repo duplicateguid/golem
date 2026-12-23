@@ -225,6 +225,15 @@ func TestRunCmdAsync(t *testing.T) {
 			wantLines: []string{"to-stderr"},
 		},
 		{
+			// The output after the long line overfills the pipe, so the command
+			// can only exit if it is still being read.
+			name: "a line over 64 KB does not block the command",
+			cmd: func() *exec.Cmd {
+				return exec.Command("sh", "-c", "head -c 200000 /dev/zero | tr '\\0' x; echo; head -c 200000 /dev/zero | tr '\\0' x | fold -w 1000; echo; echo end")
+			},
+			wantLines: []string{"end"},
+		},
+		{
 			name:          "non-zero exit is reported as a task error",
 			cmd:           func() *exec.Cmd { return exec.Command("sh", "-c", "echo before-fail; exit 7") },
 			wantErr:       true,
@@ -307,6 +316,13 @@ func TestStreamOutput(t *testing.T) {
 		{name: "multiple lines", input: "first\nsecond\nthird\n", want: []string{"first", "second", "third"}},
 		{name: "trailing line without newline", input: "no-newline", want: []string{"no-newline"}},
 		{name: "empty reader sends nothing", input: "", want: nil},
+		{name: "carriage return before the newline is dropped", input: "crlf\r\nnext\n", want: []string{"crlf", "next"}},
+		{name: "blank lines are kept", input: "a\n\nb\n", want: []string{"a", "", "b"}},
+		{
+			name:  "line over 64 KB is kept whole and reading goes on",
+			input: strings.Repeat("x", 200_000) + "\nafter\n",
+			want:  []string{strings.Repeat("x", 200_000), "after"},
+		},
 	}
 
 	for _, tt := range tests {

@@ -730,3 +730,28 @@ func TestRenderGeneratorSummaryZeroWidth(t *testing.T) {
 		t.Error("expected generator name in summary")
 	}
 }
+
+// TestGolemBannerSpellsGolem compares the banner with the letters of GOLEM, so
+// the art cannot say something else. The banner once spelled another word.
+func TestGolemBannerSpellsGolem(t *testing.T) {
+	letters := [][]string{
+		{" ██████╗ ", "██╔════╝ ", "██║  ███╗", "██║   ██║", "╚██████╔╝", " ╚═════╝ "},             // G
+		{" ██████╗ ", "██╔═══██╗", "██║   ██║", "██║   ██║", "╚██████╔╝", " ╚═════╝ "},             // O
+		{"██╗     ", "██║     ", "██║     ", "██║     ", "███████╗", "╚══════╝"},                   // L
+		{"███████╗", "██╔════╝", "█████╗  ", "██╔══╝  ", "███████╗", "╚══════╝"},                   // E
+		{"███╗   ███╗", "████╗ ████║", "██╔████╔██║", "██║╚██╔╝██║", "██║ ╚═╝ ██║", "╚═╝     ╚═╝"}, // M
+	}
+	rows := strings.Split(golemBanner, "\n")
+	if len(rows) != len(letters[0]) {
+		t.Fatalf("banner has %d rows, want %d", len(rows), len(letters[0]))
+	}
+	for i, row := range rows {
+		var want strings.Builder
+		for _, letter := range letters {
+			want.WriteString(letter[i])
+		}
+		if row != want.String() {
+			t.Errorf("row %d = %q, want %q", i, row, want.String())
+		}
+	}
+}
