@@ -79,6 +79,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Refuse a prerelease-shaped version.yaml on a main-bound PR
         shell: bash
         run: |
@@ -99,7 +101,8 @@ jobs:
     uses: $/.github/workflows/build_golem.yml
     with:
       publish: ${{ needs.gate.outputs.publish == 'true' }}
-    secrets: inherit
+    secrets:
+      GOLEM_TOKEN: ${{ secrets.GOLEM_TOKEN }}
     # packages: read lets the called jobs pull this repository's private
     # build images with the run's token; a called workflow cannot hold a
     # permission its caller did not grant.
@@ -110,7 +113,8 @@ jobs:
   integration_tests:
     needs: build_golem
     uses: $/.github/workflows/integration_tests.yml
-    secrets: inherit
+    secrets:
+      REGISTRY_PAT: ${{ secrets.REGISTRY_PAT }}
     permissions:
       contents: read
       packages: read
@@ -120,7 +124,8 @@ jobs:
     uses: $/.github/workflows/build_plugin.yaml
     with:
       plugin-name: plugin-manager
-    secrets: inherit
+    secrets:
+      GOLEM_TOKEN: ${{ secrets.GOLEM_TOKEN }}
     permissions:
       contents: read
       packages: read
@@ -136,7 +141,8 @@ jobs:
     uses: $/.github/workflows/build_docker.yml
     with:
       publish: ${{ needs.gate.outputs.publish == 'true' }}
-    secrets: inherit
+    secrets:
+      GOLEM_TOKEN: ${{ secrets.GOLEM_TOKEN }}
     # packages: write lets the run's GITHUB_TOKEN push the images to
     # ghcr.io/duplicateguid/golem; a called workflow cannot hold permissions
     # its caller did not grant.
@@ -150,7 +156,8 @@ jobs:
     uses: $/.github/workflows/build_docker.yml
     with:
       publish: false
-    secrets: inherit
+    secrets:
+      GOLEM_TOKEN: ${{ secrets.GOLEM_TOKEN }}
     permissions:
       contents: read
 
@@ -174,7 +181,6 @@ jobs:
     needs: [gate, integration_tests, build_plugin_manager, build_docker]
     if: needs.gate.outputs.publish == 'true'
     uses: $/.github/workflows/publish_release.yml
-    secrets: inherit
     permissions:
       contents: write
       # Required by publish_release.yml's build-provenance attestation;

@@ -35,7 +35,8 @@ jobs:
       packages: read
     with:
       publish: false
-    secrets: inherit
+    secrets:
+      GOLEM_TOKEN: ${{ secrets.GOLEM_TOKEN }}
 
   golem_ci:
     needs: build_golem
