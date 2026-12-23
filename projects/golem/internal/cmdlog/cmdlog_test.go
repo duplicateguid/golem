@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/log"
 	"github.com/spf13/cobra"
 )
 
@@ -481,5 +482,36 @@ func TestWrapRunE_NoStderrOnSuccess(t *testing.T) {
 	stderr := buf.String()
 	if strings.Contains(stderr, "Error:") {
 		t.Errorf("expected no error on stderr for success, got: %q", stderr)
+	}
+}
+
+func TestWrapRunE_NestedKeepsOuterSession(t *testing.T) {
+	t.Chdir(t.TempDir())
+	inner := WrapRunE("inner", nil, func(*cobra.Command, []string) error {
+		Println("from inner")
+		return nil
+	})
+	outer := WrapRunE("outer", nil, func(cmd *cobra.Command, args []string) error {
+		if err := inner(cmd, args); err != nil {
+			return err
+		}
+		Println("after inner")
+		log.Error("logged after inner")
+		return nil
+	})
+	if err := outer(&cobra.Command{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile("logs/outer-success.log")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"after inner", "logged after inner"} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("outer log lacks %q:\n%s", want, data)
+		}
+	}
+	if activeSession != nil {
+		t.Error("activeSession should be nil after the outer command returns")
 	}
 }

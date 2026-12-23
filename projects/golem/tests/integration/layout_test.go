@@ -51,11 +51,8 @@ func TestLayoutFile_Build(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			dockerDir, logFile := stubToolCapture(t, "docker")
-			taskDir := layoutTaskStub(t)
-			fixture := layoutFixture()
-			// The stub task stands in for the project build.
-			fixture.files["taskfile.yml"] = "version: '3'\ntasks:\n  build-projects: {cmds: [\"true\"]}\n"
-			out, exit := runGolemWithStubs(t, fixture.scaffold(t), []string{dockerDir, taskDir}, tt.args...)
+			taskDir := stubToolScript(t, "task", "exit 0")
+			out, exit := runGolemWithStubs(t, layoutFixture().scaffold(t), []string{dockerDir, taskDir}, tt.args...)
 			if exit != 0 {
 				t.Fatalf("exit = %d\n%s", exit, out)
 			}
@@ -104,12 +101,4 @@ func TestLayoutFile_InvalidStopsTheCommand(t *testing.T) {
 			}
 		})
 	}
-}
-
-// layoutTaskStub is a task stub that lists the build-projects task and accepts
-// every run.
-func layoutTaskStub(t *testing.T) string {
-	t.Helper()
-	return stubToolScript(t, "task", `case "$*" in *--list-all*) echo '{"tasks":[{"name":"build-projects"}]}' ;; esac
-exit 0`)
 }

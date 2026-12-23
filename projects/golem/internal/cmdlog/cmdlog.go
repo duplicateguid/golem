@@ -99,8 +99,10 @@ func WrapRunE(commandName string, setSinks func(io.Writer), fn func(*cobra.Comma
 			fullCommand: reconstructCommand(),
 			startTime:   time.Now(),
 		}
+		// A command can run another in-process; the outer one keeps logging after.
+		outer := activeSession
 		activeSession = sess
-		defer func() { activeSession = nil }()
+		defer func() { activeSession = outer }()
 
 		if setSinks != nil {
 			setSinks(sess.Writer())
@@ -111,7 +113,13 @@ func WrapRunE(commandName string, setSinks func(io.Writer), fn func(*cobra.Comma
 		// charmbracelet/log v0.4.x has no getter for the current writer,
 		// so we default to os.Stderr (the library's own default).
 		log.SetOutput(io.MultiWriter(os.Stderr, sess.Writer()))
-		defer log.SetOutput(os.Stderr)
+		defer func() {
+			if outer != nil {
+				log.SetOutput(io.MultiWriter(os.Stderr, outer.Writer()))
+				return
+			}
+			log.SetOutput(os.Stderr)
+		}()
 
 		cmd.SilenceUsage = true
 		cmd.SilenceErrors = true
