@@ -29,6 +29,7 @@ const (
 	staticChecksJob = "pr-conventions"
 	semgrepJob      = "semgrep"
 	trivyJob        = "trivy-fs"
+	zizmorJob       = "zizmor"
 	summaryJob      = "summary"
 	scanStepID      = "scan"
 
@@ -700,6 +701,34 @@ func TestSecurityScansAreAdvisoryAndPinned(t *testing.T) {
 		!regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(env[envTrivySHA256]) {
 		t.Errorf("trivy pin = %q %q, want a version and a sha256", env[envTrivyVersion], env[envTrivySHA256])
 	}
+}
+
+// TestZizmorBlocksAndIsPinned holds the workflow scan to what makes it a gate:
+// a finding fails the job, and what is installed is the pinned wheel.
+func TestZizmorBlocksAndIsPinned(t *testing.T) {
+	doc := readChecksDoc(t, securityWorkflow)
+	job := doc.Jobs[zizmorJob]
+
+	if !regexp.MustCompile(`^\d+\.\d+\.\d+$`).MatchString(job.Env["ZIZMOR_VERSION"]) ||
+		!regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(job.Env["ZIZMOR_SHA256"]) {
+		t.Errorf("zizmor pin = %q %q, want a version and a sha256", job.Env["ZIZMOR_VERSION"], job.Env["ZIZMOR_SHA256"])
+	}
+	for _, step := range job.Steps {
+		if step.ContinueOnError == true || step.If != "" {
+			t.Errorf("step %q may be skipped or fail unseen", step.label())
+		}
+	}
+	requireContains(t, "install", doc.stepByName(t, zizmorJob, "Install zizmor").Run,
+		"--require-hashes", "zizmor==${ZIZMOR_VERSION} --hash=sha256:${ZIZMOR_SHA256}")
+
+	env := commandFiles(t)
+	bin := filepath.Join(env[envRunnerTemp], "zizmor", "bin")
+	if err := os.MkdirAll(bin, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	writeExecutable(t, filepath.Join(bin, "zizmor"), "#!/bin/sh\necho \"$@\"\nexit 13\n")
+	out, err := runStep(t, doc.stepByName(t, zizmorJob, "Run zizmor"), env)
+	requireOutcome(t, out, err, true, "--config .github/zizmor.yml --persona pedantic .github")
 }
 
 // TestCheckWorkflowsAreSafeOnPullRequests pins what keeps the two pull_request

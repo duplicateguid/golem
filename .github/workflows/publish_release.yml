@@ -56,7 +56,7 @@ jobs:
       # golem-release action does no checkout and no download of its own.
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
+        with: # zizmor: ignore[artipacked] golem-release reads tags from origin; nothing uploads .git
           fetch-depth: 0
 
       # Guard (2): the version-shape assertion. `is_release` derives solely from the ABSENCE

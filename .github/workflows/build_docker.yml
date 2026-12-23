@@ -21,6 +21,7 @@ jobs:
     # No permissions block: the job inherits its caller's. ci.yaml grants
     # packages: write only to the caller that publishes, and GitHub would reject
     # the read-only caller if this job asked for more than it grants.
+    # zizmor: ignore[excessive-permissions] see above
 
     steps:
       # Independent of the inputs.publish gate, in the style of

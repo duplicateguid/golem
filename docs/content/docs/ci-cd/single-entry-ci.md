@@ -147,11 +147,10 @@ managed after it is written. The `v1` tag floats, so every 1.x release reaches
 the repository without a change. Only a new major (`v2`) needs an edit to
 `ci.yaml`, together with whatever that release's notes say changed.
 
-Pinning the workflow to an exact release (for example `@1.0.0`) does **not**
-make a run reproducible from its commit: the called workflows still use the
-actions at `@v1`, and `golem-version` still selects a floating `gol` line
-unless you set it to an exact version. A pin only fixes the workflow files
-themselves, and you then own moving it.
+Pinning the workflow to an exact release or commit also fixes the workflows and
+actions it uses, which come from the same commit. It does **not** by itself make
+a run reproducible: `golem-version` still selects a floating `gol` line unless
+you set it to an exact version. You then own moving the pin.
 
 ## `gol eject ci`
 

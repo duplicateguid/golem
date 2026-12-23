@@ -97,6 +97,7 @@ runs:
     # diff of those functions and update the script with the pin, or the guard
     # can report assets for a release that attaches none.
     - name: Create the GitHub release
+      # zizmor: ignore[superfluous-actions] the asset check above depends on it
       if: steps.check_tag.outputs.exists == 'false'
       uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
       with:
