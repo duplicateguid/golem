@@ -116,7 +116,7 @@ The container uses organized Semgrep rules categorized by scope:
   - Selector and label consistency
   - Service configuration issues
   - Deployment best practices
-  - Security policy compliance
+  - Security settings, reported as warnings: privileged containers, privilege escalation, shared host namespaces, mounted runtime sockets, disabled seccomp or TLS verification, and wildcard cluster roles
 
 - **`general/` rules**: Repository-wide checks
   - Dependency version management

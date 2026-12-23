@@ -1,0 +1,21 @@
+rules:
+  - id: host-namespace-shared
+    metadata:
+      technology:
+        - kubernetes
+      category:
+        - Kubernetes Security
+      references:
+        - https://kubernetes.io/docs/concepts/security/pod-security-standards/#baseline
+    languages:
+      - yaml
+    message: "Pods must not set $FIELD to true: it removes the isolation between the pod and its node"
+    patterns:
+      - pattern-inside: |
+          spec:
+            ...
+      - pattern: "$FIELD: true"
+      - metavariable-regex:
+          metavariable: $FIELD
+          regex: ^(hostIPC|hostNetwork|hostPID)$
+    severity: WARNING

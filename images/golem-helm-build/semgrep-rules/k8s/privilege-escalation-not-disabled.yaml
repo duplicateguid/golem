@@ -1,0 +1,34 @@
+rules:
+  # Kubernetes allows privilege escalation when the field is absent, so a missing field is reported as well as `true`.
+  - id: privilege-escalation-not-disabled
+    metadata:
+      technology:
+        - kubernetes
+      category:
+        - Kubernetes Security
+      references:
+        - https://kubernetes.io/docs/concepts/security/pod-security-standards/#restricted
+    languages:
+      - yaml
+    message: "Containers should set securityContext.allowPrivilegeEscalation to false, so that a process cannot gain more privileges than its parent"
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              containers:
+                ...
+          - pattern-inside: |
+              initContainers:
+                ...
+          - pattern-inside: |
+              ephemeralContainers:
+                ...
+      - pattern-not-inside: |
+          image: $IMAGE
+          ...
+          securityContext:
+            ...
+            allowPrivilegeEscalation: false
+            ...
+          ...
+      - pattern: "image: $IMAGE"
+    severity: WARNING

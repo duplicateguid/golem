@@ -1,0 +1,21 @@
+rules:
+  - id: container-runtime-socket-mounted
+    metadata:
+      technology:
+        - kubernetes
+      category:
+        - Kubernetes Security
+      references:
+        - https://kubernetes.io/docs/concepts/storage/volumes/#hostpath
+    languages:
+      - yaml
+    message: "Volumes must not mount the container runtime socket $PATH: whoever can write to it controls the node"
+    patterns:
+      - pattern-inside: |
+          hostPath:
+            ...
+      - pattern: "path: $PATH"
+      - metavariable-regex:
+          metavariable: $PATH
+          regex: ^["']?(/var)?/run/(docker|containerd/containerd|crio/crio)\.sock["']?$
+    severity: WARNING

@@ -31,7 +31,7 @@ PACKAGE="$REPO/artifacts/charts/smoke-parent-1.2.3.tgz"
 REPORTS="$REPO/artifacts/semgrep"
 export SEMVER=1.2.3
 # The k8s WARNING that the fixture raises
-FIXTURE_WARNING=semgrep-rules.k8s.allow-privilege-escalation-no-securitycontext
+FIXTURE_WARNING=semgrep-rules.k8s.privilege-escalation-not-disabled
 
 cd "$APP_DIR"
 
