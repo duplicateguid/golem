@@ -173,7 +173,7 @@ func executePythonBuild(args []string, p pythonBuildParams) error {
 	if err != nil {
 		return err
 	}
-	semver := result.VersionTag
+	semver := result.ProgramVersion()
 
 	opts := builder.PythonBuildOptions{
 		ProjectDir:     projectDir,

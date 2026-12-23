@@ -130,7 +130,7 @@ func executeDotnetBuild(args []string, p dotnetBuildParams) error {
 	if err != nil {
 		return err
 	}
-	semver := result.VersionTag
+	semver := result.ProgramVersion()
 
 	opts := builder.DotnetBuildOptions{
 		ProjectDir:     projectDir,

@@ -10,7 +10,7 @@ weight = 420
 +++
 
 `duplicateguid/golem` is more than the `gol` CLI. It also serves the GitHub
-Actions CI that other repositories run: eight reusable workflows and three
+Actions CI that other repositories run: nine reusable workflows and four
 composite actions, versioned and released together with the CLI.
 
 ## How the pieces fit
@@ -25,12 +25,13 @@ ci.yaml in your repository
     ├── golem-publish-release.yaml    uses golem-release
     └── golem-docs.yaml
 
+golem-pr-check.yaml                   uses golem-pr-check; a job you add yourself
 golem-stats.yaml                      a job you add yourself; runs in the golem-runner image
 ```
 
 `golem-ci.yaml` is the entry point. It looks at what your repository contains and
 runs only the stages it needs. Each stage is a workflow you can also call on its
-own, and the stages are built from the three actions.
+own, and the stages are built from three of the actions.
 
 ## Which one to use
 
@@ -43,6 +44,7 @@ own, and the stages are built from the three actions.
 | Only the version number | [`golem-version`](actions/#golem-version), after `setup-golem` |
 | Only a GitHub release with files attached | [`golem-release`](actions/#golem-release) |
 | Build times and a picture of them in your README | [`golem-stats.yaml`](workflows/#build-stats-in-the-readme) |
+| Checked commit messages and version bumps in pull requests | [`golem-pr-check.yaml`](workflows/#pull-request-checks) |
 | Only a Hugo site on GitHub Pages | `golem-docs.yaml`, which needs no `gol` |
 
 ## Calling them
@@ -85,6 +87,6 @@ Golem itself and are not meant to be called from elsewhere. They are described i
 
 - [Reusable Workflows](workflows/): inputs, permissions, artifacts and the tag policy
 - [Composite Actions](actions/): inputs and outputs of `setup-golem`,
-  `golem-version` and `golem-release`
+  `golem-version`, `golem-release` and `golem-pr-check`
 - [Zizmor](zizmor/): the security check on all of the above, and how to use it in
   a repository that calls them

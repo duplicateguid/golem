@@ -23,6 +23,11 @@ on:
         type: string
         required: false
         default: ubuntu-latest
+      mise:
+        description: Install the tools of the repository's mise.toml on the runner, for builds that run there (`--local`).
+        type: boolean
+        required: false
+        default: false
     secrets:
       GOLEM_TOKEN:
         description: Token that can read Golem and its plugin releases; falls back to the run's token.
@@ -62,6 +67,11 @@ jobs:
           version: ${{ inputs.golem-version }}
           toolchain: tools
           github-token: ${{ secrets.GOLEM_TOKEN || github.token }}
+
+      # After setup-golem, so that the repository's versions come first on PATH.
+      - name: Install the tools of mise.toml
+        if: ${{ inputs.mise }}
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
 
       - name: Build all projects
         run: gol build projects

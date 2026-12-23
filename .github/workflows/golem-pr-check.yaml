@@ -1,0 +1,49 @@
+# Check the title, the commits and the version.yaml of a pull request.
+#
+# Consumers call it at duplicateguid/golem/.github/workflows/golem-pr-check.yaml@v1
+# from a workflow that runs on `pull_request`. Add `edited` to its types, so that
+# a new title is checked. It needs no gol, so it takes no GOLEM_TOKEN.
+name: Golem pull request check
+
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: Runner label every job runs on.
+        type: string
+        required: false
+        default: ubuntu-latest
+      version:
+        description: Require version.yaml in the repository's root to be raised above the base branch.
+        type: boolean
+        required: false
+        default: true
+      commits:
+        description: Require a Conventional Commits subject on every commit, not only in the title.
+        type: boolean
+        required: false
+        default: true
+
+permissions: {}
+
+jobs:
+  check:
+    name: Commits and version
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout version.yaml
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: /version.yaml
+          sparse-checkout-cone-mode: false
+
+      - name: Check the pull request
+        uses: $/.github/actions/golem-pr-check
+        with:
+          version: ${{ inputs.version }}
+          commits: ${{ inputs.commits }}

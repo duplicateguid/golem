@@ -155,7 +155,7 @@ func executeJavaBuild(args []string, p javaBuildParams) error {
 	if err != nil {
 		return err
 	}
-	semver := result.VersionTag
+	semver := result.ProgramVersion()
 
 	opts := builder.JavaBuildOptions{
 		ProjectDir:        projectDir,

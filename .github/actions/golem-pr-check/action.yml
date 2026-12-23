@@ -1,0 +1,33 @@
+name: Golem pull request check
+description: >-
+  Check a pull request: Conventional Commits in its title and commits, and a
+  version.yaml raised above the base branch. Check the repository out first.
+
+inputs:
+  version:
+    description: "'true' checks that version.yaml in the repository's root was raised."
+    required: false
+    default: "true"
+  commits:
+    description: "'true' checks the subject of every commit."
+    required: false
+    default: "true"
+  github-token:
+    description: Token that can read the repository's contents and pull requests.
+    required: false
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check the title, the commits and the version
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        REPO: ${{ github.repository }}
+        BASE_REF: ${{ github.event.pull_request.base.ref }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        PR_TITLE: ${{ github.event.pull_request.title }}
+        CHECK_VERSION: ${{ inputs.version }}
+        CHECK_COMMITS: ${{ inputs.commits }}
+      run: bash "$GITHUB_ACTION_PATH/golem-pr-check.sh"

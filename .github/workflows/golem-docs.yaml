@@ -38,6 +38,16 @@ on:
         type: string
         required: false
         default: "0.163.0"
+      pagefind-version:
+        description: Pagefind version that indexes the built site for search (e.g. 1.6.0). Empty builds no index.
+        type: string
+        required: false
+        default: ""
+      fail-on-warnings:
+        description: Fail the build on any Hugo warning, such as two pages with one path.
+        type: boolean
+        required: false
+        default: false
 
 defaults:
   run:
@@ -52,6 +62,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: 0 # enableGitInfo takes the page dates from the history
+          filter: blob:none
 
       - name: Check GitHub Pages is enabled
         if: ${{ inputs.deploy }}
@@ -90,6 +102,25 @@ jobs:
           tar -xzf "$sass"
           echo "$dir/bin" >> "$GITHUB_PATH"
           echo "$dir/dart-sass" >> "$GITHUB_PATH"
+
+      - name: Install Pagefind
+        if: ${{ inputs.pagefind-version != '' }}
+        env:
+          PAGEFIND_VERSION: ${{ inputs.pagefind-version }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$PAGEFIND_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::pagefind-version must be X.Y.Z"
+            exit 1
+          fi
+          dir="${RUNNER_TEMP}/docs-tools"
+          cd "$dir"
+          base="https://github.com/CloudCannon/pagefind/releases/download/v${PAGEFIND_VERSION}"
+          archive="pagefind-v${PAGEFIND_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+          curl -fsSLO "$base/$archive"
+          curl -fsSLO "$base/$archive.sha256"
+          sha256sum -c "$archive.sha256"
+          tar -xzf "$archive" -C bin pagefind
 
       - name: Detect docs Go modules and Node.js dependencies
         id: detect
@@ -133,13 +164,23 @@ jobs:
           PAGES_BASE_URL: ${{ steps.pages.outputs.base_url }}
           HUGO_CACHEDIR: ${{ runner.temp }}/hugo_cache
           HUGO_ENVIRONMENT: production
+          FAIL_ON_WARNINGS: ${{ inputs.fail-on-warnings }}
         run: |
           set -euo pipefail
           args=(--minify --source "$DOCS_PATH")
           if [ -n "$PAGES_BASE_URL" ]; then
             args+=(--baseURL "${PAGES_BASE_URL}/")
           fi
+          if [ "$FAIL_ON_WARNINGS" = true ]; then
+            args+=(--panicOnWarning --printPathWarnings)
+          fi
           hugo "${args[@]}"
+
+      - name: Index the site for search
+        if: ${{ inputs.pagefind-version != '' }}
+        env:
+          SITE_DIR: ${{ inputs.docs-path }}/public
+        run: pagefind --site "$SITE_DIR"
 
       # The layout actions/deploy-pages expects: one artifact.tar of the site.
       - name: Archive site
