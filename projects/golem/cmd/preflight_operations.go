@@ -83,6 +83,8 @@ var commandOperations = map[string][]toolreq.Operation{
 	// `tools` is the tools plugin, which installs and reports on the required
 	// tools: demanding them first would leave CI no way to install them.
 	"tools": {},
+	// `stats` is the stats plugin, which only reads what `gol` saved.
+	"stats": {},
 }
 
 // operationsForCommand resolves the operations cmd performs by walking the

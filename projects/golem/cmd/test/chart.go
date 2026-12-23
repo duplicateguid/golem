@@ -6,8 +6,10 @@ import (
 	"os/exec"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
+	"github.com/duplicateguid/golem/projects/golem/internal/cmdrunner"
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
+	"github.com/duplicateguid/golem/projects/golem/internal/live"
 	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
 
 	"github.com/spf13/cobra"
@@ -57,7 +59,9 @@ Examples:
 			if err := cmdutil.CheckTestNamespaceHandoff(args[0], namespace); err != nil {
 				return err
 			}
-			return testHelmChart(args[0], tscChartTimeout, Cluster(), namespace, tscChartFilters...)
+			return cmdrunner.Timed("Test chart", live.KindChart, args[0], func() error {
+				return testHelmChart(args[0], tscChartTimeout, Cluster(), namespace, tscChartFilters...)
+			})
 		}),
 	}
 

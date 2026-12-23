@@ -115,6 +115,11 @@ func TestOperationsForCommand(t *testing.T) {
 			want: []toolreq.Operation{},
 		},
 		{
+			name: "the stats plugin only reads what was saved",
+			path: "stats show",
+			want: []toolreq.Operation{},
+		},
+		{
 			name: "unmapped command falls back to the whole tier",
 			path: "something-new",
 			want: toolreq.AllOperations(),

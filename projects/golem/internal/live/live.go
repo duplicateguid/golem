@@ -72,6 +72,10 @@ type Options struct {
 	Redirected func()
 	// Success is the headline of the closing summary, e.g. "Built 1.4.0".
 	Success func() string
+	// Usual tells how long the step with these items usually takes, if known.
+	Usual func(step string, items []string) (time.Duration, bool)
+	// Finished receives the times of a run that started at least one step.
+	Finished func(Record)
 }
 
 // ItemPlan announces an item before it starts.
@@ -150,6 +154,9 @@ func Visible() bool {
 	return t != nil && t.opts.Visible
 }
 
+// Tracking reports whether a run is in progress, visible or not.
+func Tracking() bool { return active.Load() != nil }
+
 // Run calls fn and tracks the steps it runs. Inside another run it only calls
 // fn, whose steps then join the outer run.
 func Run(opts Options, fn func() error) error {
@@ -163,6 +170,7 @@ func Run(opts Options, fn func() error) error {
 	if !opts.Visible {
 		err := fn()
 		t.finish()
+		t.recordRun(err)
 		return err
 	}
 	return t.runVisible(fn)

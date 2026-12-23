@@ -3,6 +3,7 @@ package cmdrunner
 import (
 	"os"
 	"strings"
+	"time"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
@@ -21,7 +22,7 @@ import (
 // the closing summary, and nil means the command itself.
 func Live(timeline bool, success func() string, fn func() error) error {
 	tty := taskrunner.IsTTY()
-	return live.Run(live.Options{
+	opts := live.Options{
 		Title:      commandLine(os.Args),
 		Visible:    tty && !taskrunner.IsVerbose(),
 		Chart:      tty && (timeline || config.AlwaysShowTimeline()),
@@ -30,7 +31,44 @@ func Live(timeline bool, success func() string, fn func() error) error {
 		KeepOutput: config.ShowTaskOutput(),
 		Redirected: cmdlog.RouteLogger,
 		Success:    success,
-	}, fn)
+	}
+	if history != nil {
+		opts.Usual, opts.Finished = history.Usual, history.Save
+	}
+	return live.Run(opts, fn)
+}
+
+// History keeps the times of earlier runs.
+type History interface {
+	// Usual is how long a step with these items takes, if that is known.
+	Usual(step string, items []string) (time.Duration, bool)
+	// Save adds a finished run.
+	Save(live.Record)
+}
+
+var history History
+
+// UseHistory makes the commands of this process save their times in h and
+// estimate from it. nil, the default, keeps no times.
+func UseHistory(h History) { history = h }
+
+// Timed runs fn, which prints its own output, and saves how long it took as one
+// step with one item. Inside [Live] it only calls fn.
+func Timed(step, kind, name string, fn func() error) error {
+	if history == nil || live.Tracking() {
+		return fn()
+	}
+	started := time.Now()
+	err := fn()
+	took, status := time.Since(started), live.Done
+	if err != nil {
+		status = live.Failed
+	}
+	history.Save(live.Record{Started: started, Took: took, Status: status, Steps: []live.StepRecord{{
+		Name: step, Took: took, Status: status,
+		Items: []live.ItemRecord{{Kind: kind, Name: name, Took: took, Status: status}},
+	}}})
+	return err
 }
 
 // LiveRunE is [Live] for a command that is a single step. The step is named

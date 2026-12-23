@@ -72,6 +72,7 @@ active-cluster: ""
 auto-update: true
 show-task-output: false
 always-show-timeline: false
+save-stats: true
 docker-network-host: true
 use-sudo: true
 ai-model: claude-sonnet-4.6
@@ -110,6 +111,7 @@ remotes:
 | `auto-update` | bool | `true` | Enable automatic CLI self-update checks before every command. Golem checks for a newer release once every 24 hours and installs it, but never crosses a major version boundary on its own — see [Auto-Update Behavior](#auto-update-behavior). Set to `false` to check only when you run `gol update`. |
 | `show-task-output` | bool | `false` | Show subprocess output after successful task completion. Output is always shown on failure regardless. |
 | `always-show-timeline` | bool | `false` | Always print the [timeline chart](../../cli-reference/build/#timeline-chart) at the end of `build` and `deploy`, without needing to pass `--timeline`. Has no effect when the terminal is not a TTY. |
+| `save-stats` | bool | `true` | Save how long each `build`, `deploy` and `test` took and how it ended. See [Saved Times](#saved-times). |
 | `docker-network-host` | bool | `true` | Pass `--network=host` to `docker build` so that `RUN` steps share the host network stack. This fixes package-restore timeouts in WSL2 environments where Docker's default bridge network cannot reach internal registries (e.g. Artifactory for NuGet/Maven). Set to `false` if host networking causes issues on your network. |
 | `use-sudo` | bool | `true` | Allow Golem to invoke `sudo` for local privileged operations such as installing registry CA certificates or updating files under system directories. In non-interactive runs, Golem uses `sudo -n` and fails fast instead of waiting for a password prompt. Set to `false` or pass `--no-sudo` to run commands without sudo and manage privileges yourself. |
 | `ai-model` | string | `claude-sonnet-4.6` | AI model used by [`gol explain`](../../cli-reference/explain/). Any model supported by the GitHub Copilot CLI can be specified. |
@@ -121,6 +123,20 @@ remotes:
 | `registries` | map | _(none)_ | Docker registry hosts used by `build` and `publish`. See [Build & Publish Registries](#build--publish-registries) below. |
 | `remotes` | map | _(none)_ | Map of remote Helm repositories and Docker registries, organized by type. See [Remote Registries](#remote-registries) below. |
 
+## Saved Times
+
+`gol build`, `gol deploy` and `gol test` save how long each run and its steps took,
+and whether they passed. The live tree uses this to show a percentage and the time left.
+Each repository has one file in the `stats` folder of the config directory, and each run
+adds one line to it. [Stats Files](../stats-files/) describes the format.
+
+- Clones of the same repository share one file, because it is named after the `origin` remote. A repository without a remote is named after its directory.
+- An estimate is the median of the last five times that a step passed with the same projects, images or charts. A cold cache can still make it wrong.
+- Command output, error messages, arguments and file contents are never saved, and nothing leaves your machine.
+- Runs in CI are not saved.
+
+Set `save-stats: false` to turn this off. To delete the saved times, delete the files.
+
 ## Example Configuration
 
 ```yaml
@@ -128,6 +144,7 @@ active-cluster: staging
 auto-update: false
 show-task-output: false
 always-show-timeline: false
+save-stats: true
 docker-network-host: true
 use-sudo: true
 ai-model: claude-sonnet-4.6
