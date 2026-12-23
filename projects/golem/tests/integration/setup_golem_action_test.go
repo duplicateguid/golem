@@ -4,9 +4,11 @@ package integration
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -490,6 +492,58 @@ func TestSetupGolemPlugins(t *testing.T) {
 			}
 			if strings.Join(got, "|") != strings.Join(tc.want, "|") {
 				t.Errorf("gol calls = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestSetupGolemExportsAquaConfig: aqua reads its global config and policy only
+// from the environment, so without these exports a later step finds the
+// installed tools' shims but cannot run them.
+func TestSetupGolemExportsAquaConfig(t *testing.T) {
+	const home = "/home/runner"
+	defaultConfig := home + "/.config/aquaproj-aqua/"
+	cases := []struct {
+		name      string
+		toolchain string
+		env       map[string]string
+		wantEnv   []string
+		wantPath  string
+	}{
+		{name: "no toolchain", toolchain: "none"},
+		{name: "defaults", toolchain: "tools",
+			wantEnv:  []string{"AQUA_GLOBAL_CONFIG=" + defaultConfig + "aqua.yaml", "AQUA_POLICY_CONFIG=" + defaultConfig + "aqua-policy.yaml"},
+			wantPath: home + "/.local/share/aquaproj-aqua/bin"},
+		{name: "XDG and root dirs", toolchain: "tools",
+			env:      map[string]string{"XDG_CONFIG_HOME": "/cfg", "AQUA_ROOT_DIR": "/aqua"},
+			wantEnv:  []string{"AQUA_GLOBAL_CONFIG=/cfg/aquaproj-aqua/aqua.yaml", "AQUA_POLICY_CONFIG=/cfg/aquaproj-aqua/aqua-policy.yaml"},
+			wantPath: "/aqua/bin"},
+		{name: "caller's config list", toolchain: "tools",
+			env:      map[string]string{"AQUA_GLOBAL_CONFIG": ":/mine/aqua.yaml:/other/aqua.yaml"},
+			wantEnv:  []string{"AQUA_POLICY_CONFIG=/mine/aqua-policy.yaml"},
+			wantPath: home + "/.local/share/aquaproj-aqua/bin"},
+		{name: "caller's config and policy", toolchain: "tools",
+			env:      map[string]string{"AQUA_GLOBAL_CONFIG": "/mine/aqua.yaml", "AQUA_POLICY_CONFIG": "/mine/p.yaml"},
+			wantPath: home + "/.local/share/aquaproj-aqua/bin"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newActionSandbox(t)
+			s.golOnPath()
+			s.aquaOnPath()
+			for _, name := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "AQUA_ROOT_DIR", "AQUA_GLOBAL_CONFIG", "AQUA_POLICY_CONFIG"} {
+				s.env[name] = ""
+			}
+			s.env["HOME"] = home
+			s.env["TOOLCHAIN"] = tc.toolchain
+			maps.Copy(s.env, tc.env)
+			run := s.run(setupGolemDir, setupGolemSh, "plugins")
+			requireSuccess(t, run)
+			if got := strings.Fields(run.env); !slices.Equal(got, tc.wantEnv) {
+				t.Errorf("GITHUB_ENV = %q, want %q", got, tc.wantEnv)
+			}
+			if got := strings.TrimSpace(run.path); got != tc.wantPath {
+				t.Errorf("GITHUB_PATH = %q, want %q", got, tc.wantPath)
 			}
 		})
 	}
