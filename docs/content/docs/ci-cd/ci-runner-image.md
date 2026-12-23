@@ -48,6 +48,13 @@ The image ships **no `semver` plugin**: a plugin lives in a config directory, no
 on `PATH`. A job that resolves a version installs it first with
 `gol plugin install semver`.
 
+It does ship the `stats` plugin, in `/opt/golem-plugins` rather than the default
+config directory, for the
+[`golem-stats.yaml`](../../reusable-workflows/workflows/#build-stats-in-the-readme)
+workflow. That workflow runs in this image, so the repositories that call it install
+nothing. The image has the version that was newest when
+it was built.
+
 `golem-runner` is the general-purpose Build And Release Container: its
 consumers build, test, generate SBOMs, scan, package charts, deploy,
 publish and resolve versions (through the `semver` plugin). That union is currently every package in the

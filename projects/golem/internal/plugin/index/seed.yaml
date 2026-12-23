@@ -2,7 +2,7 @@
 apiVersion: golem.udit.ca/v1
 kind: PluginIndex
 # First-party names: only a built-in repo is ever looked up for one of them.
-reservedNames: [cluster, plugin-manager, report, semver, tools]
+reservedNames: [cluster, plugin-manager, report, semver, stats, tools]
 repos:
   - repo: duplicateguid/golem
     track: core

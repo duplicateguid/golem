@@ -133,7 +133,7 @@ next update.
 `gol plugin search --json` also has a `described` field, but it means something else: that the
 offering repo publishes a `golem-plugins.yaml` [descriptor](../publishing/#the-repo-descriptor).
 
-The first-party plugins `cluster`, `plugin-manager`, `report` and `tools` all describe
+The first-party plugins `cluster`, `plugin-manager`, `report`, `stats` and `tools` all describe
 themselves.
 
 ## Version ranges

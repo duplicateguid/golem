@@ -476,7 +476,7 @@ func TestShippedManagerIndex(t *testing.T) {
 	if !slices.Equal(core, want) {
 		t.Errorf("core-track names = %v, want %v", core, want)
 	}
-	if own, _ := ListedBy(data, TrackOwn); !slices.Equal(own, []string{"cluster", "report", "semver", "tools"}) {
+	if own, _ := ListedBy(data, TrackOwn); !slices.Equal(own, []string{"cluster", "report", "semver", "stats", "tools"}) {
 		t.Errorf("own-track names = %v", own)
 	}
 	checkNoNameTwice(t, data)

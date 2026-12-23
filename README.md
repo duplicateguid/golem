@@ -1,6 +1,8 @@
 [![gol ci](https://github.com/duplicateguid/golem/actions/workflows/ci.yaml/badge.svg)](https://github.com/duplicateguid/golem/actions/workflows/ci.yaml)
 [![Deploy Documentation site to GitHub Pages](https://github.com/duplicateguid/golem/actions/workflows/documentation.yaml/badge.svg)](https://github.com/duplicateguid/golem/actions/workflows/documentation.yaml)
 
+[![Builds of golem in the last 30 days](https://github.com/duplicateguid/golem/raw/golem-stats/stats.svg)](https://github.com/duplicateguid/golem/tree/golem-stats)
+
 <p align="center">
   <img src="docs/static/images/golem-builder.webp" alt="A stone golem holding a glowing cube above the word Golem" width="600">
 </p>

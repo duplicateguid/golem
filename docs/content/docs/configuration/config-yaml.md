@@ -135,7 +135,10 @@ adds one line to it. [Stats Files](../stats-files/) describes the format.
 - Command output, error messages, arguments and file contents are never saved, and nothing leaves your machine.
 - Runs in CI are not saved.
 
-Set `save-stats: false` to turn this off. To delete the saved times, delete the files.
+The [`stats` plugin](../../plugins/stats/) shows what was saved.
+
+Set `save-stats: false` to turn this off. To delete the saved times, run `gol stats --clear`
+or delete the files.
 
 ## Example Configuration
 

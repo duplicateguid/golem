@@ -94,6 +94,7 @@ the run's own `GITHUB_TOKEN` with `packages: write`; no registry secret is read.
 | `golem-publish-helm.yaml` | `chart-registry` | Pushes the packaged charts with `helm push` to an OCI registry. |
 | `golem-publish-release.yaml` | `has-projects` (`true`), `expect-project-artifacts` (`false`), `release-files` | Creates the GitHub release with [`golem-release`](../actions/#golem-release). Outputs `skipped` and `release_url`. |
 | `golem-docs.yaml` | `deploy` (`true`), `docs-path` (`docs`), `hugo-version` | Builds the Hugo site and deploys it to GitHub Pages. Needs no `gol` and takes neither `golem-version` nor `GOLEM_TOKEN`. |
+| `golem-stats.yaml` | `stats-branch` (`golem-stats`) | Saves how long the runs of your workflow took in a branch, with an SVG for the README. See [Build stats in the README](#build-stats-in-the-readme). |
 
 Artifact names are part of the contract: `version-info`, `build-projects`,
 `chart-inputs`, `charts`, `sbom-repo`, `sbom-images`.
@@ -113,6 +114,43 @@ other registry fails the job when it would publish.
 `oci://ghcr.io/<owner>/charts` and must start with `oci://`. `helm` must be on
 the runner's `PATH`; it is on GitHub's hosted Ubuntu runners.
 
+### Build stats in the README
+
+`golem-stats.yaml` adds one line per run to `runs.jsonl` in a branch of your
+repository, and draws `stats.svg` from it, in the look of [`gol stats`](../../plugins/stats/):
+the builds of the last 30 days, how many passed, how long they typically take, the
+latest 40 as bars, and the jobs that are slowest or fail most. Add it as the last job,
+after the jobs to be timed:
+
+```yaml
+jobs:
+  ci:
+    uses: duplicateguid/golem/.github/workflows/golem-ci.yaml@v1
+    # ... as generated
+
+  stats:
+    needs: ci
+    if: ${{ !cancelled() }}   # failed runs count too
+    uses: duplicateguid/golem/.github/workflows/golem-stats.yaml@v1
+    permissions:
+      contents: write   # pushes the stats branch
+      actions: read     # reads the times of the jobs
+```
+
+Then show the picture in your README:
+
+```markdown
+![Builds in the last 30 days](https://github.com/<owner>/<repo>/raw/golem-stats/stats.svg)
+```
+
+- Runs on the default branch and in pull requests count. The job runs only on the default branch, so a pull request gets no write access. Its runs are added the next time the default branch builds.
+- Runs from forks are left out, because a fork can choose the job names that the picture shows.
+- The first run also adds the latest 100 earlier ones that GitHub still has.
+- The branch is created by the first run. It holds only these two files, in one commit that each run replaces, and no workflow runs for it unless yours run for every branch.
+- **Whoever can read the repository can read the stats.** They hold job names, times, results, run ids and commits, and no logs.
+- The job runs in the [`golem-runner` image](../../ci-cd/ci-runner-image/), which has `gol` and the `stats` plugin. The image is public, so the job needs no login for it.
+- The time of a run is the time at least one job was running, so the wait before a rerun does not count.
+
 ## Permissions
 
 Every workflow except `golem-docs.yaml` sets `permissions: {}` at the top and gives each job only what it
@@ -125,6 +163,7 @@ needs:
 | build docker | `contents: read`, `actions: write`, `packages: write` |
 | publish helm | `contents: read`, `actions: read`, `packages: write` |
 | publish release | `contents: write`, `actions: read` |
+| stats | `contents: write`, `actions: read` |
 
 `golem-docs.yaml` declares no `permissions:` of its own. Its jobs inherit what
 the caller grants, so the caller must grant `pages: write` and `id-token: write`
