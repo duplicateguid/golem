@@ -54,7 +54,8 @@ func newDetectCmd() *cobra.Command {
 By default a single JSON object is written to stdout, e.g.:
 
   {"has-projects":true,"has-containers":false,"has-charts":true,` +
-			`"docker-needs-projects":false,"prerelease-registry":"","release-registry":""}
+			`"docker-needs-projects":false,"prerelease-registry":"","release-registry":"",` +
+			`"helm-charts-dir":"helm-charts"}
 
 With --github-output the same fields are written as deterministic key=value
 lines suitable for appending to $GITHUB_OUTPUT. Booleans render as true/false
@@ -92,6 +93,7 @@ func shapeFields(s generators.RepoShape) []shapeField {
 		{"docker-needs-projects", strconv.FormatBool(s.DockerNeedsProjects)},
 		{"prerelease-registry", s.PrereleaseRegistry},
 		{"release-registry", s.ReleaseRegistry},
+		{"helm-charts-dir", s.HelmChartsDir},
 	}
 }
 

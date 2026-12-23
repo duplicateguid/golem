@@ -13,6 +13,7 @@ import (
 	"github.com/duplicateguid/golem/projects/golem/internal/builder"
 	"github.com/duplicateguid/golem/projects/golem/internal/chartprofile"
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
+	"github.com/duplicateguid/golem/projects/golem/internal/layout"
 	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
 	"github.com/duplicateguid/golem/projects/golem/internal/version"
 )
@@ -402,7 +403,7 @@ func TestPlanAndDeployAgreeOnResolvedFiles(t *testing.T) {
 			// The plan path validates resolved override files against the
 			// charts actually present in the repo, so the fixture needs the
 			// chart directory and not just the override files.
-			if err := os.MkdirAll(filepath.Join(workDir, chartsDirName, chartName), 0o755); err != nil {
+			if err := os.MkdirAll(filepath.Join(workDir, layout.DefaultHelmCharts, chartName), 0o755); err != nil {
 				t.Fatalf("failed to create chart dir: %v", err)
 			}
 			for _, layer := range tt.layers {

@@ -7,6 +7,7 @@ import (
 
 	"github.com/duplicateguid/golem/projects/golem/internal/builder"
 	"github.com/duplicateguid/golem/projects/golem/internal/generators"
+	"github.com/duplicateguid/golem/projects/golem/internal/layout"
 )
 
 // The seed bodies below are PROVISIONAL. The ownership sets (task names, order,
@@ -80,7 +81,7 @@ func buildCommand(repoRoot string) (Command, error) {
 			Name:        "Build projects",
 			TaskName:    "build-projects",
 			Delegated:   true,
-			BuiltinDesc: "build every project under projects/",
+			BuiltinDesc: "build every project under " + layout.For(repoRoot).Projects + "/",
 			Seed:        buildProjectsSeed(projects),
 		},
 	}
@@ -139,7 +140,7 @@ func buildProjectsSeed(projects []string) string {
 // `gol build <lang> <project>` command when the language is detected, or a
 // provisional placeholder otherwise.
 func projectBuildStep(repoRoot, project string) Step {
-	projectDir := filepath.Join(repoRoot, "projects", project)
+	projectDir := filepath.Join(repoRoot, layout.For(repoRoot).Projects, project)
 	lang, _ := builder.DetectProjectLanguage(projectDir)
 
 	var seed string

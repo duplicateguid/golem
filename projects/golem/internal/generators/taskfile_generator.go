@@ -513,7 +513,7 @@ func taskfileSource(path string, existed bool) ([]byte, error) {
 func (g *TaskfileGenerator) detectAndCacheExternalSources() {
 	g.cachedExternal = make(map[string][]builder.ExternalCopySource)
 	for _, container := range g.ctx.Containers {
-		dockerfilePath := filepath.Join(g.ctx.Root, "images", container, "Dockerfile")
+		dockerfilePath := filepath.Join(g.ctx.Root, g.ctx.dirs().Images, container, "Dockerfile")
 		if _, err := os.Stat(dockerfilePath); err != nil {
 			continue
 		}
@@ -521,7 +521,7 @@ func (g *TaskfileGenerator) detectAndCacheExternalSources() {
 		if err != nil {
 			continue
 		}
-		containerDir := filepath.Join(g.ctx.Root, "images", container)
+		containerDir := filepath.Join(g.ctx.Root, g.ctx.dirs().Images, container)
 		external := builder.DetectExternalSources(g.ctx.Root, containerDir, sources)
 		if len(external) > 0 {
 			g.cachedExternal[container] = external
@@ -534,7 +534,7 @@ func (g *TaskfileGenerator) detectAndCacheExternalSources() {
 // context to use the staged (collocated) paths instead.
 func (g *TaskfileGenerator) rewriteExternalDockerfilePaths() {
 	for container, external := range g.cachedExternal {
-		dockerfilePath := filepath.Join(g.ctx.Root, "images", container, "Dockerfile")
+		dockerfilePath := filepath.Join(g.ctx.Root, g.ctx.dirs().Images, container, "Dockerfile")
 		if err := RewriteDockerfileCopyPaths(dockerfilePath, external); err != nil {
 			PrintWarn(fmt.Sprintf("Failed to rewrite Dockerfile for %s: %v", container, err))
 		} else {
@@ -820,12 +820,12 @@ func (g *TaskfileGenerator) buildProjectsTaskYAML() string {
 // stageArtifactsContainerTaskYAML returns the YAML for a single
 // stage-artifacts-<container> task that stages all of that container's
 // project dependencies.
-func stageArtifactsContainerTaskYAML(container string, projects []string) string {
+func stageArtifactsContainerTaskYAML(imagesDir, container string, projects []string) string {
 	cmds := fmt.Sprintf("# TODO(golem): Update the copy commands below to match your actual build output paths.\ndesc: \"Stage artifacts for %s container\"\ncmds:\n  - cmd: |", container)
 	cmds += "\n      echo \"TODO: Update this task with the artifacts needed for your container build\""
 	for _, project := range projects {
-		cmds += fmt.Sprintf("\n      mkdir -p images/%s/artifacts/%s", container, project)
-		cmds += fmt.Sprintf("\n      cp -r artifacts/projects/%s/* images/%s/artifacts/%s/", project, container, project)
+		cmds += fmt.Sprintf("\n      mkdir -p %s/%s/artifacts/%s", imagesDir, container, project)
+		cmds += fmt.Sprintf("\n      cp -r artifacts/projects/%s/* %s/%s/artifacts/%s/", project, imagesDir, container, project)
 	}
 	return cmds
 }
@@ -858,7 +858,7 @@ func (g *TaskfileGenerator) detectStagingNeeds() map[string]string {
 	// Source 1: project artifact mapping (existing behaviour)
 	if g.ctx.Mapping.HasArtifacts() {
 		for container, projects := range g.ctx.Mapping {
-			result[container] = stageArtifactsContainerTaskYAML(container, projects)
+			result[container] = stageArtifactsContainerTaskYAML(g.ctx.dirs().Images, container, projects)
 		}
 	}
 
@@ -871,7 +871,7 @@ func (g *TaskfileGenerator) detectStagingNeeds() map[string]string {
 		if !ok || len(external) == 0 {
 			continue
 		}
-		taskYAML := externalSourcesStageTaskYAML(container, external)
+		taskYAML := externalSourcesStageTaskYAML(g.ctx.dirs().Images, container, external)
 		if taskYAML == "" {
 			continue // only path rewrites needed, no staging
 		}
@@ -886,7 +886,7 @@ func (g *TaskfileGenerator) detectStagingNeeds() map[string]string {
 // The task copies each external source into the container build context.
 // Sources where NeedsStaging is false are skipped (only a Dockerfile
 // rewrite is required for those).
-func externalSourcesStageTaskYAML(container string, external []builder.ExternalCopySource) string {
+func externalSourcesStageTaskYAML(imagesDir, container string, external []builder.ExternalCopySource) string {
 	cmds := fmt.Sprintf("desc: \"Stage external files into %s build context\"\ncmds:\n  - cmd: |", container)
 	seen := make(map[string]bool)
 	hasCmds := false
@@ -896,7 +896,7 @@ func externalSourcesStageTaskYAML(container string, external []builder.ExternalC
 		}
 		seen[ext.RepoPath] = true
 		hasCmds = true
-		cmds += fmt.Sprintf("\n      cp -r %s images/%s/%s", ext.RepoPath, container, ext.StagedPath)
+		cmds += fmt.Sprintf("\n      cp -r %s %s/%s/%s", ext.RepoPath, imagesDir, container, ext.StagedPath)
 	}
 	if !hasCmds {
 		return ""
@@ -1188,7 +1188,7 @@ const (
 // When the project's language is auto-detected it calls `gol build <lang>`
 // directly; otherwise it falls back to a TODO placeholder the user must edit.
 func (g *TaskfileGenerator) projectBuildTaskYAML(project string) string {
-	projectDir := filepath.Join(g.ctx.Root, "projects", project)
+	projectDir := filepath.Join(g.ctx.Root, g.ctx.dirs().Projects, project)
 	if lang, _ := builder.DetectProjectLanguage(projectDir); lang != builder.LanguageUnknown {
 		return fmt.Sprintf(buildProjectGolemYAML, project, string(lang))
 	}

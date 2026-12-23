@@ -21,33 +21,33 @@ var shapeFixtures = []struct {
 		name:  "all-empty",
 		shape: generators.RepoShape{},
 		wantJSON: `{"has-projects":false,"has-containers":false,"has-charts":false,` +
-			`"docker-needs-projects":false,"prerelease-registry":"","release-registry":""}`,
+			`"docker-needs-projects":false,"prerelease-registry":"","release-registry":"","helm-charts-dir":""}`,
 		wantGHOutput: "has-projects=false\nhas-containers=false\nhas-charts=false\n" +
-			"docker-needs-projects=false\nprerelease-registry=\nrelease-registry=\n",
+			"docker-needs-projects=false\nprerelease-registry=\nrelease-registry=\nhelm-charts-dir=\n",
 	},
 	{
 		name:  "projects-only",
 		shape: generators.RepoShape{HasProjects: true},
 		wantJSON: `{"has-projects":true,"has-containers":false,"has-charts":false,` +
-			`"docker-needs-projects":false,"prerelease-registry":"","release-registry":""}`,
+			`"docker-needs-projects":false,"prerelease-registry":"","release-registry":"","helm-charts-dir":""}`,
 		wantGHOutput: "has-projects=true\nhas-containers=false\nhas-charts=false\n" +
-			"docker-needs-projects=false\nprerelease-registry=\nrelease-registry=\n",
+			"docker-needs-projects=false\nprerelease-registry=\nrelease-registry=\nhelm-charts-dir=\n",
 	},
 	{
 		name:  "containers-only",
 		shape: generators.RepoShape{HasContainers: true},
 		wantJSON: `{"has-projects":false,"has-containers":true,"has-charts":false,` +
-			`"docker-needs-projects":false,"prerelease-registry":"","release-registry":""}`,
+			`"docker-needs-projects":false,"prerelease-registry":"","release-registry":"","helm-charts-dir":""}`,
 		wantGHOutput: "has-projects=false\nhas-containers=true\nhas-charts=false\n" +
-			"docker-needs-projects=false\nprerelease-registry=\nrelease-registry=\n",
+			"docker-needs-projects=false\nprerelease-registry=\nrelease-registry=\nhelm-charts-dir=\n",
 	},
 	{
 		name:  "charts-only",
 		shape: generators.RepoShape{HasCharts: true},
 		wantJSON: `{"has-projects":false,"has-containers":false,"has-charts":true,` +
-			`"docker-needs-projects":false,"prerelease-registry":"","release-registry":""}`,
+			`"docker-needs-projects":false,"prerelease-registry":"","release-registry":"","helm-charts-dir":""}`,
 		wantGHOutput: "has-projects=false\nhas-containers=false\nhas-charts=true\n" +
-			"docker-needs-projects=false\nprerelease-registry=\nrelease-registry=\n",
+			"docker-needs-projects=false\nprerelease-registry=\nrelease-registry=\nhelm-charts-dir=\n",
 	},
 	{
 		name: "mixed",
@@ -60,10 +60,10 @@ var shapeFixtures = []struct {
 		},
 		wantJSON: `{"has-projects":true,"has-containers":true,"has-charts":true,` +
 			`"docker-needs-projects":false,"prerelease-registry":"custom-prerelease.example.com",` +
-			`"release-registry":"custom-release.example.com"}`,
+			`"release-registry":"custom-release.example.com","helm-charts-dir":""}`,
 		wantGHOutput: "has-projects=true\nhas-containers=true\nhas-charts=true\n" +
 			"docker-needs-projects=false\nprerelease-registry=custom-prerelease.example.com\n" +
-			"release-registry=custom-release.example.com\n",
+			"release-registry=custom-release.example.com\nhelm-charts-dir=\n",
 	},
 	{
 		name: "docker-needs-projects",
@@ -73,9 +73,9 @@ var shapeFixtures = []struct {
 			DockerNeedsProjects: true,
 		},
 		wantJSON: `{"has-projects":true,"has-containers":true,"has-charts":false,` +
-			`"docker-needs-projects":true,"prerelease-registry":"","release-registry":""}`,
+			`"docker-needs-projects":true,"prerelease-registry":"","release-registry":"","helm-charts-dir":""}`,
 		wantGHOutput: "has-projects=true\nhas-containers=true\nhas-charts=false\n" +
-			"docker-needs-projects=true\nprerelease-registry=\nrelease-registry=\n",
+			"docker-needs-projects=true\nprerelease-registry=\nrelease-registry=\nhelm-charts-dir=\n",
 	},
 }
 
@@ -132,7 +132,7 @@ func TestDetectCmdRun(t *testing.T) {
 			t.Fatalf("Execute() error = %v", err)
 		}
 		want := `{"has-projects":true,"has-containers":false,"has-charts":true,` +
-			`"docker-needs-projects":false,"prerelease-registry":"","release-registry":""}` + "\n"
+			`"docker-needs-projects":false,"prerelease-registry":"","release-registry":"","helm-charts-dir":""}` + "\n"
 		if out.String() != want {
 			t.Errorf("output = %q, want %q", out.String(), want)
 		}
@@ -148,7 +148,7 @@ func TestDetectCmdRun(t *testing.T) {
 			t.Fatalf("Execute() error = %v", err)
 		}
 		want := "has-projects=true\nhas-containers=false\nhas-charts=true\n" +
-			"docker-needs-projects=false\nprerelease-registry=\nrelease-registry=\n"
+			"docker-needs-projects=false\nprerelease-registry=\nrelease-registry=\nhelm-charts-dir=\n"
 		if out.String() != want {
 			t.Errorf("output = %q, want %q", out.String(), want)
 		}

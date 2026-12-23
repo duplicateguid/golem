@@ -9,17 +9,18 @@ import (
 	"sort"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/builder"
+	"github.com/duplicateguid/golem/projects/golem/internal/layout"
 )
 
 // ProjectDirs returns the sorted names of the immediate, non-hidden
-// sub-directories of <repoRoot>/projects.
+// sub-directories of the projects directory of repoRoot.
 //
 // An absent projects/ directory yields nil and no error, which callers treat as
 // a graceful skip; an empty one yields nil too. Any other failure to list it —
 // projects existing as a file, a permission error, an I/O error — is returned,
 // so eject fails instead of seeding an empty build-projects.
 func ProjectDirs(repoRoot string) ([]string, error) {
-	return subdirNames(repoRoot, "projects")
+	return subdirNames(repoRoot, layout.For(repoRoot).Projects)
 }
 
 // HasProjects reports whether the repo has at least one project directory,
@@ -30,14 +31,14 @@ func HasProjects(repoRoot string) (bool, error) {
 }
 
 // ContainerDirs returns the sorted names of the immediate, non-hidden
-// sub-directories of <repoRoot>/images (used to expand
+// sub-directories of the images directory of repoRoot (used to expand
 // stage-artifacts-<container> ownership). Error handling matches ProjectDirs.
 //
 // Unlike the generators' container detection it does not descend into nested
 // Dockerfile directories (`team/tools/go`); stageArtifactsSteps validates the
 // nested set separately through generators.ValidateContainerDirs.
 func ContainerDirs(repoRoot string) ([]string, error) {
-	return subdirNames(repoRoot, "images")
+	return subdirNames(repoRoot, layout.For(repoRoot).Images)
 }
 
 // subdirNames lists the immediate, non-hidden sub-directories of

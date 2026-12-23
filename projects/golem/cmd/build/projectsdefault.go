@@ -9,15 +9,12 @@ import (
 	"github.com/duplicateguid/golem/projects/golem/internal/builder"
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
 	"github.com/duplicateguid/golem/projects/golem/internal/ejectcli"
+	"github.com/duplicateguid/golem/projects/golem/internal/layout"
 	"github.com/duplicateguid/golem/projects/golem/internal/runreport"
 	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
 
 	"github.com/spf13/cobra"
 )
-
-// projectsDirName is the conventional directory that holds a repo's buildable
-// projects, one per immediate subdirectory.
-const projectsDirName = "projects"
 
 // buildProjectByLangFn dispatches the language-default build for a single
 // project. It is a package var so tests can stub the actual build.
@@ -28,17 +25,18 @@ var buildProjectByLangFn = defaultBuildProjectByLang
 // projects/ is absent or contains no project subdirectories. An empty string
 // means there are projects to build.
 func projectsSkipReason(workDir string) string {
-	if hasSubdirsFn(filepath.Join(workDir, projectsDirName)) {
+	dir := layout.For(workDir).Projects
+	if hasSubdirsFn(filepath.Join(workDir, dir)) {
 		return ""
 	}
-	return "No projects to build — projects/ is empty or absent; skipping project build."
+	return "No projects to build — " + emptyDirReason(dir) + "; skipping project build."
 }
 
 // listProjectDirs returns the sorted names of the immediate subdirectories of
 // projects/ under workDir. A missing projects/ directory yields an empty slice
 // and no error; the caller decides whether that is a graceful skip.
 func listProjectDirs(workDir string) ([]string, error) {
-	entries, err := os.ReadDir(filepath.Join(workDir, projectsDirName))
+	entries, err := os.ReadDir(filepath.Join(workDir, layout.For(workDir).Projects))
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil
@@ -141,7 +139,7 @@ func reportUnattempted(kind string, all []string, failedIdx int) {
 // default in-process. A project whose language cannot be recognized is an error:
 // Golem cannot infer how to build it without an overriding build task.
 func defaultBuildProjectByLang(workDir, name string) error {
-	projectDir := filepath.Join(workDir, projectsDirName, name)
+	projectDir := filepath.Join(workDir, layout.For(workDir).Projects, name)
 	lang, reason := builder.DetectProjectLanguage(projectDir)
 	sub, err := languageBuildCmd(lang)
 	if err != nil {

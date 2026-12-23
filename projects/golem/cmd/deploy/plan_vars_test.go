@@ -10,6 +10,7 @@ import (
 
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
 	"github.com/duplicateguid/golem/projects/golem/internal/ejectresolver"
+	"github.com/duplicateguid/golem/projects/golem/internal/layout"
 )
 
 // chartTasksTaskfile defines the two chart tasks the deploy run invokes.
@@ -25,7 +26,7 @@ tasks:
 func chartPlanRepo(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, chartsDirName, "app"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, layout.DefaultHelmCharts, "app"), 0o755); err != nil {
 		t.Fatalf("mkdir charts: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "taskfile.yml"), []byte(chartTasksTaskfile), 0o644); err != nil {

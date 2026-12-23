@@ -93,7 +93,7 @@ func GeneratorSpecs() []GeneratorSpec {
 			New:        func(ctx *generators.WizardContext) generators.Generator { return generators.NewSonarGenerator(ctx) },
 			Mode:       updateMergeOnly,
 			noOpHint:   "managed keys are already merged non-destructively",
-			skipReason: "no projects detected under projects/",
+			skipReason: "no projects detected",
 		},
 		{
 			Sub: "gitignore", Name: ".gitignore Updates",

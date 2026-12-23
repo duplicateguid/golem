@@ -112,7 +112,7 @@ func TestTestChartsSkipReason(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := testChartsSkipReason(tt.hasCharts, tt.runTests); got != tt.want {
+			if got := testChartsSkipReason("helm-charts", tt.hasCharts, tt.runTests); got != tt.want {
 				t.Errorf("testChartsSkipReason(%v,%v) = %q, want %q", tt.hasCharts, tt.runTests, got, tt.want)
 			}
 		})

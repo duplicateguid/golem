@@ -11,6 +11,7 @@ import (
 
 	"github.com/duplicateguid/golem/projects/golem/internal/chartprofile"
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
+	"github.com/duplicateguid/golem/projects/golem/internal/layout"
 	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
 	"github.com/duplicateguid/golem/projects/golem/internal/version"
 )
@@ -125,7 +126,7 @@ func TestChartCmd_InheritsClusterFlag(t *testing.T) {
 // their override file with writeRepoChartOverride instead.
 func writeProfileFile(t *testing.T, root, cluster, profileName, chart string) string {
 	t.Helper()
-	if err := os.MkdirAll(filepath.Join(root, chartsDirName, chart), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, layout.DefaultHelmCharts, chart), 0o755); err != nil {
 		t.Fatalf("failed to create chart dir: %v", err)
 	}
 	return writeRepoChartOverride(t, root, cluster, profileName, chart)
@@ -1146,7 +1147,7 @@ func setupBuildArchiveFixture(t *testing.T, tt buildArchiveCase) string {
 		writeChartArchive(t, root, buildArchivePath)
 	}
 	if !tt.noChartSource {
-		if err := os.MkdirAll(filepath.Join(root, chartsDirName, "my-app"), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Join(root, layout.DefaultHelmCharts, "my-app"), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}

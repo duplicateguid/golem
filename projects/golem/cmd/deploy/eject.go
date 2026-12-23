@@ -9,6 +9,7 @@ import (
 
 	"github.com/duplicateguid/golem/projects/golem/internal/eject"
 	"github.com/duplicateguid/golem/projects/golem/internal/ejectcli"
+	"github.com/duplicateguid/golem/projects/golem/internal/layout"
 
 	"github.com/spf13/cobra"
 )
@@ -134,21 +135,22 @@ func scopeInstallsCharts(scope []string) bool {
 // plan output: install-charts/test-charts require a helm-charts/ directory, and
 // test-charts additionally requires --run-helm-tests.
 //
-// The directory probed here is deliberately the same chartsDirName under the
+// The directory probed here is deliberately the same charts directory under the
 // same repoRoot that chartNames reads. That identity is load-bearing: it is why
 // a skipped install-charts always implies an empty known-chart set, which is in
 // turn why no "profile would apply but the stage is skipped" label is needed.
 // See TestProfileStage_SkippedInstallRendersNoLabels.
 func applyDeploySkipConditions(cmd *eject.Command, repoRoot string, runTests bool) {
-	hasCharts := hasSubdirsFn(filepath.Join(repoRoot, chartsDirName))
+	chartsDir := layout.For(repoRoot).HelmCharts
+	hasCharts := hasSubdirsFn(filepath.Join(repoRoot, chartsDir))
 	for i := range cmd.Steps {
 		switch cmd.Steps[i].TaskName {
 		case installChartsStep:
 			if !hasCharts {
-				cmd.Steps[i].SkipReason = "no helm-charts/ directory"
+				cmd.Steps[i].SkipReason = noChartsReason(chartsDir)
 			}
 		case testChartsStep:
-			cmd.Steps[i].SkipReason = testChartsSkipReason(hasCharts, runTests)
+			cmd.Steps[i].SkipReason = testChartsSkipReason(chartsDir, hasCharts, runTests)
 		}
 	}
 }
@@ -185,12 +187,17 @@ func planTarget() (clusterName, kubeContext string) {
 	return cluster, cfg.KubeContext
 }
 
+// noChartsReason is why a chart step is skipped in a repo with no charts.
+func noChartsReason(chartsDir string) string {
+	return "no " + chartsDir + "/ directory"
+}
+
 // testChartsSkipReason returns the plan skip reason for the test-charts step, or
 // "" when it will run.
-func testChartsSkipReason(hasCharts, runTests bool) string {
+func testChartsSkipReason(chartsDir string, hasCharts, runTests bool) string {
 	switch {
 	case !hasCharts:
-		return "no helm-charts/ directory"
+		return noChartsReason(chartsDir)
 	case !runTests:
 		return "--run-helm-tests not set"
 	default:

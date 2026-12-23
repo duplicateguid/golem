@@ -10,6 +10,8 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+
+	"github.com/duplicateguid/golem/projects/golem/internal/layout"
 )
 
 // ProjectType represents whether a project builds an executable or a library.
@@ -328,12 +330,13 @@ func streamContains(r io.Reader, needle []byte) bool {
 	}
 }
 
-// ResolveProjectDir returns explicitDir if set, otherwise "projects/<projectName>".
+// ResolveProjectDir returns explicitDir if set, otherwise the project of that
+// name in the projects directory of the repository in the working directory.
 func ResolveProjectDir(projectName, explicitDir string) string {
 	if explicitDir != "" {
 		return explicitDir
 	}
-	return filepath.Join("projects", projectName)
+	return filepath.Join(layout.For(".").Projects, projectName)
 }
 
 // ResolveGoBinaryName returns explicitName if set, otherwise projectName.

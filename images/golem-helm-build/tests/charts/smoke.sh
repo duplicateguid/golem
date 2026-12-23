@@ -12,7 +12,8 @@
 #   7. `validate` fails on each ERROR finding of the repos in tests/charts/known-bad (chart sources, rendered
 #      output in a git repo that ignores artifacts/, and the general repository rules), reporting only ERROR
 #      findings, with repo-relative paths
-# Every passing `validate` of 2 and 6 must also leave a JSON and a SARIF report per semgrep scan.
+#   8. `validate` and `build` use HELM_CHARTS_DIR when the repo keeps its charts elsewhere
+# Every passing `validate` of 2, 6 and 8 must also leave a JSON and a SARIF report per semgrep scan.
 # INFO and WARNING findings do not fail it. The fixture has INFO findings on its chart sources (no golem-common
 # dependency) and, from smoke-parent's Deployment, a WARNING there (literal image) and one on the rendered output
 # (no securityContext), which 2 asserts is printed.
@@ -200,5 +201,18 @@ check_known_bad() {
 check_known_bad source-error helm hardcoded-namespace helm-charts/bad-source/templates/configmap.yaml
 check_known_bad rendered-error k8s deployment-revision-history-limit helm-charts/bad-rendered/templates/deployment.yaml
 check_known_bad general-error general gemfile-containertools-version Gemfile
+
+echo "== 8. charts in another directory"
+find "$REPO" -mindepth 1 -delete
+cp -r "$FIXTURE/." "$REPO/"
+mkdir -p "$REPO/deploy"
+mv "$REPO/helm-charts" "$REPO/deploy/charts"
+# The fixture's file:// dependencies are relative to the chart, which is now one level deeper
+mv "$REPO/libs" "$REPO/deploy/libs"
+HELM_CHARTS_DIR=deploy/charts task validate
+assert_reports
+HELM_CHARTS_DIR=deploy/charts task build
+assert_package
+[ ! -e "$REPO/helm-charts" ] || fail "helm-charts/ was created although the charts are in deploy/charts"
 
 echo "Smoke test passed"

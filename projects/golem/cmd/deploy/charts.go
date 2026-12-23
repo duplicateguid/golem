@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
+	"github.com/duplicateguid/golem/projects/golem/internal/layout"
 	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
 
 	"github.com/spf13/cobra"
@@ -89,7 +90,7 @@ func deployAllCharts(clusterName string, runTst bool) error {
 		return err
 	}
 
-	if !hcHasSubdirsFn(filepath.Join(workDir, "helm-charts")) {
+	if !hcHasSubdirsFn(filepath.Join(workDir, layout.For(workDir).HelmCharts)) {
 		cmdlog.Println("Helm chart installation: N/A (no charts found)")
 		return nil
 	}

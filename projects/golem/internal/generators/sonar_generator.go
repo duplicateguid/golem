@@ -145,9 +145,10 @@ type sonarKV struct {
 // managedKeys returns the golem-managed sonar properties derived from the
 // detected projects. The order here is the order they are written/appended.
 func (g *SonarGenerator) managedKeys() []sonarKV {
+	projectsDir := g.ctx.dirs().Projects
 	projectPaths := make([]string, 0, len(g.ctx.Projects))
 	for _, p := range g.ctx.Projects {
-		projectPaths = append(projectPaths, "projects/"+p)
+		projectPaths = append(projectPaths, projectsDir+"/"+p)
 	}
 	sources := strings.Join(projectPaths, ",")
 
@@ -187,26 +188,26 @@ var sonarLanguageOrder = []builder.BuildLanguage{
 // from analysis for a given build language: generated, test, or build-output
 // artifacts that are not first-class source. An unrecognised language
 // contributes no globs, so a non-Go repo never inherits Go-specific patterns.
-func languageExclusions(lang builder.BuildLanguage) []string {
+func languageExclusions(projectsDir string, lang builder.BuildLanguage) []string {
 	switch lang {
 	case builder.LanguageGo:
 		return []string{
-			"projects/**/*_test.go",
-			"projects/**/*_mock.go",
-			"projects/**/testdata/**",
+			projectsDir + "/**/*_test.go",
+			projectsDir + "/**/*_mock.go",
+			projectsDir + "/**/testdata/**",
 		}
 	case builder.LanguageJava:
-		return []string{"projects/**/target/**"}
+		return []string{projectsDir + "/**/target/**"}
 	case builder.LanguageDotnet:
-		return []string{"projects/**/bin/**", "projects/**/obj/**"}
+		return []string{projectsDir + "/**/bin/**", projectsDir + "/**/obj/**"}
 	case builder.LanguagePython:
-		return []string{"projects/**/__pycache__/**", "projects/**/*.pyc"}
+		return []string{projectsDir + "/**/__pycache__/**", projectsDir + "/**/*.pyc"}
 	case builder.LanguagePnpm:
 		return []string{
-			"projects/**/node_modules/**",
-			"projects/**/dist/**",
-			"projects/**/coverage/**",
-			"projects/**/.pnpm-store/**",
+			projectsDir + "/**/node_modules/**",
+			projectsDir + "/**/dist/**",
+			projectsDir + "/**/coverage/**",
+			projectsDir + "/**/.pnpm-store/**",
 		}
 	case builder.LanguageUnknown:
 		// No language-specific build or cache artifacts to exclude.
@@ -228,7 +229,7 @@ func (g *SonarGenerator) sonarExclusions(projLangs map[string]builder.BuildLangu
 	var patterns []string
 	for _, lang := range sonarLanguageOrder {
 		if present[lang] {
-			patterns = append(patterns, languageExclusions(lang)...)
+			patterns = append(patterns, languageExclusions(g.ctx.dirs().Projects, lang)...)
 		}
 	}
 	return strings.Join(patterns, ",")
@@ -240,7 +241,7 @@ func (g *SonarGenerator) sonarExclusions(projLangs map[string]builder.BuildLangu
 func (g *SonarGenerator) projectLanguages() map[string]builder.BuildLanguage {
 	langs := make(map[string]builder.BuildLanguage, len(g.ctx.Projects))
 	for _, p := range g.ctx.Projects {
-		lang, _ := builder.DetectProjectLanguage(filepath.Join(g.ctx.Root, "projects", p))
+		lang, _ := builder.DetectProjectLanguage(filepath.Join(g.ctx.Root, g.ctx.dirs().Projects, p))
 		langs[p] = lang
 	}
 	return langs

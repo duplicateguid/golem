@@ -8,6 +8,7 @@ import (
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
 	"github.com/duplicateguid/golem/projects/golem/internal/eject"
 	"github.com/duplicateguid/golem/projects/golem/internal/ejectcli"
+	"github.com/duplicateguid/golem/projects/golem/internal/layout"
 	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
 )
 
@@ -65,21 +66,14 @@ func ejectScope(workDir string, sel stepSelector) []string {
 	return scopeFor(cmd, sel)
 }
 
-// Directory names the build pipeline gates its steps on. They are the same
-// three probed in buildPipeline/RunFullBuild; applicability must read exactly
-// those, or the plan and the run would disagree about a different question.
-const (
-	chartsDirName     = "helm-charts"
-	containersDirName = "images"
-)
+// emptyDirReason is the skip reason of a step whose source directory holds
+// nothing to work on.
+func emptyDirReason(dir string) string { return dir + "/ is empty or absent" }
 
 // Plan skip reasons. Each names the condition that makes a step unrunnable, in
 // the same voice the runtime uses, so `--plan` and the build that follows read
 // as two accounts of one run rather than two opinions.
 const (
-	skipNoProjects    = "projects/ is empty or absent"
-	skipNoCharts      = "helm-charts/ is empty or absent"
-	skipNoContainers  = "images/ is empty or absent"
 	skipValidationSet = "--skip-validation set"
 	skipNoSBOMFlag    = "--generate-sbom not set"
 )
@@ -99,6 +93,7 @@ const (
 // which is the whole point: the run-time skip decision and the previewed one are
 // then the same decision rather than two computations of it.
 type buildApplicability struct {
+	dirs           layout.Dirs
 	hasCharts      bool
 	hasContainers  bool
 	hasProjects    bool
@@ -107,12 +102,14 @@ type buildApplicability struct {
 }
 
 // applicabilityFor probes workDir for the three directories the pipeline gates
-// on and pairs them with the flag state that gates the remaining two steps.
+// on, which are the ones buildPipeline and RunFullBuild probe, and pairs them with the flag state that gates the remaining two steps.
 func applicabilityFor(workDir string, skipValidation, genSBOM bool) buildApplicability {
+	dirs := layout.For(workDir)
 	return buildApplicability{
-		hasCharts:      hasSubdirsFn(filepath.Join(workDir, chartsDirName)),
-		hasContainers:  hasSubdirsFn(filepath.Join(workDir, containersDirName)),
-		hasProjects:    hasSubdirsFn(filepath.Join(workDir, projectsDirName)),
+		dirs:           dirs,
+		hasCharts:      hasSubdirsFn(filepath.Join(workDir, dirs.HelmCharts)),
+		hasContainers:  hasSubdirsFn(filepath.Join(workDir, dirs.Images)),
+		hasProjects:    hasSubdirsFn(filepath.Join(workDir, dirs.Projects)),
 		skipValidation: skipValidation,
 		genSBOM:        genSBOM,
 	}
@@ -133,7 +130,7 @@ func (a buildApplicability) skipReasonFor(taskName string) string {
 		return a.validateChartsSkipReason()
 	case taskBuildProjects:
 		if !a.hasProjects {
-			return skipNoProjects
+			return emptyDirReason(a.dirs.Projects)
 		}
 	case generateSBOMName:
 		if !a.genSBOM {
@@ -141,11 +138,11 @@ func (a buildApplicability) skipReasonFor(taskName string) string {
 		}
 	case taskBuildCharts:
 		if !a.hasCharts {
-			return skipNoCharts
+			return emptyDirReason(a.dirs.HelmCharts)
 		}
 	case taskStageArtifacts, taskBuildImages:
 		if !a.hasContainers {
-			return skipNoContainers
+			return emptyDirReason(a.dirs.Images)
 		}
 	}
 	return ""
@@ -159,7 +156,7 @@ func (a buildApplicability) validateChartsSkipReason() string {
 	case a.skipValidation:
 		return skipValidationSet
 	case !a.hasCharts:
-		return skipNoCharts
+		return emptyDirReason(a.dirs.HelmCharts)
 	default:
 		return ""
 	}

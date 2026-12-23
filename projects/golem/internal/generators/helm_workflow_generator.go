@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 
 	"charm.land/huh/v2"
+
+	"github.com/duplicateguid/golem/projects/golem/internal/layout"
 )
 
 // HelmWorkflowGenerator configures Helm chart jobs for the CI orchestrator.
@@ -28,7 +30,7 @@ func (g *HelmWorkflowGenerator) Requires() []string {
 }
 
 func (g *HelmWorkflowGenerator) Detect(root string) bool {
-	return DirExists(filepath.Join(root, "helm-charts")) && len(g.ctx.Charts) > 0
+	return DirExists(filepath.Join(root, layout.For(root).HelmCharts)) && len(g.ctx.Charts) > 0
 }
 
 func (g *HelmWorkflowGenerator) SetConfirmed(v bool) { g.confirmed = v }

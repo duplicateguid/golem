@@ -9,6 +9,7 @@ import (
 
 	"github.com/duplicateguid/golem/projects/golem/internal/chartprofile"
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
+	"github.com/duplicateguid/golem/projects/golem/internal/layout"
 )
 
 // profile holds the --profile flag value: the named per-cluster override layer
@@ -23,11 +24,6 @@ var configActiveCluster = config.ActiveCluster
 func Profile() string {
 	return profile
 }
-
-// chartsDirName is the repo-relative directory whose subdirectories name the
-// charts a deploy installs. It is the same closed set the generators use, which
-// is what makes override resolution answerable without contacting a cluster.
-const chartsDirName = "helm-charts"
 
 // profilePreview is the resolved override-profile state behind a single `--plan`
 // render. It exists so the resolution happens exactly once and is then consumed
@@ -303,9 +299,11 @@ func indentLines(text, prefix string) string {
 
 // chartNames lists the charts a deploy would install: the subdirectories of
 // helm-charts/, in directory order. A missing helm-charts/ directory yields no charts,
-// which a plan reports as having nothing to preview rather than as an error.
+// which a plan reports as having nothing to preview rather than as an error. It is
+// the same closed set the generators use, which is what makes override resolution
+// answerable without contacting a cluster.
 func chartNames(repoRoot string) []string {
-	entries, err := os.ReadDir(filepath.Join(repoRoot, chartsDirName))
+	entries, err := os.ReadDir(filepath.Join(repoRoot, layout.For(repoRoot).HelmCharts))
 	if err != nil {
 		return nil
 	}

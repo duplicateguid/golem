@@ -14,7 +14,9 @@ import (
 //
 // The registry fields hold the URL of the configured prerelease and release
 // docker remotes, or the empty string when a remote is not configured, in which
-// case ci.yaml passes no override for it.
+// case ci.yaml passes no override for it. HelmChartsDir is the directory the
+// charts are in (internal/layout), which the reusable workflows look at for
+// generated chart files.
 type RepoShape struct {
 	HasProjects         bool   `json:"has-projects"`
 	HasContainers       bool   `json:"has-containers"`
@@ -22,6 +24,7 @@ type RepoShape struct {
 	DockerNeedsProjects bool   `json:"docker-needs-projects"`
 	PrereleaseRegistry  string `json:"prerelease-registry"`
 	ReleaseRegistry     string `json:"release-registry"`
+	HelmChartsDir       string `json:"helm-charts-dir"`
 }
 
 // DetectRepoShape scans the repository at root and returns its RepoShape,
@@ -48,6 +51,7 @@ func newRepoShape(ctx *WizardContext, dockerDeps []string, prereleaseRegistry, r
 		DockerNeedsProjects: len(dockerDeps) > 0,
 		PrereleaseRegistry:  prereleaseRegistry,
 		ReleaseRegistry:     releaseRegistry,
+		HelmChartsDir:       ctx.dirs().HelmCharts,
 	}
 }
 
@@ -56,7 +60,7 @@ func newRepoShape(ctx *WizardContext, dockerDeps []string, prereleaseRegistry, r
 // container→project dependencies without an interactive wizard. A missing or
 // unreadable images/ directory yields an empty mapping.
 func loadArtifactMapping(ctx *WizardContext) {
-	images, err := builder.DiscoverDockerfiles(filepath.Join(ctx.Root, "images"))
+	images, err := builder.DiscoverDockerfiles(filepath.Join(ctx.Root, ctx.dirs().Images))
 	if err != nil {
 		return
 	}

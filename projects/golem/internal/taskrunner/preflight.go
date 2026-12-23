@@ -12,6 +12,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 
+	"github.com/duplicateguid/golem/projects/golem/internal/layout"
 	"github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq"
 	"github.com/duplicateguid/golem/projects/golem/internal/toolexec"
 )
@@ -193,7 +194,8 @@ func CheckGolemRepo(dir string) error {
 // subdirectories. If none do, there is nothing for the build pipeline
 // to operate on.
 func CheckBuildable(dir string) error {
-	for _, sub := range []string{"projects", "images", "helm-charts"} {
+	dirs := layout.For(dir)
+	for _, sub := range []string{dirs.Projects, dirs.Images, dirs.HelmCharts} {
 		if HasSubdirs(filepath.Join(dir, sub)) {
 			return nil
 		}
@@ -201,7 +203,7 @@ func CheckBuildable(dir string) error {
 	return fmt.Errorf(
 		"%s\n\n  %s\n  %s %s %s",
 		errStyle.Render("✗ Nothing to build — no projects, containers, or charts found"),
-		hintStyle.Render("Expected at least one of: projects/, images/, or helm-charts/."),
+		hintStyle.Render(fmt.Sprintf("Expected at least one of: %s/, %s/, or %s/.", dirs.Projects, dirs.Images, dirs.HelmCharts)),
 		hintStyle.Render("Run"),
 		codeStyle.Render(cmdGolemGenerate),
 		hintStyle.Render("to configure your repository."),

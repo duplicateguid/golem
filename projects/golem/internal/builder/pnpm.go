@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/log"
+
+	"github.com/duplicateguid/golem/projects/golem/internal/layout"
 )
 
 const (
@@ -557,8 +559,8 @@ func resolveMiseBinary() (string, error) {
 
 // stagePnpmCoverage copies <projectDir>/coverage/lcov.info to
 // <artifactDir>/test-results/lcov.info, rewriting each `SF:` path so it is
-// repo-root relative (SF:projects/<dir>/...) only when the project lives
-// directly under a `projects/` directory. The rewrite prefix is derived from
+// repo-root relative (SF:<projects>/<dir>/...) only when the project lives
+// directly under the projects directory. The rewrite prefix is derived from
 // the on-disk directory base name (not a caller-supplied project name) so a
 // `--project-name` override cannot point coverage at a path that does not
 // exist in the repo. Absent coverage is tolerated.
@@ -573,8 +575,9 @@ func stagePnpmCoverage(absDir, artifactDir string) error {
 	}
 
 	content := string(data)
-	if filepath.Base(filepath.Dir(absDir)) == "projects" {
-		content = rewriteLcovSourcePaths(content, filepath.Base(absDir))
+	projects := layout.For(".").Projects
+	if strings.HasSuffix(filepath.ToSlash(filepath.Dir(absDir)), "/"+projects) {
+		content = rewriteLcovSourcePaths(content, projects+"/"+filepath.Base(absDir))
 	}
 
 	destDir := filepath.Join(artifactDir, "test-results")
@@ -590,13 +593,13 @@ func stagePnpmCoverage(absDir, artifactDir string) error {
 }
 
 // rewriteLcovSourcePaths prefixes each relative `SF:` source path with
-// projects/<name>/ so coverage resolves from the repository root. Absolute
+// projectPath/ so coverage resolves from the repository root. Absolute
 // paths (POSIX, Windows drive-letter, or UNC), paths that already carry the
 // prefix, and paths containing a `..` segment are left unchanged, guarding
 // against escaping the project directory and misattributing coverage to files
 // outside it.
-func rewriteLcovSourcePaths(content, name string) string {
-	prefix := "projects/" + name + "/"
+func rewriteLcovSourcePaths(content, projectPath string) string {
+	prefix := projectPath + "/"
 	lines := strings.Split(content, "\n")
 	for i, line := range lines {
 		if !strings.HasPrefix(line, "SF:") {

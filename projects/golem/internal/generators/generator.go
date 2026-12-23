@@ -15,6 +15,8 @@ import (
 	"text/template"
 
 	"charm.land/huh/v2"
+
+	"github.com/duplicateguid/golem/projects/golem/internal/layout"
 )
 
 // GolemKeepMarker is the machine-detectable prefix used to mark workflow
@@ -156,7 +158,7 @@ func InjectDependsOnLabels(root string, containers []string, mapping ArtifactMap
 // inserted as a block before the legacy "ARG version / LABEL version" stanza,
 // or appended at the end if that stanza is not present.
 func InjectDockerfileLabels(root, container string, cl ContainerLabels, fullSet bool) error {
-	dockerfilePath := filepath.Join(root, "images", container, "Dockerfile")
+	dockerfilePath := filepath.Join(root, layout.For(root).Images, container, "Dockerfile")
 	exists, err := PathExists(dockerfilePath)
 	if err != nil || !exists {
 		return err
@@ -351,14 +353,18 @@ func NewWizardContext(root string) *WizardContext {
 		Existing: make(map[string]bool),
 		Vendor:   ownerFromRemote(originRemoteURLFn(root)),
 	}
-	ctx.Projects = listSubdirs(filepath.Join(root, "projects"))
-	ctx.Containers = listContainerDirs(filepath.Join(root, "images"))
-	ctx.Charts = listSubdirs(filepath.Join(root, "helm-charts"))
+	dirs := ctx.dirs()
+	ctx.Projects = listSubdirs(filepath.Join(root, dirs.Projects))
+	ctx.Containers = listContainerDirs(filepath.Join(root, dirs.Images))
+	ctx.Charts = listSubdirs(filepath.Join(root, dirs.HelmCharts))
 	ctx.HasDocs = DirExists(filepath.Join(root, "docs"))
 	ctx.GHWorkflows = listWorkflowFiles(filepath.Join(root, ghWorkflowsDir))
 	ctx.detectExisting(root)
 	return ctx
 }
+
+// dirs returns the directories Projects, Containers and Charts are found in.
+func (ctx *WizardContext) dirs() layout.Dirs { return layout.For(ctx.Root) }
 
 // detectExisting populates ctx.Existing by checking for key files.
 func (ctx *WizardContext) detectExisting(root string) {
