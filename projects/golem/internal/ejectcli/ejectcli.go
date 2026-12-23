@@ -260,3 +260,9 @@ func RunStepSkippable(repoRoot, taskName, skip string, runTask func(taskName str
 // tests can inject a deterministic presence probe in place of the
 // taskrunner-backed default.
 var newResolver = ejectresolver.New
+
+// Overridden reports whether a Taskfile task takes the place of the built-in
+// step of that name.
+func Overridden(repoRoot, taskName string) bool {
+	return newResolver(repoRoot).Resolve(ejectresolver.Step{Task: taskName}).Decision == ejectresolver.RunTask
+}

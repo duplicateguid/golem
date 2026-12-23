@@ -3,12 +3,15 @@ package deploy
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/duplicateguid/golem/projects/golem/cmd/build"
 	"github.com/duplicateguid/golem/projects/golem/internal/builder"
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
+	"github.com/duplicateguid/golem/projects/golem/internal/cmdrunner"
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
 	"github.com/duplicateguid/golem/projects/golem/internal/generators"
+	"github.com/duplicateguid/golem/projects/golem/internal/live"
 
 	"github.com/charmbracelet/log"
 	"github.com/spf13/cobra"
@@ -65,7 +68,9 @@ Examples:
 			if planActive() {
 				return handleEjectOrPlan([]string{"push-images"}, false)
 			}
-			return deployContainerImages(deps, Cluster(), containerDir, skipContainerBuild, args)
+			return cmdrunner.Live(false, nil, func() error {
+				return deployContainerImages(deps, Cluster(), containerDir, skipContainerBuild, args)
+			})
 		}),
 	}
 
@@ -106,7 +111,9 @@ func deployContainerImages(d Deps, clusterName, containerDir string, skipBuild b
 
 	var deployErr error
 	if len(names) > 0 {
-		deployErr = deployNamedImages(workDir, containerDir, clusterName, semver, result.BaseVersion, releaseTag, skipBuild, names, clusterCfg.Registries)
+		deployErr = live.Step("Deploy container images", func() error {
+			return deployNamedImages(workDir, containerDir, clusterName, semver, result.BaseVersion, releaseTag, skipBuild, names, clusterCfg.Registries)
+		})
 	} else {
 		deployErr = deployAllImages(workDir, containerDir, clusterName, semver, result.BaseVersion, releaseTag, skipBuild, clusterCfg.Registries)
 	}
@@ -121,19 +128,39 @@ func deployContainerImages(d Deps, clusterName, containerDir string, skipBuild b
 // deployNamedImages builds (unless skipped) and pushes each named image to
 // every registry in the cluster.
 func deployNamedImages(workDir, containerDir, clusterName, semver, baseVersion, releaseTag string, skipBuild bool, names, registries []string) error {
-	for _, name := range names {
-		if !skipBuild {
-			if err := buildNamedImage(workDir, containerDir, name, semver, baseVersion, releaseTag); err != nil {
-				return err
-			}
+	items := make([]live.ItemPlan, len(names))
+	for i, name := range names {
+		items[i] = live.ItemPlan{
+			Kind: live.KindImage, Name: name,
+			Dir:   filepath.Join(containerDir, name),
+			Retry: builder.DeployImagesCommand + " " + name,
 		}
+	}
+	live.Items(items...)
+	for i, name := range names {
+		if err := live.Do(items[i], func() error {
+			return deployNamedImage(workDir, containerDir, clusterName, semver, baseVersion, releaseTag, skipBuild, name, registries)
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
-		cmdlog.Printf("Pushing container image %s to cluster %q\n", name, clusterName)
-		for _, registry := range registries {
-			cmdlog.Printf("Pushing %s to %s...\n", name, registry)
-			if err := builderPushOne(containerDir, name, semver, baseVersion, releaseTag, registry, builder.PushOptions{}); err != nil {
-				return fmt.Errorf("failed to push image %s to %s: %w", name, registry, err)
-			}
+// deployNamedImage builds (unless skipped) and pushes one image to every
+// registry.
+func deployNamedImage(workDir, containerDir, clusterName, semver, baseVersion, releaseTag string, skipBuild bool, name string, registries []string) error {
+	if !skipBuild {
+		if err := buildNamedImage(workDir, containerDir, name, semver, baseVersion, releaseTag); err != nil {
+			return err
+		}
+	}
+
+	cmdlog.Printf("Pushing container image %s to cluster %q\n", name, clusterName)
+	for _, registry := range registries {
+		cmdlog.Printf("Pushing %s to %s...\n", name, registry)
+		if err := builderPushOne(containerDir, name, semver, baseVersion, releaseTag, registry, builder.PushOptions{}); err != nil {
+			return fmt.Errorf("failed to push image %s to %s: %w", name, registry, err)
 		}
 	}
 	return nil
@@ -174,8 +201,11 @@ func buildNamedImage(workDir, containerDir, name, semver, baseVersion, releaseTa
 // deployAllImages discovers all container images, builds them (unless
 // skipped), and pushes them to every registry in the cluster.
 func deployAllImages(workDir, containerDir, clusterName, semver, baseVersion, releaseTag string, skipBuild bool, registries []string) error {
+	live.Plan(planImages(containerDir, skipBuild, registries)...)
 	if !skipBuild {
-		if err := buildAndStageAll(workDir, containerDir, semver, baseVersion, releaseTag); err != nil {
+		if err := live.Step(stepBuildImages, func() error {
+			return buildAndStageAll(workDir, containerDir, semver, baseVersion, releaseTag)
+		}); err != nil {
 			return err
 		}
 	}
@@ -183,11 +213,26 @@ func deployAllImages(workDir, containerDir, clusterName, semver, baseVersion, re
 	cmdlog.Printf("Pushing all container images to cluster %q\n", clusterName)
 	for _, registry := range registries {
 		cmdlog.Printf("Pushing images to %s...\n", registry)
-		if err := ciBuilderPushAll(containerDir, semver, baseVersion, releaseTag, registry, builder.PushOptions{}); err != nil {
+		if err := live.Step(pushStep(registry), func() error {
+			return ciBuilderPushAll(containerDir, semver, baseVersion, releaseTag, registry, builder.PushOptions{})
+		}); err != nil {
 			return fmt.Errorf("failed to push images to %s: %w", registry, err)
 		}
 	}
 	return nil
+}
+
+// planImages lists the steps of [deployAllImages], for the live tree.
+func planImages(containerDir string, skipBuild bool, registries []string) []live.StepPlan {
+	items := imageItems(containerDir)
+	var plan []live.StepPlan
+	if !skipBuild {
+		plan = append(plan, live.StepPlan{Name: stepBuildImages, Items: items})
+	}
+	for _, registry := range registries {
+		plan = append(plan, live.StepPlan{Name: pushStep(registry), Items: items})
+	}
+	return plan
 }
 
 // buildAndStageAll discovers container images, builds all unique project

@@ -46,6 +46,12 @@ Provide:
 3. Suggested fixes
 4. Preventative measures to avoid similar issues in the future (if applicable)`
 
+// Available reports whether the copilot CLI is installed.
+func Available() bool {
+	_, err := execLookPath(copilotBinary)
+	return err == nil
+}
+
 // Analyze sends logContent to the copilot CLI for AI-powered error analysis.
 // The model parameter specifies which AI model to use (e.g. "claude-sonnet-4.6").
 // Output streams directly to os.Stdout/os.Stderr.

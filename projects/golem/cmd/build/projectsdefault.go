@@ -10,6 +10,7 @@ import (
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
 	"github.com/duplicateguid/golem/projects/golem/internal/ejectcli"
 	"github.com/duplicateguid/golem/projects/golem/internal/layout"
+	"github.com/duplicateguid/golem/projects/golem/internal/live"
 	"github.com/duplicateguid/golem/projects/golem/internal/runreport"
 	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
 	"github.com/duplicateguid/golem/projects/golem/internal/validate"
@@ -85,6 +86,8 @@ func runBuildProjects(runner *taskrunner.TaskRunner, workDir string, skipValidat
 // otherwise the project is built via its detected language default. On failure
 // it names the projects it therefore never reached before returning the error.
 func buildNamedProjects(runner *taskrunner.TaskRunner, workDir string, names []string) error {
+	items := projectItems(workDir, names)
+	live.Items(items...)
 	for i, name := range names {
 		task := "build-" + name
 		var runTask func(string) error
@@ -92,8 +95,10 @@ func buildNamedProjects(runner *taskrunner.TaskRunner, workDir string, names []s
 			runTask = func(t string) error { return runBuildTask(runner, t, skipBuildValidation) }
 		}
 		project := name
-		if err := ejectcli.RunStep(workDir, task, runTask, func() error {
-			return buildProjectByLangFn(workDir, project)
+		if err := live.Do(items[i], func() error {
+			return ejectcli.RunStep(workDir, task, runTask, func() error {
+				return buildProjectByLangFn(workDir, project)
+			})
 		}); err != nil {
 			reportUnattempted("projects", names, i)
 			return err
@@ -115,8 +120,10 @@ func buildProjectsDefault(workDir string) error {
 	if err != nil {
 		return fmt.Errorf("failed to enumerate projects: %w", err)
 	}
+	items := projectItems(workDir, names)
+	live.Items(items...)
 	for i, name := range names {
-		if err := buildProjectByLangFn(workDir, name); err != nil {
+		if err := live.Do(items[i], func() error { return buildProjectByLangFn(workDir, name) }); err != nil {
 			reportUnattempted("projects", names, i)
 			return err
 		}

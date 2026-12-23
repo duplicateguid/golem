@@ -1,45 +1,20 @@
 package build
 
 import (
-	"context"
 	"errors"
-	"io"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/builder"
-	"github.com/duplicateguid/golem/projects/golem/internal/pipeline"
 	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
 	"github.com/duplicateguid/golem/projects/golem/internal/version"
 )
 
-// runStep invokes a pipeline step's Run closure with a throwaway context/sink.
-func runStep(t *testing.T, p *pipeline.Pipeline, idx int) error {
-	t.Helper()
-	return p.Steps[idx].Run(context.Background(), io.Discard)
-}
-
-// mustBuildPipeline builds the pipeline with deps.TaskRunner and fails the test
-// on a construction error.
-func mustBuildPipeline(t *testing.T, skipValidation, genSBOM bool) *pipeline.Pipeline {
-	t.Helper()
-	return mustBuildPipelineRunner(t, deps.TaskRunner, skipValidation, genSBOM)
-}
-
-func mustBuildPipelineRunner(t *testing.T, runner *taskrunner.TaskRunner, skipValidation, genSBOM bool) *pipeline.Pipeline {
-	t.Helper()
-	p, err := buildPipeline(runner, skipValidation, genSBOM)
-	if err != nil {
-		t.Fatalf("buildPipeline error: %v", err)
-	}
-	return p
-}
-
-// TestBuildPipeline_EarlyErrors covers the three guard clauses that return
-// before any step is constructed.
-func TestBuildPipeline_EarlyErrors(t *testing.T) {
+// TestRunFullBuild_EarlyErrors covers the three guard clauses that return
+// before any step runs.
+func TestRunFullBuild_EarlyErrors(t *testing.T) {
 	tests := []struct {
 		name    string
 		setup   func(t *testing.T)
@@ -76,9 +51,9 @@ func TestBuildPipeline_EarlyErrors(t *testing.T) {
 			initTestDeps(t)
 			tt.setup(t)
 
-			p, err := buildPipeline(deps.TaskRunner, false, false)
+			_, err := RunFullBuild(deps.TaskRunner, false, false)
 			if err == nil {
-				t.Fatalf("expected error, got pipeline %v", p)
+				t.Fatal("expected an error")
 			}
 			if !strings.Contains(err.Error(), tt.wantMsg) {
 				t.Errorf("error = %q, want substring %q", err.Error(), tt.wantMsg)
@@ -87,47 +62,8 @@ func TestBuildPipeline_EarlyErrors(t *testing.T) {
 	}
 }
 
-// TestBuildPipeline_StepConditions evaluates every step's Condition under both
-// present and absent repository layouts, plus the skip-validation toggle.
-func TestBuildPipeline_StepConditions(t *testing.T) {
-	t.Run("all-present", func(t *testing.T) {
-		initTestDeps(t)
-		hasSubdirsFn = func(string) bool { return true }
-
-		p := mustBuildPipeline(t, false, true)
-		for i, step := range p.Steps {
-			if !step.Condition() {
-				t.Errorf("step %d (%s) condition = false, want true", i, step.Name)
-			}
-		}
-	})
-
-	t.Run("all-absent", func(t *testing.T) {
-		initTestDeps(t)
-		hasSubdirsFn = func(string) bool { return false }
-
-		p := mustBuildPipeline(t, false, false)
-		for i, step := range p.Steps {
-			if step.Condition() {
-				t.Errorf("step %d (%s) condition = true, want false", i, step.Name)
-			}
-		}
-	})
-
-	t.Run("skip-validation-disables-validate-step", func(t *testing.T) {
-		initTestDeps(t)
-		hasSubdirsFn = func(string) bool { return true }
-
-		p := mustBuildPipeline(t, true, false)
-		if p.Steps[0].Condition() {
-			t.Error("validate step condition = true with skipValidation, want false")
-		}
-	})
-}
-
-// TestBuildPipelineStep_Validate invokes the "Validate Helm charts" step Run
-// closure for both success and an injected RunHelmValidation failure.
-func TestBuildPipelineStep_Validate(t *testing.T) {
+// TestRunFullBuildStep_Validate runs the "Validate Helm charts" step for both success and an injected RunHelmValidation failure.
+func TestRunFullBuildStep_Validate(t *testing.T) {
 	t.Run("success", func(t *testing.T) {
 		initTestDeps(t)
 		called := false
@@ -135,8 +71,8 @@ func TestBuildPipelineStep_Validate(t *testing.T) {
 			called = true
 			return nil
 		}
-		p := mustBuildPipeline(t, false, false)
-		if err := runStep(t, p, 0); err != nil {
+		run := func() error { _, err := RunFullBuild(deps.TaskRunner, false, false); return err }
+		if err := run(); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if !called {
@@ -148,17 +84,17 @@ func TestBuildPipelineStep_Validate(t *testing.T) {
 		initTestDeps(t)
 		sentinel := errors.New("helm lint failed")
 		deps.RunHelmValidation = func(string, string, string, string) error { return sentinel }
-		p := mustBuildPipeline(t, false, false)
-		if err := runStep(t, p, 0); !errors.Is(err, sentinel) {
+		run := func() error { _, err := RunFullBuild(deps.TaskRunner, false, false); return err }
+		if err := run(); !errors.Is(err, sentinel) {
 			t.Fatalf("error = %v, want wrapping %v", err, sentinel)
 		}
 	})
 }
 
-// TestBuildPipelineStep_BuildProjects drives the "Build projects" step through
+// TestRunFullBuildStep_BuildProjects drives the "Build projects" step through
 // the stub task runner (the stub taskfile defines build-projects, so the step
 // resolves to the runner path).
-func TestBuildPipelineStep_BuildProjects(t *testing.T) {
+func TestRunFullBuildStep_BuildProjects(t *testing.T) {
 	t.Run("success", func(t *testing.T) {
 		initTestDeps(t)
 		ran := false
@@ -168,8 +104,8 @@ func TestBuildPipelineStep_BuildProjects(t *testing.T) {
 			}
 			return nil
 		})
-		p := mustBuildPipelineRunner(t, runner, false, false)
-		if err := runStep(t, p, 1); err != nil {
+		run := func() error { _, err := RunFullBuild(runner, false, false); return err }
+		if err := run(); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if !ran {
@@ -185,22 +121,22 @@ func TestBuildPipelineStep_BuildProjects(t *testing.T) {
 			}
 			return nil
 		})
-		p := mustBuildPipelineRunner(t, runner, false, false)
-		err := runStep(t, p, 1)
+		run := func() error { _, err := RunFullBuild(runner, false, false); return err }
+		err := run()
 		if err == nil || !strings.Contains(err.Error(), "failed to build projects") {
 			t.Fatalf("error = %v, want to contain 'failed to build projects'", err)
 		}
 	})
 }
 
-// TestBuildPipelineStep_GenerateSBOM covers the SBOM step's clean-failure and
+// TestRunFullBuildStep_GenerateSBOM covers the SBOM step's clean-failure and
 // generator-failure branches, and asserts the repoName/semver arguments.
-func TestBuildPipelineStep_GenerateSBOM(t *testing.T) {
+func TestRunFullBuildStep_GenerateSBOM(t *testing.T) {
 	t.Run("clean-failure", func(t *testing.T) {
 		initTestDeps(t)
 		removeAllFn = func(string) error { return errors.New("permission denied") }
-		p := mustBuildPipeline(t, false, true)
-		err := runStep(t, p, 2)
+		run := func() error { _, err := RunFullBuild(deps.TaskRunner, false, true); return err }
+		err := run()
 		if err == nil || !strings.Contains(err.Error(), "failed to clean SBOM output directory") {
 			t.Fatalf("error = %v, want clean-directory failure", err)
 		}
@@ -219,8 +155,8 @@ func TestBuildPipelineStep_GenerateSBOM(t *testing.T) {
 			gotSemver = semver
 			return sentinel
 		}
-		p := mustBuildPipeline(t, false, true)
-		if err := runStep(t, p, 2); !errors.Is(err, sentinel) {
+		run := func() error { _, err := RunFullBuild(deps.TaskRunner, false, true); return err }
+		if err := run(); !errors.Is(err, sentinel) {
 			t.Fatalf("error = %v, want wrapping %v", err, sentinel)
 		}
 		if want := filepath.Base(workDir); gotRepo != want {
@@ -232,9 +168,8 @@ func TestBuildPipelineStep_GenerateSBOM(t *testing.T) {
 	})
 }
 
-// TestBuildPipelineStep_BuildCharts invokes the "Build Helm charts" step Run
-// closure for success and an injected buildChartsFn failure.
-func TestBuildPipelineStep_BuildCharts(t *testing.T) {
+// TestRunFullBuildStep_BuildCharts runs the "Build Helm charts" step for success and an injected buildChartsFn failure.
+func TestRunFullBuildStep_BuildCharts(t *testing.T) {
 	t.Run("success", func(t *testing.T) {
 		initTestDeps(t)
 		called := false
@@ -242,8 +177,8 @@ func TestBuildPipelineStep_BuildCharts(t *testing.T) {
 			called = true
 			return nil
 		}
-		p := mustBuildPipeline(t, false, false)
-		if err := runStep(t, p, 3); err != nil {
+		run := func() error { _, err := RunFullBuild(deps.TaskRunner, false, false); return err }
+		if err := run(); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if !called {
@@ -255,14 +190,14 @@ func TestBuildPipelineStep_BuildCharts(t *testing.T) {
 		initTestDeps(t)
 		sentinel := errors.New("chart packaging failed")
 		buildChartsFn = func(string, string, string, string) error { return sentinel }
-		p := mustBuildPipeline(t, false, false)
-		if err := runStep(t, p, 3); !errors.Is(err, sentinel) {
+		run := func() error { _, err := RunFullBuild(deps.TaskRunner, false, false); return err }
+		if err := run(); !errors.Is(err, sentinel) {
 			t.Fatalf("error = %v, want wrapping %v", err, sentinel)
 		}
 	})
 }
 
-// TestBuildPipelineStep_BuildImages asserts that a repository defining no
+// TestRunFullBuildStep_BuildImages asserts that a repository defining no
 // stage-artifacts task still builds its images, that buildAllFn runs with the
 // threaded labels, and that the release tag reflects result.IsRelease.
 //
@@ -271,7 +206,7 @@ func TestBuildPipelineStep_BuildCharts(t *testing.T) {
 // build. It previously returned a bare error, which also asserted that a
 // stage-artifacts task that exists and fails is ignored — see
 // TestStageArtifactsFatality, which now pins both halves apart.
-func TestBuildPipelineStep_BuildImages(t *testing.T) {
+func TestRunFullBuildStep_BuildImages(t *testing.T) {
 	tests := []struct {
 		name           string
 		isRelease      bool
@@ -309,8 +244,8 @@ func TestBuildPipelineStep_BuildImages(t *testing.T) {
 				return nil
 			})
 
-			p := mustBuildPipelineRunner(t, runner, false, false)
-			if err := runStep(t, p, 4); err != nil {
+			run := func() error { _, err := RunFullBuild(runner, false, false); return err }
+			if err := run(); err != nil {
 				t.Fatalf("an absent stage-artifacts task should be non-fatal, got: %v", err)
 			}
 			if !buildAllCalled {

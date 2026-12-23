@@ -95,9 +95,9 @@ Examples:
 		// A stray positional can only be a mistyped subcommand; reject it
 		// rather than running the whole command on a typo.
 		Args: cmdutil.RejectUnknownSubcommand,
-		RunE: cmdlog.WrapRunE("test", wireRunners, func(cmd *cobra.Command, args []string) error {
+		RunE: cmdlog.WrapRunE("test", wireRunners, cmdrunner.LiveRunE("Test", "Helm charts", func(cmd *cobra.Command, args []string) error {
 			return runTestCharts(cluster)
-		}),
+		})),
 	}
 
 	cmd.PersistentFlags().StringVar(&cluster, "cluster", "", "Target cluster name (must be defined in config.yaml; see --config)")

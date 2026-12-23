@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/duplicateguid/golem/projects/golem/internal/live"
 	"github.com/duplicateguid/golem/projects/golem/internal/runreport"
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
 )
 
 // maxPushParallelismCap bounds the default push concurrency. Pushing is
@@ -196,6 +196,9 @@ func isRegistryHost(component string) bool {
 	return component == "localhost" || strings.ContainsAny(component, ".:")
 }
 
+// DeployImagesCommand pushes the images whose names follow it.
+const DeployImagesCommand = "gol deploy images"
+
 // pushSpec carries the tagging and destination parameters shared by every
 // image in a push session.
 type pushSpec struct {
@@ -208,28 +211,13 @@ type pushSpec struct {
 
 // pushImages pushes every image, in parallel where that is safe.
 //
-// The parallel path draws its own progress block on the terminal, which is
-// only safe when nothing else is rendering there. A single image gains nothing
-// from parallelism and its push is rendered by the runner's own TUI, and an
-// active pipeline sink (e.g. `gol deploy --timeline`) already owns the
-// terminal and the log. Both cases therefore take the serial path, which
-// leaves output entirely to the runner, exactly as before parallel pushes.
+// A single image gains nothing from parallelism.
 func pushImages(images []DockerImage, spec pushSpec) error {
-	if len(images) <= 1 || pipelineSinkActive() {
+	live.Items(ImageItems(images, DeployImagesCommand)...)
+	if len(images) <= 1 {
 		return pushSerial(images, spec)
 	}
-	return pushParallel(images, spec)
-}
-
-// pipelineSinkActive reports whether the configured Runner is already routing
-// command output into a pipeline sink.
-func pipelineSinkActive() bool {
-	pc, ok := Runner.(taskrunner.PipelineController)
-	if !ok {
-		return false
-	}
-	sink, _ := pc.GetPipelineState()
-	return sink != nil
+	return withDisplay("Push container images", func() error { return pushParallel(images, spec) })
 }
 
 // pushSerial pushes images one at a time, stopping at the first failure and
@@ -237,10 +225,13 @@ func pipelineSinkActive() bool {
 func pushSerial(images []DockerImage, spec pushSpec) error {
 	state := &pushState{}
 	for i, img := range images {
+		live.SetItem(img.Name, live.Running, nil)
 		err := PushImage(img, spec.semver, spec.baseVersion, spec.releaseTag, spec.registry, spec.opts)
 		if err == nil {
+			live.SetItem(img.Name, live.Done, nil)
 			continue
 		}
+		live.SetItem(img.Name, live.Failed, err)
 		state.recordError(img.Name, err)
 		for _, rest := range images[i+1:] {
 			state.recordSkip(rest.Name)
@@ -260,17 +251,11 @@ func pushSerial(images []DockerImage, spec pushSpec) error {
 // not yet acquired a slot are skipped rather than attempted. Pushes already
 // in flight are allowed to settle, and the first failure is returned.
 //
-// In TTY mode a fixed-position progress block is redrawn in place; in
-// non-TTY/CI mode lines are appended as status changes occur.
+// On a terminal the live tree shows each image; in non-TTY/CI mode lines are
+// appended as status changes occur.
 func pushParallel(images []DockerImage, spec pushSpec) error {
-	// In verbose mode, disable the TUI so command output streams cleanly.
-	useTTY := taskrunner.IsTTY() && !taskrunner.IsVerbose()
-	outputBuf, cleanup := setupSharedOutput(len(images), useTTY)
-	defer cleanup()
-
-	progress := newProgressDisplayWithLabels(images, useTTY, pushLabels)
-	progress.startAnimation()
-	defer progress.stopAnimation()
+	live.Items(ImageItems(images, DeployImagesCommand)...)
+	progress := &progressDisplay{labels: pushLabels}
 
 	state := &pushState{}
 	sem := make(chan struct{}, pushParallelism())
@@ -289,7 +274,7 @@ func pushParallel(images []DockerImage, spec pushSpec) error {
 		if state.failedCount() > 0 {
 			<-sem
 			state.recordSkip(img.Name)
-			progress.setStatus(img.Name, statusSkipped, 0)
+			progress.setStatus(img.Name, statusSkipped, 0, nil)
 			continue
 		}
 
@@ -302,9 +287,8 @@ func pushParallel(images []DockerImage, spec pushSpec) error {
 	}
 
 	wg.Wait()
-	progress.stopAnimation()
 
-	reportPushSummary(len(images), state, outputBuf, time.Since(start).Round(time.Millisecond))
+	reportPushSummary(len(images), state, time.Since(start).Round(time.Millisecond))
 	return state.firstErr
 }
 
@@ -325,7 +309,7 @@ func pushParallelism() int {
 // worker blocked there would leave the fail-fast gate observing zero
 // failures and let another worker start a doomed push.
 func runPushJob(img DockerImage, spec pushSpec, progress *progressDisplay, state *pushState) {
-	progress.setStatus(img.Name, statusBuilding, 0)
+	progress.setStatus(img.Name, statusBuilding, 0, nil)
 	imgStart := time.Now()
 
 	err := PushImage(img, spec.semver, spec.baseVersion, spec.releaseTag, spec.registry, spec.opts)
@@ -333,10 +317,10 @@ func runPushJob(img DockerImage, spec pushSpec, progress *progressDisplay, state
 	elapsed := time.Since(imgStart).Round(time.Millisecond)
 	if err != nil {
 		state.recordError(img.Name, err)
-		progress.setStatus(img.Name, statusFailed, elapsed)
+		progress.setStatus(img.Name, statusFailed, elapsed, err)
 		return
 	}
-	progress.setStatus(img.Name, statusDone, elapsed)
+	progress.setStatus(img.Name, statusDone, elapsed, nil)
 }
 
 // reportPushSkips names the images the fail-fast gate stopped from starting,
@@ -350,9 +334,8 @@ func reportPushSkips(total int, state *pushState) {
 	}
 }
 
-// reportPushSummary writes the end-of-session tally, dumping the captured
-// command output when any push failed.
-func reportPushSummary(total int, state *pushState, outputBuf *syncBuffer, elapsed time.Duration) {
+// reportPushSummary writes the end-of-session tally.
+func reportPushSummary(total int, state *pushState, elapsed time.Duration) {
 	failed, skipped := state.counts()
 	if failed == 0 {
 		_, _ = fmt.Fprintf(os.Stderr, "\nAll %d images pushed successfully (%s)\n", total, elapsed)
@@ -361,5 +344,4 @@ func reportPushSummary(total int, state *pushState, outputBuf *syncBuffer, elaps
 	_, _ = fmt.Fprintf(os.Stderr, "\n%d/%d images pushed (%d failed, %d skipped, %s)\n",
 		total-failed-skipped, total, failed, skipped, elapsed)
 	reportPushSkips(total, state)
-	dumpOutput(outputBuf, "Push output")
 }

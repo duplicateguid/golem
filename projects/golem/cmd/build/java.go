@@ -7,6 +7,7 @@ import (
 
 	"github.com/duplicateguid/golem/projects/golem/internal/builder"
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
+	"github.com/duplicateguid/golem/projects/golem/internal/cmdrunner"
 
 	"github.com/spf13/cobra"
 )
@@ -64,7 +65,7 @@ Pass-through support:
   A trailing "--" forwards everything after it verbatim to the container
   entrypoint, after any --build-args.`,
 		Args: maxPositionalArgs(1),
-		RunE: cmdlog.WrapRunE("build", wireRunners, func(cmd *cobra.Command, args []string) error {
+		RunE: cmdlog.WrapRunE("build", wireRunners, cmdrunner.LiveRunE("Build", "project", func(cmd *cobra.Command, args []string) error {
 			positional, passthrough := splitDashArgs(cmd, args)
 			if err := executeJavaBuild(positional, javaBuildParams{
 				projectDir:     javaProjectDir,
@@ -82,7 +83,7 @@ Pass-through support:
 			}
 			cmdlog.Println("Java build complete")
 			return nil
-		}),
+		})),
 	}
 
 	cmd.Flags().StringVar(&javaProjectDir, "project-dir", "", "Path to the Java project directory (derived from positional name if not set)")

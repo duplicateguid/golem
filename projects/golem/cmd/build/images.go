@@ -6,8 +6,10 @@ import (
 
 	"github.com/duplicateguid/golem/projects/golem/internal/builder"
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
+	"github.com/duplicateguid/golem/projects/golem/internal/cmdrunner"
 	"github.com/duplicateguid/golem/projects/golem/internal/ejectcli"
 	"github.com/duplicateguid/golem/projects/golem/internal/generators"
+	"github.com/duplicateguid/golem/projects/golem/internal/live"
 	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
 
 	"github.com/charmbracelet/log"
@@ -60,7 +62,9 @@ Examples:
 			if handled, err := handleBuildPlan(&imagesEjectFlags, workDir, ejectScope(workDir, buildImagesSelector)); handled {
 				return err
 			}
-			return executeContainerImagesBuild(args)
+			return cmdrunner.Live(false, nil, func() error {
+				return live.Step(stepBuildImages, func() error { return executeContainerImagesBuild(args) })
+			})
 		}),
 	}
 
@@ -92,8 +96,12 @@ func executeContainerImagesBuild(args []string) error {
 // buildNamedImages stages and builds each named container image. On failure it
 // names the images it therefore never reached before returning the error.
 func buildNamedImages(workDir, semver, baseVersion, releaseTag string, names []string) error {
+	items := namedItems(names, live.KindImage, containerDir, "gol build images")
+	live.Items(items...)
 	for i, name := range names {
-		if err := buildNamedImage(workDir, semver, baseVersion, releaseTag, name); err != nil {
+		if err := live.Do(items[i], func() error {
+			return buildNamedImage(workDir, semver, baseVersion, releaseTag, name)
+		}); err != nil {
 			reportUnattempted("images", names, i)
 			return err
 		}

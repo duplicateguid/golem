@@ -48,7 +48,7 @@ the same meaning, so Golem forwards it rather than consuming it.
 `--help` on this command shows Golem's own help first, then the wrapped
 tool's flags below it.
 
-> **Note:** When any command fails, Golem automatically offers to classify the error and file a GitHub issue if it detects a bug. See [Troubleshooting > AI-Powered Error Analysis](../troubleshooting/#ai-powered-error-analysis) for details.
+> **Note:** When a command fails, [`gol explain`](explain/) explains the error with AI. See [Troubleshooting > AI-Powered Error Analysis](../troubleshooting/#ai-powered-error-analysis) for details.
 
 ## Commands
 
@@ -60,6 +60,7 @@ tool's flags below it.
 | [`config`](config/) | View and edit CLI configuration |
 | [`deploy`](deploy/) | Build, push, and install to a target cluster |
 | [`eject`](eject/) | Take ownership of Golem-managed files (taskfile steps, workflows) |
+| [`explain`](explain/) | Explain a failed command with AI |
 | [`generate`](generate/) | Generate CI/CD workflows, taskfiles, docs, and `.gitignore` (interactive wizard or `generate all`), with `--update` |
 | [`plugin`](plugin/) | Manage Golem plugins (install, update, list, remove, enable/disable) |
 | [`preflight`](preflight/) | Check the toolchain against supported version ranges and report versions and shadowing |

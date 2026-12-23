@@ -1016,8 +1016,8 @@ func ShowTaskOutput() bool {
 	return viper.GetBool("show-task-output")
 }
 
-// AlwaysShowTimeline reports whether the pipeline timeline view should be
-// shown by default for multi-step commands (build, deploy).
+// AlwaysShowTimeline reports whether build and deploy print the chart of when
+// each step ran without --timeline.
 func AlwaysShowTimeline() bool {
 	return viper.GetBool("always-show-timeline")
 }

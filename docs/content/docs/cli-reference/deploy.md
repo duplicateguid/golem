@@ -3,7 +3,7 @@ title = "gol deploy"
 description = "Build, push, and install to a target cluster."
 icon = "cloud_upload"
 date = "2026-02-26T00:00:00+00:00"
-lastmod = "2026-12-16T00:00:00+00:00"
+lastmod = "2026-12-23T00:00:00+00:00"
 draft = false
 toc = true
 weight = 230
@@ -42,7 +42,7 @@ and [Cluster Configuration](../../configuration/cluster-config/).
 | `--cluster` | string | _(active-cluster)_ | Target cluster name (must exist in config.yaml). Required if `active-cluster` is not set in config. |
 | `--skip-validation` | bool | `false` | Skip running validations before building |
 | `--run-helm-tests` | bool | `false` | Run Helm tests after chart installation |
-| `--timeline` | bool | `false` | Show pipeline timeline view with step-by-step progress during deploy |
+| `--timeline` | bool | `false` | Print a [chart](#timeline-chart) of when each step ran, at the end |
 | `--plan` / `--dry-run` | bool | `false` | Print the resolved pipeline (built-in vs task per step) without executing |
 | `--profile` | string | _(none)_ | Named override profile layered on top of the cluster's default overrides |
 | `--namespace`, `-n` | string | _(kube-context)_ | Kubernetes namespace every chart is installed into, forwarded to `install-charts` (and to `test-charts` with `--run-helm-tests`) as `NAMESPACE_ARG` |
@@ -425,35 +425,60 @@ profile directory exists and is not empty.
 
 To take ownership of a step, use the [`gol eject`](../eject/) subcommands.
 
-### Pipeline Timeline View
+### Progress Display
 
-The `--timeline` flag activates a persistent progress view that shows all pipeline steps, their status, and streaming log output in a single TUI. This replaces the default per-task spinner with a unified dashboard.
+On a terminal, `gol deploy` shows its steps as a tree that updates in place: what is done, what is running and for how long, and what is still to come. The top line has the overall progress, and the last lines of output are shown below the tree. When the command ends, a summary with one line per step stays in the scrollback.
+
+In CI, when the output is piped, and with `--verbose`, the output is printed line by line instead.
+
+Press `Ctrl+C` to stop. Golem waits for the running commands to end. Press it again to stop them at once.
+
+#### When a Step Fails
+
+Golem shows what failed, the file and line when the tool names them, the lines of code around it, the command that retries only the failed part, and the path of the full log:
+
+```
+  ✗ Build container images  3.0s · 3 of 4 images
+    ├─ ✓ api                1.5s
+    ├─ ✓ base               1.5s
+    ├─ ✗ web                2.7s
+    ╰─ ✓ worker             1.5s
+
+╭─ web failed ───────────────────────────────────────────────╮
+│ images/web/src/App.tsx:4:9                                 │
+│ TS2322: Type 'string' is not assignable to type 'number'.  │
+│                                                            │
+│   3 │ export function App() {                              │
+│ ▸ 4 │   const n: number = 'five'                           │
+│     │         ^                                            │
+│   5 │   return <p>{n}</p>                                  │
+╰────────────────────────────────────────────────────────────╯
+
+  Retry  gol build images web
+  Log    logs/deploy-failure.log
+```
+
+Run [`gol explain`](../explain/) for an AI explanation of the failure.
+
+#### Timeline Chart
+
+`--timeline` prints a chart at the end that shows when each step ran, which helps to find what makes a deploy slow:
 
 ```bash
 gol deploy --timeline --cluster staging
 ```
 
-To always enable timeline mode, set `always-show-timeline: true` in your [config.yaml](../../configuration/config-yaml/).
+```
+  Build projects          ━━━━━━━━━━━━━━━━━━━━━━━ 4.8s
+    core                  ▆▆▆▆▆▆▆▆▆▆▆ 2.4s
+    site                             ▆▆▆▆▆▆▆▆▆▆▆ 2.4s
+  Build container images                         ━━━━━━━━━━━━━━ 3.1s
+    base                                         ▆▆▆▆▆▆▆ 1.5s
+    api                                                 ▆▆▆▆▆▆▆ 1.5s
+                          0s        2s        4s        6s
+```
 
-#### Success View
-
-When all steps complete successfully, the timeline displays each step with a ✓ glyph and its duration, then exits automatically.
-
-#### Error View
-
-When a step fails, the timeline stays interactive. Error logs are displayed in the viewport and the following keyboard shortcuts are available:
-
-| Key | Action |
-|-----|--------|
-| `↑` / `↓` | Scroll log output line by line |
-| `PgUp` / `PgDn` | Scroll log output by page |
-| `m` | Toggle maximized view (hides step list for full-height logs) |
-| `e` | Invoke AI error analysis for the failed step |
-| `q` / `Esc` | Quit |
-
-Pressing `e` launches the Copilot CLI to analyze the **failed step's** log output and suggest fixes. Only the output from the step that failed is saved to `logs/<step-name>-failure.log` and passed to the Copilot CLI — not the entire pipeline log. A spinner is displayed while waiting for the analysis to begin streaming.
-
-> **Tip:** Deploy failures are automatically analyzed and can be reported as GitHub issues. See [AI-Powered Error Analysis](../../troubleshooting/#ai-powered-error-analysis).
+To always print it, set `always-show-timeline: true` in your [config.yaml](../../configuration/config-yaml/).
 
 ## Subcommands
 
@@ -745,14 +770,6 @@ Every `gol deploy` invocation (including subcommands) automatically saves its fu
 |------|-------------|
 | `logs/deploy-success.log` | Output from the last **successful** deploy |
 | `logs/deploy-failure.log` | Output from the last **failed** deploy |
-
-When using the `--timeline` view and pressing `e` to explain errors, an additional per-step log file is created containing only the output from the failed step:
-
-| File | Description |
-|------|-------------|
-| `logs/<step-name>-failure.log` | Output from the last **failed** pipeline step (e.g. `logs/build-container-images-failure.log`) |
-
-This focused log file is what gets passed to the Copilot CLI for analysis, keeping the context relevant and concise. Each subsequent failure of the same step overwrites the previous file.
 
 Each log file includes a header block:
 

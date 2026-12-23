@@ -36,7 +36,7 @@ import "github.com/spf13/cobra"
 //     they were quiet only as a side effect of that defect, and this restores
 //     that behaviour deliberately rather than accidentally.
 //   - Commands whose subject is unrelated to generated files (plugin, config,
-//     repo-version).
+//     explain, repo-version).
 //
 // Everything else — generate, eject, build, deploy, publish, test, docs — nags.
 // `update` is handled separately by isUpdateSubcommand: it exists to reconcile
@@ -53,6 +53,7 @@ var nagSuppressedCommands = map[string]bool{
 	"ci detect":    true,
 	"plugin":       true,
 	"config":       true,
+	"explain":      true,
 	"repo-version": true,
 }
 

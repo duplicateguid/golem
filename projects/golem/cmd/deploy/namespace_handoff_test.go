@@ -1,7 +1,6 @@
 package deploy
 
 import (
-	"errors"
 	"maps"
 	"os"
 	"strings"
@@ -10,7 +9,6 @@ import (
 	"github.com/duplicateguid/golem/projects/golem/internal/builder"
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
 	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/pipeline"
 	"github.com/duplicateguid/golem/projects/golem/internal/version"
 )
 
@@ -29,16 +27,10 @@ func readHandoffEnv() handoffEnv {
 	}
 }
 
-// errTimelineReached stops the timeline path once it has started, so the test
-// observes the environment the pipeline would run under without driving the
-// TUI.
-var errTimelineReached = errors.New("timeline pipeline reached")
-
 // runFullDeployRecordingHandoff runs the root deploy with -n my-ns
 // --create-namespace --run-helm-tests and returns the handoff environment seen
-// at each point a child could read it: every chart task on the plain path,
-// and the start of the pipeline on the timeline path.
-func runFullDeployRecordingHandoff(t *testing.T, timeline bool) map[string]handoffEnv {
+// by every chart task.
+func runFullDeployRecordingHandoff(t *testing.T) map[string]handoffEnv {
 	t.Helper()
 	workDir := t.TempDir()
 	seen := map[string]handoffEnv{}
@@ -55,8 +47,6 @@ func runFullDeployRecordingHandoff(t *testing.T, timeline bool) map[string]hando
 	t.Cleanup(stubGuard(&namespace, "my-ns"))
 	t.Cleanup(stubGuard(&createNamespace, true))
 	t.Cleanup(stubGuard(&profile, ""))
-	t.Cleanup(stubGuard(&showTimeline, timeline))
-	t.Cleanup(stubGuard(&deployIsTTYFn, func() bool { return timeline }))
 	t.Cleanup(stubGuard(&osGetwd, func() (string, error) { return workDir, nil }))
 	t.Cleanup(stubGuard(&hasSubdirsFn, func(string) bool { return true }))
 	t.Cleanup(stubGuard(&configGetCluster, func(string) (*config.ClusterConfig, error) {
@@ -65,16 +55,8 @@ func runFullDeployRecordingHandoff(t *testing.T, timeline bool) map[string]hando
 	t.Cleanup(stubGuard(&builderPushAll, func(string, string, string, string, string, builder.PushOptions) error {
 		return nil
 	}))
-	t.Cleanup(stubGuard(&genericDeployPipelineFn, func(Deps, string, *config.ClusterConfig, bool, bool) (*pipeline.Pipeline, error) {
-		seen["timeline pipeline"] = readHandoffEnv()
-		return nil, errTimelineReached
-	}))
 
-	err := runFullDeploy(d, "dev", true, true)
-	switch {
-	case timeline && !errors.Is(err, errTimelineReached):
-		t.Fatalf("runFullDeploy() error = %v, want the timeline path to be taken", err)
-	case !timeline && err != nil:
+	if err := runFullDeploy(d, "dev", true, true); err != nil {
 		t.Fatalf("runFullDeploy() error = %v", err)
 	}
 	return seen
@@ -89,32 +71,16 @@ func TestRunFullDeployExportsNamespaceHandoff(t *testing.T) {
 	want := handoffEnv{install: "--namespace my-ns --create-namespace", test: "my-ns"}
 	inherited := handoffEnv{install: "--namespace outer", test: "outer"}
 
-	tests := []struct {
-		name     string
-		timeline bool
-		points   []string
-	}{
-		{name: "sequential", points: []string{"install-charts", "test-charts"}},
-		{name: "timeline", timeline: true, points: []string{"timeline pipeline"}},
+	t.Setenv(namespaceHandoffEnv, inherited.install)
+	t.Setenv(cmdutil.TestNamespaceHandoffEnv, inherited.test)
+
+	seen := runFullDeployRecordingHandoff(t)
+
+	if wantSeen := map[string]handoffEnv{"install-charts": want, "test-charts": want}; !maps.Equal(seen, wantSeen) {
+		t.Errorf("handoff seen = %+v, want %+v", seen, wantSeen)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv(namespaceHandoffEnv, inherited.install)
-			t.Setenv(cmdutil.TestNamespaceHandoffEnv, inherited.test)
-
-			seen := runFullDeployRecordingHandoff(t, tt.timeline)
-
-			wantSeen := map[string]handoffEnv{}
-			for _, point := range tt.points {
-				wantSeen[point] = want
-			}
-			if !maps.Equal(seen, wantSeen) {
-				t.Errorf("handoff seen = %+v, want %+v", seen, wantSeen)
-			}
-			if got := readHandoffEnv(); got != inherited {
-				t.Errorf("handoff after the deploy = %+v, want the inherited %+v restored", got, inherited)
-			}
-		})
+	if got := readHandoffEnv(); got != inherited {
+		t.Errorf("handoff after the deploy = %+v, want the inherited %+v restored", got, inherited)
 	}
 }
 

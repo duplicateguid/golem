@@ -18,12 +18,15 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"strings"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/fang"
+
+	"github.com/duplicateguid/golem/projects/golem/internal/live"
 )
 
 // usageErrorPrefixes are the cobra/pflag parse failures that warrant the
@@ -40,8 +43,13 @@ var usageErrorPrefixes = []string{
 // renderError is Golem's fang.ErrorHandler. It is the single place a command
 // error reaches the terminal: the duplicate prints that previously accompanied
 // it — one in cmdlog.WrapRunE, one more on the build path — have been removed,
-// so an error is rendered exactly once.
+// so an error is rendered exactly once. An error the live tree already explained
+// is not rendered again.
 func renderError(w io.Writer, styles fang.Styles, err error) {
+	var reported *live.ReportedError
+	if errors.As(err, &reported) {
+		return
+	}
 	err = withPluginHint(err)
 	_, _ = fmt.Fprintln(w, styles.ErrorHeader.String())
 	_, _ = fmt.Fprintln(w, errorBody(styles).Render(err.Error()))

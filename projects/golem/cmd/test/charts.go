@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
+	"github.com/duplicateguid/golem/projects/golem/internal/cmdrunner"
 	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
 
 	"github.com/spf13/cobra"
@@ -36,9 +37,9 @@ Examples:
   gol test charts --cluster staging    # test all on staging
   gol test charts -n my-ns             # test releases installed into my-ns`,
 		Args: cobra.NoArgs,
-		RunE: cmdlog.WrapRunE("test", wireRunners, func(cmd *cobra.Command, args []string) error {
+		RunE: cmdlog.WrapRunE("test", wireRunners, cmdrunner.LiveRunE("Test", "Helm charts", func(cmd *cobra.Command, args []string) error {
 			return testAllCharts(Cluster())
-		}),
+		})),
 	}
 	addNamespaceFlag(cmd)
 

@@ -142,41 +142,66 @@ These flags apply to `gol build` and are inherited by subcommands:
 |------|------|---------|-------------|
 | `--skip-validation` | bool | `false` | Skip running validations before building |
 | `--generate-sbom` | bool | `false` | Generate SBOMs for container images and the repository (used by CI/CD) |
-| `--timeline` | bool | `false` | Show pipeline timeline view with step-by-step progress during the full build |
+| `--timeline` | bool | `false` | Print a [chart](#timeline-chart) of when each step ran, at the end |
 | `--plan` | bool | `false` | Print the resolved build plan (built-in vs task, per step) without building |
 | `--dry-run` | bool | `false` | Alias for `--plan` |
 
 When `--skip-validation` is set, Golem passes `{{.SKIP_VALIDATION_ARG}}` through `task build-projects` to each generated per-project build task. Custom `build-<name>` commands should append `{{.SKIP_VALIDATION_ARG}}` when they call `gol build go`, `gol build python`, `gol build pnpm`, or similar validators.
 
-### Pipeline Timeline View
+### Progress Display
 
-The `--timeline` flag activates a persistent progress view that shows all pipeline steps, their status, and streaming log output in a single TUI. This replaces the default per-task spinner with a unified dashboard.
+On a terminal, `gol build` shows its steps as a tree that updates in place: what is done, what is running and for how long, and what is still to come. The top line has the overall progress, and the last lines of output are shown below the tree. When the command ends, a summary with one line per step stays in the scrollback.
+
+In CI, when the output is piped, and with `--verbose`, the output is printed line by line instead.
+
+Press `Ctrl+C` to stop. Golem waits for the running commands to end. Press it again to stop them at once.
+
+#### When a Step Fails
+
+Golem shows what failed, the file and line when the tool names them, the lines of code around it, the command that retries only the failed part, and the path of the full log:
+
+```
+  ✗ Build container images  3.0s · 3 of 4 images
+    ├─ ✓ api                1.5s
+    ├─ ✓ base               1.5s
+    ├─ ✗ web                2.7s
+    ╰─ ✓ worker             1.5s
+
+╭─ web failed ───────────────────────────────────────────────╮
+│ images/web/src/App.tsx:4:9                                 │
+│ TS2322: Type 'string' is not assignable to type 'number'.  │
+│                                                            │
+│   3 │ export function App() {                              │
+│ ▸ 4 │   const n: number = 'five'                           │
+│     │         ^                                            │
+│   5 │   return <p>{n}</p>                                  │
+╰────────────────────────────────────────────────────────────╯
+
+  Retry  gol build images web
+  Log    logs/build-failure.log
+```
+
+Run [`gol explain`](../explain/) for an AI explanation of the failure.
+
+#### Timeline Chart
+
+`--timeline` prints a chart at the end that shows when each step ran, which helps to find what makes a build slow:
 
 ```bash
 gol build --timeline
 ```
 
-To always enable timeline mode, set `always-show-timeline: true` in your [config.yaml](../../configuration/config-yaml/).
+```
+  Build projects          ━━━━━━━━━━━━━━━━━━━━━━━ 4.8s
+    core                  ▆▆▆▆▆▆▆▆▆▆▆ 2.4s
+    site                             ▆▆▆▆▆▆▆▆▆▆▆ 2.4s
+  Build container images                         ━━━━━━━━━━━━━━ 3.1s
+    base                                         ▆▆▆▆▆▆▆ 1.5s
+    api                                                 ▆▆▆▆▆▆▆ 1.5s
+                          0s        2s        4s        6s
+```
 
-#### Success View
-
-When all steps complete successfully, the timeline displays each step with a ✓ glyph and its duration, then exits automatically.
-
-#### Error View
-
-When a step fails, the timeline stays interactive. Error logs are displayed in the viewport and the following keyboard shortcuts are available:
-
-| Key | Action |
-|-----|--------|
-| `↑` / `↓` | Scroll log output line by line |
-| `PgUp` / `PgDn` | Scroll log output by page |
-| `m` | Toggle maximized view (hides step list for full-height logs) |
-| `e` | Invoke AI error analysis for the failed step |
-| `q` / `Esc` | Quit |
-
-Pressing `e` launches the Copilot CLI to analyze the **failed step's** log output and suggest fixes. Only the output from the step that failed is saved to `logs/<step-name>-failure.log` and passed to the Copilot CLI — not the entire pipeline log. A spinner is displayed while waiting for the analysis to begin streaming.
-
-> **Tip:** Build failures are automatically analyzed and can be reported as GitHub issues. See [AI-Powered Error Analysis](../../troubleshooting/#ai-powered-error-analysis).
+To always print it, set `always-show-timeline: true` in your [config.yaml](../../configuration/config-yaml/).
 
 ## Subcommands
 
@@ -906,19 +931,6 @@ gol build pnpm web -- --mode production
 ## Command Logging
 
 Every `gol build` invocation (including subcommands) automatically saves its full output to a log file in the `./logs/` directory. Two files are maintained per invocation:
-
-| File | Description |
-|------|-------------|
-| `logs/build-success.log` | Output from the last **successful** build |
-| `logs/build-failure.log` | Output from the last **failed** build |
-
-When using the `--timeline` view and pressing `e` to explain errors, an additional per-step log file is created containing only the output from the failed step:
-
-| File | Description |
-|------|-------------|
-| `logs/<step-name>-failure.log` | Output from the last **failed** pipeline step (e.g. `logs/build-container-images-failure.log`) |
-
-This focused log file is what gets passed to the Copilot CLI for analysis, keeping the context relevant and concise. Each subsequent failure of the same step overwrites the previous file.
 
 | File | Description |
 |------|-------------|

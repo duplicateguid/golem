@@ -37,12 +37,16 @@ _Avoid_: Bundle, package, tarball
 ### Build & Pipeline
 
 **Pipeline**:
-An ordered sequence of build/deploy steps executed together (e.g., build projects → stage artifacts → build images → build charts). Visualized by the timeline view.
+An ordered sequence of build/deploy steps executed together (e.g., build projects → stage artifacts → build images → build charts). Visualized by the live tree.
 _Avoid_: Workflow (refers to GitHub Actions), CI pipeline (refers to the generated YAML)
 
-**Timeline View**:
-The interactive TUI that displays pipeline step progress in real time, showing status (pending, running, done, failed) for each step.
+**Live Tree**:
+The terminal display of a running build or deploy: each step, and the projects, images or charts in it, with their status. Not shown in CI.
 _Avoid_: Pipeline (the execution model, not the UI), dashboard
+
+**Timeline Chart**:
+The chart that `--timeline` prints at the end of a build or deploy, showing when each step ran.
+_Avoid_: Timeline view (the interactive display it replaced)
 
 **Stage / Staging**:
 Copying project build outputs into a container's build context before the container image is built. Triggered by the `golem.depends-on` Dockerfile label.

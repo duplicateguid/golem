@@ -12,32 +12,6 @@ import (
 	"time"
 )
 
-// --- spinner animation tests ---
-
-func TestSpinnerFrame(t *testing.T) {
-	frames := []rune(spinnerFrames)
-	n := len(frames)
-	tests := []struct {
-		name string
-		i    int
-		want rune
-	}{
-		{"first", 0, frames[0]},
-		{"second", 1, frames[1]},
-		{"last", n - 1, frames[n-1]},
-		{"wraps to first", n, frames[0]},
-		{"wraps to second", n + 1, frames[1]},
-		{"wraps after two cycles", 2 * n, frames[0]},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := spinnerFrame(tt.i); got != tt.want {
-				t.Errorf("spinnerFrame(%d) = %q, want %q", tt.i, got, tt.want)
-			}
-		})
-	}
-}
-
 // captureStderr redirects os.Stderr to a file in t.TempDir() for the duration of
 // fn, then returns everything written. Safe for read-only CI: writes only to the
 // temp dir. fn must ensure no goroutine writes to os.Stderr after it returns.
@@ -67,11 +41,9 @@ func captureStderr(t *testing.T, fn func()) string {
 
 func TestProgressDisplay_NonTTYNoEscapeCodes(t *testing.T) {
 	out := captureStderr(t, func() {
-		p := newProgressDisplay([]DockerImage{{Name: "img"}}, false)
-		p.startAnimation() // no-op in non-TTY mode
-		p.setStatus("img", statusBuilding, 0)
-		p.setStatus("img", statusDone, 5*time.Millisecond)
-		p.stopAnimation()
+		p := &progressDisplay{labels: buildLabels}
+		p.setStatus("img", statusBuilding, 0, nil)
+		p.setStatus("img", statusDone, 5*time.Millisecond, nil)
 	})
 
 	if strings.Contains(out, "\033") {
@@ -79,111 +51,6 @@ func TestProgressDisplay_NonTTYNoEscapeCodes(t *testing.T) {
 	}
 	if !strings.Contains(out, "building...") || !strings.Contains(out, "completed") {
 		t.Errorf("expected static line output, got %q", out)
-	}
-}
-
-func TestProgressDisplay_TTYAnimates(t *testing.T) {
-	origInterval := spinnerInterval
-	spinnerInterval = 2 * time.Millisecond
-	defer func() { spinnerInterval = origInterval }()
-
-	out := captureStderr(t, func() {
-		p := newProgressDisplay([]DockerImage{{Name: "img"}}, true)
-		p.startAnimation()
-		p.setStatus("img", statusBuilding, 0)
-		time.Sleep(60 * time.Millisecond) // allow several ticks
-		p.setStatus("img", statusDone, 10*time.Millisecond)
-		p.stopAnimation() // joins goroutine before os.Stderr is restored
-	})
-
-	if !strings.Contains(out, "\033") {
-		t.Errorf("expected ANSI escape codes in TTY output, got %q", out)
-	}
-	seen := 0
-	for _, fr := range []rune(spinnerFrames) {
-		if strings.ContainsRune(out, fr) {
-			seen++
-		}
-	}
-	if seen < 2 {
-		t.Errorf("expected animation across >=2 distinct spinner frames, saw %d; output=%q", seen, out)
-	}
-}
-
-func TestProgressDisplay_StopAnimationIdempotent(t *testing.T) {
-	p := newProgressDisplay([]DockerImage{{Name: "img"}}, true)
-	p.startAnimation()
-	p.stopAnimation()
-	p.stopAnimation() // must not panic or block
-}
-
-// TestProgressDisplay_SetStatusIndex covers the O(1) name->index lookup that
-// replaced the linear scan in setStatus, including the two cases the scan
-// handled implicitly: an unknown name is a no-op, and a duplicated name
-// resolves to its first occurrence.
-func TestProgressDisplay_SetStatusIndex(t *testing.T) {
-	tests := []struct {
-		name     string
-		images   []DockerImage
-		set      string
-		wantIx   int
-		wantNoOp bool
-	}{
-		{
-			name:   "first image",
-			images: []DockerImage{{Name: "a"}, {Name: "b"}, {Name: "c"}},
-			set:    "a",
-			wantIx: 0,
-		},
-		{
-			name:   "last image",
-			images: []DockerImage{{Name: "a"}, {Name: "b"}, {Name: "c"}},
-			set:    "c",
-			wantIx: 2,
-		},
-		{
-			name:   "duplicate name resolves to first occurrence",
-			images: []DockerImage{{Name: "dup"}, {Name: "other"}, {Name: "dup"}},
-			set:    "dup",
-			wantIx: 0,
-		},
-		{
-			name:     "unknown name is a no-op",
-			images:   []DockerImage{{Name: "a"}, {Name: "b"}},
-			set:      "nope",
-			wantNoOp: true,
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			p := newProgressDisplay(tc.images, false)
-			p.setStatus(tc.set, statusDone, 5*time.Second)
-
-			if tc.wantNoOp {
-				for i, s := range p.statuses {
-					if s != statusPending {
-						t.Errorf("statuses[%d] = %v, want untouched %v", i, s, statusPending)
-					}
-				}
-				return
-			}
-
-			for i, s := range p.statuses {
-				want := statusPending
-				wantElapsed := time.Duration(0)
-				if i == tc.wantIx {
-					want = statusDone
-					wantElapsed = 5 * time.Second
-				}
-				if s != want {
-					t.Errorf("statuses[%d] = %v, want %v", i, s, want)
-				}
-				if p.elapsed[i] != wantElapsed {
-					t.Errorf("elapsed[%d] = %v, want %v", i, p.elapsed[i], wantElapsed)
-				}
-			}
-		})
 	}
 }
 

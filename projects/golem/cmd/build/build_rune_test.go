@@ -5,14 +5,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/pipeline"
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
 	"github.com/duplicateguid/golem/projects/golem/internal/version"
 
 	"github.com/spf13/cobra"
 )
 
-// TestRunBuildE covers the non-timeline branches of the top-level build RunE:
+// TestRunBuildE covers the branches of the top-level build RunE:
 // the getwd guard, the --plan eject short-circuit, and the sequential
 // RunFullBuild path (both success and failure).
 func TestRunBuildE(t *testing.T) {
@@ -31,20 +29,18 @@ func TestRunBuildE(t *testing.T) {
 		buildEjectFlags.Plan = true
 		t.Cleanup(func() { buildEjectFlags.Plan = false })
 
-		// buildPipelineFn / RunFullBuild must NOT run when the plan is handled.
-		pipelineRan := false
-		orig := buildPipelineFn
-		t.Cleanup(func() { buildPipelineFn = orig })
-		buildPipelineFn = func(_ *taskrunner.TaskRunner, _, _ bool) (*pipeline.Pipeline, error) {
-			pipelineRan = true
-			return nil, nil
+		// The build must NOT run when the plan is handled.
+		buildRan := false
+		deps.ResolveVersion = func(string) (*version.VersionResult, error) {
+			buildRan = true
+			return &version.VersionResult{}, nil
 		}
 
 		if err := runBuildE(&cobra.Command{}, nil); err != nil {
 			t.Fatalf("unexpected error from --plan run: %v", err)
 		}
-		if pipelineRan {
-			t.Error("pipeline ran despite --plan short-circuit")
+		if buildRan {
+			t.Error("the build ran despite --plan short-circuit")
 		}
 	})
 
@@ -66,45 +62,6 @@ func TestRunBuildE(t *testing.T) {
 		err := runBuildE(&cobra.Command{}, nil)
 		if err == nil || !strings.Contains(err.Error(), "failed to compute version") {
 			t.Fatalf("error = %v, want compute-version failure", err)
-		}
-	})
-}
-
-// TestHandlePipelineResult verifies the explain short-circuit unwraps to the
-// inner error and that plain errors and nil pass through unchanged. PATH is
-// pointed at an empty dir so AnalyzeFileWithSpinner is a deterministic no-op
-// (the copilot binary is absent).
-func TestHandlePipelineResult(t *testing.T) {
-	t.Setenv("PATH", t.TempDir())
-
-	t.Run("nil", func(t *testing.T) {
-		if err := handlePipelineResult(nil); err != nil {
-			t.Errorf("handlePipelineResult(nil) = %v, want nil", err)
-		}
-	})
-
-	t.Run("plain-error-passes-through", func(t *testing.T) {
-		sentinel := errors.New("plain failure")
-		if err := handlePipelineResult(sentinel); !errors.Is(err, sentinel) {
-			t.Errorf("handlePipelineResult = %v, want %v", err, sentinel)
-		}
-	})
-
-	t.Run("explain-request-returns-inner-error", func(t *testing.T) {
-		inner := errors.New("the real build failure")
-		wrapper := &pipeline.ExplainRequestedError{
-			StepName: "Build container images",
-			LogFile:  "",
-			Err:      inner,
-		}
-		got := handlePipelineResult(wrapper)
-		if !errors.Is(got, inner) {
-			t.Fatalf("handlePipelineResult = %v, want inner %v", got, inner)
-		}
-		// The wrapper itself must not be returned.
-		var stillWrapped *pipeline.ExplainRequestedError
-		if errors.As(got, &stillWrapped) {
-			t.Error("handlePipelineResult returned the wrapper, want the unwrapped inner error")
 		}
 	})
 }

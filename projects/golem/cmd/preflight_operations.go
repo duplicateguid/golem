@@ -75,6 +75,7 @@ var commandOperations = map[string][]toolreq.Operation{
 	"ci":       {},
 	"config":   {},
 	"eject":    {},
+	"explain":  {},
 	"generate": {},
 	"plugin":   {},
 	"update":   {},
