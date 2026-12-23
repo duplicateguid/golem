@@ -3,7 +3,7 @@ title = "Versioning"
 description = "How Golem computes semantic versions for your project."
 icon = "history"
 date = "2026-02-26T00:00:00+00:00"
-lastmod = "2026-10-14T00:00:00+00:00"
+lastmod = "2026-12-23T00:00:00+00:00"
 draft = false
 toc = true
 weight = 310
@@ -23,6 +23,9 @@ The `name` field in `version.yaml` drives whether a build is a release or prerel
 Where:
 - **height** is the total first-parent commit count
 - **sha** follows the platform convention of the first 8 characters of the commit hash; see the limitation below
+
+`--prerelease-name <name>` takes precedence over the `name` field. With neither,
+the build is a release.
 
 The version output is identical whether you build locally or in CI.
 

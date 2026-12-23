@@ -62,7 +62,7 @@ It has two modes:
 The report opens with a **Versions** section that answers "what versions is
 Golem using?" — the running CLI, the installed [semver plugin](/docs/cli-reference/repo-version/)
 (and the version range Golem requires), the tag of the
-[reusable workflows](/docs/ci-cd/reusable-workflows/) the generated CI calls, and
+[reusable workflows](/docs/reusable-workflows/workflows/) the generated CI calls, and
 each installed plugin with the Golem versions it supports:
 
 ```text

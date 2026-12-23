@@ -3,15 +3,15 @@ title = "Golem's Own CI"
 description = "The workflows that build, check and release Golem itself, the pull-request checks, and how images, the golem-common chart and releases are published."
 icon = "build_circle"
 date = "2026-12-16T00:00:00+00:00"
-lastmod = "2026-12-16T00:00:00+00:00"
+lastmod = "2026-12-23T00:00:00+00:00"
 draft = false
 toc = true
 weight = 408
 +++
 
 Golem's own workflows live in `.github/workflows/` next to the
-[reusable workflows](../reusable-workflows/) it offers consumers, and use the
-same [composite actions](../actions/) at the commit under test
+[reusable workflows](../../reusable-workflows/workflows/) it offers consumers, and use the
+same [composite actions](../../reusable-workflows/actions/) at the commit under test
 (`$/.github/actions/<name>`). Everything that only Golem needs sits on top of
 them. The release branch is `main`.
 
@@ -113,15 +113,9 @@ is not available on a private personal repository.
 
 ### `zizmor.yml`
 
-Zizmor checks the workflows and actions. It is installed from PyPI at a pinned
-version and sha256, and its rules are in `.github/zizmor.yml`. A finding
-**fails** the run. Fix it, or keep it with a
-`# zizmor: ignore[rule] reason` comment on the lines it names. To run the same
-check locally:
-
-```bash
-uvx zizmor --config .github/zizmor.yml --persona pedantic .github
-```
+Zizmor checks the workflows and actions. A finding **fails** the run. See
+[Zizmor](../../reusable-workflows/zizmor/) for how it is set up, how to run it
+locally and what to do about a finding.
 
 ## Publishing
 

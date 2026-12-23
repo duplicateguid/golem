@@ -1,12 +1,13 @@
 +++
 title = "Composite Actions"
+aliases = ["/docs/ci-cd/actions/"]
 description = "setup-golem, golem-version and golem-release: the three composite actions in duplicateguid/golem that Golem's own CI and the reusable workflows use."
 icon = "extension"
 date = "2026-12-16T00:00:00+00:00"
-lastmod = "2026-12-16T00:00:00+00:00"
+lastmod = "2026-12-23T00:00:00+00:00"
 draft = false
 toc = true
-weight = 407
+weight = 420
 +++
 
 The actions live under `.github/actions/` in `duplicateguid/golem`. A consuming
@@ -28,6 +29,7 @@ the toolchain.
 | `artifact-name` | `golem` | Artifact mode only. |
 | `plugins` | `semver` | Whitespace-separated plugin names installed with `gol plugin install <name>`. Empty installs none. |
 | `toolchain` | `none` | `tools`: install the `tools` plugin and run `gol tools install`, installing aqua first when it is absent. Later steps get `AQUA_GLOBAL_CONFIG`, `AQUA_POLICY_CONFIG` and aqua's `bin` directory on `PATH`. `none`: the caller provides the toolchain. |
+| `plugin-sync` | `auto` | Whether to run `gol plugin sync` after the plugins are installed, so the versions pinned in the repository's `.golem/plugins.lock` are the ones that run. `auto`: when the lock exists, so check the repository out first. `always`: every time; a missing lock fails the step. `never`: not at all. |
 | `github-token` | `github.token` | Token for the release and plugin downloads, exported as `GH_TOKEN`. Pass `secrets.GOLEM_TOKEN` while the Golem repositories are private. |
 
 Outputs: `golem-path` (absolute path of `gol`) and `golem-version` (the
@@ -36,11 +38,6 @@ Outputs: `golem-path` (absolute path of `gol`) and `golem-version` (the
 The reusable workflows call it with `toolchain: tools`. Golem's own CI calls it
 in artifact mode with `toolchain: none` and installs its toolchain with its own
 aqua steps.
-
-{{< alert context="warning" >}}
-The default plugin, `semver`, has no release yet. Until it has one, a
-`setup-golem` step that keeps the default fails at plugin install.
-{{< /alert >}}
 
 ## `golem-version`
 

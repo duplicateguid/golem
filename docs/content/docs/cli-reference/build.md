@@ -3,7 +3,7 @@ title = "gol build"
 description = "Build projects, container images, and Helm charts."
 icon = "build"
 date = "2026-02-26T00:00:00+00:00"
-lastmod = "2026-12-20T00:00:00+00:00"
+lastmod = "2026-12-23T00:00:00+00:00"
 draft = false
 toc = true
 weight = 210
@@ -86,8 +86,8 @@ The default build images are:
 | `gol build pnpm` | `ghcr.io/duplicateguid/golem/build-pnpm:1-latest` |
 | `gol build charts` | `ghcr.io/duplicateguid/golem/golem-helm-build:1-latest` |
 
-> **These images are not published yet.** Until they are, build them locally (below) or pass
-> your own image with `--build-image` (`--helm-image` for charts).
+Every Golem release publishes these images. If you cannot pull them, build them locally (below)
+or pass your own image with `--build-image` (`--helm-image` for charts).
 
 #### Locally built default images
 

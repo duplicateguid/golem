@@ -3,7 +3,7 @@ title = "Installation"
 description = "How to install the Golem CLI on your system."
 icon = "download"
 date = "2026-02-26T00:00:00+00:00"
-lastmod = "2026-10-02T00:00:00+00:00"
+lastmod = "2026-12-23T00:00:00+00:00"
 draft = false
 toc = true
 weight = 110
@@ -34,12 +34,6 @@ winget install Task.Task
 ---
 
 ## Quick Install (Recommended)
-
-{{< alert context="warning" >}}
-No Golem release has been published yet. Until the first one is, these commands
-fail with `release not found`: [build from source](#building-from-source)
-instead.
-{{< /alert >}}
 
 Download the latest release binary using the authenticated GitHub CLI:
 

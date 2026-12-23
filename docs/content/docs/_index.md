@@ -3,7 +3,7 @@ title = "Golem"
 description = "Builds set in stone. Convention over configuration."
 icon = "home"
 date = "2026-02-26T00:00:00+00:00"
-lastmod = "2026-10-22T00:00:00+00:00"
+lastmod = "2026-12-23T00:00:00+00:00"
 draft = false
 toc = false
 weight = 1
@@ -52,6 +52,15 @@ gol validate charts
 | `gol version` | Display CLI tool version |
 
 ## Documentation Sections
+
+- [Getting Started](getting-started/): install Golem, build a first project, lay out a repository
+- [CLI Reference](cli-reference/): every command and flag
+- [Plugins](plugins/): extend the CLI
+- [Configuration](configuration/): `version.yaml`, `config.yaml` and clusters
+- [CI/CD Integration](ci-cd/): the generated `ci.yaml` and how Golem builds itself
+- [Reusable Workflows and Actions](reusable-workflows/): what other repositories can call, and how Zizmor checks it
+- [Development](development/): work on Golem itself
+- [Troubleshooting](troubleshooting/): common errors and fixes
 
 {{< alert context="info" >}}
 New to Golem? Start with the [Getting Started](getting-started/) guide.

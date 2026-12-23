@@ -3,7 +3,7 @@ title = "Development"
 description = "Set up a local development environment for contributing to Golem."
 icon = "developer_mode"
 date = "2026-02-26T00:00:00+00:00"
-lastmod = "2026-03-27T00:00:00+00:00"
+lastmod = "2026-12-23T00:00:00+00:00"
 draft = false
 toc = true
 weight = 500
@@ -75,7 +75,7 @@ installs it atomically, then installs the `semver` plugin (see
 1. It downloads the release pinned by `BOOTSTRAP_VERSION` in `taskfile.yml` from
    `BOOTSTRAP_REPO`, with `gh` when it is logged in to github.com and over
    anonymous HTTPS otherwise. This path is inactive for now:
-   no release exists in `duplicateguid/golem` yet. No checksum is verified.
+   the pinned release, `1.0.0`, was never published. No checksum is verified.
 2. When there is no such release (any other failure stops the task), it
    builds this checkout with the Go
    version pinned in `mise.toml` (through `mise exec`, or `GOTOOLCHAIN` when
@@ -100,8 +100,8 @@ plugin directory of your Golem configuration, as any `gol plugin install` does.
 
 Installing by name downloads the newest major 1 release of
 `duplicateguid/golem-plugins` (tags `projects/golem-semver/v1.x.y`), which needs network access and `gh`, installed and
-authenticated (`gh auth login`). That repository has no release yet, so set
-`GOLEM_SEMVER_SOURCE` to the `projects/golem-semver` directory of a
+authenticated (`gh auth login`). To use a local copy
+instead, set `GOLEM_SEMVER_SOURCE` to the `projects/golem-semver` directory of a
 golem-plugins checkout:
 
 ```bash
@@ -254,6 +254,10 @@ When no `golem.depends-on` label is present, a no-op `stage-artifacts` stub is g
 4. Run the unit tests: `go test ./...` in `projects/golem/`
 5. Run integration tests: `task integration:local` (see [Testing](testing/) for details)
 6. Before claiming a commit is validated: `task verify-artifact`
+7. Open a pull request against `main`
+
+Steps 2, 4 and 5 must pass before you open or update the pull request. What runs
+on it afterwards is described in [Golem's Own CI](../ci-cd/golem-own-ci/#pull-request-checks).
 
 Step 3 runs the artifact directly rather than an installed name. Installed names
 (`gol`, `gol-dev`) are shared by every worktree on the machine, so what
