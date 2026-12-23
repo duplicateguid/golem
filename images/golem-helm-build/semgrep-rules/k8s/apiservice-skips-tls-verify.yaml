@@ -1,0 +1,18 @@
+rules:
+  - id: apiservice-skips-tls-verify
+    metadata:
+      technology:
+        - kubernetes
+      category:
+        - Kubernetes Security
+      references:
+        - https://kubernetes.io/docs/reference/kubernetes-api/cluster-resources/api-service-v1/
+    languages:
+      - yaml
+    message: "APIServices must not set insecureSkipTLSVerify to true: set caBundle instead"
+    patterns:
+      - pattern-inside: |
+          kind: APIService
+          ...
+      - pattern: "insecureSkipTLSVerify: true"
+    severity: WARNING

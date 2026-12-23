@@ -1,0 +1,30 @@
+rules:
+  - id: clusterrole-wildcard-access
+    metadata:
+      technology:
+        - kubernetes
+      category:
+        - Kubernetes Security
+      references:
+        - https://kubernetes.io/docs/concepts/security/rbac-good-practices/#least-privilege
+    languages:
+      - yaml
+    message: "ClusterRoles must not allow every verb on every core resource, which includes all Secrets: list the resources and verbs that are needed"
+    patterns:
+      - pattern-inside: |
+          kind: ClusterRole
+          ...
+      - pattern-either:
+          - pattern: |
+              apiGroups: [..., "", ...]
+              ...
+              resources: [..., "*", ...]
+              ...
+              verbs: [..., "*", ...]
+          - pattern: |
+              apiGroups: [..., "*", ...]
+              ...
+              resources: [..., "*", ...]
+              ...
+              verbs: [..., "*", ...]
+    severity: WARNING

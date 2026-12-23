@@ -142,8 +142,3 @@ See the [development guide](docs/content/docs/development/_index.md) for setup.
 ## License
 
 Golem is licensed under the [Apache License 2.0](LICENSE).
-
-The Kubernetes rules in
-[`community-kubernetes.yaml`](images/golem-helm-build/semgrep-rules/k8s/community-kubernetes.yaml)
-are not covered by it. They come from Semgrep and stay under the
-[Semgrep Rules License](https://semgrep.dev/legal/rules-license).

@@ -1,0 +1,83 @@
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: test
+rules:
+  # ruleid: clusterrole-wildcard-access
+  - apiGroups: [""]
+    resources: ["*"]
+    verbs: ["*"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: test
+rules:
+  # ruleid: clusterrole-wildcard-access
+  - apiGroups: ["*"]
+    resources: ["*"]
+    verbs: ["*"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: test
+rules:
+  # ruleid: clusterrole-wildcard-access
+  - apiGroups: ["apps", ""]
+    resources: ["pods", "*"]
+    verbs: ["get", "*"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: test
+rules:
+  # ruleid: clusterrole-wildcard-access
+  - verbs:
+      - '*'
+    resources:
+      - '*'
+    apiGroups:
+      - ''
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: test
+rules:
+  # ok: clusterrole-wildcard-access
+  - apiGroups: [""]
+    resources: ["*"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: test
+rules:
+  # ok: clusterrole-wildcard-access
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["*"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: test
+rules:
+  # ok: clusterrole-wildcard-access
+  - apiGroups: ["example.com"]
+    resources: ["*"]
+    verbs: ["*"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: test
+rules:
+  # ok: clusterrole-wildcard-access
+  - apiGroups: [""]
+    resources: ["*"]
+    verbs: ["*"]

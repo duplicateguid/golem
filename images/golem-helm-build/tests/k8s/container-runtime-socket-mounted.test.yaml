@@ -1,0 +1,90 @@
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test
+spec:
+  volumes:
+    - name: host
+      hostPath:
+        # ruleid: container-runtime-socket-mounted
+        path: /var/run/docker.sock
+        type: Socket
+  containers:
+    - name: app
+      image: registry.example.com/app:1.0.0
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test
+spec:
+  volumes:
+    - name: host
+      hostPath:
+        # ruleid: container-runtime-socket-mounted
+        path: "/run/docker.sock"
+        type: Socket
+  containers:
+    - name: app
+      image: registry.example.com/app:1.0.0
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test
+spec:
+  volumes:
+    - name: host
+      hostPath:
+        # ruleid: container-runtime-socket-mounted
+        path: /run/containerd/containerd.sock
+        type: Socket
+  containers:
+    - name: app
+      image: registry.example.com/app:1.0.0
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test
+spec:
+  volumes:
+    - name: host
+      hostPath:
+        # ruleid: container-runtime-socket-mounted
+        path: /var/run/crio/crio.sock
+        type: Socket
+  containers:
+    - name: app
+      image: registry.example.com/app:1.0.0
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test
+spec:
+  volumes:
+    - name: host
+      hostPath:
+        # ok: container-runtime-socket-mounted
+        path: /var/log
+        type: Socket
+  containers:
+    - name: app
+      image: registry.example.com/app:1.0.0
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test
+spec:
+  volumes:
+    - name: host
+      hostPath:
+        # ok: container-runtime-socket-mounted
+        path: /opt/docker.sock.d
+        type: Socket
+  containers:
+    - name: app
+      image: registry.example.com/app:1.0.0

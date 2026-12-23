@@ -1,0 +1,18 @@
+rules:
+  - id: privileged-container
+    metadata:
+      technology:
+        - kubernetes
+      category:
+        - Kubernetes Security
+      references:
+        - https://kubernetes.io/docs/concepts/security/pod-security-standards/#baseline
+    languages:
+      - yaml
+    message: "Containers must not set securityContext.privileged to true: it gives them root on the node"
+    patterns:
+      - pattern-inside: |
+          securityContext:
+            ...
+      - pattern: "privileged: true"
+    severity: WARNING

@@ -1,0 +1,20 @@
+---
+apiVersion: apiregistration.k8s.io/v1
+kind: APIService
+metadata:
+  name: v1.example.com
+spec:
+  group: example.com
+  # ruleid: apiservice-skips-tls-verify
+  insecureSkipTLSVerify: true
+  version: v1
+---
+apiVersion: apiregistration.k8s.io/v1
+kind: APIService
+metadata:
+  name: v1.example.com
+spec:
+  group: example.com
+  # ok: apiservice-skips-tls-verify
+  insecureSkipTLSVerify: false
+  version: v1

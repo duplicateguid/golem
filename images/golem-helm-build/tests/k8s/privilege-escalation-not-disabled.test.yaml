@@ -1,0 +1,88 @@
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test
+spec:
+  containers:
+    - name: app
+      # ruleid: privilege-escalation-not-disabled
+      image: registry.example.com/app:1.0.0
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test
+spec:
+  containers:
+    - name: app
+      # ruleid: privilege-escalation-not-disabled
+      image: registry.example.com/app:1.0.0
+      securityContext:
+        allowPrivilegeEscalation: true
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test
+spec:
+  containers:
+    - name: app
+      # ruleid: privilege-escalation-not-disabled
+      image: registry.example.com/app:1.0.0
+      securityContext:
+        runAsNonRoot: true
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test
+spec:
+  containers:
+    - name: app
+      securityContext:
+        allowPrivilegeEscalation: false
+      # ok: privilege-escalation-not-disabled
+      image: registry.example.com/app:1.0.0
+    - name: sidecar
+      # ruleid: privilege-escalation-not-disabled
+      image: registry.example.com/app:1.0.0
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test
+spec:
+  initContainers:
+    - name: setup
+      # ruleid: privilege-escalation-not-disabled
+      image: registry.example.com/app:1.0.0
+  containers:
+    - name: app
+      # ok: privilege-escalation-not-disabled
+      image: registry.example.com/app:1.0.0
+      securityContext:
+        runAsNonRoot: true
+        allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test
+spec:
+  containers:
+    - name: app
+      # ok: privilege-escalation-not-disabled
+      image: registry.example.com/app:1.0.0
+      securityContext:
+        runAsNonRoot: true
+        allowPrivilegeEscalation: false
+---
+# An image outside a container list
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: test
+data:
+  # ok: privilege-escalation-not-disabled
+  image: registry.example.com/app:1.0.0
