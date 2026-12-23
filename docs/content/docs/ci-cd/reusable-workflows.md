@@ -81,7 +81,16 @@ The one secret is optional:
 
 While `duplicateguid/golem` is private, the token is not enough on its own: in `duplicateguid/golem`, **Settings → Actions → General → Access** must be set to allow access from repositories owned by the user, and only repositories with the same owner can call the reusable workflows and actions.
 
-`secrets: inherit` in the caller passes it through. Image and chart pushes use
+The caller passes it by name:
+
+```yaml
+    secrets:
+      GOLEM_TOKEN: ${{ secrets.GOLEM_TOKEN }}
+```
+
+`secrets: inherit` also works, but hands the workflow every secret of your
+repository. Do not name a secret in a call to `golem-docs.yaml`: it declares none,
+and GitHub rejects the call. Image and chart pushes use
 the run's own `GITHUB_TOKEN` with `packages: write`; no registry secret is read.
 
 ## The workflows
@@ -156,6 +165,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           fetch-depth: 0
       - uses: duplicateguid/golem/.github/actions/setup-golem@v1
         with:
@@ -166,7 +176,8 @@ jobs:
   build_projects:
     needs: set_version
     uses: duplicateguid/golem/.github/workflows/golem-build-projects.yaml@v1
-    secrets: inherit
+    secrets:
+      GOLEM_TOKEN: ${{ secrets.GOLEM_TOKEN }}
     permissions:
       contents: read
       actions: write

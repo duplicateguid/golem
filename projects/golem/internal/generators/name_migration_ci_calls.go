@@ -89,22 +89,50 @@ func hasAnchorOrAlias(node *yaml.Node) bool {
 		slices.ContainsFunc(node.Content, hasAnchorOrAlias))
 }
 
-// checkSecrets refuses a secret the called workflow does not declare, and notes
-// a call that passes none to one that may need the golem token.
+// passToken is the line that passes the golem token under a job's `secrets:`.
+const passToken = golemTokenSecret + ": ${{ secrets." + golemTokenSecret + " }}"
+
+// checkSecrets refuses a secret the called workflow does not declare, narrows
+// `secrets: inherit` to what it does declare, and notes a call that passes none
+// to one that may need the golem token.
 func (m *ciMover) checkSecrets(call *ciCall, target reusableTarget) {
-	secrets := entryOf(call.job.value, secretsKey).value
-	if secrets == nil {
+	secrets := entryOf(call.job.value, secretsKey)
+	if secrets.value == nil {
 		if target.token {
-			m.missing = append(m.missing, secretsKey+": inherit")
+			m.missing = append(m.missing, "`"+passToken+"` under `"+secretsKey+":`")
 		}
 		return
 	}
-	for _, secret := range entriesOf(secrets) {
+	if secrets.value.Value == inheritSecrets {
+		m.narrowSecrets(secrets, target)
+		return
+	}
+	for _, secret := range entriesOf(secrets.value) {
 		if !target.token || secret.key.Value != golemTokenSecret {
 			m.blockf("job %s: passes secret %s, which %s-%s.yaml does not declare",
 				call.name, secret.key.Value, productName, call.kind)
 		}
 	}
+}
+
+// inheritSecrets is the value of `secrets:` that passes every secret of the
+// repository.
+const inheritSecrets = "inherit"
+
+// narrowSecrets replaces `secrets: inherit` with the golem token, or drops it
+// for a workflow that declares no secret. One not written plainly on one line
+// stays: it still works.
+func (m *ciMover) narrowSecrets(secrets yamlEntry, target reusableTarget) {
+	at := secrets.key.Line - 1
+	if secrets.value.Line != secrets.key.Line || secrets.value.Style != 0 {
+		return
+	}
+	if !target.token {
+		m.file.removeCode(at, at+1)
+		return
+	}
+	m.file.replaceIn(at, " "+inheritSecrets, "")
+	m.file.insert(at+1, indentTo(secrets.key)+"  "+passToken)
 }
 
 // levelRank orders the permission levels.

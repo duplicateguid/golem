@@ -124,24 +124,27 @@ func TestMoveThinCIKeepsWhatTheUserChanged(t *testing.T) {
 	if got != want {
 		t.Errorf("moved:\n%s", changedLines(got, want))
 	}
-	if !slices.Equal(file.missing, []string{"secrets: inherit"}) {
+	if !slices.Equal(file.missing, []string{"`" + passToken + "` under `secrets:`"}) {
 		t.Errorf("missing = %q", file.missing)
 	}
 }
 
-// A moved documentation.yaml differs from the old one in its reference only.
-func TestMoveDocsMovesOnlyTheReference(t *testing.T) {
+// A moved documentation.yaml is the current render: the secrets an old one
+// passed go, because the docs workflow declares none.
+func TestMoveDocsToTheCurrentRender(t *testing.T) {
 	root := masterRepo(t)
 	current, err := renderHugoWorkflowFor(root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	old := strings.Replace(current, reusableWorkflowRef(docsKind), oldWorkflows+"golem-docs.yaml@v1", 1)
+	inherit := strings.Replace(old, "    permissions:\n", "    secrets: inherit # all\n    permissions:\n", 1)
 	for _, tc := range []struct{ name, content, want string }{
-		{"the generated render", old, current},
+		{"without secrets", old, current},
+		{"with inherited secrets", strings.Replace(inherit, " # all", "", 1), current},
 		{
-			"without secrets", strings.Replace(old, "    secrets: inherit\n", "", 1),
-			strings.Replace(current, "    secrets: inherit\n", "", 1),
+			"with a comment on them", inherit,
+			strings.Replace(current, "    permissions:\n", "    # all\n    permissions:\n", 1),
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -310,6 +313,29 @@ func TestMoveBranchGates(t *testing.T) {
 		t.Fatalf("unmoved = %+v, want the hand-written condition noted", file.unmoved)
 	}
 	assertContains(t, file.unmoved.Reasons[0], masterRefTest)
+}
+
+// Inherited secrets become the golem token only; what still works but is not
+// written plainly stays.
+func TestMoveNarrowsInheritedSecrets(t *testing.T) {
+	const token = "      " + passToken + "\n"
+	for _, tc := range []struct{ name, secrets, want string }{
+		{"inherit", "    secrets: inherit\n", "    secrets:\n" + token},
+		{"with a comment", "    secrets: inherit # ours\n", "    secrets: # ours\n" + token},
+		{"quoted", "    secrets: 'inherit'\n", "    secrets: 'inherit'\n"},
+		{"the token already", "    secrets:\n" + token, "    secrets:\n" + token},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			file, got := planCI(t, t.TempDir(), ".github/workflows/release.yaml",
+				previous(call(helmRef, tc.secrets+grants)))
+
+			if file.unmoved != nil || len(file.missing) != 0 {
+				t.Fatalf("unmoved = %+v, missing = %v", file.unmoved, file.missing)
+			}
+			assertStrictYAML(t, got)
+			assertContains(t, got, reusableWorkflowRef("build-helm")+"\n"+tc.want+"    permissions:\n")
+		})
+	}
 }
 
 // call is a workflow whose one job calls an old shared workflow with the lines

@@ -21,7 +21,7 @@ func TestPrintNameMigrationSummary(t *testing.T) {
 		{Path: "nightly.yaml", Text: "- run: old build"},
 	}}
 	incomplete := generators.NameMigration{Incomplete: []generators.NameMigrationIncomplete{
-		{Path: "ci.yaml", Missing: []string{"secrets: inherit"}},
+		{Path: "ci.yaml", Missing: []string{"`GOLEM_TOKEN` under `secrets:`"}},
 	}}
 	const upToDate = "up to date"
 	tests := []struct {
@@ -79,7 +79,7 @@ func TestPrintNameMigrationSummary(t *testing.T) {
 			name:   "a moved workflow that lacks an input is named",
 			res:    generators.UpdateWorkspaceResult{NameMigration: incomplete},
 			want: []string{
-				"ci.yaml now calls the current workflow without secrets: inherit; add it by hand:",
+				"ci.yaml now calls the current workflow without `GOLEM_TOKEN` under `secrets:`; add it by hand:",
 				"while the Golem repositories are private",
 			},
 			absent: []string{upToDate, "the run fails"},
@@ -87,7 +87,7 @@ func TestPrintNameMigrationSummary(t *testing.T) {
 		{
 			name:   "a report-only run says what would happen",
 			res:    generators.UpdateWorkspaceResult{ReportOnly: true, NameMigration: incomplete},
-			want:   []string{"ci.yaml would call the current workflow without secrets: inherit"},
+			want:   []string{"ci.yaml would call the current workflow without `GOLEM_TOKEN` under `secrets:`"},
 			absent: []string{upToDate, "now calls"},
 		},
 		{

@@ -169,9 +169,6 @@ func TestUpdateWorkspaceAfterNameMigration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("renderHugoWorkflowFor: %v", err)
 	}
-	// The move changes the docs reference only, and the fixture's passes no
-	// secrets.
-	docs = strings.Replace(docs, "    secrets: inherit\n", "", 1)
 	for rel, want := range map[string]string{CIWorkflowPath: thin, DocsWorkflowPath: docs} {
 		if got := readRepoFile(t, root, rel); got != want {
 			t.Errorf("%s is not the current render:\n%s", rel, changedLines(got, want))

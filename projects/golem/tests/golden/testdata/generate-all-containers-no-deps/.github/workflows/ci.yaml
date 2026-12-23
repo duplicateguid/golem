@@ -15,7 +15,8 @@ on:
 jobs:
   ci:
     uses: duplicateguid/golem/.github/workflows/golem-ci.yaml@vVERSION
-    secrets: inherit
+    secrets:
+      GOLEM_TOKEN: ${{ secrets.GOLEM_TOKEN }}
     permissions:
       actions: write
       contents: write
