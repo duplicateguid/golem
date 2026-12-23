@@ -139,8 +139,8 @@ terminal attached.
 
 | Directory/File | Detected Component | Actions Generated |
 |----------------|-------------------|-------------------|
-| `charts/` | Helm charts | Lint, validate, package, deploy |
-| `containers/` | Docker images | Build, scan, push |
+| `helm-charts/` | Helm charts | Lint, validate, package, deploy |
+| `images/` | Docker images | Build, scan, push |
 | `projects/` with `go.mod` | Go project | Build, test |
 | `projects/` with `*.csproj` | .NET project | Build, test, pack |
 | `projects/` with `package.json` | Node.js project | Install, build, test |
@@ -149,8 +149,8 @@ terminal attached.
 
 ```
 your-repo/
-├── charts/          # Helm charts
-├── containers/      # Dockerfiles for container images
+├── helm-charts/     # Helm charts
+├── images/          # Dockerfiles for container images
 ├── projects/        # Go, .NET, Node.js projects
 ├── artifacts/       # Generated build outputs
 │   ├── charts/      # Packaged Helm charts (.tgz)

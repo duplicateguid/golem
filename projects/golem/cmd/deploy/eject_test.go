@@ -106,7 +106,7 @@ func TestTestChartsSkipReason(t *testing.T) {
 		runTests  bool
 		want      string
 	}{
-		{name: "no charts", hasCharts: false, runTests: true, want: "no charts/ directory"},
+		{name: "no charts", hasCharts: false, runTests: true, want: "no helm-charts/ directory"},
 		{name: "charts, tests off", hasCharts: true, runTests: false, want: "--run-helm-tests not set"},
 		{name: "charts, tests on", hasCharts: true, runTests: true, want: ""},
 	}
@@ -127,7 +127,7 @@ func TestApplyDeploySkipConditions(t *testing.T) {
 		wantInstall string
 		wantTest    string
 	}{
-		{name: "no charts", hasCharts: false, runTests: false, wantInstall: "no charts/ directory", wantTest: "no charts/ directory"},
+		{name: "no charts", hasCharts: false, runTests: false, wantInstall: "no helm-charts/ directory", wantTest: "no helm-charts/ directory"},
 		{name: "charts, no tests", hasCharts: true, runTests: false, wantInstall: "", wantTest: "--run-helm-tests not set"},
 		{name: "charts, tests", hasCharts: true, runTests: true, wantInstall: "", wantTest: ""},
 	}
@@ -187,7 +187,7 @@ func TestHandleEjectOrPlan_PlanLabelsSteps(t *testing.T) {
 	dir := t.TempDir()
 	writeRepoFile(t, dir, "taskfile.yml",
 		"version: \"3\"\n\ntasks:\n  install-charts:\n    cmds:\n      - echo x\n")
-	writeRepoFile(t, dir, "charts/app/Chart.yaml", "name: app\n")
+	writeRepoFile(t, dir, "helm-charts/app/Chart.yaml", "name: app\n")
 	buf := withEjectEnv(t, dir)
 	deployEjectFlags.Plan = true
 

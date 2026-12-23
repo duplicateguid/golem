@@ -54,7 +54,7 @@ func newChartCmd() *cobra.Command {
 		Long: `Install a single Helm chart to the target cluster using helm upgrade --install.
 
 By default the chart archive is resolved from artifacts/charts/<name>-<version>.tgz.
-When that archive does not exist yet and charts/<name> does, the repository's
+When that archive does not exist yet and helm-charts/<name> does, the repository's
 charts are built first (equivalent to "gol build charts --skip-validation").
 Use --skip-build to install a previously built archive only.
 
@@ -87,8 +87,8 @@ ambient kubeconfig happens to select.
 The override tree is validated before any helm invocation, with the same
 errors 'deploy --plan' reports for the same input: a --profile naming a profile
 that does not exist or contributes no override file, and any file in a layer
-directory that belongs to no chart under charts/. With --repo the chart is not
-in charts/, so only the profile directory is checked (it must exist and be
+directory that belongs to no chart under helm-charts/. With --repo the chart is not
+in helm-charts/, so only the profile directory is checked (it must exist and be
 non-empty).
 
 Examples:
@@ -184,7 +184,7 @@ type repoChartInstallOpts struct {
 }
 
 // commonOpts projects a repo install onto the Helm-argument contract, marking
-// it as a chart that is not in charts/ so the override tree is not judged
+// it as a chart that is not in helm-charts/ so the override tree is not judged
 // against that closed set.
 func (o repoChartInstallOpts) commonOpts(repoRoot string) helmCommonOpts {
 	opts := o.chartInstallOpts.commonOpts(repoRoot)
@@ -217,7 +217,7 @@ type helmCommonOpts struct {
 	namespace       string
 	createNamespace bool
 	// fromRepo marks a chart fetched from a Helm repository ('deploy chart
-	// --repo'), which is not one of the charts under charts/.
+	// --repo'), which is not one of the charts under helm-charts/.
 	fromRepo bool
 }
 
@@ -342,13 +342,13 @@ func profileValueArgs(opts helmCommonOpts) ([]string, error) {
 // validateInstallProfile validates the override tree ahead of every Helm
 // invocation.
 //
-// A chart installed from charts/ gets validateOverrideTree — the full check,
+// A chart installed from helm-charts/ gets validateOverrideTree — the full check,
 // identical to --plan's, including the unknown-profile, empty-profile and
 // unresolvable-file errors.
 //
 // A chart installed with --repo gets only chartprofile.ValidateProfileDir: the
 // named profile directory must exist and be non-empty. Such a chart is not in
-// charts/, so the closed chart set cannot judge its override file, and an
+// helm-charts/, so the closed chart set cannot judge its override file, and an
 // install that works would otherwise hard-fail on a file that is correct.
 func validateInstallProfile(opts helmCommonOpts) error {
 	if opts.fromRepo {
@@ -399,7 +399,7 @@ func deployHelmChart(d Deps, opts chartInstallOpts) error {
 // install needs does not exist, matching how 'deploy images' builds before it
 // pushes. Validation is left to 'gol build charts'; this is the inner-loop
 // path. With skipBuild a missing archive is reported instead of built. A
-// chart with no charts/<name> source is rejected before any build, and the
+// chart with no helm-charts/<name> source is rejected before any build, and the
 // archive must exist once the build returns.
 func ensureChartArchive(workDir, chartName, chartPath, semver string, skipBuild bool) error {
 	exists, err := chartArchiveExists(workDir, chartPath)

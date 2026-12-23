@@ -349,7 +349,7 @@ func runRepoSBOMStep(runner *taskrunner.TaskRunner, workDir, semver string, genS
 	})
 }
 
-// runBuildChartsStep builds the Helm charts, only when charts/ has content. An
+// runBuildChartsStep builds the Helm charts, only when helm-charts/ has content. An
 // ejected build-charts task overrides the built-in chart build.
 func runBuildChartsStep(runner *taskrunner.TaskRunner, workDir, semver string, hasCharts bool) error {
 	if !hasCharts {
@@ -364,7 +364,7 @@ func runBuildChartsStep(runner *taskrunner.TaskRunner, workDir, semver string, h
 	})
 }
 
-// runBuildImagesStep builds container images, only when containers/ has content.
+// runBuildImagesStep builds container images, only when images/ has content.
 // When no build-images task has been ejected, it stages artifacts (via
 // runStageArtifacts, which tolerates a repository that defines no staging task)
 // and builds via the built-in. An ejected build-images task wholly owns the

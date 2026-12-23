@@ -201,7 +201,7 @@ golem/
 │       ├── taskrunner/       # Task command execution
 │       ├── validate/         # Helm validation, Grype security scanning
 │       └── version/          # Git-height/tag helpers consumed by the semver plugin client
-├── containers/               # Container image definitions
+├── images/               # Container image definitions
 │   ├── golem-helm-build/           # Helm chart validation and packaging
 │   ├── golem-runner/        # CI runner with Golem pre-installed
 │   └── golem-semgrep/       # Semgrep security scanner
@@ -215,10 +215,10 @@ golem/
 
 ## Container Image Builds
 
-The `gol build images` and `gol deploy images` commands discover Dockerfiles recursively under the `containers/` directory. The image name is derived from the relative directory path between `containers/` and the `Dockerfile`:
+The `gol build images` and `gol deploy images` commands discover Dockerfiles recursively under the `images/` directory. The image name is derived from the relative directory path between `images/` and the `Dockerfile`:
 
 ```
-containers/
+images/
 ├── golem-helm-build/Dockerfile          → image: golem-helm-build
 ├── team/base/go/Dockerfile              → image: team/base/go
 └── team/base/java/17/Dockerfile         → image: team/base/java/17

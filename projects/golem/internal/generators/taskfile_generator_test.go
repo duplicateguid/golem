@@ -846,7 +846,7 @@ func TestStageArtifactsContainerTaskYAML(t *testing.T) {
 func TestStageArtifactsContainerTaskYAML_NestedName(t *testing.T) {
 	result := stageArtifactsContainerTaskYAML("base/secure/go", []string{"api"})
 	// Container paths in mkdir/cp should keep slashes (valid filesystem path).
-	assertContains(t, result, "containers/base/secure/go/artifacts/api")
+	assertContains(t, result, "images/base/secure/go/artifacts/api")
 	assertContains(t, result, "base/secure/go")
 }
 
@@ -1211,7 +1211,7 @@ func TestCollectMappingKeysNonMapping(t *testing.T) {
 
 func TestInstallChartsTaskYAML_UsesHelmTimeoutVariable(t *testing.T) {
 	tempDir := t.TempDir()
-	chartDir := filepath.Join(tempDir, "charts", "my-chart")
+	chartDir := filepath.Join(tempDir, "helm-charts", "my-chart")
 	if err := os.MkdirAll(chartDir, 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -1281,7 +1281,7 @@ func TestInstallChartsTaskYAML_ReorderCommentMultipleCharts(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			tempDir := t.TempDir()
 			for _, chart := range tt.charts {
-				if err := os.MkdirAll(filepath.Join(tempDir, "charts", chart), 0755); err != nil {
+				if err := os.MkdirAll(filepath.Join(tempDir, "helm-charts", chart), 0755); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -1398,7 +1398,7 @@ func TestInstallChartsTaskYAML_IncludesOverrideValues(t *testing.T) {
 			charts: []string{"my-chart"},
 			setupFiles: func(t *testing.T, root string) {
 				t.Helper()
-				dir := filepath.Join(root, "charts", "my-chart")
+				dir := filepath.Join(root, "helm-charts", "my-chart")
 				if err := os.WriteFile(filepath.Join(dir, "dev.my-chart-values.yaml"), []byte(""), 0644); err != nil {
 					t.Fatal(err)
 				}
@@ -1412,7 +1412,7 @@ func TestInstallChartsTaskYAML_IncludesOverrideValues(t *testing.T) {
 			charts: []string{"my-chart"},
 			setupFiles: func(t *testing.T, root string) {
 				t.Helper()
-				dir := filepath.Join(root, "charts", "my-chart")
+				dir := filepath.Join(root, "helm-charts", "my-chart")
 				if err := os.WriteFile(filepath.Join(dir, "dev.my-chart-values.yaml"), []byte(""), 0644); err != nil {
 					t.Fatal(err)
 				}
@@ -1438,7 +1438,7 @@ func TestInstallChartsTaskYAML_IncludesOverrideValues(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			tempDir := t.TempDir()
 			for _, chart := range tt.charts {
-				if err := os.MkdirAll(filepath.Join(tempDir, "charts", chart), 0755); err != nil {
+				if err := os.MkdirAll(filepath.Join(tempDir, "helm-charts", chart), 0755); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -1499,7 +1499,7 @@ func TestDetectStagingNeeds_DockerfileExternalSources(t *testing.T) {
 	tmp := t.TempDir()
 
 	// Create container with Dockerfile referencing external file
-	containerDir := filepath.Join(tmp, "containers", "myapp")
+	containerDir := filepath.Join(tmp, "images", "myapp")
 	if err := os.MkdirAll(containerDir, 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -1525,14 +1525,14 @@ func TestDetectStagingNeeds_DockerfileExternalSources(t *testing.T) {
 		t.Fatalf("expected 1 staging need, got %d", len(result))
 	}
 	yamlString := result["myapp"]
-	assertContains(t, yamlString, "cp -r config.json containers/myapp/config.json")
+	assertContains(t, yamlString, "cp -r config.json images/myapp/config.json")
 }
 
 func TestDetectStagingNeeds_LocalFilesNoStaging(t *testing.T) {
 	tmp := t.TempDir()
 
 	// Create container with Dockerfile referencing a local file
-	containerDir := filepath.Join(tmp, "containers", "myapp")
+	containerDir := filepath.Join(tmp, "images", "myapp")
 	if err := os.MkdirAll(containerDir, 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -1558,13 +1558,13 @@ func TestDetectStagingNeeds_LocalFilesNoStaging(t *testing.T) {
 }
 
 // TestDetectStagingNeeds_RepoRelativeLocalPath verifies that when a Dockerfile
-// uses a repo-root-relative path (e.g. containers/myapp/lib/) but the base
+// uses a repo-root-relative path (e.g. images/myapp/lib/) but the base
 // name already exists locally in the build context, no staging task is generated.
 // The Dockerfile still gets its path rewritten, but no cp is emitted.
 func TestDetectStagingNeeds_RepoRelativeLocalPath(t *testing.T) {
 	tmp := t.TempDir()
 
-	containerDir := filepath.Join(tmp, "containers", "myapp")
+	containerDir := filepath.Join(tmp, "images", "myapp")
 	libDir := filepath.Join(containerDir, "lib")
 	if err := os.MkdirAll(libDir, 0755); err != nil {
 		t.Fatal(err)
@@ -1573,7 +1573,7 @@ func TestDetectStagingNeeds_RepoRelativeLocalPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Dockerfile references the local dir using a repo-root-relative path
-	dockerfile := "FROM alpine\nCOPY containers/myapp/lib/ /app/lib/\n"
+	dockerfile := "FROM alpine\nCOPY images/myapp/lib/ /app/lib/\n"
 	if err := os.WriteFile(filepath.Join(containerDir, "Dockerfile"), []byte(dockerfile), 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -1660,7 +1660,7 @@ func TestTaskfileGeneratorWithExternalDockerfileSources(t *testing.T) {
 	tmp := t.TempDir()
 
 	// Create container with Dockerfile referencing external files
-	containerDir := filepath.Join(tmp, "containers", "tests")
+	containerDir := filepath.Join(tmp, "images", "tests")
 	if err := os.MkdirAll(containerDir, 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -1695,7 +1695,7 @@ func TestTaskfileGeneratorWithExternalDockerfileSources(t *testing.T) {
 	taskfileContent := readFileStr(t, filepath.Join(tmp, "taskfile.yml"))
 	assertContains(t, taskfileContent, "stage-artifacts-tests")
 	assertContains(t, taskfileContent, "stage-artifacts")
-	assertContains(t, taskfileContent, "cp -r nuget.config containers/tests/nuget.config")
+	assertContains(t, taskfileContent, "cp -r nuget.config images/tests/nuget.config")
 
 	// Check Dockerfile was rewritten
 	dfContent := readFileStr(t, filepath.Join(containerDir, "Dockerfile"))

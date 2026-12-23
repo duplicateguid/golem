@@ -160,15 +160,15 @@ Build with `sirius build`.
 -- chart-overrides/hub/default/my-db-overrides.yaml --
 # Override values for the my-db chart on the hub cluster.
 # Applied automatically by `sirius deploy chart` when targeting the hub cluster.
--- charts/my-app/Chart.yaml --
+-- helm-charts/my-app/Chart.yaml --
 apiVersion: v2
 name: my-app
 version: 0.1.0
--- charts/my-db/Chart.yaml --
+-- helm-charts/my-db/Chart.yaml --
 apiVersion: v2
 name: my-db
 version: 0.1.0
--- containers/api/Dockerfile --
+-- images/api/Dockerfile --
 FROM scratch
 
 # OCI image labels — static metadata managed by sirius.

@@ -28,16 +28,16 @@ const FixtureRepoName = "repo"
 // generating from it renders every kind of managed task. Keys are
 // slash-separated paths.
 var FixtureRepoInputs = map[string]string{
-	"version.yaml":                 "major: 1\nminor: 0\npatch: 0\n",
-	"projects/api/go.mod":          "module example.com/api\n\ngo 1.23\n",
-	"projects/web/package.json":    "{\n  \"name\": \"web\",\n  \"version\": \"1.0.0\"\n}\n",
-	"projects/tool/pyproject.toml": "[project]\nname = \"tool\"\nversion = \"1.0.0\"\n",
-	"projects/svc/svc.csproj":      "<Project Sdk=\"Microsoft.NET.Sdk\"></Project>\n",
-	"projects/lib/pom.xml":         "<project></project>\n",
-	"projects/misc/README.md":      "# misc\n",
-	"charts/my-app/Chart.yaml":     "apiVersion: v2\nname: my-app\nversion: 0.1.0\n",
-	"charts/my-db/Chart.yaml":      "apiVersion: v2\nname: my-db\nversion: 0.1.0\n",
-	"containers/api/Dockerfile":    "FROM scratch\n",
+	"version.yaml":                  "major: 1\nminor: 0\npatch: 0\n",
+	"projects/api/go.mod":           "module example.com/api\n\ngo 1.23\n",
+	"projects/web/package.json":     "{\n  \"name\": \"web\",\n  \"version\": \"1.0.0\"\n}\n",
+	"projects/tool/pyproject.toml":  "[project]\nname = \"tool\"\nversion = \"1.0.0\"\n",
+	"projects/svc/svc.csproj":       "<Project Sdk=\"Microsoft.NET.Sdk\"></Project>\n",
+	"projects/lib/pom.xml":          "<project></project>\n",
+	"projects/misc/README.md":       "# misc\n",
+	"helm-charts/my-app/Chart.yaml": "apiVersion: v2\nname: my-app\nversion: 0.1.0\n",
+	"helm-charts/my-db/Chart.yaml":  "apiVersion: v2\nname: my-db\nversion: 0.1.0\n",
+	"images/api/Dockerfile":         "FROM scratch\n",
 }
 
 // archiveFileRe matches the line that opens a file in a workspace archive.

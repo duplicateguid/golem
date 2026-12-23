@@ -264,7 +264,7 @@ The hint has a fixed shape:
   `→ download manually: `. Asset names follow the platform (for example
   `syft_1.46.0_darwin_arm64.tar.gz`).
 - **In CI** a final line is appended:
-  `  → in CI: bake it into containers/golem-runner (CI never installs tools at runtime)`.
+  `  → in CI: bake it into images/golem-runner (CI never installs tools at runtime)`.
 
 ### Missing binary at execution time
 

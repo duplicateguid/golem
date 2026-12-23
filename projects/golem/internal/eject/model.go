@@ -106,7 +106,7 @@ type Step struct {
 	// the command line that actually runs.
 	Vars map[string]string
 	// SkipReason, when non-empty, marks the step as skipped in plan output with
-	// this reason (e.g. "no charts/ directory").
+	// this reason (e.g. "no helm-charts/ directory").
 	SkipReason string
 	// Note, when non-empty, is a trailing annotation appended to the step's plan
 	// row (e.g. "(profile: qa-example-1 — applied)"). Like SkipReason it is

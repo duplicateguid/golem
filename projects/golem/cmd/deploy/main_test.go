@@ -10,7 +10,7 @@ import (
 // TestMain keeps every test in this package away from the real helm build
 // container. 'deploy chart' builds charts when the local archive is missing,
 // and most tests install from a temp dir that has neither an archive nor a
-// charts/ source; tests of that behaviour restore ensureChartArchive and stub
+// helm-charts/ source; tests of that behaviour restore ensureChartArchive and stub
 // scBuildChartsFn themselves.
 //
 // It also keeps the context guard off the developer's real kubeconfig: without

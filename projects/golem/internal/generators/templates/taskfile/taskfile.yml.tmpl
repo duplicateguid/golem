@@ -82,8 +82,8 @@ tasks:
       - cmd: |
           echo "TODO: Update this task with the artifacts needed for your container build"
 {{- range $group.Projects}}
-          mkdir -p containers/{{$group.Container}}/artifacts/{{.}}
-          cp -r artifacts/projects/{{.}}/* containers/{{$group.Container}}/artifacts/{{.}}/
+          mkdir -p images/{{$group.Container}}/artifacts/{{.}}
+          cp -r artifacts/projects/{{.}}/* images/{{$group.Container}}/artifacts/{{.}}/
 {{- end}}
 {{end}}
 

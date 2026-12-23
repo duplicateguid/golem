@@ -56,7 +56,7 @@ func TestSubdirListings(t *testing.T) {
 		list func(string) ([]string, error)
 	}{
 		{dir: "projects", list: ProjectDirs},
-		{dir: "containers", list: ContainerDirs},
+		{dir: "images", list: ContainerDirs},
 	}
 	tests := []struct {
 		name    string
@@ -135,7 +135,7 @@ func TestHasProjects(t *testing.T) {
 }
 
 // TestCommandFor_BuildPropagatesListingErrors asserts a faulty projects/ or
-// containers/ fails build command construction instead of seeding an empty
+// images/ fails build command construction instead of seeding an empty
 // build-projects or dropping every stage-artifacts-<container>.
 func TestCommandFor_BuildPropagatesListingErrors(t *testing.T) {
 	tests := []struct {
@@ -145,8 +145,8 @@ func TestCommandFor_BuildPropagatesListingErrors(t *testing.T) {
 	}{
 		{name: "projects is a file", dir: "projects", layout: layoutNotADirectory},
 		{name: "projects unreadable", dir: "projects", layout: layoutUnreadable},
-		{name: "containers is a file", dir: "containers", layout: layoutNotADirectory},
-		{name: "containers unreadable", dir: "containers", layout: layoutUnreadable},
+		{name: "containers is a file", dir: "images", layout: layoutNotADirectory},
+		{name: "containers unreadable", dir: "images", layout: layoutUnreadable},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -181,7 +181,7 @@ func TestLanguageDefault(t *testing.T) {
 
 func TestCommandFor_ExpandsOwnershipSet(t *testing.T) {
 	dir := t.TempDir()
-	mkdirs(t, dir, "projects/pickle", "projects/pkidiag", "containers/api")
+	mkdirs(t, dir, "projects/pickle", "projects/pkidiag", "images/api")
 	writeFile(t, filepath.Join(dir, "projects/pickle"), "go.mod", "module pickle\n")
 
 	cmd, err := CommandFor("build", dir)
@@ -229,7 +229,7 @@ func TestCommandFor_Unknown(t *testing.T) {
 
 func TestCommandFor_ProvisionalSeedsAreValidYAML(t *testing.T) {
 	dir := t.TempDir()
-	mkdirs(t, dir, "projects/svc", "containers/api")
+	mkdirs(t, dir, "projects/svc", "images/api")
 	for _, name := range EjectableCommands() {
 		cmd, err := CommandFor(name, dir)
 		if err != nil {
@@ -272,8 +272,8 @@ func TestCommandFor_BuildRejectsContainersGenerateRejects(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
 			for _, c := range tc.containers {
-				dir := filepath.Join(root, "containers", filepath.FromSlash(c))
-				mkdirs(t, root, filepath.Join("containers", filepath.FromSlash(c)))
+				dir := filepath.Join(root, "images", filepath.FromSlash(c))
+				mkdirs(t, root, filepath.Join("images", filepath.FromSlash(c)))
 				writeFile(t, dir, "Dockerfile", "FROM scratch\n")
 			}
 			cmd, err := CommandFor("build", root)

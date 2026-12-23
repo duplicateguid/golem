@@ -77,7 +77,7 @@ func TestRunFullDeploy_TestChartsFailure(t *testing.T) {
 		GetPrereleaseName: func() string { return "" },
 		Verbose:           func() bool { return false },
 		GenerateSBOM:      func() bool { return false },
-		ContainerDir:      func() string { return "./containers" },
+		ContainerDir:      func() string { return "./images" },
 	}
 
 	defer stubGuard(&configGetCluster, func(string) (*config.ClusterConfig, error) {
@@ -154,7 +154,7 @@ func TestGenericDeployPipeline_PushStepClosure(t *testing.T) {
 		return Deps{
 			ResolveVersion:    func(string) (*version.VersionResult, error) { return vr, verErr },
 			GetPrereleaseName: func() string { return "" },
-			ContainerDir:      func() string { return "./containers" },
+			ContainerDir:      func() string { return "./images" },
 		}
 	}
 	cfg := &config.ClusterConfig{Registries: []string{"reg.example.com"}}

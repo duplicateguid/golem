@@ -57,7 +57,7 @@ Layout. Override values live only here:
 - <cluster>, <profile> and <chart> must each be a single path segment: no "/"
   or "\", and not exactly "." or "..". The directory path is the whole schema:
   there is no manifest.
-- <chart> is the NAME OF A SUBDIRECTORY OF charts/ — that set is the list of
+- <chart> is the NAME OF A SUBDIRECTORY OF helm-charts/ — that set is the list of
   "known charts". The file name must be exactly <chart>-overrides.yaml.
 - The Helm release name is the chart directory name
   (helm upgrade --install <chart> ... --wait --timeout <t>).
@@ -92,7 +92,7 @@ Validation (hard errors, raised before any Helm call — never warnings):
 - A file in a layer directory (including default/) whose name matches no known
   chart, e.g. a typo like pki-stak-config-overrides.yaml. --plan and a real
   deploy both report it, with a "did you mean" suggestion (deploy chart --repo
-  checks only the profile directory, because its chart is not in charts/).
+  checks only the profile directory, because its chart is not in helm-charts/).
   So every file in a layer directory must be <known-chart>-overrides.yaml —
   no README, no .bak, no scenario notes in those directories.
 
@@ -189,7 +189,7 @@ Converting old flags to YAML:
     target, CI job (e.g. .github/workflows, .gitlab-ci.yml, azure-pipelines) and
     existing chart-overrides/ file, including scenario files such as weekly.* or
     qa-scenarios/*. Golem reads only the layout in section 1; anything else
-    under chart-overrides/ has no effect on a deploy. List the directory names under charts/ and the
+    under chart-overrides/ has no effect on a deploy. List the directory names under helm-charts/ and the
     clusters I have configured (ask me if you cannot read my Golem config).
     Present it as a table: source | scenario | cluster | chart | values
     sources in order | helm/test commands | notes. Then STOP and ask your open
@@ -247,9 +247,9 @@ Converting old flags to YAML:
     2. Run "gol deploy --plan --cluster <c> --profile <p>" and compare its
        "merged values" and file order with step 1.
     3. Where the chart can be rendered locally, compare
-       "helm template <chart> charts/<chart> <old -f/--set flags>" with
-       "helm template <chart> charts/<chart> -f <each file --plan listed, in
-       order>" and diff the output (run "helm dependency build charts/<chart>"
+       "helm template <chart> helm-charts/<chart> <old -f/--set flags>" with
+       "helm template <chart> helm-charts/<chart> -f <each file --plan listed, in
+       order>" and diff the output (run "helm dependency build helm-charts/<chart>"
        first if needed). This step is REQUIRED for any scenario that used
        --set: --plan does not reproduce YAML 1.1 typing (yes/on stay strings
        there), so only helm template shows a retyped value.
@@ -267,7 +267,7 @@ Converting old flags to YAML:
   apply/delete, or any other command that changes a cluster or deletes files
   without my explicit approval for that specific command. --plan, --dry-run,
   helm template and reading files are always fine.
-- Never invent chart, cluster or profile names; charts come from charts/,
+- Never invent chart, cluster or profile names; charts come from helm-charts/,
   clusters from my Golem config or from me.
 - Keep secrets (passwords, tokens, keys, certificates) out of override files. If
   an old script injects one via --set or an environment variable, stop and ask
@@ -275,7 +275,7 @@ Converting old flags to YAML:
 - Preserve comments from the original values files, next to the values they
   describe.
 - Put only <known-chart>-overrides.yaml files inside chart-overrides/<cluster>/*/.
-- Do not edit charts/<chart>/values.yaml or templates to make values fit.
+- Do not edit helm-charts/<chart>/values.yaml or templates to make values fit.
 
 === 5. Output format ===
 
@@ -295,7 +295,7 @@ Reply with these sections, in this order:
 
 ```bash
 # scripts/qa-selfsigned.sh
-helm upgrade --install pki-stack-config charts/pki-stack-config --wait \
+helm upgrade --install pki-stack-config helm-charts/pki-stack-config --wait \
   --kube-context dev-admin@kubernetes \
   -f qa/values-dev.yaml -f qa/values-selfsigned.yaml \
   --set pkiMode=selfsigned
@@ -324,8 +324,8 @@ gol deploy --cluster dev --profile qa-selfsigned --run-helm-tests
 
 In this example `pki-stack-config` is the repository's only chart. The root
 `gol deploy` builds it (and pushes any container images) first, then installs and tests every chart under
-`charts/`. In a repository with several charts, a good migration reports that
-change of scope, and the switch from `charts/pki-stack-config` to the built
+`helm-charts/`. In a repository with several charts, a good migration reports that
+change of scope, and the switch from `helm-charts/pki-stack-config` to the built
 chart archive, as open questions rather than making them silently.
 
 The AI's verification section shows the same merged values for the old and new

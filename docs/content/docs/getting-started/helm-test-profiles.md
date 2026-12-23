@@ -38,7 +38,7 @@ index file.
 | `chart-overrides/` | The fixed root directory, at the repository root | — |
 | `<cluster>` | The target cluster's name, exactly as it is defined in `config.yaml`. It comes from `--cluster`, or from `active-cluster` in config when `--cluster` is omitted | The clusters in `config.yaml`. An undefined cluster is an error, even for `--plan` |
 | `<profile>` | `default` for the layer that always applies, or the scenario name you pass to `--profile`. It must be a single path segment: no `/` or `\`, and not `.` or `..` | The directories under `chart-overrides/<cluster>/`. A name with no matching directory is an error that lists the profiles that do exist |
-| `<chart>-overrides.yaml` | The chart's name, exactly as it appears as a subdirectory of `charts/`, followed by the literal suffix `-overrides.yaml` | The subdirectories of `charts/` (the *known charts*). `--plan` rejects any other file in a layer directory. The error lists the known charts, and for a near-miss name it also suggests the chart you probably meant |
+| `<chart>-overrides.yaml` | The chart's name, exactly as it appears as a subdirectory of `helm-charts/`, followed by the literal suffix `-overrides.yaml` | The subdirectories of `helm-charts/` (the *known charts*). `--plan` rejects any other file in a layer directory. The error lists the known charts, and for a near-miss name it also suggests the chart you probably meant |
 
 Two consequences are worth knowing before you start:
 
@@ -56,7 +56,7 @@ three QA scenarios. `prod` has a `default` layer and one scenario.
 
 ```text
 .
-├── charts/
+├── helm-charts/
 │   ├── pki-stack-config/                        # known chart
 │   └── pki-stack-operator/                      # known chart
 └── chart-overrides/
@@ -79,7 +79,7 @@ three QA scenarios. `prod` has a `default` layer and one scenario.
             └── pki-stack-operator-overrides.yaml
 ```
 
-Every file name in this tree is a `charts/` subdirectory name followed by
+Every file name in this tree is a `helm-charts/` subdirectory name followed by
 `-overrides.yaml`. That match is what connects a file to the chart it
 configures.
 
@@ -232,11 +232,11 @@ Check three things in this output:
   effect on build, image push or chart test. See
   [Stage applicability](/docs/cli-reference/deploy/#stage-applicability).
 
-`--plan` checks every file name in the layer directories against `charts/`, and
+`--plan` checks every file name in the layer directories against `helm-charts/`, and
 so does a real deploy. `gol deploy`, `gol deploy charts` and
 `gol deploy chart <name>` fail with the same error, before anything is built,
 pushed or installed. The one exception is `deploy chart --repo`, whose chart is
-not in `charts/`. `--plan` still shows you the problem without deploying. See
+not in `helm-charts/`. `--plan` still shows you the problem without deploying. See
 [Override-profile errors](/docs/cli-reference/deploy/#override-profile-errors).
 
 ### 2. Deploy the scenario and run the Helm tests

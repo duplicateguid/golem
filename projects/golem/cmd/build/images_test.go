@@ -80,8 +80,8 @@ func TestBuildImagesCmd_HasContainerDirFlag(t *testing.T) {
 	if flag == nil {
 		t.Fatal("buildContainerImagesCmd should have a --container-dir flag")
 	}
-	if flag.DefValue != "./containers" {
-		t.Errorf("expected --container-dir default to be './containers', got %q", flag.DefValue)
+	if flag.DefValue != "./images" {
+		t.Errorf("expected --container-dir default to be './images', got %q", flag.DefValue)
 	}
 }
 
@@ -109,8 +109,8 @@ func TestContainerDirVar_DefaultValue(t *testing.T) {
 	if flag == nil {
 		t.Fatal("--container-dir flag not found on buildImagesCmd")
 	}
-	if flag.DefValue != "./containers" {
-		t.Errorf("expected containerDir default to be './containers', got %q", flag.DefValue)
+	if flag.DefValue != "./images" {
+		t.Errorf("expected containerDir default to be './images', got %q", flag.DefValue)
 	}
 }
 

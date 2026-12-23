@@ -46,9 +46,9 @@ const golemVersionYAML = "major: 1\nminor: 0\npatch: 0\n"
 func chartsOnlyFixture() repoFixture {
 	return repoFixture{
 		versionYAML: golemVersionYAML,
-		dirs:        []string{"charts/demo"},
+		dirs:        []string{"helm-charts/demo"},
 		files: map[string]string{
-			"charts/demo/Chart.yaml": "apiVersion: v2\nname: demo\nversion: 1.0.0\n",
+			"helm-charts/demo/Chart.yaml": "apiVersion: v2\nname: demo\nversion: 1.0.0\n",
 		},
 	}
 }
@@ -58,9 +58,9 @@ func chartsOnlyFixture() repoFixture {
 func containersOnlyFixture() repoFixture {
 	return repoFixture{
 		versionYAML: golemVersionYAML,
-		dirs:        []string{"containers/runner"},
+		dirs:        []string{"images/runner"},
 		files: map[string]string{
-			"containers/runner/Dockerfile": "FROM scratch\n",
+			"images/runner/Dockerfile": "FROM scratch\n",
 		},
 	}
 }
@@ -72,11 +72,11 @@ func containersOnlyFixture() repoFixture {
 func fullPipelineFixture() repoFixture {
 	return repoFixture{
 		versionYAML: golemVersionYAML,
-		dirs:        []string{"charts/demo", "projects/api", "containers/runner"},
+		dirs:        []string{"helm-charts/demo", "projects/api", "images/runner"},
 		files: map[string]string{
-			"charts/demo/Chart.yaml":       "apiVersion: v2\nname: demo\nversion: 1.0.0\n",
-			"projects/api/go.mod":          "module example.com/api\n\ngo 1.21\n",
-			"containers/runner/Dockerfile": "FROM scratch\n",
+			"helm-charts/demo/Chart.yaml": "apiVersion: v2\nname: demo\nversion: 1.0.0\n",
+			"projects/api/go.mod":         "module example.com/api\n\ngo 1.21\n",
+			"images/runner/Dockerfile":    "FROM scratch\n",
 		},
 	}
 }
@@ -220,8 +220,8 @@ func TestPlanLabelsBuiltinThenTask(t *testing.T) {
 		"Validate charts  built-in",
 		"Build charts     built-in",
 		"Build projects   skipped    (projects/ is empty or absent)",
-		"Stage artifacts  skipped    (containers/ is empty or absent)",
-		"Build images     skipped    (containers/ is empty or absent)",
+		"Stage artifacts  skipped    (images/ is empty or absent)",
+		"Build images     skipped    (images/ is empty or absent)",
 		"Generate SBOM    skipped    (--generate-sbom not set)",
 	})
 	if strings.Contains(out, "task       → task ") {
@@ -269,7 +269,7 @@ func TestBuildPlanSkipConditions(t *testing.T) {
 				"Validate charts  built-in",
 				"Build charts     built-in",
 				"Build projects   skipped    (projects/ is empty or absent)",
-				"Build images     skipped    (containers/ is empty or absent)",
+				"Build images     skipped    (images/ is empty or absent)",
 			},
 		},
 		{
@@ -279,8 +279,8 @@ func TestBuildPlanSkipConditions(t *testing.T) {
 			want: []string{
 				"Build images     built-in",
 				"Stage artifacts  built-in",
-				"Validate charts  skipped    (charts/ is empty or absent)",
-				"Build charts     skipped    (charts/ is empty or absent)",
+				"Validate charts  skipped    (helm-charts/ is empty or absent)",
+				"Build charts     skipped    (helm-charts/ is empty or absent)",
 				"Build projects   skipped    (projects/ is empty or absent)",
 			},
 		},
@@ -290,9 +290,9 @@ func TestBuildPlanSkipConditions(t *testing.T) {
 			// the run says so while the plan did not.
 			fixture: repoFixture{
 				versionYAML: golemVersionYAML,
-				dirs:        []string{"projects", "charts/demo"},
+				dirs:        []string{"projects", "helm-charts/demo"},
 				files: map[string]string{
-					"charts/demo/Chart.yaml": "apiVersion: v2\nname: demo\nversion: 1.0.0\n",
+					"helm-charts/demo/Chart.yaml": "apiVersion: v2\nname: demo\nversion: 1.0.0\n",
 				},
 			},
 			args: []string{"build", "--plan"},
@@ -312,8 +312,8 @@ func TestBuildPlanSkipConditions(t *testing.T) {
 			fixture: chartsOnlyFixture(),
 			args:    []string{"build", "images", "--plan"},
 			want: []string{
-				"Build images     skipped    (containers/ is empty or absent)",
-				"Stage artifacts  skipped    (containers/ is empty or absent)",
+				"Build images     skipped    (images/ is empty or absent)",
+				"Stage artifacts  skipped    (images/ is empty or absent)",
 			},
 			exclude: []string{"Validate charts", "Build charts"},
 		},
@@ -359,9 +359,9 @@ func TestBuildPlanMatchesTheRunThatFollows(t *testing.T) {
 	t.Parallel()
 	dir := repoFixture{
 		versionYAML: golemVersionYAML,
-		dirs:        []string{"projects", "charts/demo"},
+		dirs:        []string{"projects", "helm-charts/demo"},
 		files: map[string]string{
-			"charts/demo/Chart.yaml": "apiVersion: v2\nname: demo\nversion: 1.0.0\n",
+			"helm-charts/demo/Chart.yaml": "apiVersion: v2\nname: demo\nversion: 1.0.0\n",
 		},
 	}.scaffold(t)
 
@@ -384,7 +384,7 @@ func TestBuildPlanMatchesTheRunThatFollows(t *testing.T) {
 }
 
 // TestPlanSkipConditionsAndScope covers deploy's `--plan`: skip conditions (no
-// charts/ directory) are surfaced with a reason, and a sub-command scopes the
+// helm-charts/ directory) are surfaced with a reason, and a sub-command scopes the
 // preview to its own step(s). Static resolution, CI-safe.
 func TestPlanSkipConditionsAndScope(t *testing.T) {
 	tests := []struct {
@@ -400,8 +400,8 @@ func TestPlanSkipConditionsAndScope(t *testing.T) {
 			args:    []string{"deploy", "--plan"},
 			want: []string{
 				"Plan for: gol deploy",
-				"Install charts  skipped    (no charts/ directory)",
-				"Test charts     skipped    (no charts/ directory)",
+				"Install charts  skipped    (no helm-charts/ directory)",
+				"Test charts     skipped    (no helm-charts/ directory)",
 			},
 		},
 		{
@@ -410,7 +410,7 @@ func TestPlanSkipConditionsAndScope(t *testing.T) {
 			args:    []string{"deploy", "chart", "--plan"},
 			want: []string{
 				"Plan for: gol deploy (install-charts)",
-				"Install charts  skipped    (no charts/ directory)",
+				"Install charts  skipped    (no helm-charts/ directory)",
 			},
 			exclude: []string{"Push images", "Test charts"},
 		},

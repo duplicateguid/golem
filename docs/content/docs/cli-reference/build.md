@@ -23,7 +23,7 @@ Build projects, container images, or Helm charts. Without a subcommand, runs the
 2. Build projects — runs an overriding `build-projects` task when one is defined, otherwise builds each detected project via its language default (`gol build <lang>`). An empty or absent `projects/` is skipped gracefully.
 3. Generate repository SBOM (when `--generate-sbom` is set)
 4. Build and package Helm charts
-5. Build container images from `./containers/`
+5. Build container images from `./images/`
 
 ## Previewing the build pipeline
 
@@ -91,8 +91,8 @@ The default build images are:
 
 #### Locally built default images
 
-The images live in this repository under `containers/build-<lang>/` and
-`containers/golem-helm-build/`. `gol build images build-go` tags the result without a
+The images live in this repository under `images/build-<lang>/` and
+`images/golem-helm-build/`. `gol build images build-go` tags the result without a
 registry, which Podman stores as `localhost/build-go:1-latest`. With Docker, tag it under that
 name yourself (`docker tag build-go:1-latest localhost/build-go:1-latest`).
 
@@ -206,7 +206,7 @@ gol build projects api worker   # build 'api' and 'worker'
 
 ### `gol build images [name...]`
 
-Build container images from subdirectories of `./containers/` that contain a Dockerfile. When one or more names are given, only those images are built. Without arguments, all discovered images are built.
+Build container images from subdirectories of `./images/` that contain a Dockerfile. When one or more names are given, only those images are built. Without arguments, all discovered images are built.
 
 Artifacts are staged into each container's build context before the image is built.
 
@@ -219,11 +219,11 @@ gol build images my-app --container-dir ./my-containers
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--container-dir` | string | `./containers` | Path to the directory containing container definitions |
+| `--container-dir` | string | `./images` | Path to the directory containing container definitions |
 
 #### Dockerfile Discovery
 
-The container directory is scanned recursively for directories containing a `Dockerfile`. Each image is named after its relative path from the container directory (e.g. `containers/team/base/go/Dockerfile` → `team/base/go`).
+The container directory is scanned recursively for directories containing a `Dockerfile`. Each image is named after its relative path from the container directory (e.g. `images/team/base/go/Dockerfile` → `team/base/go`).
 
 When building a specific named image, a per-image staging task `stage-artifacts-<sanitized-name>` is invoked, where slashes become dashes (e.g. `team/base/go` → `stage-artifacts-team-base-go`). When building all images (no arguments), the global `stage-artifacts` task is invoked instead.
 
@@ -236,7 +236,7 @@ During `docker build`, every alias receives the full set of `-t` tags (semver, r
 For example, given:
 
 ```text
-containers/team/base/python/3/
+images/team/base/python/3/
 ├── Dockerfile
 └── Dockerfile.aliases
 ```
@@ -376,7 +376,7 @@ or if two fragments give one plugin different versions.
 
 Generate Software Bill of Materials (SBOM) for the repository and container images. This runs independently after individual build subcommands, making it suitable for CI workflows that build projects individually.
 
-By default, it generates both a repository SBOM (by scanning the repo filesystem) and image SBOMs (for any container images defined in the `containers/` directory). Use `--repo` or `--images` to generate only one type.
+By default, it generates both a repository SBOM (by scanning the repo filesystem) and image SBOMs (for any container images defined in the `images/` directory). Use `--repo` or `--images` to generate only one type.
 
 ```bash
 gol build sbom                          # generate repo + image SBOMs (default)
@@ -391,7 +391,7 @@ gol build sbom --no-clean               # keep existing output dir
 | `--repo` | bool | `false` | Generate only the repo/filesystem SBOM |
 | `--images` | bool | `false` | Generate only image SBOMs |
 | `--output-dir` | string | `artifacts/sboms` | SBOM output directory |
-| `--container-dir` | string | `./containers` | Container directory for image discovery |
+| `--container-dir` | string | `./images` | Container directory for image discovery |
 | `--clean` | bool | `true` | Remove existing output directory before generating |
 
 SBOMs are generated in [SPDX](https://spdx.dev/) JSON format (`spdx-json`) using [syft](https://github.com/anchore/syft), and written as `<name>-<semver>-sbom.spdx.json`. Golem's build workflows pin the **syft binary** with an explicit `syft-version` input on `download-syft`, equal to the toolchain manifest's `anchore/syft` pin, so the binary is deterministic rather than floating. Discovered SBOMs are consumed by [grype](https://github.com/anchore/grype) (see `gol validate security`), which writes a SARIF report as a local file artifact.
@@ -585,7 +585,7 @@ By default the build installs dependencies and runs validation: `pytest`, then t
 
 **Legacy requirements.** `requirements.txt` is honored only when there is no `pyproject.toml`; a project carrying both is rejected (migrate to `uv`). The legacy `requirements` path is validation-only — `--output wheel`/`onefile` require `uv` or `poetry`.
 
-**Python version.** The image carries one interpreter (Python 3.15) with the build tools installed for it, and `uv` does not download others. A project whose `requires-python` or `.python-version` excludes that version fails at the install step. See [`containers/build-python`](https://github.com/duplicateguid/golem/blob/main/containers/build-python/README.md).
+**Python version.** The image carries one interpreter (Python 3.15) with the build tools installed for it, and `uv` does not download others. A project whose `requires-python` or `.python-version` excludes that version fails at the install step. See [`images/build-python`](https://github.com/duplicateguid/golem/blob/main/images/build-python/README.md).
 
 **`--env`.** `--env KEY=VALUE` (repeatable) forwards an extra environment variable to the build container, applied after Golem's own `-e` flags so a caller-supplied value wins. Repeat the flag for each variable — it is not comma-separated. A bare `--env KEY` (no `=`) inherits `KEY` from the host environment.
 
@@ -677,7 +677,7 @@ assets across Docker build contexts. Golem does, however, copy the project's
 own `artifacts/` directory into `artifacts/projects/<name>/` if the build
 writes one, alongside the staged coverage report.
 
-**pnpm version.** The image carries one pinned pnpm (major 11). A `packageManager` entry in `package.json` makes pnpm download and run that version instead. pnpm 11 also fails an install when a dependency has a build script the project has not approved (`ERR_PNPM_IGNORED_BUILDS`); approve it with `pnpm approve-builds` and commit the result. See [`containers/build-pnpm`](https://github.com/duplicateguid/golem/blob/main/containers/build-pnpm/README.md).
+**pnpm version.** The image carries one pinned pnpm (major 11). A `packageManager` entry in `package.json` makes pnpm download and run that version instead. pnpm 11 also fails an install when a dependency has a build script the project has not approved (`ERR_PNPM_IGNORED_BUILDS`); approve it with `pnpm approve-builds` and commit the result. See [`images/build-pnpm`](https://github.com/duplicateguid/golem/blob/main/images/build-pnpm/README.md).
 
 **pnpm workspaces.** Golem does not do any workspace filtering: it always
 runs plain `pnpm install` and `pnpm run <script>` in the target project

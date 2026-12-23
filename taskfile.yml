@@ -415,14 +415,14 @@ tasks:
       # No sudo: the sources are readable by the invoking user and the
       # destination directory is in the working tree, so the copies stay owned
       # by that user. -f replaces a root-owned copy left by an earlier sudo run.
-      - "cp -f {{.ARTIFACTS_DIR}}/projects/golem/{{.CLI_BINARY_NAME}} containers/golem-runner/"
-      - "cp -f {{.AQUA_MANIFEST}} containers/golem-runner/aqua.yaml"
-      - "cp -f {{.AQUA_REGISTRY}} containers/golem-runner/registry.yaml"
-      - "cp -f {{.AQUA_POLICY}} containers/golem-runner/aqua-policy.yaml"
+      - "cp -f {{.ARTIFACTS_DIR}}/projects/golem/{{.CLI_BINARY_NAME}} images/golem-runner/"
+      - "cp -f {{.AQUA_MANIFEST}} images/golem-runner/aqua.yaml"
+      - "cp -f {{.AQUA_REGISTRY}} images/golem-runner/registry.yaml"
+      - "cp -f {{.AQUA_POLICY}} images/golem-runner/aqua-policy.yaml"
       - task: stage-build-images
 
-  # ─── Build images (containers/build-<lang>) ─────────────────
-  # Every build image shares containers/_shared/entrypoint.sh. It is staged
+  # ─── Build images (images/build-<lang>) ─────────────────
+  # Every build image shares images/_shared/entrypoint.sh. It is staged
   # (not committed) into each context; `gol build images <name>` runs the
   # matching stage-artifacts-<name> task first. Add one line per new image.
   stage-build-images:
@@ -437,25 +437,25 @@ tasks:
     desc: Stages the shared entrypoint into the build-go image context
     cmds:
       - task: stage-shared-entrypoint
-        vars: { IMAGE_DIR: containers/build-go }
+        vars: { IMAGE_DIR: images/build-go }
 
   stage-artifacts-build-maven:
     desc: Stages the shared entrypoint into the build-maven image context
     cmds:
       - task: stage-shared-entrypoint
-        vars: { IMAGE_DIR: containers/build-maven }
+        vars: { IMAGE_DIR: images/build-maven }
 
   stage-artifacts-build-dotnet:
     desc: Stages the shared entrypoint into the build-dotnet image context
     cmds:
       - task: stage-shared-entrypoint
-        vars: { IMAGE_DIR: containers/build-dotnet }
+        vars: { IMAGE_DIR: images/build-dotnet }
 
   stage-artifacts-build-python:
     desc: Stages the shared entrypoint into the build-python image context
     cmds:
       - task: stage-shared-entrypoint
-        vars: { IMAGE_DIR: containers/build-python }
+        vars: { IMAGE_DIR: images/build-python }
 
   # golem runs build-pnpm with `--entrypoint sh`, so its context is
   # self-contained. The task must still exist, like the helm-build one.
@@ -469,7 +469,7 @@ tasks:
     requires:
       vars: [IMAGE_DIR]
     cmds:
-      - cp containers/_shared/entrypoint.sh "{{.IMAGE_DIR}}/entrypoint.sh"
+      - cp images/_shared/entrypoint.sh "{{.IMAGE_DIR}}/entrypoint.sh"
       - chmod 755 "{{.IMAGE_DIR}}/entrypoint.sh"
 
   ve:

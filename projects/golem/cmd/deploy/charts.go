@@ -89,7 +89,7 @@ func deployAllCharts(clusterName string, runTst bool) error {
 		return err
 	}
 
-	if !hcHasSubdirsFn(filepath.Join(workDir, "charts")) {
+	if !hcHasSubdirsFn(filepath.Join(workDir, "helm-charts")) {
 		cmdlog.Println("Helm chart installation: N/A (no charts found)")
 		return nil
 	}

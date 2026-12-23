@@ -23,9 +23,9 @@ func TestBuildWithStubs(t *testing.T) {
 			name: "build charts succeeds with docker stub",
 			fixture: repoFixture{
 				versionYAML: "major: 1\nminor: 0\npatch: 0\n",
-				dirs:        []string{"charts/my-chart"},
+				dirs:        []string{"helm-charts/my-chart"},
 				files: map[string]string{
-					"charts/my-chart/Chart.yaml": "apiVersion: v2\nname: my-chart\nversion: 1.0.0\n",
+					"helm-charts/my-chart/Chart.yaml": "apiVersion: v2\nname: my-chart\nversion: 1.0.0\n",
 				},
 			},
 			args:     []string{"build", "charts"},
@@ -36,9 +36,9 @@ func TestBuildWithStubs(t *testing.T) {
 			name: "build charts fails when docker fails",
 			fixture: repoFixture{
 				versionYAML: "major: 1\nminor: 0\npatch: 0\n",
-				dirs:        []string{"charts/my-chart"},
+				dirs:        []string{"helm-charts/my-chart"},
 				files: map[string]string{
-					"charts/my-chart/Chart.yaml": "apiVersion: v2\nname: my-chart\nversion: 1.0.0\n",
+					"helm-charts/my-chart/Chart.yaml": "apiVersion: v2\nname: my-chart\nversion: 1.0.0\n",
 				},
 			},
 			args:     []string{"build", "charts"},
@@ -49,9 +49,9 @@ func TestBuildWithStubs(t *testing.T) {
 			name: "build images succeeds with docker stub",
 			fixture: repoFixture{
 				versionYAML: "major: 1\nminor: 0\npatch: 0\n",
-				dirs:        []string{"containers/runner"},
+				dirs:        []string{"images/runner"},
 				files: map[string]string{
-					"containers/runner/Dockerfile": "FROM scratch\n",
+					"images/runner/Dockerfile": "FROM scratch\n",
 				},
 			},
 			args:     []string{"build", "images"},
@@ -62,9 +62,9 @@ func TestBuildWithStubs(t *testing.T) {
 			name: "build images fails when docker fails",
 			fixture: repoFixture{
 				versionYAML: "major: 1\nminor: 0\npatch: 0\n",
-				dirs:        []string{"containers/runner"},
+				dirs:        []string{"images/runner"},
 				files: map[string]string{
-					"containers/runner/Dockerfile": "FROM scratch\n",
+					"images/runner/Dockerfile": "FROM scratch\n",
 				},
 			},
 			args:     []string{"build", "images"},
@@ -75,9 +75,9 @@ func TestBuildWithStubs(t *testing.T) {
 			name: "build nested images succeeds with docker stub",
 			fixture: repoFixture{
 				versionYAML: "major: 1\nminor: 0\npatch: 0\n",
-				dirs:        []string{"containers/team/secure/go"},
+				dirs:        []string{"images/team/secure/go"},
 				files: map[string]string{
-					"containers/team/secure/go/Dockerfile": "FROM scratch\n",
+					"images/team/secure/go/Dockerfile": "FROM scratch\n",
 				},
 			},
 			args:     []string{"build", "images"},
@@ -114,9 +114,9 @@ func TestBuildWithStubs(t *testing.T) {
 			name: "build sbom generates repo and image SBOMs",
 			fixture: repoFixture{
 				versionYAML: "major: 1\nminor: 0\npatch: 0\n",
-				dirs:        []string{"containers/my-app"},
+				dirs:        []string{"images/my-app"},
 				files: map[string]string{
-					"containers/my-app/Dockerfile": "FROM alpine:latest\n",
+					"images/my-app/Dockerfile": "FROM alpine:latest\n",
 				},
 			},
 			args:     []string{"build", "sbom"},
@@ -136,9 +136,9 @@ func TestBuildWithStubs(t *testing.T) {
 			name: "build sbom --images generates only image SBOMs",
 			fixture: repoFixture{
 				versionYAML: "major: 1\nminor: 0\npatch: 0\n",
-				dirs:        []string{"containers/my-app"},
+				dirs:        []string{"images/my-app"},
 				files: map[string]string{
-					"containers/my-app/Dockerfile": "FROM alpine:latest\n",
+					"images/my-app/Dockerfile": "FROM alpine:latest\n",
 				},
 			},
 			args:     []string{"build", "sbom", "--images"},
@@ -192,9 +192,9 @@ func TestBuildProjectsGracefulSkip(t *testing.T) {
 	t.Parallel()
 	fix := repoFixture{
 		versionYAML: "major: 1\nminor: 0\npatch: 0\n",
-		dirs:        []string{"containers/app"},
+		dirs:        []string{"images/app"},
 		files: map[string]string{
-			"containers/app/Dockerfile": "FROM scratch\n",
+			"images/app/Dockerfile": "FROM scratch\n",
 		},
 	}
 	dir := fix.scaffold(t)
@@ -350,9 +350,9 @@ func TestValidateWithStubs(t *testing.T) {
 			name: "validate charts succeeds",
 			fixture: repoFixture{
 				versionYAML: "major: 1\nminor: 0\npatch: 0\n",
-				dirs:        []string{"charts/my-chart"},
+				dirs:        []string{"helm-charts/my-chart"},
 				files: map[string]string{
-					"charts/my-chart/Chart.yaml": "apiVersion: v2\nname: my-chart\nversion: 1.0.0\n",
+					"helm-charts/my-chart/Chart.yaml": "apiVersion: v2\nname: my-chart\nversion: 1.0.0\n",
 				},
 			},
 			args:     []string{"validate", "charts"},
@@ -363,9 +363,9 @@ func TestValidateWithStubs(t *testing.T) {
 			name: "validate charts fails when docker fails",
 			fixture: repoFixture{
 				versionYAML: "major: 1\nminor: 0\npatch: 0\n",
-				dirs:        []string{"charts/my-chart"},
+				dirs:        []string{"helm-charts/my-chart"},
 				files: map[string]string{
-					"charts/my-chart/Chart.yaml": "apiVersion: v2\nname: my-chart\nversion: 1.0.0\n",
+					"helm-charts/my-chart/Chart.yaml": "apiVersion: v2\nname: my-chart\nversion: 1.0.0\n",
 				},
 			},
 			args:     []string{"validate", "charts"},
@@ -394,9 +394,9 @@ func TestDeployErrors(t *testing.T) {
 		t.Parallel()
 		fix := repoFixture{
 			versionYAML: "major: 1\nminor: 0\npatch: 0\n",
-			dirs:        []string{"charts/my-chart"},
+			dirs:        []string{"helm-charts/my-chart"},
 			files: map[string]string{
-				"charts/my-chart/Chart.yaml": "apiVersion: v2\nname: my-chart\nversion: 1.0.0\n",
+				"helm-charts/my-chart/Chart.yaml": "apiVersion: v2\nname: my-chart\nversion: 1.0.0\n",
 			},
 		}
 		dir := fix.scaffold(t)
@@ -408,9 +408,9 @@ func TestDeployErrors(t *testing.T) {
 		t.Parallel()
 		fix := repoFixture{
 			versionYAML: "major: 1\nminor: 0\npatch: 0\n",
-			dirs:        []string{"charts/my-chart"},
+			dirs:        []string{"helm-charts/my-chart"},
 			files: map[string]string{
-				"charts/my-chart/Chart.yaml": "apiVersion: v2\nname: my-chart\nversion: 1.0.0\n",
+				"helm-charts/my-chart/Chart.yaml": "apiVersion: v2\nname: my-chart\nversion: 1.0.0\n",
 			},
 		}
 		dir := fix.scaffold(t)
@@ -425,9 +425,9 @@ func TestPublishErrors(t *testing.T) {
 		t.Parallel()
 		fix := repoFixture{
 			versionYAML: "major: 1\nminor: 0\npatch: 0\n",
-			dirs:        []string{"containers/runner"},
+			dirs:        []string{"images/runner"},
 			files: map[string]string{
-				"containers/runner/Dockerfile": "FROM scratch\n",
+				"images/runner/Dockerfile": "FROM scratch\n",
 			},
 		}
 		dir := fix.scaffold(t)
@@ -442,9 +442,9 @@ func TestPublishErrors(t *testing.T) {
 		t.Parallel()
 		fix := repoFixture{
 			versionYAML: "major: 1\nminor: 0\npatch: 0\n",
-			dirs:        []string{"containers/runner"},
+			dirs:        []string{"images/runner"},
 			files: map[string]string{
-				"containers/runner/Dockerfile": "FROM scratch\n",
+				"images/runner/Dockerfile": "FROM scratch\n",
 			},
 		}
 		dir := fix.scaffold(t)
@@ -460,9 +460,9 @@ func TestTestCommandErrors(t *testing.T) {
 		t.Parallel()
 		fix := repoFixture{
 			versionYAML: "major: 1\nminor: 0\npatch: 0\n",
-			dirs:        []string{"charts/my-chart"},
+			dirs:        []string{"helm-charts/my-chart"},
 			files: map[string]string{
-				"charts/my-chart/Chart.yaml": "apiVersion: v2\nname: my-chart\nversion: 1.0.0\n",
+				"helm-charts/my-chart/Chart.yaml": "apiVersion: v2\nname: my-chart\nversion: 1.0.0\n",
 			},
 		}
 		dir := fix.scaffold(t)
@@ -474,9 +474,9 @@ func TestTestCommandErrors(t *testing.T) {
 		t.Parallel()
 		fix := repoFixture{
 			versionYAML: "major: 1\nminor: 0\npatch: 0\n",
-			dirs:        []string{"charts/my-chart"},
+			dirs:        []string{"helm-charts/my-chart"},
 			files: map[string]string{
-				"charts/my-chart/Chart.yaml": "apiVersion: v2\nname: my-chart\nversion: 1.0.0\n",
+				"helm-charts/my-chart/Chart.yaml": "apiVersion: v2\nname: my-chart\nversion: 1.0.0\n",
 			},
 		}
 		dir := fix.scaffold(t)
@@ -504,10 +504,10 @@ exit 0
 		t.Parallel()
 		fix := repoFixture{
 			versionYAML: "major: 1\nminor: 0\npatch: 0\n",
-			dirs:        []string{"containers/runner"},
+			dirs:        []string{"images/runner"},
 			files: map[string]string{
-				"containers/runner/Dockerfile":         "FROM scratch\n",
-				"containers/runner/Dockerfile.aliases": "alt-runner\n",
+				"images/runner/Dockerfile":         "FROM scratch\n",
+				"images/runner/Dockerfile.aliases": "alt-runner\n",
 			},
 		}
 		dir := fix.scaffold(t)
@@ -535,10 +535,10 @@ exit 0
 		t.Parallel()
 		fix := repoFixture{
 			versionYAML: "major: 1\nminor: 0\npatch: 0\n",
-			dirs:        []string{"containers/runner"},
+			dirs:        []string{"images/runner"},
 			files: map[string]string{
-				"containers/runner/Dockerfile":         "FROM scratch\n",
-				"containers/runner/Dockerfile.aliases": "alt-runner\n",
+				"images/runner/Dockerfile":         "FROM scratch\n",
+				"images/runner/Dockerfile.aliases": "alt-runner\n",
 			},
 		}
 		dir := fix.scaffold(t)
@@ -566,10 +566,10 @@ exit 0
 		t.Parallel()
 		fix := repoFixture{
 			versionYAML: "major: 1\nminor: 0\npatch: 0\n",
-			dirs:        []string{"containers/team/secure/go"},
+			dirs:        []string{"images/team/secure/go"},
 			files: map[string]string{
-				"containers/team/secure/go/Dockerfile":         "FROM scratch\n",
-				"containers/team/secure/go/Dockerfile.aliases": "team/secure/golang\n",
+				"images/team/secure/go/Dockerfile":         "FROM scratch\n",
+				"images/team/secure/go/Dockerfile.aliases": "team/secure/golang\n",
 			},
 		}
 		dir := fix.scaffold(t)
@@ -601,10 +601,10 @@ func TestPublishImagesWithAliases(t *testing.T) {
 		t.Parallel()
 		fix := repoFixture{
 			versionYAML: "major: 1\nminor: 0\npatch: 0\n",
-			dirs:        []string{"containers/runner"},
+			dirs:        []string{"images/runner"},
 			files: map[string]string{
-				"containers/runner/Dockerfile":         "FROM scratch\n",
-				"containers/runner/Dockerfile.aliases": "alt-runner\n",
+				"images/runner/Dockerfile":         "FROM scratch\n",
+				"images/runner/Dockerfile.aliases": "alt-runner\n",
 			},
 		}
 		dir := fix.scaffold(t)

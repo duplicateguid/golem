@@ -51,7 +51,7 @@ func (s profileStage) label(name string) string {
 // profile into the test task.
 //
 // There is deliberately no third "would apply but the stage is skipped" state.
-// install-charts is skipped exactly when charts/ has no subdirectories, and that
+// install-charts is skipped exactly when helm-charts/ has no subdirectories, and that
 // is the same predicate that leaves the known-chart set empty — at which point a
 // named profile is already a hard error from chartprofile.Validate (the profile
 // directory is missing, or its files match no known chart) and an unnamed one

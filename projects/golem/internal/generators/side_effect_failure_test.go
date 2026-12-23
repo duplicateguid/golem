@@ -154,7 +154,7 @@ func TestInjectMergeSummaryIsIdempotent(t *testing.T) {
 func TestRewriteDockerfileCopyPathsSurfacesAnUnreadableDockerfile(t *testing.T) {
 	// A directory at the Dockerfile path cannot be read (EISDIR) by any uid,
 	// unlike a mode-0000 file, which root reads anyway.
-	path := filepath.Join(t.TempDir(), "containers", "svc", "Dockerfile")
+	path := filepath.Join(t.TempDir(), "images", "svc", "Dockerfile")
 	if err := os.MkdirAll(path, 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}

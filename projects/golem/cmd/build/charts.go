@@ -26,7 +26,7 @@ the build. Use --skip-validation to bypass validation.
 
 Runs the golem-helm-build Docker container with the repository mounted in.
 The container handles dependency updates, version stamping, and
-helm package for every chart found under charts/.
+helm package for every chart found under helm-charts/.
 
 Packaged charts are written to artifacts/charts/.`,
 		RunE: cmdlog.WrapRunE("build", wireRunners, func(cmd *cobra.Command, args []string) error {

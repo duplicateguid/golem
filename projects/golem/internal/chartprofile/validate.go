@@ -70,9 +70,9 @@ func Validate(repoRoot, cluster, profileName string, charts []string) error {
 // and it must contain at least one entry.
 //
 // It exists for the one deploy path that cannot call Validate. Every surface
-// that installs from charts/ — and --plan — calls Validate. But
+// that installs from helm-charts/ — and --plan — calls Validate. But
 // 'deploy chart --repo <r> --version <v>' installs a chart fetched from a Helm
-// repository, which is not in charts/ at all, so Validate would report its
+// repository, which is not in helm-charts/ at all, so Validate would report its
 // override file as belonging to no chart and a working install would
 // hard-fail.
 //

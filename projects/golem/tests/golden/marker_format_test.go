@@ -158,13 +158,13 @@ func TestGeneratedMarkerFormatIsWellFormed(t *testing.T) {
 	t.Parallel()
 	fixture := repoFixture{
 		versionYAML: "major: 1\nminor: 0\npatch: 0\n",
-		dirs:        []string{"projects/api", "projects/web", "charts/my-chart", "containers/runner"},
+		dirs:        []string{"projects/api", "projects/web", "helm-charts/my-chart", "images/runner"},
 		files: map[string]string{
-			"projects/api/go.mod":          goGoMod,
-			"projects/web/package.json":    "{\n  \"name\": \"web\",\n  \"version\": \"1.0.0\"\n}\n",
-			"projects/web/pnpm-lock.yaml":  "lockfileVersion: \"9.0\"\n",
-			"charts/my-chart/Chart.yaml":   "apiVersion: v2\nname: my-chart\nversion: 1.0.0\n",
-			"containers/runner/Dockerfile": "FROM scratch\n",
+			"projects/api/go.mod":             goGoMod,
+			"projects/web/package.json":       "{\n  \"name\": \"web\",\n  \"version\": \"1.0.0\"\n}\n",
+			"projects/web/pnpm-lock.yaml":     "lockfileVersion: \"9.0\"\n",
+			"helm-charts/my-chart/Chart.yaml": "apiVersion: v2\nname: my-chart\nversion: 1.0.0\n",
+			"images/runner/Dockerfile":        "FROM scratch\n",
 		},
 		remoteURL: "https://github.com/duplicateguid/example.git",
 	}

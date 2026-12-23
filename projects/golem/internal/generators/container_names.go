@@ -17,12 +17,12 @@ import (
 //
 //   - a container directory name is interpolated into the task key and
 //     its `golem:generated` markers exactly as a project name is, so it breaks
-//     the same way project names did. `containers/my runner` emitted markers that
+//     the same way project names did. `images/my runner` emitted markers that
 //     classifyLine read back as `stage-artifacts-my` (eject offered a task that
-//     does not exist), and `containers/a:b` emitted a task with no markers at
+//     does not exist), and `images/a:b` emitted a task with no markers at
 //     all (invisible to drift and eject).
 //   - the name was derived at four independent sites by flattening `/`
-//     to `-`, which is not injective. `containers/a/b` and `containers/a-b`
+//     to `-`, which is not injective. `images/a/b` and `images/a-b`
 //     both became `stage-artifacts-a-b`, producing a duplicate YAML key whose
 //     second occurrence task(1) silently discards.
 //
@@ -40,7 +40,7 @@ func StageArtifactsTaskName(container string) string {
 }
 
 // ValidateContainerName reports whether name, a container directory path
-// relative to containers/ with `/` separators, can be carried by the
+// relative to images/ with `/` separators, can be carried by the
 // `stage-artifacts-<container>` task key and its section markers. Each
 // `/`-separated segment must follow the project-name grammar: letters, digits,
 // `-`, `_` and `.`, with at least one letter or digit.
@@ -113,13 +113,13 @@ func validateContainerNames(names []string) error {
 }
 
 // ValidateContainerDirs applies validateContainerNames to the container
-// directories detected under <root>/containers, using the same enumeration as
+// directories detected under <root>/images, using the same enumeration as
 // `gol generate` (listContainerDirs, which includes nested Dockerfile
 // directories). internal/eject calls it so that eject refuses the repositories
 // RenderPlan refuses, even though its own listing sees only immediate
 // sub-directories.
 func ValidateContainerDirs(root string) error {
-	return validateContainerNames(listContainerDirs(filepath.Join(root, "containers")))
+	return validateContainerNames(listContainerDirs(filepath.Join(root, "images")))
 }
 
 // renderedContainerNames returns every container name the plan may turn into a

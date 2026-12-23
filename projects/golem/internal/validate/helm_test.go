@@ -17,7 +17,7 @@ import (
 func TestValidateCharts_NoChartsDir(t *testing.T) {
 	tmp := t.TempDir()
 
-	// No charts/ directory exists — should return nil without error
+	// No helm-charts/ directory exists — should return nil without error
 	err := ValidateCharts(tmp, "1.0.0", "", "")
 	if err != nil {
 		t.Errorf("expected nil error when no charts dir exists, got %v", err)
@@ -36,7 +36,7 @@ func TestValidateCharts_WithChartsDir(t *testing.T) {
 
 	tmp := t.TempDir()
 
-	chartsDir := filepath.Join(tmp, "charts")
+	chartsDir := filepath.Join(tmp, "helm-charts")
 	if err := os.MkdirAll(chartsDir, 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestValidateCharts_ImageSelection(t *testing.T) {
 			fake, cleanup := installFakeRunner(nil)
 			t.Cleanup(cleanup)
 			dir := t.TempDir()
-			if err := os.MkdirAll(filepath.Join(dir, "charts"), 0755); err != nil {
+			if err := os.MkdirAll(filepath.Join(dir, "helm-charts"), 0755); err != nil {
 				t.Fatal(err)
 			}
 			if err := ValidateCharts(dir, "1.2.3", tt.image, "never"); err != nil {
@@ -104,7 +104,7 @@ func TestValidateCharts_ErrorContainsHelmValidation(t *testing.T) {
 
 	tmp := t.TempDir()
 
-	chartsDir := filepath.Join(tmp, "charts")
+	chartsDir := filepath.Join(tmp, "helm-charts")
 	if err := os.MkdirAll(chartsDir, 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +138,7 @@ func TestValidateCharts_RelativePath(t *testing.T) {
 
 	// Create a charts dir and a subdir to test relative paths
 	subdir := filepath.Join(tmp, "myproject")
-	chartsDir := filepath.Join(subdir, "charts")
+	chartsDir := filepath.Join(subdir, "helm-charts")
 	if err := os.MkdirAll(chartsDir, 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +154,7 @@ func TestValidateCharts_RunnerReceivesCorrectLabel(t *testing.T) {
 	defer cleanup()
 
 	tmp := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(tmp, "charts"), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Join(tmp, "helm-charts"), 0755); err != nil {
 		t.Fatal(err)
 	}
 
@@ -175,7 +175,7 @@ func TestValidateCharts_FailurePropagatesUnderlyingError(t *testing.T) {
 	defer cleanup()
 
 	tmp := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(tmp, "charts"), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Join(tmp, "helm-charts"), 0755); err != nil {
 		t.Fatal(err)
 	}
 
@@ -189,12 +189,12 @@ func TestValidateCharts_FailurePropagatesUnderlyingError(t *testing.T) {
 }
 
 func TestValidateCharts_EmptyChartsDir(t *testing.T) {
-	// A charts/ directory exists but is empty — validation should still run
+	// A helm-charts/ directory exists but is empty — validation should still run
 	fake, cleanup := installFakeRunner(nil)
 	defer cleanup()
 
 	tmp := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(tmp, "charts"), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Join(tmp, "helm-charts"), 0755); err != nil {
 		t.Fatal(err)
 	}
 
@@ -212,7 +212,7 @@ func TestValidateCharts_PreCreatesArtifactDirs(t *testing.T) {
 	defer cleanup()
 
 	tmp := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(tmp, "charts"), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Join(tmp, "helm-charts"), 0755); err != nil {
 		t.Fatal(err)
 	}
 
@@ -242,7 +242,7 @@ func TestValidateCharts_DockerRunIncludesUserFlag(t *testing.T) {
 	defer cleanup()
 
 	tmp := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(tmp, "charts"), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Join(tmp, "helm-charts"), 0755); err != nil {
 		t.Fatal(err)
 	}
 
@@ -290,7 +290,7 @@ func TestValidateCharts_PullPolicyPassedToDocker(t *testing.T) {
 			defer cleanup()
 
 			tmp := t.TempDir()
-			if err := os.MkdirAll(filepath.Join(tmp, "charts"), 0755); err != nil {
+			if err := os.MkdirAll(filepath.Join(tmp, "helm-charts"), 0755); err != nil {
 				t.Fatal(err)
 			}
 
@@ -320,7 +320,7 @@ func TestValidateCharts_DockerRunIncludesGroupAddFlags(t *testing.T) {
 	defer cleanup()
 
 	tmp := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(tmp, "charts"), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Join(tmp, "helm-charts"), 0755); err != nil {
 		t.Fatal(err)
 	}
 
@@ -368,7 +368,7 @@ func TestValidateCharts_DockerRunExcludesUserFlagOnNegativeUID(t *testing.T) {
 	defer cleanup()
 
 	tmp := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(tmp, "charts"), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Join(tmp, "helm-charts"), 0755); err != nil {
 		t.Fatal(err)
 	}
 
@@ -398,7 +398,7 @@ func TestValidateCharts_MountArgUsesForwardSlashes(t *testing.T) {
 	defer cleanup()
 
 	tmp := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(tmp, "charts"), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Join(tmp, "helm-charts"), 0755); err != nil {
 		t.Fatal(err)
 	}
 

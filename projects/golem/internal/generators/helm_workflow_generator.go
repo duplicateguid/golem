@@ -28,7 +28,7 @@ func (g *HelmWorkflowGenerator) Requires() []string {
 }
 
 func (g *HelmWorkflowGenerator) Detect(root string) bool {
-	return DirExists(filepath.Join(root, "charts")) && len(g.ctx.Charts) > 0
+	return DirExists(filepath.Join(root, "helm-charts")) && len(g.ctx.Charts) > 0
 }
 
 func (g *HelmWorkflowGenerator) SetConfirmed(v bool) { g.confirmed = v }

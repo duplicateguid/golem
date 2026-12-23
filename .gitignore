@@ -15,12 +15,12 @@ TestResults/
 *.log
 requirements.lock
 docker-bake.hcl
-containers/golem-runner/gol
-containers/golem-runner/aqua.yaml
-containers/golem-runner/registry.yaml
-containers/golem-runner/aqua-policy.yaml
-# Staged from containers/_shared by the stage-artifacts-build-<lang> tasks.
-containers/build-*/entrypoint.sh
+images/golem-runner/gol
+images/golem-runner/aqua.yaml
+images/golem-runner/registry.yaml
+images/golem-runner/aqua-policy.yaml
+# Staged from images/_shared by the stage-artifacts-build-<lang> tasks.
+images/build-*/entrypoint.sh
 docs/resources/_gen/
 docs/assets/jsconfig.json
 docs/public/

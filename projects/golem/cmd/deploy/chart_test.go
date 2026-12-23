@@ -118,10 +118,10 @@ func TestChartCmd_InheritsClusterFlag(t *testing.T) {
 // beneath root and returns its repo-relative, forward-slash path — the exact
 // form Resolve reports and Helm receives as a -f argument.
 //
-// It also creates charts/<chart>/, so the file belongs to a known chart: a
-// local deploy validates the whole override tree against charts/, and
+// It also creates helm-charts/<chart>/, so the file belongs to a known chart: a
+// local deploy validates the whole override tree against helm-charts/, and
 // a fixture whose override file matches no chart would be a broken tree.
-// Tests of a --repo chart, which is deliberately absent from charts/, write
+// Tests of a --repo chart, which is deliberately absent from helm-charts/, write
 // their override file with writeRepoChartOverride instead.
 func writeProfileFile(t *testing.T, root, cluster, profileName, chart string) string {
 	t.Helper()
@@ -132,7 +132,7 @@ func writeProfileFile(t *testing.T, root, cluster, profileName, chart string) st
 }
 
 // writeRepoChartOverride creates an override file for chart without adding
-// chart to charts/, the shape of a chart installed with 'deploy chart --repo'.
+// chart to helm-charts/, the shape of a chart installed with 'deploy chart --repo'.
 func writeRepoChartOverride(t *testing.T, root, cluster, profileName, chart string) string {
 	t.Helper()
 	rel := chartprofile.Dir(cluster, profileName) + "/" + chartprofile.FileName(chart)
@@ -1095,14 +1095,14 @@ const buildArchivePath = "artifacts/charts/my-app-1.2.3.tgz"
 
 // TestDeployHelmChart_BuildsMissingArchive covers this: a local install whose
 // chart archive does not exist builds the charts first, unless --skip-build,
-// and only when charts/<name> exists to build it from.
+// and only when helm-charts/<name> exists to build it from.
 func TestDeployHelmChart_BuildsMissingArchive(t *testing.T) {
 	tests := []buildArchiveCase{
 		{name: "existing archive is installed without building", archivePre: true, wantHelm: true},
 		{name: "missing archive is built then installed", buildWrites: true, wantBuild: true, wantHelm: true},
 		{name: "build failure stops the install", buildErr: fmt.Errorf("docker exploded"), wantBuild: true, wantErr: "failed to build Helm charts: docker exploded"},
 		{name: "build that produces no archive fails clearly", wantBuild: true, wantErr: "building charts did not produce ./" + buildArchivePath},
-		{name: "unknown chart is rejected without building", noChartSource: true, wantErr: "there is no charts/my-app to build it from"},
+		{name: "unknown chart is rejected without building", noChartSource: true, wantErr: "there is no helm-charts/my-app to build it from"},
 		{name: "skip-build with missing archive fails clearly", skipBuild: true, wantErr: "--skip-build is set"},
 		{name: "skip-build with existing archive installs", archivePre: true, skipBuild: true, wantHelm: true},
 		{name: "invalid profile fails before any build", profile: "qa-missing", wantErr: "cannot resolve profile"},
@@ -1138,7 +1138,7 @@ func TestDeployHelmChart_BuildsMissingArchive(t *testing.T) {
 }
 
 // setupBuildArchiveFixture creates the temp repo for one row: the prebuilt
-// archive when archivePre is set and charts/my-app unless noChartSource is.
+// archive when archivePre is set and helm-charts/my-app unless noChartSource is.
 func setupBuildArchiveFixture(t *testing.T, tt buildArchiveCase) string {
 	t.Helper()
 	root := t.TempDir()

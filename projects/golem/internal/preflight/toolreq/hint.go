@@ -39,7 +39,7 @@ type HintOptions struct {
 }
 
 // CIImageHint is the CI-only remediation line.
-const CIImageHint = "in CI: bake it into containers/golem-runner (CI never installs tools at runtime)"
+const CIImageHint = "in CI: bake it into images/golem-runner (CI never installs tools at runtime)"
 
 // PluginInstallCommand renders the plugin remediation for bins.
 func PluginInstallCommand(bins []string) string {

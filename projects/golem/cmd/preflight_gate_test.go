@@ -386,7 +386,7 @@ func TestRunPreflightReport_GatingModesShowAtLeastAsMuchTruth(t *testing.T) {
 			cmd, out, _ := newPreflightTestCmd()
 			_ = runPreflightReport(cmd, mode.checkOnly)
 			rendered[mode.name] = out.String()
-			if got := strings.Contains(out.String(), "in CI: bake it into containers/golem-runner"); got != mode.ci {
+			if got := strings.Contains(out.String(), "in CI: bake it into images/golem-runner"); got != mode.ci {
 				t.Errorf("CI image hint present = %t, want %t", got, mode.ci)
 			}
 		})

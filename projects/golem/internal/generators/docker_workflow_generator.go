@@ -33,7 +33,7 @@ func (g *DockerWorkflowGenerator) Description() string {
 func (g *DockerWorkflowGenerator) Requires() []string { return []string{"CI Orchestrator"} }
 
 func (g *DockerWorkflowGenerator) Detect(root string) bool {
-	return DirExists(filepath.Join(root, "containers")) && len(g.ctx.Containers) > 0
+	return DirExists(filepath.Join(root, "images")) && len(g.ctx.Containers) > 0
 }
 
 func (g *DockerWorkflowGenerator) SetConfirmed(v bool) { g.confirmed = v }

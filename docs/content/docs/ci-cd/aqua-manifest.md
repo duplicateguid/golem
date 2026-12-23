@@ -216,7 +216,7 @@ track every pin of the toolchain and of the runner image:
 | --- | --- | --- |
 | `aqua.yaml` `packages:` | Every public `owner/repo@<version>` package. jq's `jq-` tag prefix is kept. | `toolchain` group (majors separate) |
 | `aqua.yaml` `registries:` | The standard registry `ref:`, annotated `# renovate: depName=aquaproj/aqua-registry` | `toolchain` group (majors separate) |
-| `containers/golem-runner/Dockerfile` | Every `ARG NAME=<version> # renovate: depName=<owner/repo>` line | See below |
+| `images/golem-runner/Dockerfile` | Every `ARG NAME=<version> # renovate: depName=<owner/repo>` line | See below |
 | `toolchain/aqua-version.txt` | aqua's version | `toolchain` group; aqua majors with `ARG AQUA_VERSION` |
 | `.github/workflows/*.yml` | The `syft-version:` / `SYFT_VERSION:` literals | `toolchain` group; syft majors with grype |
 
@@ -274,7 +274,7 @@ For an `optional` tool:
 
 1. Tag it `optional`, with no operation tag.
 2. If it is public, list its binary in `OPTIONAL_PUBLIC_CMDS` in
-   `containers/golem-runner/tests/smoke.sh`, so the image is checked to run it.
+   `images/golem-runner/tests/smoke.sh`, so the image is checked to run it.
 3. If a Golem command runs it, give it a remedy in
    `internal/toolexec/toolexec.go` and pass the failure of the call through
    `toolexec.Explain`.

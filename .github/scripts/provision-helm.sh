@@ -21,7 +21,7 @@
 #
 # WHY IT IS NEEDED AT ALL
 #
-# containers/golem-runner bakes this manifest and runs `aqua install --all
+# images/golem-runner bakes this manifest and runs `aqua install --all
 # --exclude-tags private`, so helm IS present there. The build jobs do not run on that
 # image — they run on ubuntu-latest, where nothing consults the manifest.
 # Same root cause as the `task` drift: a provisioning path that never reads the
@@ -29,7 +29,7 @@
 #
 # The manifest declares its local registry by a path RELATIVE to itself
 # (`path: registry.yaml`), so the manifest, registry and policy must sit in one
-# directory before aqua can read them. containers/golem-runner/Dockerfile
+# directory before aqua can read them. images/golem-runner/Dockerfile
 # stages them identically, into /opt/aqua/config.
 #
 # Writes AQUA_GLOBAL_CONFIG/AQUA_POLICY_CONFIG/PATH to the GitHub step

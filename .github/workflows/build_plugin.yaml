@@ -100,7 +100,7 @@ jobs:
 
       # A plugin's Taskfile compiles with `gol build go`, which runs the
       # unpublished build-go image and pulls `always` by default. Pull the pin,
-      # or build it from containers/build-go, and hand the Taskfile the flags
+      # or build it from images/build-go, and hand the Taskfile the flags
       # that use that copy. The login is best effort.
       - name: Log in to ghcr.io with the run token
         env:

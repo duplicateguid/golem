@@ -69,8 +69,8 @@ func ejectScope(workDir string, sel stepSelector) []string {
 // three probed in buildPipeline/RunFullBuild; applicability must read exactly
 // those, or the plan and the run would disagree about a different question.
 const (
-	chartsDirName     = "charts"
-	containersDirName = "containers"
+	chartsDirName     = "helm-charts"
+	containersDirName = "images"
 )
 
 // Plan skip reasons. Each names the condition that makes a step unrunnable, in
@@ -78,8 +78,8 @@ const (
 // as two accounts of one run rather than two opinions.
 const (
 	skipNoProjects    = "projects/ is empty or absent"
-	skipNoCharts      = "charts/ is empty or absent"
-	skipNoContainers  = "containers/ is empty or absent"
+	skipNoCharts      = "helm-charts/ is empty or absent"
+	skipNoContainers  = "images/ is empty or absent"
 	skipValidationSet = "--skip-validation set"
 	skipNoSBOMFlag    = "--generate-sbom not set"
 )

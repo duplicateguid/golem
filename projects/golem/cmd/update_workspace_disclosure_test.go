@@ -101,9 +101,9 @@ func generatedFixtureRepo(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
 	writeFixtureFile(t, root, filepath.Join("projects", "api", "go.mod"), "module api\n\ngo 1.23\n")
-	writeFixtureFile(t, root, filepath.Join("charts", "my-chart", "Chart.yaml"),
+	writeFixtureFile(t, root, filepath.Join("helm-charts", "my-chart", "Chart.yaml"),
 		"apiVersion: v2\nname: my-chart\nversion: 0.1.0\n")
-	writeFixtureFile(t, root, filepath.Join("containers", "svc", "Dockerfile"), "FROM scratch\n")
+	writeFixtureFile(t, root, filepath.Join("images", "svc", "Dockerfile"), "FROM scratch\n")
 
 	ctx := generators.NewWizardContext(root)
 	ctx.MajorVersion = "5"

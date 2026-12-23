@@ -30,7 +30,7 @@ import (
 // guard_toolchain_manifest_ranges_test rejects a pin outside core's range.
 
 const (
-	toolchainRenovateDockerfile   = "containers/golem-runner/Dockerfile"
+	toolchainRenovateDockerfile   = "images/golem-runner/Dockerfile"
 	toolchainRenovateAquaVersion  = "toolchain/aqua-version.txt"
 	toolchainRenovateRegistryDep  = "aquaproj/aqua-registry"
 	toolchainRenovateAquaDep      = "aquaproj/aqua"

@@ -61,7 +61,7 @@ func TestResolve(t *testing.T) {
 		{
 			name:         "skipped step short-circuits to default and not run",
 			present:      []string{"validate-charts"},
-			step:         Step{Task: "validate-charts", Skip: "no charts/ directory"},
+			step:         Step{Task: "validate-charts", Skip: "no helm-charts/ directory"},
 			wantDecision: RunDefault,
 			wantSkipped:  true,
 		},
@@ -94,7 +94,7 @@ func TestResolveAll_MultipleSteps(t *testing.T) {
 	steps := []Step{
 		{Name: "Validate charts", Task: "validate-charts"},
 		{Name: "Build projects", Task: "build-projects"},
-		{Name: "Build charts", Task: "build-charts", Skip: "no charts/ directory"},
+		{Name: "Build charts", Task: "build-charts", Skip: "no helm-charts/ directory"},
 	}
 
 	got := r.ResolveAll(steps)
@@ -149,7 +149,7 @@ func TestRun_Dispatch(t *testing.T) {
 		{
 			name:       "skipped step runs neither",
 			present:    []string{"validate-charts"},
-			step:       Step{Task: "validate-charts", Skip: "no charts/ directory"},
+			step:       Step{Task: "validate-charts", Skip: "no helm-charts/ directory"},
 			wantRanBI:  false,
 			nilRunTask: false,
 		},

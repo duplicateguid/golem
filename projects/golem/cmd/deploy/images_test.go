@@ -88,7 +88,7 @@ func TestImagesCmd_Flags(t *testing.T) {
 		defVal   string
 		flagType string
 	}{
-		{"container-dir", "container-dir", "./containers", "string"},
+		{"container-dir", "container-dir", "./images", "string"},
 		{"skip-build", "skip-build", "false", "bool"},
 	}
 	for _, tt := range tests {
@@ -140,11 +140,11 @@ func TestImagesCmd_ContainerDirCanBeSet(t *testing.T) {
 	if flag == nil {
 		t.Fatal("--container-dir flag not found")
 	}
-	if err := flag.Value.Set("/custom/containers"); err != nil {
+	if err := flag.Value.Set("/custom/images"); err != nil {
 		t.Fatalf("failed to set --container-dir: %v", err)
 	}
-	if flag.Value.String() != "/custom/containers" {
-		t.Errorf("expected container-dir to be '/custom/containers', got %q", flag.Value.String())
+	if flag.Value.String() != "/custom/images" {
+		t.Errorf("expected container-dir to be '/custom/images', got %q", flag.Value.String())
 	}
 }
 
@@ -157,7 +157,7 @@ func ciTestDeps(vr *version.VersionResult, verErr error) Deps {
 		},
 		Verbose:      func() bool { return false },
 		GenerateSBOM: func() bool { return false },
-		ContainerDir: func() string { return "./containers" },
+		ContainerDir: func() string { return "./images" },
 	}
 }
 
@@ -194,7 +194,7 @@ func TestDeployContainerImages_SkipBuildPushAll(t *testing.T) {
 			defer stubGuard(&ciOsGetwd, func() (string, error) { return "/w", nil })()
 			defer stubGuard(&ciBuilderPushAll, func(_, _, _, _, _ string, _ builder.PushOptions) error { return tt.pushErr })()
 
-			err := deployContainerImages(d, "test", "./containers", true, nil)
+			err := deployContainerImages(d, "test", "./images", true, nil)
 			if tt.wantErr != "" {
 				if err == nil {
 					t.Fatalf("expected error containing %q, got nil", tt.wantErr)
@@ -248,7 +248,7 @@ func TestDeployContainerImages_SkipBuildPushNamed(t *testing.T) {
 			defer stubGuard(&ciOsGetwd, func() (string, error) { return "/w", nil })()
 			defer stubGuard(&builderPushOne, func(_, _, _, _, _, _ string, _ builder.PushOptions) error { return tt.pushErr })()
 
-			err := deployContainerImages(d, "test", "./containers", true, tt.names)
+			err := deployContainerImages(d, "test", "./images", true, tt.names)
 			if tt.wantErr != "" {
 				if err == nil {
 					t.Fatalf("expected error containing %q, got nil", tt.wantErr)
@@ -271,7 +271,7 @@ func TestDeployContainerImages_ClusterConfigError(t *testing.T) {
 		return nil, fmt.Errorf("cluster not configured")
 	})()
 
-	err := deployContainerImages(d, "bad", "./containers", false, nil)
+	err := deployContainerImages(d, "bad", "./images", false, nil)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -290,7 +290,7 @@ func TestDeployContainerImages_ClusterWithoutRegistriesFails(t *testing.T) {
 		return "", nil
 	})()
 
-	err := deployContainerImages(d, "mine", "./containers", true, nil)
+	err := deployContainerImages(d, "mine", "./images", true, nil)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -306,7 +306,7 @@ func TestDeployContainerImages_GetwdError(t *testing.T) {
 	})()
 	defer stubGuard(&ciOsGetwd, func() (string, error) { return "", fmt.Errorf("no cwd") })()
 
-	err := deployContainerImages(d, "test", "./containers", false, nil)
+	err := deployContainerImages(d, "test", "./images", false, nil)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -322,7 +322,7 @@ func TestDeployContainerImages_VersionError(t *testing.T) {
 	})()
 	defer stubGuard(&ciOsGetwd, func() (string, error) { return "/w", nil })()
 
-	err := deployContainerImages(d, "test", "./containers", false, nil)
+	err := deployContainerImages(d, "test", "./images", false, nil)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -372,7 +372,7 @@ func TestDeployContainerImages_BuildAllPath(t *testing.T) {
 			defer stubGuard(&builderBuildAll, func(_, _, _, _ string, _ bool, _ builder.ImageLabels) error { return tt.buildErr })()
 			defer stubGuard(&ciBuilderPushAll, func(_, _, _, _, _ string, _ builder.PushOptions) error { return nil })()
 
-			err := deployContainerImages(d, "test", "./containers", false, nil)
+			err := deployContainerImages(d, "test", "./images", false, nil)
 			if tt.wantErr != "" {
 				if err == nil {
 					t.Fatalf("expected error containing %q, got nil", tt.wantErr)
@@ -411,7 +411,7 @@ func TestDeployContainerImages_BuildAllDependencies(t *testing.T) {
 	defer stubGuard(&builderBuildAll, func(string, string, string, string, bool, builder.ImageLabels) error { return nil })()
 	defer stubGuard(&ciBuilderPushAll, func(_, _, _, _, _ string, _ builder.PushOptions) error { return nil })()
 
-	if err := deployContainerImages(d, "test", "./containers", false, nil); err != nil {
+	if err := deployContainerImages(d, "test", "./images", false, nil); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
@@ -443,7 +443,7 @@ func TestDeployContainerImages_BuildDependencyError(t *testing.T) {
 		return fmt.Errorf("compile failed")
 	}))()
 
-	err := deployContainerImages(d, "test", "./containers", false, nil)
+	err := deployContainerImages(d, "test", "./images", false, nil)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -493,7 +493,7 @@ func TestDeployContainerImages_NamedBuild(t *testing.T) {
 			defer stubGuard(&builderBuildOne, func(_, _, _, _, _ string, _ bool, _ builder.ImageLabels) error { return tt.buildErr })()
 			defer stubGuard(&builderPushOne, func(_, _, _, _, _, _ string, _ builder.PushOptions) error { return nil })()
 
-			err := deployContainerImages(d, "test", "./containers", false, []string{"my-app"})
+			err := deployContainerImages(d, "test", "./images", false, []string{"my-app"})
 			if tt.wantErr != "" {
 				if err == nil {
 					t.Fatalf("expected error containing %q, got nil", tt.wantErr)
@@ -529,7 +529,7 @@ func TestDeployContainerImages_NamedBuildDepsBuilt(t *testing.T) {
 	defer stubGuard(&builderBuildOne, func(_, _, _, _, _ string, _ bool, _ builder.ImageLabels) error { return nil })()
 	defer stubGuard(&builderPushOne, func(_, _, _, _, _, _ string, _ builder.PushOptions) error { return nil })()
 
-	if err := deployContainerImages(d, "test", "./containers", false, []string{"my-app"}); err != nil {
+	if err := deployContainerImages(d, "test", "./images", false, []string{"my-app"}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
@@ -557,7 +557,7 @@ func TestDeployContainerImages_NamedBuildDepError(t *testing.T) {
 	})()
 	defer stubGuard(&deps.TaskRunner, taskRunnerFromRun(func(_, _ string) error { return fmt.Errorf("build fail") }))()
 
-	err := deployContainerImages(d, "test", "./containers", false, []string{"my-app"})
+	err := deployContainerImages(d, "test", "./images", false, []string{"my-app"})
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -579,7 +579,7 @@ func TestDeployContainerImages_PrereleaseTag(t *testing.T) {
 		return nil
 	})()
 
-	if err := deployContainerImages(d, "test", "./containers", true, nil); err != nil {
+	if err := deployContainerImages(d, "test", "./images", true, nil); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if capturedTag != "latest-dev" {
@@ -606,7 +606,7 @@ func TestDeployContainerImages_NestedNameStageTask(t *testing.T) {
 	defer stubGuard(&builderBuildOne, func(_, _, _, _, _ string, _ bool, _ builder.ImageLabels) error { return nil })()
 	defer stubGuard(&builderPushOne, func(_, _, _, _, _, _ string, _ builder.PushOptions) error { return nil })()
 
-	if err := deployContainerImages(d, "test", "./containers", false, []string{"org/secure/go"}); err != nil {
+	if err := deployContainerImages(d, "test", "./images", false, []string{"org/secure/go"}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 

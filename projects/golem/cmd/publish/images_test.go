@@ -31,8 +31,8 @@ func TestImagesCmd_ContainerDirDefault(t *testing.T) {
 	if flag == nil {
 		t.Fatal("--container-dir flag not found")
 	}
-	if flag.DefValue != "./containers" {
-		t.Errorf("expected default %q, got %q", "./containers", flag.DefValue)
+	if flag.DefValue != "./images" {
+		t.Errorf("expected default %q, got %q", "./images", flag.DefValue)
 	}
 }
 

@@ -46,13 +46,13 @@ func TestDockerWorkflowGeneratorDetectNoContainersDir(t *testing.T) {
 	ctx := &WizardContext{Containers: []string{"app"}, Mapping: make(ArtifactMapping)}
 	gen := NewDockerWorkflowGenerator(ctx)
 	if gen.Detect(tempDir) {
-		t.Error("should not detect without containers/ directory")
+		t.Error("should not detect without images/ directory")
 	}
 }
 
 func TestDockerWorkflowGeneratorDetectEmptyContainersList(t *testing.T) {
 	tempDir := t.TempDir()
-	mkdirs(t, filepath.Join(tempDir, "containers"))
+	mkdirs(t, filepath.Join(tempDir, "images"))
 	ctx := &WizardContext{Mapping: make(ArtifactMapping)}
 	gen := NewDockerWorkflowGenerator(ctx)
 	if gen.Detect(tempDir) {
@@ -62,11 +62,11 @@ func TestDockerWorkflowGeneratorDetectEmptyContainersList(t *testing.T) {
 
 func TestDockerWorkflowGeneratorDetectWithContainers(t *testing.T) {
 	tempDir := t.TempDir()
-	mkdirs(t, filepath.Join(tempDir, "containers", "app"))
+	mkdirs(t, filepath.Join(tempDir, "images", "app"))
 	ctx := &WizardContext{Containers: []string{"app"}, Mapping: make(ArtifactMapping)}
 	gen := NewDockerWorkflowGenerator(ctx)
 	if !gen.Detect(tempDir) {
-		t.Error("should detect with containers/ directory and entries")
+		t.Error("should detect with images/ directory and entries")
 	}
 }
 

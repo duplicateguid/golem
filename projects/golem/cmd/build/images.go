@@ -41,10 +41,10 @@ When no names are given, all images are built. The 'stage-artifacts'
 task is invoked to stage all build outputs, then all discovered images
 are built.
 
-The container directory (default: ./containers) is scanned recursively
+The container directory (default: ./images) is scanned recursively
 for directories containing a Dockerfile. Each image is named after its
 relative path from the container directory and tagged with the computed
-semver version (e.g. containers/team/tools/go/Dockerfile → team/tools/go).
+semver version (e.g. images/team/tools/go/Dockerfile → team/tools/go).
 
 Examples:
   gol build images                          # build all
@@ -64,7 +64,7 @@ Examples:
 		}),
 	}
 
-	cmd.Flags().StringVar(&containerDir, "container-dir", "./containers", "Path to the container directory")
+	cmd.Flags().StringVar(&containerDir, "container-dir", "./images", "Path to the container directory")
 	imagesEjectFlags.Register(cmd)
 
 	return cmd

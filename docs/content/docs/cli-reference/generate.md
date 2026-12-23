@@ -187,15 +187,15 @@ shadowed one. Rejection cannot do that.
 
 ## Container directory names
 
-Each container directory under `containers/` that needs staging becomes a
+Each container directory under `images/` that needs staging becomes a
 `stage-artifacts-<container>` task with its own `golem:generated` markers.
-Nested layouts are supported: `/` is flattened to `-`, so `containers/team/base/go`
+Nested layouts are supported: `/` is flattened to `-`, so `images/team/base/go`
 becomes `stage-artifacts-team-base-go`.
 
 Every `/`-separated segment of a container path follows the project-name rules
 above (letters, digits, `-`, `_`, `.`, at least one letter or digit). Golem also
 rejects two container directories that flatten to the **same** task name, such
-as `containers/a/b` and `containers/a-b`, because one of them would never be
+as `images/a/b` and `images/a-b`, because one of them would never be
 staged. Both cases fail `generate`, `eject` and `update workspace` with an error
 naming the directories:
 

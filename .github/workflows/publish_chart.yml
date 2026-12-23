@@ -1,7 +1,7 @@
 # golem:keep — golem will not overwrite this file
 name: publish chart
 
-# Publishes charts/golem-common as an OCI chart to
+# Publishes helm-charts/golem-common as an OCI chart to
 # oci://ghcr.io/duplicateguid/golem/charts (chart name golem-common). The
 # version is the chart's own Chart.yaml `version:`; a version already in the
 # registry is skipped, and anything but a clear "not found" fails the job
@@ -74,4 +74,4 @@ jobs:
         env:
           REGISTRY_USER: ${{ github.actor }}
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: .github/scripts/publish-chart.sh charts/golem-common oci://ghcr.io/duplicateguid/golem/charts
+        run: .github/scripts/publish-chart.sh helm-charts/golem-common oci://ghcr.io/duplicateguid/golem/charts

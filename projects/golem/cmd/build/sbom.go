@@ -67,7 +67,7 @@ Examples:
 	}
 
 	cmd.Flags().StringVar(&outputDir, "output-dir", builder.SBOMOutputDir, "SBOM output directory")
-	cmd.Flags().StringVar(&sbomContainerDir, "container-dir", "./containers", "Container directory for image discovery")
+	cmd.Flags().StringVar(&sbomContainerDir, "container-dir", "./images", "Container directory for image discovery")
 	cmd.Flags().BoolVar(&clean, "clean", true, "Remove existing output dir before generating")
 	cmd.Flags().BoolVar(&repoMode, "repo", false, "Generate only the repo/filesystem SBOM")
 	cmd.Flags().BoolVar(&imagesMode, "images", false, "Generate only image SBOMs")

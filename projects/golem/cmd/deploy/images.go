@@ -40,7 +40,7 @@ names are given, all discovered images are pushed.
 
 The container directory is scanned recursively for directories containing
 a Dockerfile. Each image is named after its relative path from the
-container directory (e.g. containers/base/go/Dockerfile → base/go).
+container directory (e.g. images/base/go/Dockerfile → base/go).
 
 Project dependencies declared via LABEL golem.depends-on in each
 container's Dockerfile are automatically built and staged before the
@@ -69,7 +69,7 @@ Examples:
 		}),
 	}
 
-	cmd.Flags().StringVar(&containerDir, "container-dir", "./containers", "Path to the container directory")
+	cmd.Flags().StringVar(&containerDir, "container-dir", "./images", "Path to the container directory")
 	cmd.Flags().BoolVar(&skipContainerBuild, "skip-build", false, "Skip building projects and container images; push previously built images only")
 	addEjectFlags(cmd)
 

@@ -77,7 +77,7 @@ func TestBuildPlanInvocationMatchesRun(t *testing.T) {
 
 	for _, f := range flags {
 		t.Run(f.name, func(t *testing.T) {
-			root := planRepo(t, "charts", "projects", "containers")
+			root := planRepo(t, "helm-charts", "projects", "images")
 			if err := os.WriteFile(filepath.Join(root, "taskfile.yml"), []byte(overridingTaskfile), 0o644); err != nil {
 				t.Fatalf("write taskfile: %v", err)
 			}
@@ -111,7 +111,7 @@ func TestBuildPlanInvocationMatchesRun(t *testing.T) {
 // above: with both flags set, the plan rows really do carry VAR= arguments, so
 // the agreement is not the trivial agreement of two bare `task <name>` lines.
 func TestBuildPlanRendersFlagVars(t *testing.T) {
-	root := planRepo(t, "charts", "projects", "containers")
+	root := planRepo(t, "helm-charts", "projects", "images")
 	if err := os.WriteFile(filepath.Join(root, "taskfile.yml"), []byte(overridingTaskfile), 0o644); err != nil {
 		t.Fatalf("write taskfile: %v", err)
 	}

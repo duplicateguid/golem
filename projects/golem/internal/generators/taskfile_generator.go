@@ -513,7 +513,7 @@ func taskfileSource(path string, existed bool) ([]byte, error) {
 func (g *TaskfileGenerator) detectAndCacheExternalSources() {
 	g.cachedExternal = make(map[string][]builder.ExternalCopySource)
 	for _, container := range g.ctx.Containers {
-		dockerfilePath := filepath.Join(g.ctx.Root, "containers", container, "Dockerfile")
+		dockerfilePath := filepath.Join(g.ctx.Root, "images", container, "Dockerfile")
 		if _, err := os.Stat(dockerfilePath); err != nil {
 			continue
 		}
@@ -521,7 +521,7 @@ func (g *TaskfileGenerator) detectAndCacheExternalSources() {
 		if err != nil {
 			continue
 		}
-		containerDir := filepath.Join(g.ctx.Root, "containers", container)
+		containerDir := filepath.Join(g.ctx.Root, "images", container)
 		external := builder.DetectExternalSources(g.ctx.Root, containerDir, sources)
 		if len(external) > 0 {
 			g.cachedExternal[container] = external
@@ -534,7 +534,7 @@ func (g *TaskfileGenerator) detectAndCacheExternalSources() {
 // context to use the staged (collocated) paths instead.
 func (g *TaskfileGenerator) rewriteExternalDockerfilePaths() {
 	for container, external := range g.cachedExternal {
-		dockerfilePath := filepath.Join(g.ctx.Root, "containers", container, "Dockerfile")
+		dockerfilePath := filepath.Join(g.ctx.Root, "images", container, "Dockerfile")
 		if err := RewriteDockerfileCopyPaths(dockerfilePath, external); err != nil {
 			PrintWarn(fmt.Sprintf("Failed to rewrite Dockerfile for %s: %v", container, err))
 		} else {
@@ -824,8 +824,8 @@ func stageArtifactsContainerTaskYAML(container string, projects []string) string
 	cmds := fmt.Sprintf("# TODO(golem): Update the copy commands below to match your actual build output paths.\ndesc: \"Stage artifacts for %s container\"\ncmds:\n  - cmd: |", container)
 	cmds += "\n      echo \"TODO: Update this task with the artifacts needed for your container build\""
 	for _, project := range projects {
-		cmds += fmt.Sprintf("\n      mkdir -p containers/%s/artifacts/%s", container, project)
-		cmds += fmt.Sprintf("\n      cp -r artifacts/projects/%s/* containers/%s/artifacts/%s/", project, container, project)
+		cmds += fmt.Sprintf("\n      mkdir -p images/%s/artifacts/%s", container, project)
+		cmds += fmt.Sprintf("\n      cp -r artifacts/projects/%s/* images/%s/artifacts/%s/", project, container, project)
 	}
 	return cmds
 }
@@ -896,7 +896,7 @@ func externalSourcesStageTaskYAML(container string, external []builder.ExternalC
 		}
 		seen[ext.RepoPath] = true
 		hasCmds = true
-		cmds += fmt.Sprintf("\n      cp -r %s containers/%s/%s", ext.RepoPath, container, ext.StagedPath)
+		cmds += fmt.Sprintf("\n      cp -r %s images/%s/%s", ext.RepoPath, container, ext.StagedPath)
 	}
 	if !hasCmds {
 		return ""

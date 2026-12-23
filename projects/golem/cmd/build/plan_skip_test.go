@@ -98,7 +98,7 @@ func TestBuildPlanMarksUnrunnableSteps(t *testing.T) {
 		},
 		{
 			name: "charts only: the issue's first reproduction",
-			dirs: []string{"charts"},
+			dirs: []string{"helm-charts"},
 			wantSkipped: map[string]string{
 				"Build projects":  skipNoProjects,
 				"Generate SBOM":   skipNoSBOMFlag,
@@ -121,7 +121,7 @@ func TestBuildPlanMarksUnrunnableSteps(t *testing.T) {
 		},
 		{
 			name: "containers only",
-			dirs: []string{"containers"},
+			dirs: []string{"images"},
 			wantSkipped: map[string]string{
 				"Validate charts": skipNoCharts,
 				"Build projects":  skipNoProjects,
@@ -132,7 +132,7 @@ func TestBuildPlanMarksUnrunnableSteps(t *testing.T) {
 		},
 		{
 			name:           "--skip-validation retires the validation step only",
-			dirs:           []string{"charts"},
+			dirs:           []string{"helm-charts"},
 			skipValidation: true,
 			wantSkipped: map[string]string{
 				"Validate charts": skipValidationSet,
@@ -141,7 +141,7 @@ func TestBuildPlanMarksUnrunnableSteps(t *testing.T) {
 		},
 		{
 			name:        "--generate-sbom makes the SBOM step runnable",
-			dirs:        []string{"charts"},
+			dirs:        []string{"helm-charts"},
 			genSBOM:     true,
 			wantSkipped: map[string]string{"Build projects": skipNoProjects},
 			wantRunnable: []string{
@@ -152,7 +152,7 @@ func TestBuildPlanMarksUnrunnableSteps(t *testing.T) {
 			// The positive control. Every gate open: nothing may be skipped.
 			// Without this, "mark everything skipped" would pass the suite.
 			name:        "fully populated repo skips nothing",
-			dirs:        []string{"charts", "projects", "containers"},
+			dirs:        []string{"helm-charts", "projects", "images"},
 			genSBOM:     true,
 			wantSkipped: map[string]string{},
 			wantRunnable: []string{
@@ -212,12 +212,12 @@ func TestBuildPlanAgreesWithPipeline(t *testing.T) {
 		// A repository with none of the three is refused outright by
 		// checkRepoReady, so the pipeline has no verdict to compare against;
 		// its plan is covered by TestBuildPlanMarksUnrunnableSteps instead.
-		{name: "charts only", dirs: []string{"charts"}},
+		{name: "charts only", dirs: []string{"helm-charts"}},
 		{name: "projects only", dirs: []string{"projects"}},
-		{name: "containers only", dirs: []string{"containers"}},
-		{name: "charts and projects", dirs: []string{"charts", "projects"}},
-		{name: "everything", dirs: []string{"charts", "projects", "containers"}, genSBOM: true},
-		{name: "everything with validation skipped", dirs: []string{"charts", "projects", "containers"}, skipValidation: true, genSBOM: true},
+		{name: "containers only", dirs: []string{"images"}},
+		{name: "charts and projects", dirs: []string{"helm-charts", "projects"}},
+		{name: "everything", dirs: []string{"helm-charts", "projects", "images"}, genSBOM: true},
+		{name: "everything with validation skipped", dirs: []string{"helm-charts", "projects", "images"}, skipValidation: true, genSBOM: true},
 	}
 
 	for _, sh := range shapes {

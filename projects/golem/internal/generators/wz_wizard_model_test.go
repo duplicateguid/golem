@@ -566,7 +566,7 @@ func TestWzHandleArtifactTabsCompleteMappingAndInjectError(t *testing.T) {
 	dir := t.TempDir()
 	// Create the Dockerfile path as a DIRECTORY so FileExists reports it but
 	// os.ReadFile fails with EISDIR, forcing InjectDockerfileLabels to error.
-	if err := os.MkdirAll(filepath.Join(dir, "containers", "web", "Dockerfile"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "images", "web", "Dockerfile"), 0o755); err != nil {
 		t.Fatalf("mkdir dockerfile-as-dir: %v", err)
 	}
 

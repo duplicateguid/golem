@@ -43,13 +43,13 @@ func TestHelmWorkflowGeneratorDetectNoChartsDir(t *testing.T) {
 	ctx := &WizardContext{Charts: []string{"my-chart"}}
 	gen := NewHelmWorkflowGenerator(ctx)
 	if gen.Detect(tempDir) {
-		t.Error("should not detect without charts/ directory")
+		t.Error("should not detect without helm-charts/ directory")
 	}
 }
 
 func TestHelmWorkflowGeneratorDetectEmptyChartsList(t *testing.T) {
 	tempDir := t.TempDir()
-	mkdirs(t, filepath.Join(tempDir, "charts"))
+	mkdirs(t, filepath.Join(tempDir, "helm-charts"))
 	ctx := &WizardContext{}
 	gen := NewHelmWorkflowGenerator(ctx)
 	if gen.Detect(tempDir) {
@@ -59,11 +59,11 @@ func TestHelmWorkflowGeneratorDetectEmptyChartsList(t *testing.T) {
 
 func TestHelmWorkflowGeneratorDetectWithCharts(t *testing.T) {
 	tempDir := t.TempDir()
-	mkdirs(t, filepath.Join(tempDir, "charts", "my-chart"))
+	mkdirs(t, filepath.Join(tempDir, "helm-charts", "my-chart"))
 	ctx := &WizardContext{Charts: []string{"my-chart"}}
 	gen := NewHelmWorkflowGenerator(ctx)
 	if !gen.Detect(tempDir) {
-		t.Error("should detect with charts/ directory and entries")
+		t.Error("should detect with helm-charts/ directory and entries")
 	}
 }
 

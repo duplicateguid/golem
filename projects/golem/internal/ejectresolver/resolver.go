@@ -93,7 +93,7 @@ type Step struct {
 	// Skip, when non-empty, marks the step as skipped for this run with the
 	// given reason; the resolver returns a skipped Resolution and neither the
 	// task nor the built-in runs. It is the extension point the default pipeline uses for
-	// graceful skips (e.g. "no charts/ directory").
+	// graceful skips (e.g. "no helm-charts/ directory").
 	Skip string
 }
 

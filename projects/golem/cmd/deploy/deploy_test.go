@@ -28,7 +28,7 @@ func testDeps() Deps {
 		GetPrereleaseName: func() string { return "" },
 		Verbose:           func() bool { return false },
 		GenerateSBOM:      func() bool { return false },
-		ContainerDir:      func() string { return "./containers" },
+		ContainerDir:      func() string { return "./images" },
 		TaskRunner:        taskrunner.NewTestTaskRunner(func(_ string, _ *exec.Cmd) error { return nil }),
 	}
 }
@@ -157,7 +157,7 @@ func TestRunFullDeploy(t *testing.T) {
 			GetPrereleaseName: func() string { return "" },
 			Verbose:           func() bool { return false },
 			GenerateSBOM:      func() bool { return false },
-			ContainerDir:      func() string { return "./containers" },
+			ContainerDir:      func() string { return "./images" },
 		}
 	}
 
@@ -379,7 +379,7 @@ func TestRunFullDeploy_SkipValidationPropagated(t *testing.T) {
 		GetPrereleaseName: func() string { return "" },
 		Verbose:           func() bool { return false },
 		GenerateSBOM:      func() bool { return false },
-		ContainerDir:      func() string { return "./containers" },
+		ContainerDir:      func() string { return "./images" },
 	}
 
 	defer stubGuard(&configGetCluster, func(string) (*config.ClusterConfig, error) {
@@ -419,7 +419,7 @@ func TestRunFullDeploy_ReleaseTagSelection(t *testing.T) {
 				GetPrereleaseName: func() string { return "" },
 				Verbose:           func() bool { return false },
 				GenerateSBOM:      func() bool { return false },
-				ContainerDir:      func() string { return "./containers" },
+				ContainerDir:      func() string { return "./images" },
 			}
 			defer stubGuard(&configGetCluster, func(string) (*config.ClusterConfig, error) {
 				return &config.ClusterConfig{Registries: []string{"r"}, KubeContext: "ctx"}, nil
@@ -452,7 +452,7 @@ func TestRunFullDeploy_KubeContextPassedToInstall(t *testing.T) {
 		GetPrereleaseName: func() string { return "" },
 		Verbose:           func() bool { return false },
 		GenerateSBOM:      func() bool { return false },
-		ContainerDir:      func() string { return "./containers" },
+		ContainerDir:      func() string { return "./images" },
 	}
 
 	defer stubGuard(&configGetCluster, func(string) (*config.ClusterConfig, error) {
@@ -501,7 +501,7 @@ func TestRunFullDeploy_TimeoutPassedToInstallCharts(t *testing.T) {
 		GetPrereleaseName: func() string { return "" },
 		Verbose:           func() bool { return false },
 		GenerateSBOM:      func() bool { return false },
-		ContainerDir:      func() string { return "./containers" },
+		ContainerDir:      func() string { return "./images" },
 	}
 
 	defer stubGuard(&configGetCluster, func(string) (*config.ClusterConfig, error) {
@@ -550,7 +550,7 @@ func TestRunFullDeploy_NoTimeoutOmitsVariable(t *testing.T) {
 		GetPrereleaseName: func() string { return "" },
 		Verbose:           func() bool { return false },
 		GenerateSBOM:      func() bool { return false },
-		ContainerDir:      func() string { return "./containers" },
+		ContainerDir:      func() string { return "./images" },
 	}
 
 	defer stubGuard(&configGetCluster, func(string) (*config.ClusterConfig, error) {

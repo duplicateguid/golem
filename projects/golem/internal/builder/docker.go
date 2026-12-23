@@ -338,8 +338,8 @@ func DetectExternalSources(repoRoot, containerDir string, sources []CopySource) 
 // DiscoverDockerfiles recursively scans containerDir for directories
 // containing a Dockerfile and returns a DockerImage for each one found.
 // The image name is the relative path from containerDir to the Dockerfile's
-// parent directory using forward slashes (e.g. containers/foo/Dockerfile →
-// "foo", containers/team/tools/go/Dockerfile → "team/tools/go").
+// parent directory using forward slashes (e.g. images/foo/Dockerfile →
+// "foo", images/team/tools/go/Dockerfile → "team/tools/go").
 // Each image's DependsOn field is populated from the LABEL golem.depends-on
 // directive in its Dockerfile.
 func DiscoverDockerfiles(containerDir string) ([]DockerImage, error) {
