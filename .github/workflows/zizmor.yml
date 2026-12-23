@@ -1,0 +1,55 @@
+# golem:keep — golem will not overwrite this file
+#
+# Checks the workflows and actions of every pull request with zizmor. A finding
+# fails the run: fix it, or record why it stays in a `zizmor: ignore` comment.
+# The rules are in .github/zizmor.yml. No SARIF is uploaded (code scanning is not
+# available on a private personal repository).
+#
+# Zizmor is pinned by version and the sha256 of its Linux wheel. Raise the pair
+# together.
+name: Zizmor
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zizmor-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  zizmor:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    name: Zizmor Workflow Scan
+    timeout-minutes: 10
+    env:
+      ZIZMOR_VERSION: "1.33.1"
+      # zizmor-1.33.1-py3-none-manylinux_2_28_x86_64.whl, from PyPI.
+      ZIZMOR_SHA256: 49eb92a95347e7da58c3123e4d5b297dbb6fe8ecc328e9db68df14c08e25e151
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install zizmor
+        run: |
+          set -euo pipefail
+          python3 -m venv "${RUNNER_TEMP}/zizmor"
+          echo "zizmor==${ZIZMOR_VERSION} --hash=sha256:${ZIZMOR_SHA256}" > "${RUNNER_TEMP}/zizmor.txt"
+          "${RUNNER_TEMP}/zizmor/bin/pip" install --require-hashes --only-binary :all: -r "${RUNNER_TEMP}/zizmor.txt"
+
+      # The token lets zizmor look up the actions used: known vulnerabilities,
+      # and whether each pinned commit is the version its comment names.
+      - name: Run zizmor
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          "${RUNNER_TEMP}/zizmor/bin/zizmor" --config .github/zizmor.yml --persona pedantic .github
