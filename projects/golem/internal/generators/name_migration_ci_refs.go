@@ -41,6 +41,7 @@ const (
 	chartDriftCheckInput    = "chart-drift-check"
 	releaseFilesInput       = "release-files"
 	docsPathInput           = "docs-path"
+	miseInput               = "mise"
 	prereleaseRegistryInput = "prerelease-registry"
 	releaseRegistryInput    = "release-registry"
 	githubTokenInput        = "github-token"
@@ -81,7 +82,8 @@ var reusableTargets = map[string]reusableTarget{
 	ciKind: {
 		inputs: slices.Concat(installInputs, []string{
 			publishInput, chartDriftCheckInput, postBuildImagesInput, imageRegistryInput,
-			chartRegistryInput, publishImagesRefInput, releaseFilesInput, docsPathInput,
+			chartRegistryInput, publishImagesRefInput, releaseFilesInput, miseInput, "docs",
+			docsPathInput,
 		}),
 		token: true,
 		permissions: []scopeGrant{
@@ -90,7 +92,8 @@ var reusableTargets = map[string]reusableTarget{
 		},
 	},
 	buildProjectsKind: {
-		inputs: installInputs, token: true,
+		inputs:      slices.Concat(installInputs, []string{miseInput}),
+		token:       true,
 		permissions: []scopeGrant{{actionsScope, writeLevel}, {contentsScope, readLevel}},
 	},
 	buildDockerKind: {
@@ -121,7 +124,7 @@ var reusableTargets = map[string]reusableTarget{
 		token:       true,
 		permissions: []scopeGrant{{actionsScope, readLevel}, {contentsScope, writeLevel}},
 	},
-	docsKind: {inputs: []string{runsOnInput, "deploy", docsPathInput, "hugo-version"}},
+	docsKind: {inputs: []string{runsOnInput, "deploy", docsPathInput, "hugo-version", "pagefind-version", "fail-on-warnings"}},
 }
 
 // reusableWorkflowRef is the reference to Golem's reusable workflow of kind.
