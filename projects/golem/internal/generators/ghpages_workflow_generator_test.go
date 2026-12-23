@@ -83,7 +83,9 @@ func TestGHPagesWorkflowGeneratorContentIsValidYAML(t *testing.T) {
 	assertContains(t, content, "name:")
 	assertContains(t, content, "uses: "+reusableWorkflow("docs"))
 	assertContains(t, content, "      - "+fallbackDefaultBranch+"\n")
-	assertContains(t, content, "    secrets: inherit\n")
+	if strings.Contains(content, "secrets") {
+		t.Errorf("the docs workflow declares no secret, yet it is passed some:\n%s", content)
+	}
 }
 
 func TestGHPagesWorkflowGeneratorCreatesDirectories(t *testing.T) {

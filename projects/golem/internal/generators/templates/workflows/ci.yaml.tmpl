@@ -35,6 +35,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Set up Golem
@@ -50,7 +51,8 @@ jobs:
   build_projects:
     needs: set_version
     uses: duplicateguid/golem/.github/workflows/golem-build-projects.yaml@{{.ReusableCIRef}}
-    secrets: inherit
+    secrets:
+      GOLEM_TOKEN: {{"${{ secrets.GOLEM_TOKEN }}"}}
     permissions:
       actions: write
       contents: read
@@ -60,7 +62,8 @@ jobs:
   build_docker:
     needs:{{if .DockerNeedsProjects}} [{{if .HasProjects}}{{if .ImageRegistry}}set_version, {{end}}build_projects{{else}}set_version{{end}}]{{else}} set_version{{end}}
     uses: duplicateguid/golem/.github/workflows/golem-build-docker.yaml@{{.ReusableCIRef}}
-    secrets: inherit
+    secrets:
+      GOLEM_TOKEN: {{"${{ secrets.GOLEM_TOKEN }}"}}
     permissions:
       actions: write
       contents: read
@@ -76,7 +79,8 @@ jobs:
   build_helm:
     needs: [set_version{{if .HasProjects}}, build_projects{{end}}]
     uses: duplicateguid/golem/.github/workflows/golem-build-helm.yaml@{{.ReusableCIRef}}
-    secrets: inherit
+    secrets:
+      GOLEM_TOKEN: {{"${{ secrets.GOLEM_TOKEN }}"}}
     permissions:
       actions: write
       contents: read
@@ -91,7 +95,6 @@ jobs:
     needs: build_helm
     if: {{$defaultBranchPush}}
     uses: duplicateguid/golem/.github/workflows/golem-publish-helm.yaml@{{.ReusableCIRef}}
-    secrets: inherit
     permissions:
       actions: read
       contents: read
@@ -107,7 +110,6 @@ jobs:
     needs: [{{if .HasProjects}}build_projects{{else}}set_version{{end}}{{$publishNeedsDocker}}]
     if: {{$defaultBranchPush}}
     uses: duplicateguid/golem/.github/workflows/golem-publish-release.yaml@{{.ReusableCIRef}}
-    secrets: inherit
     permissions:
       actions: read
       contents: write

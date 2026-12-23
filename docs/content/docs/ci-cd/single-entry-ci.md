@@ -42,7 +42,8 @@ on:
 jobs:
   ci:
     uses: duplicateguid/golem/.github/workflows/golem-ci.yaml@v1
-    secrets: inherit
+    secrets:
+      GOLEM_TOKEN: ${{ secrets.GOLEM_TOKEN }}
     permissions:
       actions: write
       contents: write
@@ -56,8 +57,8 @@ jobs:
 ```
 
 `golem-version` selects the `gol` release every job installs with
-[`setup-golem`](../actions/#setup-golem). `secrets: inherit` passes the optional
-`GOLEM_TOKEN`, which the jobs need to download Golem while its repositories are
+[`setup-golem`](../actions/#setup-golem). The optional `GOLEM_TOKEN` is the
+only secret passed: the jobs need it to download Golem while its repositories are
 private (see [Secrets](#secrets)).
 
 ## Who Owns What
@@ -67,7 +68,7 @@ private (see [Secrets](#secrets)).
 | `on:` triggers (branches, path filters) | **The repository** | `ci.yaml` |
 | The `uses:` tag and the `golem-version` line | **The repository** | `ci.yaml` |
 | Permission ceiling | **The repository** | `ci.yaml` |
-| Secret propagation (`secrets: inherit`) | **The repository** | `ci.yaml` |
+| Secret propagation (`GOLEM_TOKEN` only) | **The repository** | `ci.yaml` |
 | Repository shape detection | Golem | `golem-ci.yaml` detect job |
 | Job sequencing and `if:` gates | Golem | `golem-ci.yaml` |
 | Per-job least-privilege `permissions:` | Golem | each reusable workflow |

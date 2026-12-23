@@ -12,7 +12,6 @@ on:
 jobs:
   hugo:
     uses: duplicateguid/golem/.github/workflows/golem-docs.yaml@vVERSION
-    secrets: inherit
     permissions:
       contents: read
       pages: write

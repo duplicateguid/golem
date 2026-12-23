@@ -289,12 +289,12 @@ func TestGenerateAllCIThinUnionPermissions(t *testing.T) {
 
 	ci := string(readFileBytes(t, filepath.Join(dir, ".github/workflows/ci.yaml")))
 
-	// A single meta-call job that inherits secrets.
+	// A single meta-call job that passes only the golem token.
 	if !strings.Contains(ci, "uses: duplicateguid/golem/.github/workflows/golem-ci.yaml@") {
 		t.Errorf("thin ci.yaml missing single meta-workflow call:\n%s", ci)
 	}
-	if !strings.Contains(ci, "secrets: inherit") {
-		t.Errorf("thin ci.yaml missing `secrets: inherit`:\n%s", ci)
+	if !strings.Contains(ci, "    secrets:\n      GOLEM_TOKEN: ${{ secrets.GOLEM_TOKEN }}\n    permissions:\n") {
+		t.Errorf("thin ci.yaml does not pass GOLEM_TOKEN alone:\n%s", ci)
 	}
 
 	// The single job declares the union permissions block (D5).

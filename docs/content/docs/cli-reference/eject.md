@@ -171,8 +171,8 @@ To hand the workflow back to Golem, delete the `# golem:keep` line and re-run
 By default [`gol generate ci`](../generate/) emits a **thin** `ci.yaml`: it
 owns only the repo's `on:` triggers and a single job that calls the
 Golem's reusable `golem-ci.yaml` workflow
-(`duplicateguid/golem/.github/workflows/golem-ci.yaml@v1`) with `secrets: inherit`
-and a union `permissions:` block. CI improvements then arrive through the floating
+(`duplicateguid/golem/.github/workflows/golem-ci.yaml@v1`) with the
+`GOLEM_TOKEN` secret and a union `permissions:` block. CI improvements then arrive through the floating
 `v1` tag, with no regeneration.
 
 `gol eject ci` is the escape hatch. It replaces that wrapper with the **full

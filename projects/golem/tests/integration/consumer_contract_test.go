@@ -155,12 +155,13 @@ func assertContractInputs(t *testing.T, caller string, job contractJob, callee c
 	}
 }
 
-// assertContractSecrets checks an explicit secrets map; `inherit` passes
-// everything and needs no check.
+// assertContractSecrets checks a job passes the secrets the called workflow
+// declares by name. `inherit` would hand it every secret of the repository.
 func assertContractSecrets(t *testing.T, caller string, job contractJob, callee contractCallee) {
 	t.Helper()
 	passed := map[string]string{}
 	if job.Secrets.Kind == yaml.ScalarNode {
+		t.Errorf("%s passes `secrets: %s` to %s; name the secrets it declares", caller, job.Secrets.Value, job.Uses)
 		return
 	}
 	if job.Secrets.Kind == yaml.MappingNode {

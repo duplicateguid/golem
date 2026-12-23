@@ -454,7 +454,8 @@ func reusableWorkflow(stage string) string {
 const wantThinCIJob = `jobs:
   ci:
     uses: duplicateguid/golem/.github/workflows/golem-ci.yaml@v1
-    secrets: inherit
+    secrets:
+      GOLEM_TOKEN: ${{ secrets.GOLEM_TOKEN }}
     permissions:
       actions: write
       contents: write
