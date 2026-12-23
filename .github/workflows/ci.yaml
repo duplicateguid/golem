@@ -187,3 +187,12 @@ jobs:
       # a called workflow cannot hold permissions its caller did not grant.
       id-token: write
       attestations: write
+
+  # Last, so that every job above has a time. It also runs after a failure.
+  stats:
+    needs: [gate, integration_tests, build_plugin_manager, build_docker, publish_chart, publish_release]
+    if: ${{ !cancelled() && needs.gate.outputs.publish == 'true' }}
+    uses: $/.github/workflows/golem-stats.yaml
+    permissions:
+      contents: write
+      actions: read

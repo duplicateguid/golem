@@ -107,6 +107,7 @@ GH_TOKEN="$(gh auth token)" uvx zizmor@1.33.1 --config .github/zizmor.yml --pers
 | `golem-publish-release.yaml`, `publish_release.yml` | `artipacked` | The release needs the checkout's token to read tags from `origin`. |
 | `golem-docs.yaml` | `excessive-permissions` | Its jobs inherit the caller's grant, so that a caller which only validates the site does not have to grant Pages access. |
 | `build_docker.yml` | `excessive-permissions` | The job inherits the caller's grant, because only the publishing call has `packages: write`. |
+| `golem-stats.yaml` | `unpinned-images` | The image comes from the same release as the workflow, so its digest is not known when the workflow is written. |
 | `golem-release/action.yml` | `superfluous-actions` | The asset check before it depends on that release action. |
 
 To list them from the files, add `--no-ignores` to the command above.

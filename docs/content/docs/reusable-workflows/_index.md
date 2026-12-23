@@ -10,7 +10,7 @@ weight = 420
 +++
 
 `duplicateguid/golem` is more than the `gol` CLI. It also serves the GitHub
-Actions CI that other repositories run: seven reusable workflows and three
+Actions CI that other repositories run: eight reusable workflows and three
 composite actions, versioned and released together with the CLI.
 
 ## How the pieces fit
@@ -24,6 +24,8 @@ ci.yaml in your repository
     ├── golem-publish-helm.yaml
     ├── golem-publish-release.yaml    uses golem-release
     └── golem-docs.yaml
+
+golem-stats.yaml                      a job you add yourself; runs in the golem-runner image
 ```
 
 `golem-ci.yaml` is the entry point. It looks at what your repository contains and
@@ -40,6 +42,7 @@ own, and the stages are built from the three actions.
 | Only `gol` on the runner | [`setup-golem`](actions/#setup-golem) |
 | Only the version number | [`golem-version`](actions/#golem-version), after `setup-golem` |
 | Only a GitHub release with files attached | [`golem-release`](actions/#golem-release) |
+| Build times and a picture of them in your README | [`golem-stats.yaml`](workflows/#build-stats-in-the-readme) |
 | Only a Hugo site on GitHub Pages | `golem-docs.yaml`, which needs no `gol` |
 
 ## Calling them

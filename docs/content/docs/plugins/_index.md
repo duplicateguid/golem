@@ -100,7 +100,7 @@ Disabling a plugin keeps it on disk but prevents its commands from registering. 
 
 Each plugin has its own `version.yaml` in its project directory (e.g., `projects/golem-plugin-manager/version.yaml`). The version is stamped into `plugin.yaml` at build time by `gol build plugin`. A plugin is released with tags that follow its repo's tag pattern, so a change to one plugin does not require releasing others. See [Publishing a Plugin Repo](publishing/).
 
-`plugin-manager`, from `duplicateguid/golem`, is on the `core` track: its prebuilt package ships on every Golem release, and `gol plugin install plugin-manager` installs the one from the release matching the running CLI. `cluster`, `report`, `tools` and `semver` are released by `duplicateguid/golem-plugins` on their own versions. See [Tracks](repos/#tracks-how-releases-map-to-versions).
+`plugin-manager`, from `duplicateguid/golem`, is on the `core` track: its prebuilt package ships on every Golem release, and `gol plugin install plugin-manager` installs the one from the release matching the running CLI. `cluster`, `report`, `stats`, `tools` and `semver` are released by `duplicateguid/golem-plugins` on their own versions. See [Tracks](repos/#tracks-how-releases-map-to-versions).
 
 ## Quick Start
 
@@ -159,6 +159,7 @@ from `plugin-manager`, which comes from `duplicateguid/golem`:
 | [Cluster](cluster/) | `gol cluster` | Add, switch and check the clusters in `config.yaml` |
 | [Report](report/) | `gol report` | File bug reports, feature requests, and questions with auto-collected diagnostics |
 | [Tools](tools/) | `gol tools` | Opt-in installer (wizard, install, list, doctor) for the tools Golem uses |
+| [Stats](stats/) | `gol stats` | Show how long builds take and how often they pass |
 | [Plugin Manager](plugin-manager/) | `gol plugin-manager` | Interactive TUI for managing plugins |
 | semver | used by `gol` | Version resolution; [required](repos/#required-plugins) |
 
@@ -174,6 +175,7 @@ from `plugin-manager`, which comes from `duplicateguid/golem`:
 - [**Cluster**](cluster/) — Manage clusters and switch the kubectl context between them
 - [**Report**](report/) — File bug reports, feature requests, and questions from the terminal
 - [**Tools**](tools/) — Install the toolchain Golem uses, at the pinned versions
+- [**Stats**](stats/) — Show how long builds take, on your machine and in a README
 - [**Authoring Plugins**](authoring/) — Create your own plugins with the `plugin.yaml` schema
 - [**Distribution**](distribution/) — Package and distribute plugins as tarballs or from source
 - [**Plugin Manager**](plugin-manager/) — A terminal screen for managing plugins

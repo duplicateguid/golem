@@ -86,7 +86,7 @@ anything is read or written.
 ### Reserved names
 
 The seed reserves the names of the plugins the built-in repos publish: `cluster`,
-`plugin-manager`, `report`, `semver` and `tools`.
+`plugin-manager`, `report`, `semver`, `stats` and `tools`.
 A reserved name is only ever taken from a built-in repo:
 
 - A lookup that would give a reserved name to a repo that is not built in is refused with

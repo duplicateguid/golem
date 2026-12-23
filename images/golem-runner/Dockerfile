@@ -279,6 +279,27 @@ RUN apk add --no-cache openssh-keygen coreutils && \
 # Copy the golem CLI (staged by the root taskfile's `stage-artifacts` task).
 COPY --chmod=755 ./gol /usr/bin/gol
 
+# The stats plugin, for the golem-stats.yaml reusable workflow, which sets
+# GOLEM_CONFIG_DIR to this directory. It is baked so that a job
+# needs nothing but this image. It is not in the default config directory, which
+# is never baked (see the layout above).
+#
+# `gh` downloads the plugin's release and needs a token for that, even though the
+# release is public: the optional `golem_token` BuildKit secret, for this RUN
+# only. A build without it has no stats plugin and says so. CI checks that the
+# plugin is in the image before it publishes it (build_docker.yml).
+RUN --mount=type=secret,id=golem_token,required=false \
+    set -eu; \
+    export GOLEM_CONFIG_DIR=/opt/golem-plugins; \
+    if [ -s /run/secrets/golem_token ]; then \
+      GH_TOKEN="$(cat /run/secrets/golem_token)"; export GH_TOKEN; \
+    fi; \
+    mkdir -p "$GOLEM_CONFIG_DIR"; \
+    gol plugin install duplicateguid/golem-plugins:stats \
+      || echo "WARNING: this image has no stats plugin; set GOLEM_TOKEN to a GitHub token to get it" >&2; \
+    unset GH_TOKEN; \
+    chmod -R a+rX "$GOLEM_CONFIG_DIR"
+
 # In-image smoke test: verifies aqua + the pinned toolchain of both tiers
 # (required, derived from `gol preflight --list-mandatory`; optional,
 # from the script's guarded list) resolve as a non-root user with no network and

@@ -1,0 +1,125 @@
+name: Golem stats
+
+# Adds the times of the calling workflow's runs to a branch that holds only the
+# stats and their SVG. Call it as the last job, with `needs` on the jobs to be
+# timed and `if: ${{ !cancelled() }}`, so that failed runs count too.
+#
+# It writes only from the default branch. Pull request runs need no write access:
+# the next run on the default branch reads their times from the GitHub API.
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: Runner label every job runs on.
+        type: string
+        required: false
+        default: ubuntu-latest
+      stats-branch:
+        description: Branch that holds runs.jsonl and stats.svg. It is created when missing.
+        type: string
+        required: false
+        default: golem-stats
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  save:
+    # A pull request can change its own workflow, so it must not get the write access below.
+    if: ${{ github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 10
+    permissions:
+      contents: write # pushes the stats branch
+      actions: read # reads the times of the jobs
+    container:
+      # It has gol, git, gh, jq and the stats plugin.
+      image: ghcr.io/duplicateguid/golem/golem-runner:1-latest # zizmor: ignore[unpinned-images] published by the release this file is part of, so its digest is not known yet
+    env:
+      # Where the image has the stats plugin.
+      GOLEM_CONFIG_DIR: /opt/golem-plugins
+    steps:
+      - name: Save the times of this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATS_BRANCH: ${{ inputs.stats-branch }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          REMOTE: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ "$STATS_BRANCH" = "$DEFAULT_BRANCH" ] || ! git check-ref-format --branch "$STATS_BRANCH" > /dev/null; then
+            echo "::error::stats-branch '$STATS_BRANCH' must be a valid branch name other than the default branch."
+            exit 1
+          fi
+          work="$(mktemp -d)"
+          gh auth setup-git --hostname "${GITHUB_SERVER_URL#https://}"
+
+          # Puts what the stats branch holds into a new repository in $1.
+          checkout_stats() {
+            local found=0
+            git init --quiet --initial-branch "$STATS_BRANCH" "$1"
+            git -C "$1" ls-remote --exit-code --heads "$REMOTE" "refs/heads/$STATS_BRANCH" > /dev/null || found=$?
+            case "$found" in
+              0)
+                git -C "$1" fetch --quiet --depth 1 "$REMOTE" "refs/heads/$STATS_BRANCH"
+                git -C "$1" reset --quiet --hard FETCH_HEAD
+                ;;
+              2) echo "Creating the branch $STATS_BRANCH." ;;
+              *) echo "::error::cannot read the branches of $REMOTE"; return 1 ;;
+            esac
+          }
+
+          checkout_stats "$work/known"
+          gol stats ci --dir "$work/known" --list > "$work/known.tsv"
+
+          # This run, which has not ended, and those since the last one that was
+          # saved: of this workflow, on the default branch and in pull requests.
+          # Runs from forks are left out: a fork chooses its job names, and the
+          # picture shows those. The first time, only the latest 100 are read.
+          fields='[.id, .run_attempt, .event, .head_sha] | @tsv'
+          repo="repos/$GITHUB_REPOSITORY/actions"
+          gh api "$repo/runs/$GITHUB_RUN_ID" --jq "$fields" > "$work/runs.tsv"
+          workflow="$(gh api "$repo/runs/$GITHUB_RUN_ID" --jq .workflow_id)"
+          for page in {1..10}; do
+            gh api "$repo/workflows/$workflow/runs?status=completed&per_page=100&page=$page" > "$work/page.json"
+            jq -r --arg repo "$GITHUB_REPOSITORY" --arg branch "$DEFAULT_BRANCH" "
+              .workflow_runs[]
+              | select(.head_repository.full_name == \$repo)
+              | select(.event == \"pull_request\" or .head_branch == \$branch)
+              | $fields" "$work/page.json" >> "$work/runs.tsv"
+            [ -s "$work/known.tsv" ] || break
+            [ "$(jq '.workflow_runs | length' "$work/page.json")" -eq 100 ] || break
+            if jq -r '.workflow_runs[].id' "$work/page.json" | grep -qxFf <(cut -f 1 "$work/known.tsv"); then break; fi
+          done
+
+          while IFS=$'\t' read -r id attempt event sha; do
+            if grep -qxF "$id"$'\t'"$attempt" "$work/known.tsv"; then continue; fi
+            printf '{"id":%s,"attempt":%s,"event":"%s","commit":"%s","jobs":[' "$id" "$attempt" "$event" "$sha"
+            gh api --paginate "$repo/runs/$id/jobs?per_page=100" \
+              --jq '.jobs[] | {name, conclusion, started_at, completed_at}' | paste -sd , -
+            echo ']}'
+          done < "$work/runs.tsv" > "$work/new.json"
+
+          # The branch has one commit, which each run replaces, so that it does not
+          # grow. Two runs can end together: the one whose push is refused starts
+          # over from what the other one pushed.
+          for attempt in 1 2 3 4 5; do
+            dir="$work/$attempt"
+            checkout_stats "$dir"
+            old="$(git -C "$dir" rev-parse --quiet --verify HEAD || true)"
+            gol stats ci --dir "$dir" < "$work/new.json"
+            git -C "$dir" checkout --quiet --orphan next
+            git -C "$dir" add runs.jsonl stats.svg
+            git -C "$dir" \
+              -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit --quiet --message "Stats up to run $GITHUB_RUN_ID"
+            if git -C "$dir" push --quiet --force-with-lease="refs/heads/$STATS_BRANCH:$old" \
+              "$REMOTE" "HEAD:refs/heads/$STATS_BRANCH"; then exit 0; fi
+            sleep "$((attempt * 2))"
+          done
+          echo "::error::could not push to $STATS_BRANCH"
+          exit 1

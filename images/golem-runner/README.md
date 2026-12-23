@@ -100,7 +100,7 @@ docker build \
   images/golem-runner
 ```
 
-Everything baked is public, so the token is optional: it only raises GitHub's
+All of the toolchain is public, so this token is optional: it only raises GitHub's
 rate limit. `gol build images` forwards it when `AQUA_GITHUB_TOKEN` is set.
 
 ## Versioning plugin
@@ -109,6 +109,19 @@ The image ships no `semver` plugin. A pipeline that resolves a version installs
 it with `gol plugin install semver`. The smoke test gives `gol preflight
 --check` a stand-in plugin in its throwaway config directory, so the gate is
 about the baked tools only.
+
+## Stats plugin
+
+The image has the `stats` plugin in `/opt/golem-plugins`, for the
+`golem-stats.yaml` reusable workflow. That workflow runs in this image with
+`GOLEM_CONFIG_DIR=/opt/golem-plugins`. Other commands do not see the plugin,
+because it is not in the default config directory.
+
+The build installs the newest release of the plugin, so a new version of it
+reaches CI with the next Golem release. Set `GOLEM_TOKEN` to any
+GitHub token when you build the image yourself, because `gh` downloads the release
+and needs one. `gol build images` forwards it as the build secret `golem_token`.
+Without it the image has no stats plugin, and the build says so.
 
 ## Verify (publication gate)
 

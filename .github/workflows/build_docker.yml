@@ -121,12 +121,17 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          # Forwarded as the build secret golem_token, which golem-runner uses to
+          # install the stats plugin.
+          GOLEM_TOKEN: ${{ secrets.GOLEM_TOKEN }}
         run: gol build images --prerelease-name "pr$PR_NUMBER"
 
       # ─── On a publishing push: build for the release registry ─────────────────────────────
 
       - name: Build Docker images (publish)
         if: inputs.publish
+        env:
+          GOLEM_TOKEN: ${{ secrets.GOLEM_TOKEN }}
         run: gol build images
 
       # ─── Gate: the runner image is current and its preflight passes ────
@@ -143,11 +148,15 @@ jobs:
       #     seccomp profile denies the unshare sandbox, and without --network=none
       #     the checks fall back to an online run that a self-installing shim
       #     also passes; --require-offline makes that fallback a failure.
+      #   - the stats plugin, which golem-stats.yaml runs in this image, starts.
       # The image is addressed by ID: a fresh DinD daemon holds only what this
       # job built, and every tag of golem-runner names the same image.
       - name: Verify golem-runner image
         if: github.event_name == 'pull_request' || inputs.publish
         shell: bash
+        env:
+          # A pull request from a fork gets no secrets. A publishing run must have it.
+          HAS_GOLEM_TOKEN: ${{ inputs.publish || secrets.GOLEM_TOKEN != '' }}
         run: |
           set -euo pipefail
           image="$(docker images --quiet golem-runner | head -n1)"
@@ -158,6 +167,12 @@ jobs:
           images/golem-runner/tests/verify-manifest-current.sh "$image"
           docker run --rm --network=none --user 65532:65532 --entrypoint golem-runner-smoke "$image" \
             --require-offline
+          if [ "$HAS_GOLEM_TOKEN" != true ]; then
+            echo "::notice::built without GOLEM_TOKEN, so the image has no stats plugin to check"
+            exit 0
+          fi
+          docker run --rm --network=none --env GOLEM_CONFIG_DIR=/opt/golem-plugins --entrypoint gol "$image" \
+            stats ci --dir /tmp --list
 
       # gol logs in with `docker login <registry> --password-stdin` (the token
       # never reaches argv) before pushing the exact version plus
