@@ -1,14 +1,17 @@
 # golem:keep — golem will not overwrite this file
 #
 # Security scanning for every pull request to this repository: a Semgrep SAST
-# scan and a Trivy filesystem scan, plus a summary job that reports the result.
+# scan and a Trivy filesystem scan, plus a summary job that reports the result,
+# and zizmor on the workflows and actions.
 # It is the only workflow here that provides SAST and dependency CVE scanning.
-# Both scans are advisory: a finding is reported in the pull request comment and
-# the job log, and does not fail the run. No SARIF is uploaded (code scanning is
+# Semgrep and Trivy are advisory: a finding is reported in the pull request
+# comment and the job log, and does not fail the run. A zizmor finding does fail
+# it: fix it, or record why it stays in a `zizmor: ignore` comment. No SARIF is uploaded (code scanning is
 # not available on a private personal repository).
 #
 # The scanners are pinned below: the Semgrep image by digest, the Trivy release
-# by version and the sha256 of its Linux archive. Raise each pair together.
+# by version and the sha256 of its Linux archive, zizmor by version and the sha256
+# of its Linux wheel. Raise each pair together.
 name: Security Scanning
 
 on:
@@ -84,6 +87,36 @@ jobs:
         continue-on-error: true
         run: |
           "${RUNNER_TEMP}/trivy-bin/trivy" fs --exit-code 1 --severity HIGH,CRITICAL --no-progress .
+
+  zizmor:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    name: Zizmor Workflow Scan
+    timeout-minutes: 10
+    env:
+      ZIZMOR_VERSION: "1.33.1"
+      # zizmor-1.33.1-py3-none-manylinux_2_28_x86_64.whl, from PyPI.
+      ZIZMOR_SHA256: 49eb92a95347e7da58c3123e4d5b297dbb6fe8ecc328e9db68df14c08e25e151
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install zizmor
+        run: |
+          set -euo pipefail
+          python3 -m venv "${RUNNER_TEMP}/zizmor"
+          echo "zizmor==${ZIZMOR_VERSION} --hash=sha256:${ZIZMOR_SHA256}" > "${RUNNER_TEMP}/zizmor.txt"
+          "${RUNNER_TEMP}/zizmor/bin/pip" install --require-hashes --only-binary :all: -r "${RUNNER_TEMP}/zizmor.txt"
+
+      # The token lets zizmor look up the actions used: known vulnerabilities,
+      # and whether each pinned commit is the version its comment names.
+      - name: Run zizmor
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          "${RUNNER_TEMP}/zizmor/bin/zizmor" --config .github/zizmor.yml --persona pedantic .github
 
   summary:
     needs: [semgrep, trivy-fs]

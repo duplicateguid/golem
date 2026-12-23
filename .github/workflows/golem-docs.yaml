@@ -44,7 +44,7 @@ defaults:
     shell: bash
 
 jobs:
-  build:
+  build: # zizmor: ignore[excessive-permissions] see the header: the caller grants them
     runs-on: ${{ inputs.runs-on }}
     timeout-minutes: 20
     steps:
@@ -163,7 +163,7 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  deploy:
+  deploy: # zizmor: ignore[excessive-permissions] see the header: the caller grants them
     if: ${{ inputs.deploy }}
     needs: build
     runs-on: ${{ inputs.runs-on }}
