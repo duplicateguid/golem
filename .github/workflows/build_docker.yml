@@ -9,6 +9,10 @@ on:
         type: boolean
         required: false
         default: false
+    secrets:
+      GOLEM_TOKEN:
+        description: Token that can read Golem and its plugin releases; falls back to the run's token.
+        required: false
 
 jobs:
   build:
@@ -108,13 +112,15 @@ jobs:
       - name: Stage golem binary for container build
         run: |
           mkdir -p artifacts/projects/golem
-          cp ${{ github.workspace }}/.bin/gol artifacts/projects/golem/gol
+          cp "$GITHUB_WORKSPACE/.bin/gol" artifacts/projects/golem/gol
 
       # ─── On PRs: build only (validate Dockerfiles) ────────────────────────────────────────────
 
       - name: Build Docker images (PR)
         if: github.event_name == 'pull_request'
-        run: gol build images --prerelease-name "pr${{ github.event.pull_request.number }}"
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: gol build images --prerelease-name "pr$PR_NUMBER"
 
       # ─── On a publishing push: build for the release registry ─────────────────────────────
 

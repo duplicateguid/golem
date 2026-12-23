@@ -2,6 +2,12 @@ name: integration tests
 
 on:
   workflow_call:
+    secrets:
+      REGISTRY_PAT:
+        description: Optional token for the ghcr.io login that pulls the build images; the run's token is tried first.
+        required: false
+
+permissions: {}
 
 jobs:
   integration:
@@ -17,6 +23,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       # One pin for every Go container in this job, read from
@@ -59,7 +66,7 @@ jobs:
           path: ${{ github.workspace }}/.bin
 
       - name: Make coverage binary executable
-        run: chmod +x ${{ github.workspace }}/.bin/gol-cov
+        run: chmod +x "$GITHUB_WORKSPACE/.bin/gol-cov"
 
       # Install go-task on the runner so it can be bind-mounted into the
       # hardened container below. The image does not ship `task`, so without
@@ -114,10 +121,10 @@ jobs:
             -e GOLEM_REPO_ROOT=/app/.repo \
             -e GOCOVERDIR=/app/.covdata \
             -e "GOLEM_JQ_VERSION=$JQ_VERSION" \
-            --mount type=bind,src=${{ github.workspace }}/projects/golem,dst=/app \
-            --mount type=bind,src=${{ github.workspace }}/.bin/gol-cov,dst=/app/.bin/gol,readonly \
-            --mount type=bind,src=${{ github.workspace }}/covdata-integration,dst=/app/.covdata \
-            --mount type=bind,src=${{ github.workspace }},dst=/app/.repo,readonly \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/projects/golem,dst=/app" \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/.bin/gol-cov,dst=/app/.bin/gol,readonly" \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/covdata-integration,dst=/app/.covdata" \
+            --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/app/.repo,readonly" \
             --mount "type=bind,src=${TASK_BIN},dst=/usr/local/bin/task,readonly" \
             --mount "type=bind,src=$JQ_DIR/jq,dst=/usr/local/bin/jq,readonly" \
             --entrypoint /bin/sh \
@@ -138,8 +145,8 @@ jobs:
           docker run --rm \
             --user "$(id -u):$(id -g)" \
             -e HOME=/tmp \
-            --mount type=bind,src=${{ github.workspace }}/covdata-integration,dst=/covdata,readonly \
-            --mount type=bind,src=${{ github.workspace }}/coverage-integration,dst=/output \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/covdata-integration,dst=/covdata,readonly" \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/coverage-integration,dst=/output" \
             --entrypoint /bin/sh \
             "$GO_BUILD_IMAGE" \
             -c 'go tool covdata textfmt -i=/covdata -o=/output/coverage.out'
@@ -154,9 +161,9 @@ jobs:
             -e GOTOOLCHAIN=auto \
             -e GOLEM_BIN=/app/.bin/gol \
             -e GOCOVERDIR=/app/.covdata \
-            --mount type=bind,src=${{ github.workspace }}/projects/golem,dst=/app \
-            --mount type=bind,src=${{ github.workspace }}/.bin/gol-cov,dst=/app/.bin/gol,readonly \
-            --mount type=bind,src=${{ github.workspace }}/covdata-golden,dst=/app/.covdata \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/projects/golem,dst=/app" \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/.bin/gol-cov,dst=/app/.bin/gol,readonly" \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/covdata-golden,dst=/app/.covdata" \
             --entrypoint /bin/sh \
             "$GO_BUILD_IMAGE" \
             -c 'go test -v -tags=golden -count=1 ./tests/golden/...'
@@ -166,8 +173,8 @@ jobs:
           docker run --rm \
             --user "$(id -u):$(id -g)" \
             -e HOME=/tmp \
-            --mount type=bind,src=${{ github.workspace }}/covdata-golden,dst=/covdata,readonly \
-            --mount type=bind,src=${{ github.workspace }}/coverage-golden,dst=/output \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/covdata-golden,dst=/covdata,readonly" \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/coverage-golden,dst=/output" \
             --entrypoint /bin/sh \
             "$GO_BUILD_IMAGE" \
             -c 'go tool covdata textfmt -i=/covdata -o=/output/coverage.out'
@@ -224,6 +231,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Mark workspace as safe directory
@@ -322,6 +330,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Mark workspace as safe directory

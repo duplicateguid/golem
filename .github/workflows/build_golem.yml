@@ -8,6 +8,12 @@ on:
         type: boolean
         required: false
         default: false
+    secrets:
+      GOLEM_TOKEN:
+        description: Token that can read Golem and its plugin releases; falls back to the run's token.
+        required: false
+
+permissions: {}
 
 jobs:
   build:
@@ -23,6 +29,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       # One pin for every Go container in this job, read from

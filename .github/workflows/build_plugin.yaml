@@ -8,6 +8,12 @@ on:
         required: true
         type: string
         description: Name of the plugin to build (e.g., plugin-manager)
+    secrets:
+      GOLEM_TOKEN:
+        description: Token that can read Golem and its plugin releases; falls back to the run's token.
+        required: false
+
+permissions: {}
 
 jobs:
   build:
@@ -22,6 +28,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       # Install Task now FOLLOWS checkout, where it used to precede it: the
       # version is derived from the `go-task/task` pin in the Golem toolchain

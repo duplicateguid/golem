@@ -3,6 +3,8 @@ name: publish
 on:
   workflow_call:
 
+permissions: {}
+
 jobs:
   create_release:
     runs-on: ubuntu-latest

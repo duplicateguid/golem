@@ -11,6 +11,8 @@ name: publish chart
 on:
   workflow_call:
 
+permissions: {}
+
 jobs:
   publish:
     runs-on: ubuntu-latest
