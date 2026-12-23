@@ -637,9 +637,20 @@ func runCmdAsync(ctx context.Context, p *tea.Program, label string, cmd *exec.Cm
 }
 
 // streamOutput reads lines from r and sends each as an outputMsg to the program.
+//
+// It reads until r ends, whatever the length of a line. A bufio.Scanner stops
+// at a line over 64 KB, and a command whose output nobody reads blocks forever
+// once the pipe is full.
 func streamOutput(p *tea.Program, r io.Reader) {
-	scanner := bufio.NewScanner(r)
-	for scanner.Scan() {
-		p.Send(outputMsg(scanner.Text()))
+	br := bufio.NewReader(r)
+	for {
+		line, err := br.ReadString('\n')
+		if line != "" {
+			line = strings.TrimSuffix(line, "\n")
+			p.Send(outputMsg(strings.TrimSuffix(line, "\r")))
+		}
+		if err != nil {
+			return
+		}
 	}
 }

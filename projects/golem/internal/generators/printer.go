@@ -127,12 +127,12 @@ func PrintInfo(msg string) {
 // ── Banners ────────────────────────────────────────────────────────────────
 
 // golemBanner is the giant retro block-letter ASCII art for GOLEM.
-const golemBanner = `███████╗██╗██████╗ ██╗██╗   ██╗███████╗
-██╔════╝██║██╔══██╗██║██║   ██║██╔════╝
-███████╗██║██████╔╝██║██║   ██║███████╗
-╚════██║██║██╔══██╗██║██║   ██║╚════██║
-███████║██║██║  ██║██║╚██████╔╝███████║
-╚══════╝╚═╝╚═╝  ╚═╝╚═╝ ╚═════╝╚══════╝`
+const golemBanner = ` ██████╗  ██████╗ ██╗     ███████╗███╗   ███╗
+██╔════╝ ██╔═══██╗██║     ██╔════╝████╗ ████║
+██║  ███╗██║   ██║██║     █████╗  ██╔████╔██║
+██║   ██║██║   ██║██║     ██╔══╝  ██║╚██╔╝██║
+╚██████╔╝╚██████╔╝███████╗███████╗██║ ╚═╝ ██║
+ ╚═════╝  ╚═════╝ ╚══════╝╚══════╝╚═╝     ╚═╝`
 
 // gradientStops defines the color stops for the Tokyo Night angled gradient.
 var gradientStops = [][3]uint8{
@@ -217,7 +217,7 @@ func (g gradientAxis) colorAt(row, col int) string {
 // renderGradientText applies a smooth angled gradient to ASCII art text.
 // The angle is in degrees; ~30° gives a gentle diagonal sweep.
 func renderGradientText(text string, angleDeg float64) string {
-	lines := strings.Split(strings.TrimSpace(text), "\n")
+	lines := strings.Split(strings.Trim(text, "\n"), "\n")
 	axis := newGradientAxis(lines, angleDeg)
 
 	var result []string
