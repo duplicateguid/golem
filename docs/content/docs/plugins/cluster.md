@@ -11,8 +11,7 @@ weight = 6
 +++
 
 `gol cluster` is a plugin, not part of the core binary. It is released by
-`duplicateguid/golem-plugins`, a private repo, so `gh` must be authenticated with an account that
-can read it:
+`duplicateguid/golem-plugins` and downloaded with `gh`, which must be logged in:
 
 ```bash
 gol plugin install cluster

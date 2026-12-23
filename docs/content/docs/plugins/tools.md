@@ -42,8 +42,8 @@ gol plugin install tools
 Re-running it when the same version is already installed is a no-op. Upgrade
 an installed copy with `gol plugin update tools`.
 
-It is released by `duplicateguid/golem-plugins`, a private repo, so `gh` must be authenticated with
-an account that can read it. From a checkout of that repository you can also install it from source:
+It is released by `duplicateguid/golem-plugins`, and `gh` must be logged in to download
+it. From a checkout of that repository you can also install it from source:
 `gol plugin install ./projects/golem-tools` (needs Go and `task`).
 
 ## Quick start

@@ -39,13 +39,11 @@ status check; the comment at the top of `ci.yaml` explains this.
 
 ## The `GOLEM_TOKEN` secret
 
-While the Golem repositories are private, `duplicateguid/golem` needs an
-Actions secret named `GOLEM_TOKEN` with read access to `duplicateguid/golem`
-and `duplicateguid/golem-plugins`. The build installs the `semver` plugin from
-`golem-plugins`, and the run's `github.token` can read only the repository the
-run belongs to. The workflows fall back to `github.token` when the secret is
-absent; `gol plugin install` then fails with "not found" and names
-`GOLEM_TOKEN` as the fix.
+The build installs the `semver` plugin from `duplicateguid/golem-plugins`. That
+repository is public, so the run's `github.token` can read it and no secret is
+needed. If it is ever private again, add an Actions secret named `GOLEM_TOKEN`
+with read access to it: without one, `gol plugin install` fails with "not found"
+and names `GOLEM_TOKEN` as the fix.
 
 ## Build images that cannot be pulled
 
@@ -108,8 +106,7 @@ A summary job posts the outcome as one comment on the pull request.
   archive's sha256 is checked; no third-party Trivy action is used.
 
 Both are **advisory**: findings are reported in the pull request comment and
-the job log and do not fail the run. No SARIF is uploaded, because code scanning
-is not available on a private personal repository.
+the job log and do not fail the run. No SARIF is uploaded.
 
 ### `zizmor.yml`
 
@@ -162,11 +159,11 @@ floating major tag (`v1`) to the release commit. Consumers' `@v1` references
 follow that tag.
 
 **Build provenance depends on visibility.** GitHub offers artifact
-attestations on a personal account's repository only when it is public. While
-`duplicateguid/golem` is private, the release step reads the repository's
-visibility from the event, skips the attestation and prints a warning; the
-release carries no attestation and stays that way after the repository becomes
-public. When it is public, the attestation is required. See
+attestations on a personal account's repository only when it is public. The
+release step reads the repository's visibility from the event. While
+`duplicateguid/golem` is public, as it is now, the attestation is required. While
+it was private, up to 1.5.0, the step skipped the attestation, and those releases
+stay without one. See
 [`gol update`](../../cli-reference/update/#integrity-verification) for how the
 CLI handles an unattested release.
 
