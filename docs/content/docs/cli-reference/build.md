@@ -477,9 +477,9 @@ gol build go myapp --platforms darwin/arm64 --skip-validation
 gol build go myapp --test-arg -race --test-arg -tags=integration
 ```
 
-**Pass-through args and `--env`.** Arguments after a trailing `--` are forwarded verbatim to the build image's build-and-test entrypoint (or to the host Go toolchain with `--local`). Verbatim forwarding on the container path requires build image version 2.2.1 or newer: images 2.2.0 and older re-parsed their own arguments with `eval`, so a value containing `$(...)`, `$VAR`, a glob, a pipe or spaces was evaluated or split before it reached `go` — for example `-ldflags '-X main.version=$BUILD_ID'` was split into separate arguments and the build failed with `malformed import path`. On the container path, the image forwards unrecognised args to `go build` for executable projects and to `go test` for library projects, so use `--test-arg` above to target `go test` for executables. `--env KEY=VALUE` (repeatable) injects an extra environment variable into the build container as `-e KEY=VALUE`; repeat the flag for each variable — it is not comma-separated, so a value may itself contain commas (e.g. `--env GOFLAGS=-mod=mod,-x`). A bare `--env KEY` (no `=`) inherits `KEY` from the host environment. Caller values are appended after Golem's own `-e` flags, so a caller overriding one of Golem's own variables wins. With `--local`, `--env` is applied to the environment of every step — `go build`, `go test`, and `go vet` alike — matching the container path, where `docker run -e` necessarily applies to the whole container.
+**Pass-through args and `--env`.** Arguments after a trailing `--` are forwarded verbatim to the build image's `build.sh` entrypoint (or to the host Go toolchain with `--local`). Verbatim forwarding on the container path requires build image version 2.2.1 or newer: images 2.2.0 and older re-parsed their own arguments with `eval`, so a value containing `$(...)`, `$VAR`, a glob, a pipe or spaces was evaluated or split before it reached `go` — for example `-ldflags '-X main.version=$BUILD_ID'` was split into separate arguments and the build failed with `malformed import path`. On the container path, the image forwards unrecognised args to `go build` for executable projects and to `go test` for library projects, so use `--test-arg` above to target `go test` for executables. `--env KEY=VALUE` (repeatable) injects an extra environment variable into the build container as `-e KEY=VALUE`; repeat the flag for each variable — it is not comma-separated, so a value may itself contain commas (e.g. `--env GOFLAGS=-mod=mod,-x`). A bare `--env KEY` (no `=`) inherits `KEY` from the host environment. Caller values are appended after Golem's own `-e` flags, so a caller overriding one of Golem's own variables wins. With `--local`, `--env` is applied to the environment of every step — `go build`, `go test`, and `go vet` alike — matching the container path, where `docker run -e` necessarily applies to the whole container.
 
-**Mounting the whole repository with `--mount-repo`.** By default only the project is mounted, at `/app`. With `--mount-repo` the git repository root is mounted read-only at `/repo`, the project is mounted read-write on top of it at its own path (for example `/repo/projects/golem`), and the build runs from there, so tests that read files elsewhere in the repository through relative paths find them. Artifacts, test results and coverage are written to the same host paths as without the flag. Golem adds `-buildvcs=false` to the build, because Go would otherwise try to stamp version-control data from the mounted `.git`, unless a `-buildvcs` value is already set through pass-through args or `--env GOFLAGS=...`. The flag fails with an error when the project is not inside a git repository, and has no effect with `--local`. It needs a build-go image whose `build-and-test` runs from `$ENTRYPOINT_WORKDIR`; older images always run from `/app`. With the flag, `--env ENTRYPOINT_WORKDIR=...` is an error. Without it the value is passed through, and `build-and-test` also changes into that directory. Golem's own CI builds itself with it: `gol build go golem ... --mount-repo`.
+**Mounting the whole repository with `--mount-repo`.** By default only the project is mounted, at `/app`. With `--mount-repo` the git repository root is mounted read-only at `/repo`, the project is mounted read-write on top of it at its own path (for example `/repo/projects/golem`), and the build runs from there, so tests that read files elsewhere in the repository through relative paths find them. Artifacts, test results and coverage are written to the same host paths as without the flag. Golem adds `-buildvcs=false` to the build, because Go would otherwise try to stamp version-control data from the mounted `.git`, unless a `-buildvcs` value is already set through pass-through args or `--env GOFLAGS=...`. The flag fails with an error when the project is not inside a git repository, and has no effect with `--local`. It needs a build-go image whose `build.sh` runs from `$ENTRYPOINT_WORKDIR`; older images always run from `/app`. With the flag, `--env ENTRYPOINT_WORKDIR=...` is an error. Without it the value is passed through, and `build.sh` also changes into that directory. Golem's own CI builds itself with it: `gol build go golem ... --mount-repo`.
 
 **Operand ordering on executable builds.** For executable projects, pass-through args are placed after Golem's own flags but *before* the build package on the `go build` command line, because `go build` stops parsing flags at the first non-flag operand — a flag placed after the package would instead be read as another package path and fail with `malformed import path`. On `go test` (library projects, or `--test-arg` on any project), pass-through args remain trailing, since `go test` keeps parsing flags after the package pattern.
 
@@ -564,13 +564,15 @@ The `--skip-validation` flag (inherited from `gol build`) passes `-DskipTests` t
 
 ### `gol build dotnet [name]`
 
-Build a .NET project using the dotnet-sdk container. The commands to run are determined by the `project-build-config.yaml` file in the project directory:
+Build a .NET project using the dotnet-sdk container. The commands to run are determined by the `build-config.yaml` file in the project directory:
 
 - `publish` entries → runs `dotnet publish`
 - `pack` entries → runs `dotnet pack`
 - both → runs both `publish` and `pack`
 
-The project directory must contain a `.sln` file and a `project-build-config.yaml`. If the yaml file is missing, the command fails with a suggested example based on your project structure.
+The project directory must contain a `.sln` file and a `build-config.yaml`. If the yaml file is missing, the command fails with a suggested example based on your project structure.
+
+> **Renamed in 1.8.0.** `build-config.yaml` was called `project-build-config.yaml` before Golem 1.8.0. The old name is not read; a project that has only the old file fails with a message asking to rename it. If you pin the build image with `--build-image`, use a `build-dotnet` image of 1.8.0 or newer.
 
 **`--env`.** `--env KEY=VALUE` (repeatable) forwards an extra environment variable to the build container as `-e KEY=VALUE`, applied after Golem's own `-e` flags so a caller-supplied value wins. Repeat the flag for each variable — it is not comma-separated. A bare `--env KEY` (no `=`) inherits `KEY` from the host environment.
 
@@ -614,7 +616,7 @@ By default the build installs dependencies and runs validation: `pytest`, then t
 
 **`--env`.** `--env KEY=VALUE` (repeatable) forwards an extra environment variable to the build container, applied after Golem's own `-e` flags so a caller-supplied value wins. Repeat the flag for each variable — it is not comma-separated. A bare `--env KEY` (no `=`) inherits `KEY` from the host environment.
 
-> **Trailing `--` is named channels only, not free-form.** Unlike `go`, `java`, `dotnet`, and `pnpm`, the Python build image's entrypoint does not accept arbitrary arguments after `--`; it still hard-fails with `ERROR: Unknown parameter: <arg>` on anything it doesn't recognise. This is deliberate: a single `build-python.sh` invocation drives install, `pytest`, lint, wheel, and PyInstaller steps, so an unqualified argument like `-x` has no unambiguous destination. Instead, there are five explicit, repeatable named channels, each routed to one step:
+> **Trailing `--` is named channels only, not free-form.** Unlike `go`, `java`, `dotnet`, and `pnpm`, the Python build image's entrypoint does not accept arbitrary arguments after `--`; it still hard-fails with `ERROR: Unknown parameter: <arg>` on anything it doesn't recognise. This is deliberate: a single `build.sh` invocation drives install, `pytest`, lint, wheel, and PyInstaller steps, so an unqualified argument like `-x` has no unambiguous destination. Instead, there are five explicit, repeatable named channels, each routed to one step:
 >
 > | Channel | Forwarded to |
 > |---------|--------------|
@@ -886,7 +888,7 @@ gol build dotnet myapp
 
 ### Build a .NET Library (Pack Instead of Publish)
 
-Ensure your `project-build-config.yaml` has a `pack` entry:
+Ensure your `build-config.yaml` has a `pack` entry:
 
 ```bash
 gol build dotnet mylib

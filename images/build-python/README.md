@@ -30,7 +30,7 @@ and `uv` is set not to download others (`UV_PYTHON_DOWNLOADS=never`), because
 the tools above are installed for that interpreter only. A project whose
 `requires-python` or `.python-version` excludes it fails at install time.
 
-## CLI contract (`build-python.sh`)
+## CLI contract (`build.sh`)
 
 The project is mounted at `/app`.
 

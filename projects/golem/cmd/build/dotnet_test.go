@@ -208,7 +208,7 @@ func TestBuildDotnetCmd_TypeFlagRemoved(t *testing.T) {
 	cmd := mustFindSubCmd(t, newTestCmd(), "dotnet")
 	flag := cmd.Flags().Lookup("type")
 	if flag != nil {
-		t.Error("--type flag should have been removed; project type is now determined from project-build-config.yaml")
+		t.Error("--type flag should have been removed; project type is now determined from build-config.yaml")
 	}
 }
 

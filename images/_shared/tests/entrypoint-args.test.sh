@@ -4,7 +4,7 @@
 #
 #   - images/_shared/entrypoint.sh: workdir resolution, failure messages,
 #     and that argv reaches the build command verbatim on the non-root path.
-#   - images/build-go/build-and-test: an argument reaches 'go' as the exact
+#   - images/build-go/build.sh: an argument reaches 'go' as the exact
 #     bytes the caller wrote ($(...), $VAR, globs, pipes and spaces are never
 #     evaluated), -ldflags stays one element, and a single-string CMD splits.
 #
@@ -29,7 +29,7 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/../../.." && pwd)"
 readonly SCRIPT_DIR REPO_ROOT
 readonly ENTRYPOINT="${REPO_ROOT}/images/_shared/entrypoint.sh"
-readonly GO_SCRIPT="${REPO_ROOT}/images/build-go/build-and-test"
+readonly GO_SCRIPT="${REPO_ROOT}/images/build-go/build.sh"
 readonly SCRATCH_ROOT="${SCRATCH_ROOT:-${TMPDIR:-/tmp}}"
 
 pass_count=0
@@ -89,7 +89,7 @@ STUB
   # A file the glob pattern matches, so an unquoted expansion really expands.
   : > "${GO_WORKDIR}/${GLOB_BAIT_FILE}"
 
-  # build-and-test does 'cd /app' under set -e; redirect that one path into
+  # build.sh does 'cd /app' under set -e; redirect that one path into
   # the fixture via BASH_ENV so the real script runs unmodified.
   # 'mkdir' under /app is only logged, so the default results directory can be
   # checked without touching the host.
@@ -136,7 +136,7 @@ not_hung() {
   return 1
 }
 
-# ── build-and-test ───────────────────────────────────────────────────────────
+# ── build.sh ───────────────────────────────────────────────────────────
 
 run_go() {
   local case_name="$1"
@@ -145,7 +145,7 @@ run_go() {
     TEST_RESULTS_DIR="${GO_WORKDIR}/test-results" -- "$@"
 }
 
-# build-and-test runs from ENTRYPOINT_WORKDIR (set by gol build go --mount-repo)
+# build.sh runs from ENTRYPOINT_WORKDIR (set by gol build go --mount-repo)
 # and from /app (redirected to the fixture by the cd shim) when it is unset.
 go_workdir_case() {
   local case_name="$1" want_dir="$2"

@@ -132,7 +132,7 @@ Use --local to build with the host Go toolchain instead.
 
 Pass-through args and env:
   Arguments after a "--" separator are forwarded verbatim to the build
-  image's build-and-test entrypoint (or to the host Go toolchain with
+  image's build.sh entrypoint (or to the host Go toolchain with
   --local). --env KEY=VALUE (repeatable) injects extra environment
   variables into the build container as "-e KEY=VALUE"; a bare --env KEY
   (no "=") inherits KEY from the host environment, matching Docker's

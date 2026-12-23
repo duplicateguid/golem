@@ -124,7 +124,7 @@ func javaFixture(name string) repoFixture {
 }
 
 // dotnetFixture scaffolds a minimal .NET project named name under
-// projects/<name>, including a .sln and a project-build-config.yaml with a
+// projects/<name>, including a .sln and a build-config.yaml with a
 // single "publish" entry (the minimum BuildDotnetProject requires).
 func dotnetFixture(name string) repoFixture {
 	return repoFixture{
@@ -132,7 +132,7 @@ func dotnetFixture(name string) repoFixture {
 		dirs:        []string{filepath.Join("projects", name)},
 		files: map[string]string{
 			filepath.Join("projects", name, name+".sln"):                 "Microsoft Visual Studio Solution File\n",
-			filepath.Join("projects", name, "project-build-config.yaml"): fmt.Sprintf("publish:\n  - project: %s/%s.csproj\n", name, name),
+			filepath.Join("projects", name, "build-config.yaml"): fmt.Sprintf("publish:\n  - project: %s/%s.csproj\n", name, name),
 		},
 	}
 }
@@ -929,7 +929,7 @@ func TestBuildGoPlatforms_NoValidatingTargetFailsFast(t *testing.T) {
 }
 
 // TestBuildGoPlatforms_ValidatingTargetSelection proves which docker
-// invocation runs the image's build-and-test entrypoint: linux/amd64 wins
+// invocation runs the image's build.sh entrypoint: linux/amd64 wins
 // from any position in the list, and with --skip-validation no target runs
 // it at all.
 func TestBuildGoPlatforms_ValidatingTargetSelection(t *testing.T) {
@@ -982,7 +982,7 @@ func TestBuildGoPlatforms_ValidatingTargetSelection(t *testing.T) {
 // 9. --local --env reaches "go test" and "go vet", not just "go build".
 // ---------------------------------------------------------------------------
 
-// ciCommandTestToken is the build image's build-and-test entrypoint command.
+// ciCommandTestToken is the build image's build.sh entrypoint command.
 const ciCommandTestToken = "test"
 
 // localEnvProbeKey is the variable whose presence in each local "go"

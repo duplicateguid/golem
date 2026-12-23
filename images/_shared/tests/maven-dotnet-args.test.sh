@@ -4,7 +4,7 @@
 # with stub mvn, dotnet and yq:
 #
 #   - images/build-maven/build.sh
-#   - images/build-dotnet/build_test_publish.sh
+#   - images/build-dotnet/build.sh
 #
 # Both must hand every argument to the tool as the exact bytes the caller wrote,
 # one argv element each, and fail when a step fails. The images themselves are
@@ -18,7 +18,7 @@ set -uo pipefail
 . "$(dirname -- "${BASH_SOURCE[0]}")/entrypoint-args.test.sh"
 
 readonly MAVEN_SCRIPT="${REPO_ROOT}/images/build-maven/build.sh"
-readonly DOTNET_SCRIPT="${REPO_ROOT}/images/build-dotnet/build_test_publish.sh"
+readonly DOTNET_SCRIPT="${REPO_ROOT}/images/build-dotnet/build.sh"
 readonly CALL_PREFIX="CALL:"
 readonly POM_TEXT="<project><version>0</version></project>"
 readonly SPACED_ARG="-Dname=two words"
@@ -213,7 +213,7 @@ reset_dotnet_project() {
   rm -rf -- "${DOTNET_WORK}" "${YQ_ANSWERS}"
   mkdir -p -- "${DOTNET_WORK}" "${YQ_ANSWERS}"
   : > "${DOTNET_WORK}/app.sln"
-  : > "${DOTNET_WORK}/project-build-config.yaml"
+  : > "${DOTNET_WORK}/build-config.yaml"
   # A file the glob arguments match, so an unquoted expansion really expands.
   : > "${DOTNET_WORK}/${GLOB_BAIT_FILE}"
   yq_answer '.publish | length' 0
@@ -304,7 +304,7 @@ dotnet_extra_failure_ok() { status_is 3 && ! grep -Fq "unreachable" "${LAST_STDO
 dotnet_version_cases() {
   local case_name="dotnet defaults to the UnitTest category without a config file"
   reset_dotnet_project
-  rm -- "${DOTNET_WORK}/project-build-config.yaml"
+  rm -- "${DOTNET_WORK}/build-config.yaml"
   run_dotnet "${case_name}" -- --commands test --version 1.0
   check "${case_name}" dotnet_default_category_ok
 
@@ -351,9 +351,15 @@ dotnet_error_cases() {
 
   case_name="dotnet publish needs a config file"
   reset_dotnet_project
-  rm -- "${DOTNET_WORK}/project-build-config.yaml"
+  rm -- "${DOTNET_WORK}/build-config.yaml"
   run_dotnet "${case_name}" -- --commands publish --version 1.0
   check "${case_name}" rejected_with "'publish' needs it"
+
+  case_name="dotnet asks to rename the old config file"
+  reset_dotnet_project
+  mv -- "${DOTNET_WORK}/build-config.yaml" "${DOTNET_WORK}/project-build-config.yaml"
+  run_dotnet "${case_name}" -- --commands build,test --version 1.0
+  check "${case_name}" rejected_with "was renamed to ./build-config.yaml"
 
   case_name="dotnet rejects a second solution"
   reset_dotnet_project

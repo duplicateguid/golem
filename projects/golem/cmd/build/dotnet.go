@@ -31,16 +31,16 @@ func newDotnetCmd() *cobra.Command {
 
 This command replaces the generic dotnet.yml task file, building .NET
 projects directly without requiring Taskfile includes. The dotnet-sdk
-container's entrypoint (build_test_publish.sh) handles solution discovery,
+container's entrypoint (build.sh) handles solution discovery,
 building, testing, and publishing/packing.
 
-The project directory must contain a .sln file and a project-build-config.yaml.
+The project directory must contain a .sln file and a build-config.yaml.
 The yaml file determines which commands run:
   - publish entries → runs dotnet publish
   - pack entries   → runs dotnet pack
   - both           → runs both publish and pack
 
-If project-build-config.yaml is missing, the command will fail with a
+If build-config.yaml is missing, the command will fail with a
 suggested example based on your project structure.
 
 Use --env KEY=VALUE (repeatable) to forward extra environment variables to
