@@ -215,8 +215,8 @@ func TestPublishImagesCmd_HasContainerDirFlag(t *testing.T) {
 	if flag == nil {
 		t.Fatal("publishImagesCmd should have a --container-dir flag")
 	}
-	if flag.DefValue != "./containers" {
-		t.Errorf("expected --container-dir default to be './containers', got %q", flag.DefValue)
+	if flag.DefValue != "./images" {
+		t.Errorf("expected --container-dir default to be './images', got %q", flag.DefValue)
 	}
 }
 

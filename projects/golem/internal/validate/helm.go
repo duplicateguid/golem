@@ -27,7 +27,7 @@ func ValidateCharts(repoRoot, semver, helmBuildImage, pullPolicy string) error {
 		return fmt.Errorf("resolving repo root: %w", err)
 	}
 
-	chartsDir := filepath.Join(absRoot, "charts")
+	chartsDir := filepath.Join(absRoot, "helm-charts")
 	if _, err := os.Stat(chartsDir); os.IsNotExist(err) {
 		log.Infof("No charts directory found at %s, nothing to validate", chartsDir)
 		return nil

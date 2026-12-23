@@ -153,7 +153,7 @@ var removedVocabSentinels = []string{
 	"README.md",
 	"taskfile.yml",
 	".github/workflows/ci.yaml",
-	"containers/golem-runner/Dockerfile",
+	"images/golem-runner/Dockerfile",
 	"docs/content/docs/_index.md",
 	"projects/golem/cmd/root.go",
 }
@@ -458,7 +458,7 @@ func TestSkipRemovedVocabDir(t *testing.T) {
 		{rel: ".", want: false},
 		{rel: ".github", want: false},
 		{rel: "projects/golem/tests/golden/testdata/generate-ci/.github", want: false},
-		{rel: "containers", want: false},
+		{rel: "images", want: false},
 		{rel: "docs/content", want: false},
 		{rel: ".devcontainer", want: false},
 		{rel: "projects/golem/.config", want: false},

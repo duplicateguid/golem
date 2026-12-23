@@ -286,7 +286,7 @@ func TestValidate(t *testing.T) {
 		},
 		{
 			name:    "no override tree at all validates when no profile is named",
-			tree:    map[string]string{"charts/pki-stack-config/": ""},
+			tree:    map[string]string{"helm-charts/pki-stack-config/": ""},
 			cluster: testCluster,
 			profile: "",
 			charts:  testCharts,

@@ -319,13 +319,13 @@ patch: 0
 
 ```bash
 # Validate chart manually
-helm lint charts/my-chart
+helm lint helm-charts/my-chart
 
 # Check Chart.yaml exists
-cat charts/my-chart/Chart.yaml
+cat helm-charts/my-chart/Chart.yaml
 
 # Verify templates render
-helm template charts/my-chart
+helm template helm-charts/my-chart
 ```
 
 If the output ends in a Semgrep error, a rule of severity ERROR matched. The finding names the rule, file and line, and

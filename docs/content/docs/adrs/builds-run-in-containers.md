@@ -25,7 +25,7 @@ and a way for callers to reach the underlying tool without Golem adding a flag f
 accept `--local` (the host Go toolchain; pnpm through `mise exec`). Charts build in
 `golem-helm-build`.
 
-The default images are built from this repository (`containers/build-go`, `build-maven`,
+The default images are built from this repository (`images/build-go`, `build-maven`,
 `build-dotnet`, `build-python`, `build-pnpm` and `golem-helm-build`), published under
 `builder.ImageRegistryPrefix`, and pulled by a rolling major tag, which is a constant in the CLI
 (`defaultImageTag` in `projects/golem/internal/builder/images.go`), not derived from the CLI's own version.
@@ -42,7 +42,7 @@ Docker and rootless Podman both work.
 ### The wrapper contract
 
 The Go, Maven, .NET and Python images share one privilege-dropping entrypoint,
-`containers/_shared/entrypoint.sh`. It remaps the image's non-root user to the owner of the mounted
+`images/_shared/entrypoint.sh`. It remaps the image's non-root user to the owner of the mounted
 build directory and passes each caller argument through as exactly one argv element, never
 evaluated.
 

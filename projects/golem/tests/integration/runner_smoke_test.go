@@ -47,7 +47,7 @@ func TestRunnerSmokeReportsTheModeThatRan(t *testing.T) {
 			wantFailures: "1", wantContains: "--require-offline was given", wantNotContains: notChecked},
 	}
 
-	script := filepath.Join(repoRootForGuards(t), "containers", "golem-runner", "tests", "smoke.sh")
+	script := filepath.Join(repoRootForGuards(t), "images", "golem-runner", "tests", "smoke.sh")
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -151,7 +151,7 @@ func TestRunnerSmokeNetworkAbsent(t *testing.T) {
 		{name: "missing directory"},
 	}
 
-	script := filepath.Join(repoRootForGuards(t), "containers", "golem-runner", "tests", "smoke.sh")
+	script := filepath.Join(repoRootForGuards(t), "images", "golem-runner", "tests", "smoke.sh")
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -194,7 +194,7 @@ func writeNetClass(t *testing.T, dir string, ifaces map[string]string) {
 // smokeScriptPath is the smoke test baked into the golem-runner image.
 func smokeScriptPath(t *testing.T) string {
 	t.Helper()
-	return filepath.Join(repoRootForGuards(t), "containers", "golem-runner", "tests", "smoke.sh")
+	return filepath.Join(repoRootForGuards(t), "images", "golem-runner", "tests", "smoke.sh")
 }
 
 // The image gate passes its strictness to smoke.sh as flags. A flag the parser

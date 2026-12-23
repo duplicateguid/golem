@@ -12,7 +12,7 @@
 # here:
 #
 #   .github/workflows/*.yml                                     (feed aqua-installer)
-#   containers/golem-runner/tests/verify-manifest-current.sh (gates the image)
+#   images/golem-runner/tests/verify-manifest-current.sh (gates the image)
 #   .github/scripts/check-aqua-version-drift.sh                 (gates the Dockerfile)
 #
 # The Dockerfile's ARG AQUA_VERSION must be a literal (docker build has no way

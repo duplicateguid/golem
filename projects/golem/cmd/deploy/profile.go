@@ -27,7 +27,7 @@ func Profile() string {
 // chartsDirName is the repo-relative directory whose subdirectories name the
 // charts a deploy installs. It is the same closed set the generators use, which
 // is what makes override resolution answerable without contacting a cluster.
-const chartsDirName = "charts"
+const chartsDirName = "helm-charts"
 
 // profilePreview is the resolved override-profile state behind a single `--plan`
 // render. It exists so the resolution happens exactly once and is then consumed
@@ -61,7 +61,7 @@ func (p profilePreview) renders() bool {
 
 // buildProfilePreview resolves the override tree for the previewed charts
 // without writing anything. An empty charts slice previews every chart in
-// charts/.
+// helm-charts/.
 //
 // The override tree is validated first, against the full chart set rather than
 // the previewed scope: a profile that does not exist, contributes nothing, or
@@ -70,7 +70,7 @@ func (p profilePreview) renders() bool {
 // error ahead of every Helm invocation.
 //
 // The validation is validateOverrideTree, the same call every deploy surface
-// that installs from charts/ makes, so a plan and a real deploy of the same
+// that installs from helm-charts/ makes, so a plan and a real deploy of the same
 // tree fail with byte-identical errors. The one exception is
 // 'deploy chart --repo', documented at validateInstallProfile.
 //
@@ -99,12 +99,12 @@ func buildProfilePreview(repoRoot string, charts []string) (profilePreview, erro
 }
 
 // validateOverrideTree checks the override tree beneath repoRoot for
-// (clusterName, profileName) against the closed chart set under charts/: an
+// (clusterName, profileName) against the closed chart set under helm-charts/: an
 // unknown profile, a profile contributing no override file, and any file in a
 // layer directory that belongs to no chart are all hard errors.
 //
 // It is the single validation shared by --plan and by every deploy surface
-// that installs charts from charts/ — 'deploy', 'deploy charts' and a local
+// that installs charts from helm-charts/ — 'deploy', 'deploy charts' and a local
 // 'deploy chart <name>'. A real deploy used to check only that the profile
 // directory existed and was non-empty, so a typo in an override file name
 // failed under --plan and deployed silently without it: the one chart kept its
@@ -302,7 +302,7 @@ func indentLines(text, prefix string) string {
 }
 
 // chartNames lists the charts a deploy would install: the subdirectories of
-// charts/, in directory order. A missing charts/ directory yields no charts,
+// helm-charts/, in directory order. A missing helm-charts/ directory yields no charts,
 // which a plan reports as having nothing to preview rather than as an error.
 func chartNames(repoRoot string) []string {
 	entries, err := os.ReadDir(filepath.Join(repoRoot, chartsDirName))

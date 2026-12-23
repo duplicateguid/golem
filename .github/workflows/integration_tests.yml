@@ -39,7 +39,7 @@ jobs:
 
       # The pin names this repository's own build-go image, which only a
       # release from main publishes. Pull it, or build it from
-      # containers/build-go under the pinned name when it cannot be pulled,
+      # images/build-go under the pinned name when it cannot be pulled,
       # so every later `docker run --pull missing` in this job finds it.
       # The login is best effort: without it the image is built from source.
       - name: Log in to ghcr.io with the run token
@@ -211,7 +211,7 @@ jobs:
   # supported mechanism.
   #
   # The job pulls the published image and, when that fails, builds it from
-  # containers/build-python under the same reference, with a warning annotation,
+  # images/build-python under the same reference, with a warning annotation,
   # so the suite also runs before the first release. That holds on every event,
   # publishing runs included: a run that carries the warning tested the image
   # this commit builds, not the published one.

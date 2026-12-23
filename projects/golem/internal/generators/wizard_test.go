@@ -1247,7 +1247,7 @@ func TestHandleArtifactTabsComplete(t *testing.T) {
 	dir := t.TempDir()
 
 	// Create a minimal Dockerfile for InjectDockerfileLabels to work on.
-	containerDir := filepath.Join(dir, "containers", "web")
+	containerDir := filepath.Join(dir, "images", "web")
 	os.MkdirAll(containerDir, 0755)
 	os.WriteFile(filepath.Join(containerDir, "Dockerfile"), []byte("FROM ubuntu:22.04\nRUN echo hello\n"), 0644)
 

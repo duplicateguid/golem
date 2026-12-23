@@ -83,7 +83,7 @@ Images must be built first (e.g. via "gol build images").`,
 		},
 	}
 
-	cmd.Flags().StringVar(&publishContainerDir, "container-dir", "./containers", "Path to the container directory")
+	cmd.Flags().StringVar(&publishContainerDir, "container-dir", "./images", "Path to the container directory")
 	cmd.Flags().BoolVar(&refreshFloatingTags, "refresh-floating-tags", false,
 		"After pushing, force-refresh floating tags in Artifactory (registry-side delete + re-PUT of the target manifest) to bust stale tag→digest mappings; supersedes the local docker rmi workaround")
 	addFloatingTagFlags(cmd)

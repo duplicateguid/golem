@@ -85,7 +85,7 @@ func TestResolve_RealProbeIncludeWiring(t *testing.T) {
 		{
 			name:         "skip short-circuits even when the task is present",
 			files:        map[string]string{"taskfile.yml": rootFlattenInclude, "golem-build-tasks.yaml": flattenSibling},
-			step:         Step{Name: "Build charts", Task: "build-charts", Skip: "no charts/ directory"},
+			step:         Step{Name: "Build charts", Task: "build-charts", Skip: "no helm-charts/ directory"},
 			wantDecision: RunDefault,
 		},
 	}
@@ -126,7 +126,7 @@ func TestResolveAll_RealProbeMixedPipeline(t *testing.T) {
 		{Name: "Build projects", Task: "build-projects"},
 		{Name: "Generate SBOM", Task: "generate-sbom"},
 		{Name: "Build charts", Task: "build-charts"},
-		{Name: "Build images", Task: "build-images", Skip: "no containers/ directory"},
+		{Name: "Build images", Task: "build-images", Skip: "no images/ directory"},
 	}
 
 	got := New(dir).ResolveAll(steps)

@@ -45,7 +45,7 @@ jobs:
 
       # The pin names this repository's own build-go image, which only a
       # release from main publishes. Pull it, or build it from
-      # containers/build-go under the pinned name when it cannot be pulled,
+      # images/build-go under the pinned name when it cannot be pulled,
       # so every later `docker run --pull missing` in this job finds it.
       # The login is best effort: without it the image is built from source.
       - name: Log in to ghcr.io with the run token
@@ -125,7 +125,7 @@ jobs:
       # an UNAUTHENTICATED GET /repos/aquaproj/aqua/releases/latest and 403s once
       # the shared runner egress IP exhausts the 60 req/hr anonymous quota.
       # golem-runner bakes the same pin, gated by
-      # containers/golem-runner/tests/verify-manifest-current.sh.
+      # images/golem-runner/tests/verify-manifest-current.sh.
       - name: Resolve pinned aqua version
         id: aqua_version
         shell: bash
@@ -211,7 +211,7 @@ jobs:
       # helm is a package in the toolchain manifest
       # (toolchain/aqua.yaml), but the
       # job runs on ubuntu-latest, where nothing consults that manifest —
-      # so helm is simply absent. containers/golem-runner does bake it (it
+      # so helm is simply absent. images/golem-runner does bake it (it
       # runs `aqua install --all --exclude-tags private` against this same file), and
       # the difference between the two runners is why the tier below found
       # nothing to run.

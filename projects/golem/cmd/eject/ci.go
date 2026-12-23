@@ -78,7 +78,7 @@ func runCIEject(cmd *cobra.Command, d Deps) error {
 
 // renderFatCI renders the fat orchestrator ci.yaml for the repo at root. It
 // mirrors the non-interactive generate path (NewWizardContext detects the
-// repo's projects/containers/charts) and asks the CI generator for its eject
+// repo's projects/images/helm-charts) and asks the CI generator for its eject
 // expansion.
 func renderFatCI(root string, d Deps) ([]byte, error) {
 	ctx := generators.NewWizardContext(root)

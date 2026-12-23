@@ -175,7 +175,7 @@ func TestProfileStage_LabelsAcrossSurfaces(t *testing.T) {
 //
 // This test is the tripwire for that argument, not a restatement of it. It has
 // been mutation-checked: seeding charts while forcing hasSubdirsFn false makes
-// the plan render "Install charts  skipped (no charts/ directory)  (profile:
+// the plan render "Install charts  skipped (no helm-charts/ directory)  (profile:
 // qa-example-1 — applied)" — a row asserting both at once — and this test fails.
 // So if anyone gives install-charts a skip condition that does *not* imply "no
 // charts", or moves either function off that shared directory, this goes red and
@@ -192,7 +192,7 @@ func TestProfileStage_SkippedInstallRendersNoLabels(t *testing.T) {
 		t.Fatalf("plan is missing the Install charts row:\n%s", out)
 	}
 	if !strings.Contains(row, "skipped") {
-		t.Errorf("Install charts row = %q, want it skipped for a repo with no charts/", row)
+		t.Errorf("Install charts row = %q, want it skipped for a repo with no helm-charts/", row)
 	}
 	if strings.Contains(out, "(profile:") {
 		t.Errorf("a skipped install stage must carry no profile label:\n%s", out)

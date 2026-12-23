@@ -27,9 +27,9 @@ changes.
 > required to have the tools its own operation needs — not the contents of this
 > image. Check for a `container:` key before assuming a pipeline gets these tools.
 
-- **Dockerfile:** `containers/golem-runner/Dockerfile`
-- **Smoke test:** `containers/golem-runner/tests/smoke.sh`
-- **Staleness gate:** `containers/golem-runner/tests/verify-manifest-current.sh`
+- **Dockerfile:** `images/golem-runner/Dockerfile`
+- **Smoke test:** `images/golem-runner/tests/smoke.sh`
+- **Staleness gate:** `images/golem-runner/tests/verify-manifest-current.sh`
 
 ## What the image must contain
 
@@ -191,7 +191,7 @@ rebuilt) fails with a clear *"runner image is out of date"* message so CI blocks
 publication:
 
 ```bash
-containers/golem-runner/tests/verify-manifest-current.sh <image-ref>
+images/golem-runner/tests/verify-manifest-current.sh <image-ref>
 ```
 
 It checks three things: the baked `aqua.yaml`, the baked `registry.yaml`, and the
@@ -216,7 +216,7 @@ the **Verify golem-runner image** step runs both gates against the image it
 just built:
 
 ```bash
-containers/golem-runner/tests/verify-manifest-current.sh "$image"
+images/golem-runner/tests/verify-manifest-current.sh "$image"
 docker run --rm --network=none --user 65532:65532 --entrypoint golem-runner-smoke "$image" \
   --require-offline
 ```
@@ -256,12 +256,12 @@ To rebuild by hand:
    ```
 2. Build the image (the secret is optional; see [above](#the-build-needs-no-secret)):
    ```bash
-   docker build -t <registry>/golem-runner:<tag> containers/golem-runner
+   docker build -t <registry>/golem-runner:<tag> images/golem-runner
    ```
    The build self-gates on `golem-runner-smoke --build`.
 3. Verify and publish:
    ```bash
-   containers/golem-runner/tests/verify-manifest-current.sh <registry>/golem-runner:<tag>
+   images/golem-runner/tests/verify-manifest-current.sh <registry>/golem-runner:<tag>
    docker run --rm --user 65532:65532 --entrypoint golem-runner-smoke <registry>/golem-runner:<tag>
    ```
 

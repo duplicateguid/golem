@@ -22,8 +22,8 @@ relate. The detect job of Golem's reusable `golem-ci.yaml` workflow consumes thi
 surface**.
 
 `ci detect` reuses the same detection logic that drives `ci.yaml` generation:
-`has-*` flags come from the presence of `projects/`, `containers/` and
-`charts/` directories, `docker-needs-projects` reflects the `golem.depends-on`
+`has-*` flags come from the presence of `projects/`, `images/` and
+`helm-charts/` directories, `docker-needs-projects` reflects the `golem.depends-on`
 labels on container Dockerfiles, and the registry fields mirror the configured
 docker remotes.
 
@@ -35,8 +35,8 @@ preflight so it stays fast and dependency-free inside CI.
 | Key | Type | Description |
 |-----|------|-------------|
 | `has-projects` | bool | A non-empty `projects/` directory exists. |
-| `has-containers` | bool | A non-empty `containers/` directory exists. |
-| `has-charts` | bool | A non-empty `charts/` directory exists. |
+| `has-containers` | bool | A non-empty `images/` directory exists. |
+| `has-charts` | bool | A non-empty `helm-charts/` directory exists. |
 | `docker-needs-projects` | bool | At least one container depends on a project (via `LABEL golem.depends-on`). |
 | `prerelease-registry` | string | Prerelease registry override, or empty when the default registry is used. |
 | `release-registry` | string | Release registry override, or empty when the default registry is used. |

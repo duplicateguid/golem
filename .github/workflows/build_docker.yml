@@ -155,7 +155,7 @@ jobs:
             echo "::error::no golem-runner image was built; nothing to verify"
             exit 1
           fi
-          containers/golem-runner/tests/verify-manifest-current.sh "$image"
+          images/golem-runner/tests/verify-manifest-current.sh "$image"
           docker run --rm --network=none --user 65532:65532 --entrypoint golem-runner-smoke "$image" \
             --require-offline
 

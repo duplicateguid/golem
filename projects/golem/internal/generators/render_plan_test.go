@@ -18,8 +18,8 @@ func buildDetectedRepo(t *testing.T) (string, *WizardContext) {
 	root := t.TempDir()
 
 	writeRepoFile(t, root, filepath.Join("projects", "api", "go.mod"), "module api\n\ngo 1.23\n")
-	writeRepoFile(t, root, filepath.Join("charts", "my-chart", "Chart.yaml"), "apiVersion: v2\nname: my-chart\nversion: 0.1.0\n")
-	writeRepoFile(t, root, filepath.Join("containers", "svc", "Dockerfile"), "FROM scratch\n")
+	writeRepoFile(t, root, filepath.Join("helm-charts", "my-chart", "Chart.yaml"), "apiVersion: v2\nname: my-chart\nversion: 0.1.0\n")
+	writeRepoFile(t, root, filepath.Join("images", "svc", "Dockerfile"), "FROM scratch\n")
 
 	ctx := NewWizardContext(root)
 	ctx.MajorVersion = "5"

@@ -27,11 +27,11 @@ need one.
 ## Who reads it
 
 - **The golem-runner CI image**
-  ([`containers/golem-runner`](../containers/golem-runner/README.md))
+  ([`images/golem-runner`](../images/golem-runner/README.md))
   bakes it. The root taskfile's `stage-artifacts` task copies the three YAML
   files into the build context, and the image installs them under
   `/opt/aqua/config` with `AQUA_GLOBAL_CONFIG` and `AQUA_POLICY_CONFIG` pointing
-  there. `containers/golem-runner/tests/verify-manifest-current.sh` fails
+  there. `images/golem-runner/tests/verify-manifest-current.sh` fails
   any image whose baked files or aqua differ from this directory.
 - **CI provisioning scripts** in `.github/scripts` read pins from it, so
   workflows install the same versions the image bakes: `task-version.sh`,
@@ -82,6 +82,6 @@ ref, `aqua-version.txt` and the runner image's annotated Dockerfile `ARG`s (see
 1. Edit the version in `aqua.yaml` (and `registry.yaml` for a `golem` package).
    Keep the coupled syft/grype pair moving together.
 2. If you bump aqua, edit `aqua-version.txt` and the `ARG AQUA_VERSION` line in
-   `containers/golem-runner/Dockerfile` together.
+   `images/golem-runner/Dockerfile` together.
    `.github/scripts/check-aqua-version-drift.sh` checks that they match.
 3. Rebuild and republish golem-runner.

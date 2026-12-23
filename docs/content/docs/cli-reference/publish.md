@@ -87,7 +87,7 @@ gol publish images --registry docker.example.com team/base/go
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--container-dir` | string | `./containers` | Path to the container directory |
+| `--container-dir` | string | `./images` | Path to the container directory |
 | `--refresh-floating-tags` | bool | `false` | After pushing, force-refresh floating tags in Artifactory (registry-side delete + re-PUT of the target manifest) to bust stale tag→digest mappings. Supersedes the legacy local `docker rmi` workaround. |
 | `--artifactory-url` | string | `""` | Artifactory base URL for floating-tag refresh (overrides `floating-tags.artifactory-url` config) |
 | `--repo-key` | string | `""` | Artifactory repository key for floating-tag refresh (overrides channel-derived config) |

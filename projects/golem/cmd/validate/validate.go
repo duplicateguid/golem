@@ -120,13 +120,13 @@ func runValidateStep(workDir, taskName string, builtin func() error) error {
 }
 
 // builtinValidateCharts runs the built-in Helm chart validation, gracefully
-// skipping when no charts/ subdirectories are present.
+// skipping when no helm-charts/ subdirectories are present.
 //
 // RunHelmValidation already prefixes its failure with "helm chart validation
 // failed"; wrapping it again here repeated the phrase in the rendered summary,
 // which is the line a CI job tail shows.
 func builtinValidateCharts(workDir, semver string) error {
-	if hasSubdirsFn(filepath.Join(workDir, "charts")) {
+	if hasSubdirsFn(filepath.Join(workDir, "helm-charts")) {
 		cmdlog.Println("  Validating Helm charts...")
 		if err := RunHelmValidation(workDir, semver, "", ""); err != nil {
 			return err

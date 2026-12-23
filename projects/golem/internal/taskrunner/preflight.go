@@ -189,11 +189,11 @@ func CheckGolemRepo(dir string) error {
 }
 
 // CheckBuildable verifies that at least one of the conventional build
-// directories (projects/, containers/, charts/) exists and contains
+// directories (projects/, images/, helm-charts/) exists and contains
 // subdirectories. If none do, there is nothing for the build pipeline
 // to operate on.
 func CheckBuildable(dir string) error {
-	for _, sub := range []string{"projects", "containers", "charts"} {
+	for _, sub := range []string{"projects", "images", "helm-charts"} {
 		if HasSubdirs(filepath.Join(dir, sub)) {
 			return nil
 		}
@@ -201,7 +201,7 @@ func CheckBuildable(dir string) error {
 	return fmt.Errorf(
 		"%s\n\n  %s\n  %s %s %s",
 		errStyle.Render("✗ Nothing to build — no projects, containers, or charts found"),
-		hintStyle.Render("Expected at least one of: projects/, containers/, or charts/."),
+		hintStyle.Render("Expected at least one of: projects/, images/, or helm-charts/."),
 		hintStyle.Render("Run"),
 		codeStyle.Render(cmdGolemGenerate),
 		hintStyle.Render("to configure your repository."),

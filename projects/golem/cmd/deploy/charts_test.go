@@ -145,7 +145,7 @@ func hcTestDeps(vr *version.VersionResult, verErr error) Deps {
 		},
 		Verbose:      func() bool { return false },
 		GenerateSBOM: func() bool { return false },
-		ContainerDir: func() string { return "./containers" },
+		ContainerDir: func() string { return "./images" },
 	}
 }
 

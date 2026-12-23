@@ -32,7 +32,7 @@ and [Cluster Configuration](../../configuration/cluster-config/).
 
 1. **Build** — Full build pipeline (validate → build projects → SBOM → Helm charts → container images)
 2. **Push** — Push container images to all registries defined for the cluster
-3. **Install** — Run `task install-charts` to deploy Helm charts (skipped when no `charts/` subdirectories are found)
+3. **Install** — Run `task install-charts` to deploy Helm charts (skipped when no `helm-charts/` subdirectories are found)
 4. **Test** — Run `task test-charts` to run Helm tests (only with `--run-helm-tests`; skipped when no charts)
 
 ## Flags
@@ -118,7 +118,7 @@ gol deploy chart --plan           # preview only the chart-install step
 ```
 
 `--plan` honours the same skip conditions as a real run: `install-charts` and
-`test-charts` are skipped when there is no `charts/` directory, and `test-charts`
+`test-charts` are skipped when there is no `helm-charts/` directory, and `test-charts`
 is skipped unless `--run-helm-tests` is set. `--plan` never executes a deploy.
 
 `--plan` does not *require* a `--cluster`, but it does validate the one it resolves —
@@ -405,21 +405,21 @@ nobody re-reads. Every file in a layer directory must therefore resolve to a
 known chart, including in `chart-overrides/<cluster>/default/` when no
 `--profile` is given at all.
 
-The known charts are the subdirectories of `charts/`.
+The known charts are the subdirectories of `helm-charts/`.
 
 A real deploy runs the same validation as `--plan` and fails with the same error,
 before anything is built, pushed or installed. This covers `gol deploy`,
 `gol deploy charts` and `gol deploy chart <name>`. The one exception is
 `gol deploy chart <name> --repo`. A chart installed from a Helm repository is
-not in `charts/`, so the known-charts check would reject its override file even
+not in `helm-charts/`, so the known-charts check would reject its override file even
 though the file is correct. That path therefore only checks that the named
 profile directory exists and is not empty.
 
-> **The whole tree is validated.** Every surface that installs from `charts/`
+> **The whole tree is validated.** Every surface that installs from `helm-charts/`
 > validates the whole override tree, not just the file for the chart it installs.
 > A tree that also holds override files for charts installed with `--repo` (for
 > example `chart-overrides/dev/default/collab-api-overrides.yaml` when `collab-api`
-> is not in `charts/`) fails `gol deploy`, `gol deploy charts` and
+> is not in `helm-charts/`) fails `gol deploy`, `gol deploy charts` and
 > `gol deploy chart <local-chart>`, exactly as it fails `--plan`. Such a file is
 > indistinguishable from a typo.
 
@@ -471,7 +471,7 @@ gol deploy images --skip-build my-app    # push without rebuilding
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--container-dir` | string | `./containers` | Path to the container directory |
+| `--container-dir` | string | `./images` | Path to the container directory |
 | `--skip-build` | bool | `false` | Skip building; push previously built images only |
 
 ---
@@ -489,7 +489,7 @@ the version computed from the current Git state.
 When that archive does not exist yet, the repository's charts are built first — the same
 packaging `gol build charts --skip-validation` performs — so a fresh checkout can deploy
 in one step, just as `gol deploy images` builds before it pushes. The build only runs when
-`charts/<name>` exists, after the profile and cluster have been validated, and the command
+`helm-charts/<name>` exists, after the profile and cluster have been validated, and the command
 fails if the build does not produce the expected archive. An existing archive is installed
 as-is. Pass `--skip-build` to install a previously built archive only; a missing archive is
 then reported as an error instead of built.
@@ -603,7 +603,7 @@ target from whatever the ambient kubeconfig happens to select. A resolved cluste
 Install all charts to the target cluster via the `install-charts` task. Helm tests are not
 run by default. Pass `--run-helm-tests` to execute Helm tests after installation.
 
-If no `charts/` subdirectories are found the command prints a skip message and returns
+If no `helm-charts/` subdirectories are found the command prints a skip message and returns
 successfully without invoking the task runner.
 
 The generated `install-charts` task calls `gol deploy chart` for each chart, forwarding

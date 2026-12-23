@@ -29,11 +29,11 @@ func makeDir(t *testing.T, root, dir string) {
 }
 
 // writeDockerfile writes a container Dockerfile with an optional
-// golem.depends-on label under containers/<name>/Dockerfile.
+// golem.depends-on label under images/<name>/Dockerfile.
 func writeDockerfile(t *testing.T, root, name, dependsOn string) {
 	t.Helper()
-	dir := filepath.Join(root, "containers", name)
-	makeDir(t, root, filepath.Join("containers", name))
+	dir := filepath.Join(root, "images", name)
+	makeDir(t, root, filepath.Join("images", name))
 	content := "FROM scratch\n"
 	if dependsOn != "" {
 		content += fmt.Sprintf("LABEL golem.depends-on=%q\n", dependsOn)
@@ -71,7 +71,7 @@ func TestDetectRepoShape(t *testing.T) {
 		{
 			name: "charts-only",
 			setup: func(t *testing.T, root string) {
-				makeDir(t, root, filepath.Join("charts", "web"))
+				makeDir(t, root, filepath.Join("helm-charts", "web"))
 			},
 			want: RepoShape{HasCharts: true},
 		},
@@ -80,7 +80,7 @@ func TestDetectRepoShape(t *testing.T) {
 			setup: func(t *testing.T, root string) {
 				makeDir(t, root, filepath.Join("projects", "api"))
 				writeDockerfile(t, root, "svc", "")
-				makeDir(t, root, filepath.Join("charts", "web"))
+				makeDir(t, root, filepath.Join("helm-charts", "web"))
 			},
 			want: RepoShape{HasProjects: true, HasContainers: true, HasCharts: true},
 		},

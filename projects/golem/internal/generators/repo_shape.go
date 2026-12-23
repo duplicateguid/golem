@@ -28,7 +28,7 @@ type RepoShape struct {
 // reusing the same detection signals that drive ci.yaml generation
 // (project/container/chart presence, container→project dependencies and the
 // configured docker registry overrides). It never touches the filesystem for
-// writes and tolerates a missing containers/ directory.
+// writes and tolerates a missing images/ directory.
 func DetectRepoShape(root string) RepoShape {
 	ctx := NewWizardContext(root)
 	loadArtifactMapping(ctx)
@@ -54,9 +54,9 @@ func newRepoShape(ctx *WizardContext, dockerDeps []string, prereleaseRegistry, r
 // loadArtifactMapping populates ctx.Mapping from the golem.depends-on labels on
 // container Dockerfiles so DockerNeedsProjects reflects the repository's real
 // container→project dependencies without an interactive wizard. A missing or
-// unreadable containers/ directory yields an empty mapping.
+// unreadable images/ directory yields an empty mapping.
 func loadArtifactMapping(ctx *WizardContext) {
-	images, err := builder.DiscoverDockerfiles(filepath.Join(ctx.Root, "containers"))
+	images, err := builder.DiscoverDockerfiles(filepath.Join(ctx.Root, "images"))
 	if err != nil {
 		return
 	}

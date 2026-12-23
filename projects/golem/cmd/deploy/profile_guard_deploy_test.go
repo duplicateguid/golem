@@ -77,7 +77,7 @@ var guardSurfaces = []deploySurface{
 // used to fail only under --plan: a real deploy checked just that the profile
 // directory existed and was non-empty, so a typo'd override file deployed
 // with one chart left on its own values, exit 0. Every surface that installs
-// from charts/ must now fail with the plan's exact error, before anything is
+// from helm-charts/ must now fail with the plan's exact error, before anything is
 // built, pushed or installed.
 func TestRealDeployRejectsWhatPlanRejects(t *testing.T) {
 	for _, fault := range guardFaults {
@@ -181,7 +181,7 @@ func runRealDeploy(t *testing.T, root string, args []string) ([]string, error) {
 }
 
 // TestRepoChartOverrideIsNotJudgedAgainstCharts pins the one deliberate
-// exception: a chart installed with --repo is not in charts/, so its override
+// exception: a chart installed with --repo is not in helm-charts/, so its override
 // file must not be rejected as belonging to no chart. The same file on a local
 // install is an orphan, and is rejected.
 func TestRepoChartOverrideIsNotJudgedAgainstCharts(t *testing.T) {
@@ -214,7 +214,7 @@ func TestRepoChartOverrideIsNotJudgedAgainstCharts(t *testing.T) {
 			})
 			if tt.wantErr {
 				if err == nil {
-					t.Fatalf("local install accepted an override for a chart not in charts/: %v", args)
+					t.Fatalf("local install accepted an override for a chart not in helm-charts/: %v", args)
 				}
 				return
 			}

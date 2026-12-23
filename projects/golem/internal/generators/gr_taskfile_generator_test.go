@@ -180,9 +180,9 @@ func TestGrBuildTaskNode(t *testing.T) {
 // leaving no cache entry for it.
 func TestGrDetectAndCacheExternalSourcesSkipsUnparseable(t *testing.T) {
 	root := t.TempDir()
-	// containers/app/Dockerfile is a directory, so os.Stat succeeds but
+	// images/app/Dockerfile is a directory, so os.Stat succeeds but
 	// ParseCopySources fails to read it.
-	if err := os.MkdirAll(filepath.Join(root, "containers", "app", "Dockerfile"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, "images", "app", "Dockerfile"), 0o755); err != nil {
 		t.Fatalf("mkdir dockerfile-as-dir: %v", err)
 	}
 	gen := NewTaskfileGenerator(&WizardContext{Root: root, Containers: []string{"app"}})
@@ -213,7 +213,7 @@ func TestGrRewriteExternalDockerfilePathsWarnsOnMissing(t *testing.T) {
 	if !bytes.Contains(out.Bytes(), []byte("Failed to rewrite Dockerfile")) {
 		t.Errorf("expected a rewrite-failure warning, got %q", out.String())
 	}
-	dockerfile := filepath.Join(root, "containers", "app", "Dockerfile")
+	dockerfile := filepath.Join(root, "images", "app", "Dockerfile")
 	if _, err := os.Stat(dockerfile); err == nil {
 		t.Error("no Dockerfile should be created by a failed rewrite")
 	}

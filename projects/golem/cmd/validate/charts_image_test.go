@@ -21,7 +21,7 @@ func newHelmImageValidateCmd(t *testing.T) (*cobra.Command, *[][]string) {
 	// CI skips the local-image check, so the host's image store has no say.
 	t.Setenv("CI", "true")
 	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, "charts", "example"), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "helm-charts", "example"), 0755); err != nil {
 		t.Fatal(err)
 	}
 	t.Chdir(dir)

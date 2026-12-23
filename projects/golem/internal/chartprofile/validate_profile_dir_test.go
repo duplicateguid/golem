@@ -10,10 +10,10 @@ import (
 // TestValidateProfileDirIsIndependentOfTheChartSet pins the property that is
 // the entire reason ValidateProfileDir exists alongside Validate.
 //
-// Validate rejects an override file that resolves to no chart under charts/.
+// Validate rejects an override file that resolves to no chart under helm-charts/.
 // The --repo deploy path cannot ask that question: `deploy chart --repo <r>
 // --version <v>` installs a chart fetched from a Helm repository, which is not
-// in charts/ at all, so its override file legitimately belongs to no known
+// in helm-charts/ at all, so its override file legitimately belongs to no known
 // chart. Collapsing the two functions would turn a working repo-based install
 // into a hard error, so this test fails if anyone ever does.
 func TestValidateProfileDirIsIndependentOfTheChartSet(t *testing.T) {
@@ -21,7 +21,7 @@ func TestValidateProfileDirIsIndependentOfTheChartSet(t *testing.T) {
 	writeLayerFile(t, root, "dev", "qa", "collab-api")
 
 	// The chart set deliberately does not contain collab-api: it is a repo
-	// chart, present in the override tree but absent from charts/.
+	// chart, present in the override tree but absent from helm-charts/.
 	known := []string{"my-chart", "second-chart"}
 
 	if err := ValidateProfileDir(root, "dev", "qa", known); err != nil {

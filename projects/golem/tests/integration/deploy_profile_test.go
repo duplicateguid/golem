@@ -37,7 +37,7 @@ const (
 )
 
 // profileClusterConfig declares the target cluster. A registry is required by
-// config validation; the fixture pairs it with an empty containers/ directory
+// config validation; the fixture pairs it with an empty images/ directory
 // so the root pipeline's push stage finds no images and completes without
 // touching a registry.
 const profileClusterConfig = "active-cluster: " + profileClusterName +
@@ -94,10 +94,10 @@ func profileFixture(t *testing.T) repoFixture {
 	return repoFixture{
 		versionYAML: versionYAMLContent,
 		tag:         gitReleaseTag,
-		// An empty containers/ directory keeps the root pipeline's push stage a
+		// An empty images/ directory keeps the root pipeline's push stage a
 		// no-op: it is present (so the stage does not error) and holds nothing
 		// to push.
-		dirs: []string{"containers"},
+		dirs: []string{"images"},
 		files: map[string]string{
 			taskfileRelativePath:     generatedTaskfile(t),
 			chartDefinitionPath:      chartYAMLContent,

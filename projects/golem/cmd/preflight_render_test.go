@@ -146,7 +146,7 @@ func TestRunPreflightReport_PrintsHintsForTheReportedPlatform(t *testing.T) {
 			want:    []string{"→ gol plugin install tools && gol tools install grype", "gh release download"},
 			notWant: []string{"in CI:", "--required"}},
 		{name: "linux/amd64 CI", platform: rangeCmdLinuxAMD64, ci: true,
-			want: []string{"gol tools install grype", "→ in CI: bake it into containers/golem-runner"}},
+			want: []string{"gol tools install grype", "→ in CI: bake it into images/golem-runner"}},
 		{name: "darwin/arm64 local", platform: toolreq.Platform{OS: "darwin", Arch: "arm64"},
 			want:    []string{"gh release download v0.115.0 --repo anchore/grype --pattern 'grype_0.115.0_darwin_arm64.tar.gz'"},
 			notWant: []string{"gol plugin install tools"}},

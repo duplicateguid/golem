@@ -81,7 +81,7 @@ SLSA/cosign verification still run exactly as before.
 | --- | --- |
 | `toolchain/aqua-version.txt` | **The source of truth** (`v2.66.1`), next to the manifest it installs. Core does not install aqua. |
 | `.github/workflows/*.yml` | Read the file via `.github/scripts/aqua-version.sh`. No literal to drift. |
-| `containers/golem-runner/Dockerfile` | `ARG AQUA_VERSION`, necessarily a literal — `docker build` cannot run a script. |
+| `images/golem-runner/Dockerfile` | `ARG AQUA_VERSION`, necessarily a literal — `docker build` cannot run a script. |
 
 Because that last one must restate the version, two checks enforce agreement
 rather than merely requesting it in a comment:
@@ -90,7 +90,7 @@ rather than merely requesting it in a comment:
   `ARG AQUA_VERSION` against `aqua-version.txt`. Static and checkout-only, so it
   runs on **every PR** from every workflow that installs aqua, and catches drift
   in either direction.
-- **`containers/golem-runner/tests/verify-manifest-current.sh`** compares the
+- **`images/golem-runner/tests/verify-manifest-current.sh`** compares the
   aqua actually **baked into a candidate image** against `aqua-version.txt`,
   catching an image that was simply never rebuilt. It needs a built image, so it
   runs at image-publish time.

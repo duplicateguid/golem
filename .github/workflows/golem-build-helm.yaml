@@ -85,7 +85,7 @@ jobs:
           path: artifacts/chart-inputs/
 
       # The manifest marks the artifact as present and is not itself restored.
-      # Copies each packed file into place. Only files under charts/ are
+      # Copies each packed file into place. Only files under helm-charts/ are
       # accepted, and an existing file is never overwritten: the pack side
       # carries only untracked files, so a collision is unexpected.
       - name: Restore build-generated chart inputs
@@ -106,8 +106,8 @@ jobs:
           cd "$CHART_INPUTS_DIR"
           find . -type f ! -path "./${CHART_INPUTS_MANIFEST}" -print0 | while IFS= read -r -d '' f; do
             rel="${f#./}"
-            if [[ "$rel" != charts/* || "$rel" == *..* ]]; then
-              echo "::error::refusing chart input outside charts/: ${rel}"
+            if [[ "$rel" != helm-charts/* || "$rel" == *..* ]]; then
+              echo "::error::refusing chart input outside helm-charts/: ${rel}"
               exit 1
             fi
             if [ -e "$GITHUB_WORKSPACE/$rel" ]; then
@@ -119,16 +119,16 @@ jobs:
             echo "restored ${rel}"
           done
 
-      # Only for Golem itself, which publishes the Helm build image: before the
-      # first release, or without access to the package, it is built here from
-      # containers/golem-helm-build. A consumer's run skips this step and pulls
-      # the published image as before.
+      # Only for Golem itself, which publishes the Helm build image: it is built
+      # here from images/golem-helm-build, so that this commit's gol runs against
+      # this commit's image and not the last released one. A consumer's run skips
+      # this step and pulls the published image.
       - name: Ensure the Helm build image is present
         id: helm_image
         if: ${{ github.repository == 'duplicateguid/golem' }}
         run: |
           set -euo pipefail
-          .github/scripts/ensure-build-image.sh ghcr.io/duplicateguid/golem/golem-helm-build:1-latest >/dev/null
+          .github/scripts/ensure-build-image.sh --from-source ghcr.io/duplicateguid/golem/golem-helm-build:1-latest >/dev/null
           echo "pull-policy=missing" >> "$GITHUB_OUTPUT"
 
       - name: Validate and package Helm charts
@@ -144,8 +144,8 @@ jobs:
           CHART_DRIFT_CHECK: ${{ inputs.chart-drift-check }}
         run: |
           set -euo pipefail
-          [ -d charts ] || exit 0
-          drift="$(git diff --name-only -- charts; git ls-files --others --exclude-standard -- 'charts/**/values.schema.json')"
+          [ -d helm-charts ] || exit 0
+          drift="$(git diff --name-only -- helm-charts; git ls-files --others --exclude-standard -- 'helm-charts/**/values.schema.json')"
           if [ -z "$drift" ]; then
             echo "chart sources match the build"
             exit 0
@@ -155,7 +155,7 @@ jobs:
           while IFS= read -r f; do
             echo "::${level} file=${f}::generated chart file differs from the committed copy; commit the regenerated file"
           done <<< "$drift"
-          { echo '### Chart drift'; echo '```diff'; git diff -- charts; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo '### Chart drift'; echo '```diff'; git diff -- helm-charts; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           [ "$level" = warning ] || exit 1
 
       - name: Upload helm artifacts

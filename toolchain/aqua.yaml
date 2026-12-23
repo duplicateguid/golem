@@ -4,7 +4,7 @@
 #
 # This aqua.yaml is the SINGLE SOURCE OF TRUTH for *which tools* are installed
 # and *at which exact versions*. It is consumed by the golem-runner CI image,
-# which bakes it (containers/golem-runner), and by the CI provisioning scripts
+# which bakes it (images/golem-runner), and by the CI provisioning scripts
 # in .github/scripts, which read pins from it. The `tools` plugin (in
 # duplicateguid/golem-plugins) embeds its own copy. See README.md in this
 # directory.
@@ -39,7 +39,7 @@
 # requirement table (projects/golem/internal/preflight/toolreq) with a minimum
 # version at or below the pin, or the range guard fails. An optional public tool
 # must also be listed in OPTIONAL_PUBLIC_CMDS in
-# containers/golem-runner/tests/smoke.sh. Document it per
+# images/golem-runner/tests/smoke.sh. Document it per
 # docs/content/docs/ci-cd/aqua-manifest.md.
 #
 # ── Operations ──────────────────────────────────────────────────────────────

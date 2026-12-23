@@ -18,11 +18,11 @@ func TestEjectCIGolden(t *testing.T) {
 	t.Parallel()
 	fixture := repoFixture{
 		versionYAML: "major: 1\nminor: 0\npatch: 0\n",
-		dirs:        []string{"projects/api", "charts/my-chart", "containers/runner"},
+		dirs:        []string{"projects/api", "helm-charts/my-chart", "images/runner"},
 		files: map[string]string{
-			"projects/api/go.mod":          goGoMod,
-			"charts/my-chart/Chart.yaml":   "apiVersion: v2\nname: my-chart\nversion: 1.0.0\n",
-			"containers/runner/Dockerfile": "FROM scratch\n",
+			"projects/api/go.mod":             goGoMod,
+			"helm-charts/my-chart/Chart.yaml": "apiVersion: v2\nname: my-chart\nversion: 1.0.0\n",
+			"images/runner/Dockerfile":        "FROM scratch\n",
 		},
 	}
 	dir := fixture.scaffold(t)
@@ -55,10 +55,10 @@ func TestEjectCIIsNotMigratedByUpdate(t *testing.T) {
 	t.Parallel()
 	fixture := repoFixture{
 		versionYAML: "major: 1\nminor: 0\npatch: 0\n",
-		dirs:        []string{"projects/api", "containers/runner"},
+		dirs:        []string{"projects/api", "images/runner"},
 		files: map[string]string{
-			"projects/api/go.mod":          goGoMod,
-			"containers/runner/Dockerfile": "FROM scratch\n",
+			"projects/api/go.mod":      goGoMod,
+			"images/runner/Dockerfile": "FROM scratch\n",
 		},
 	}
 	dir := fixture.scaffold(t)

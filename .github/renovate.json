@@ -29,7 +29,7 @@
     {
       "customType": "regex",
       "description": "Runner image build pins: `ARG NAME=<version> # renovate: depName=<owner/repo>` lines in the golem-runner Dockerfile.",
-      "managerFilePatterns": ["/^containers/golem-runner/Dockerfile$/"],
+      "managerFilePatterns": ["/^images/golem-runner/Dockerfile$/"],
       "matchStrings": ["ARG\\s+\\w+=(?<currentValue>v?\\d[^\\s'\"]*)\\s+#\\s*renovate:\\s*depName=(?<depName>[^\\s'\"]+)"],
       "datasourceTemplate": "github-releases",
       "versioningTemplate": "semver"
@@ -57,7 +57,7 @@
     {
       "description": "Toolchain pins ride in ONE `toolchain` pull request for minor, patch, digest and pin updates, instead of the org-wide 'all dependencies' group and instead of one PR per pin. Majors are excluded on purpose: they stay separate pull requests (the must-move-together rules below group only the coupled pins).",
       "matchManagers": ["custom.regex"],
-      "matchFileNames": ["toolchain/aqua.yaml", "toolchain/aqua-version.txt", "containers/golem-runner/Dockerfile", ".github/workflows/*.yml", ".github/workflows/*.yaml"],
+      "matchFileNames": ["toolchain/aqua.yaml", "toolchain/aqua-version.txt", "images/golem-runner/Dockerfile", ".github/workflows/*.yml", ".github/workflows/*.yaml"],
       "matchUpdateTypes": ["minor", "patch", "digest", "pin"],
       "groupName": "toolchain",
       "groupSlug": "toolchain"
@@ -65,7 +65,7 @@
     {
       "description": "Toolchain majors leave the org-wide 'all dependencies' group: each pin's major is its own pull request, because one breaking tool must not hold back the rest. The must-move-together rules below re-group the coupled pins' majors.",
       "matchManagers": ["custom.regex"],
-      "matchFileNames": ["toolchain/aqua.yaml", "toolchain/aqua-version.txt", "containers/golem-runner/Dockerfile", ".github/workflows/*.yml", ".github/workflows/*.yaml"],
+      "matchFileNames": ["toolchain/aqua.yaml", "toolchain/aqua-version.txt", "images/golem-runner/Dockerfile", ".github/workflows/*.yml", ".github/workflows/*.yaml"],
       "matchUpdateTypes": ["major"],
       "groupName": null
     },

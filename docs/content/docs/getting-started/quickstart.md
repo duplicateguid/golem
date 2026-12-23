@@ -47,8 +47,8 @@ Golem scans your repository and generates CI/CD workflows and taskfiles based on
 
 ```
 ✓ Scanning repository structure...
-✓ Detected: Helm charts in /charts
-✓ Detected: Docker containers in /containers
+✓ Detected: Helm charts in /helm-charts
+✓ Detected: Docker containers in /images
 ✓ Detected: Go project in /projects/api
 ✓ Generated taskfile.yml
 ✓ Generated .github/workflows/
@@ -94,7 +94,7 @@ This executes the full pipeline in order:
 2. **Build projects** via `task build-projects`
 3. **Generate SBOM** for the repository
 4. **Build Helm charts** (lint + package)
-5. **Build container images** from `./containers/`
+5. **Build container images** from `./images/`
 
 Or build individual components:
 

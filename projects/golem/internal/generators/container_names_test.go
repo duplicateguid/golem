@@ -157,7 +157,7 @@ func TestValidateContainerDirs(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
 			for _, c := range tc.containers {
-				writeRepoFile(t, root, filepath.Join("containers", filepath.FromSlash(c), "Dockerfile"), "FROM scratch\n")
+				writeRepoFile(t, root, filepath.Join("images", filepath.FromSlash(c), "Dockerfile"), "FROM scratch\n")
 			}
 			err := ValidateContainerDirs(root)
 			if tc.wantErr && err == nil {
@@ -177,7 +177,7 @@ func mappedContainerRepo(t *testing.T, containers []string) *WizardContext {
 	root := t.TempDir()
 	writeRepoFile(t, root, filepath.Join("projects", "api", "go.mod"), "module api\n\ngo 1.23\n")
 	for _, c := range containers {
-		writeRepoFile(t, root, filepath.Join("containers", filepath.FromSlash(c), "Dockerfile"), "FROM scratch\n")
+		writeRepoFile(t, root, filepath.Join("images", filepath.FromSlash(c), "Dockerfile"), "FROM scratch\n")
 	}
 	ctx := NewWizardContext(root)
 	ctx.MajorVersion = "5"

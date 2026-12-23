@@ -156,7 +156,7 @@ func InjectDependsOnLabels(root string, containers []string, mapping ArtifactMap
 // inserted as a block before the legacy "ARG version / LABEL version" stanza,
 // or appended at the end if that stanza is not present.
 func InjectDockerfileLabels(root, container string, cl ContainerLabels, fullSet bool) error {
-	dockerfilePath := filepath.Join(root, "containers", container, "Dockerfile")
+	dockerfilePath := filepath.Join(root, "images", container, "Dockerfile")
 	exists, err := PathExists(dockerfilePath)
 	if err != nil || !exists {
 		return err
@@ -305,9 +305,9 @@ type WizardContext struct {
 	Root string
 	// Projects lists detected project directory names under projects/.
 	Projects []string
-	// Containers lists detected container directory names under containers/.
+	// Containers lists detected container directory names under images/.
 	Containers []string
-	// Charts lists detected chart directory names under charts/.
+	// Charts lists detected chart directory names under helm-charts/.
 	Charts []string
 	// HasDocs is true when a docs/ directory exists at the repo root.
 	HasDocs bool
@@ -352,8 +352,8 @@ func NewWizardContext(root string) *WizardContext {
 		Vendor:   ownerFromRemote(originRemoteURLFn(root)),
 	}
 	ctx.Projects = listSubdirs(filepath.Join(root, "projects"))
-	ctx.Containers = listContainerDirs(filepath.Join(root, "containers"))
-	ctx.Charts = listSubdirs(filepath.Join(root, "charts"))
+	ctx.Containers = listContainerDirs(filepath.Join(root, "images"))
+	ctx.Charts = listSubdirs(filepath.Join(root, "helm-charts"))
 	ctx.HasDocs = DirExists(filepath.Join(root, "docs"))
 	ctx.GHWorkflows = listWorkflowFiles(filepath.Join(root, ghWorkflowsDir))
 	ctx.detectExisting(root)

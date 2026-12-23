@@ -15,7 +15,7 @@ import (
 	"github.com/duplicateguid/golem/projects/golem/internal/builder"
 )
 
-// The images this repository builds from containers/ are published only by a
+// The images this repository builds from images/ are published only by a
 // release. ensure-build-image.sh stands in for them in a job that cannot pull
 // one, and these tests hold what it may and may not build, and that the jobs
 // which need it use what it built.
@@ -160,9 +160,9 @@ func TestEnsureBuildImageBuildsWhenPullFails(t *testing.T) {
 			if len(run.calls) != 2 || !strings.HasPrefix(run.calls[1], "build --tag "+tc.image+" ") {
 				t.Fatalf("docker calls = %q, want a build tagged %s", run.calls, tc.image)
 			}
-			source := readFile(t, filepath.Join(repoRootForGuards(t), "containers", tc.dir, "Dockerfile"))
+			source := readFile(t, filepath.Join(repoRootForGuards(t), "images", tc.dir, "Dockerfile"))
 			if run.dockerfile != source {
-				t.Errorf("built context is not containers/%s", tc.dir)
+				t.Errorf("built context is not images/%s", tc.dir)
 			}
 			if run.entrypoint != tc.entrypoint {
 				t.Errorf("executable entrypoint staged = %v, want %v", run.entrypoint, tc.entrypoint)
@@ -171,6 +171,31 @@ func TestEnsureBuildImageBuildsWhenPullFails(t *testing.T) {
 				t.Errorf("a source build must be announced, stderr = %q", run.stderr)
 			}
 		})
+	}
+}
+
+// The published image is from the last release, so a job that tests this
+// commit's gol against it asks for the source build outright.
+func TestEnsureBuildImageFromSource(t *testing.T) {
+	const flag = "--from-source"
+
+	run := runEnsureImage(t, "0", "0", flag, builder.DefaultHelmBuildImage)
+	if run.err != nil {
+		t.Fatalf("script failed: %v\n%s", run.err, run.stderr)
+	}
+	if run.stdout != builder.DefaultHelmBuildImage+"\n" {
+		t.Errorf("stdout = %q, want the reference only", run.stdout)
+	}
+	if len(run.calls) != 1 || !strings.HasPrefix(run.calls[0], "build --tag "+builder.DefaultHelmBuildImage+" ") {
+		t.Errorf("docker calls = %q, want the build alone", run.calls)
+	}
+	if strings.Contains(run.stderr, "::warning ") {
+		t.Errorf("a requested source build needs no warning, stderr = %q", run.stderr)
+	}
+
+	foreign := runEnsureImage(t, "0", "0", flag, "registry.example.com/team/go:1.2.3")
+	if foreign.err == nil || len(foreign.calls) != 0 {
+		t.Errorf("a foreign image must be refused without a docker call: err %v, calls %q", foreign.err, foreign.calls)
 	}
 }
 
@@ -319,7 +344,7 @@ func TestJobsUseTheEnsuredImage(t *testing.T) {
 			// Consumers skip the step, and so keep pulling `always`.
 			ensureID:    "helm_image",
 			ensureIf:    "${{ github.repository == 'duplicateguid/golem' }}",
-			ensureHas:   []string{builder.DefaultHelmBuildImage, "pull-policy=missing"},
+			ensureHas:   []string{"--from-source " + builder.DefaultHelmBuildImage, "pull-policy=missing"},
 			consumerHas: []string{`--pull-policy "$PULL_POLICY"`},
 			consumerEnv: map[string]string{
 				"PULL_POLICY": "${{ steps.helm_image.outputs.pull-policy || 'always' }}",

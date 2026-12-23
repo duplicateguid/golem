@@ -56,7 +56,7 @@ func planActive() bool {
 // skip condition in plan output.
 //
 // The plan path stays deploy-specific so it can annotate the chart steps with
-// their skip conditions (no charts/ directory, --run-helm-tests unset) before
+// their skip conditions (no helm-charts/ directory, --run-helm-tests unset) before
 // rendering via the shared resolver-backed renderer.
 func handleEjectOrPlan(scope []string, runTests bool) error {
 	return handleEjectOrPlanForCharts(scope, runTests, nil)
@@ -64,7 +64,7 @@ func handleEjectOrPlan(scope []string, runTests bool) error {
 
 // handleEjectOrPlanForCharts renders the plan as handleEjectOrPlan does, with
 // the override-profile preview restricted to the named charts. An empty charts
-// slice previews every chart in charts/.
+// slice previews every chart in helm-charts/.
 func handleEjectOrPlanForCharts(scope []string, runTests bool, charts []string) error {
 	repoRoot, err := osGetwd()
 	if err != nil {
@@ -74,7 +74,7 @@ func handleEjectOrPlanForCharts(scope []string, runTests bool, charts []string) 
 }
 
 // runDeployPlan resolves the in-scope steps to built-in-or-task and prints the
-// plan. It honours the deploy skip conditions (no charts/, --run-helm-tests
+// plan. It honours the deploy skip conditions (no helm-charts/, --run-helm-tests
 // unset), labels each stage with what the override profile does there, then
 // appends the override-profile preview when the scope installs charts.
 //
@@ -131,7 +131,7 @@ func scopeInstallsCharts(scope []string) bool {
 }
 
 // applyDeploySkipConditions annotates the chart steps with a skip reason for
-// plan output: install-charts/test-charts require a charts/ directory, and
+// plan output: install-charts/test-charts require a helm-charts/ directory, and
 // test-charts additionally requires --run-helm-tests.
 //
 // The directory probed here is deliberately the same chartsDirName under the
@@ -145,7 +145,7 @@ func applyDeploySkipConditions(cmd *eject.Command, repoRoot string, runTests boo
 		switch cmd.Steps[i].TaskName {
 		case installChartsStep:
 			if !hasCharts {
-				cmd.Steps[i].SkipReason = "no charts/ directory"
+				cmd.Steps[i].SkipReason = "no helm-charts/ directory"
 			}
 		case testChartsStep:
 			cmd.Steps[i].SkipReason = testChartsSkipReason(hasCharts, runTests)
@@ -190,7 +190,7 @@ func planTarget() (clusterName, kubeContext string) {
 func testChartsSkipReason(hasCharts, runTests bool) string {
 	switch {
 	case !hasCharts:
-		return "no charts/ directory"
+		return "no helm-charts/ directory"
 	case !runTests:
 		return "--run-helm-tests not set"
 	default:

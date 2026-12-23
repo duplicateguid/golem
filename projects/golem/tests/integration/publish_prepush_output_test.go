@@ -73,9 +73,9 @@ func publishFixture(t *testing.T) string {
 	t.Helper()
 	fix := repoFixture{
 		versionYAML: "major: 1\nminor: 2\npatch: 3\n",
-		dirs:        []string{"containers/svc-a"},
+		dirs:        []string{"images/svc-a"},
 		files: map[string]string{
-			"containers/svc-a/Dockerfile": "FROM scratch\n",
+			"images/svc-a/Dockerfile": "FROM scratch\n",
 		},
 	}
 	return fix.scaffold(t)

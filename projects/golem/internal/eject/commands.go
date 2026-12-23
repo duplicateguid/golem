@@ -62,7 +62,7 @@ func EjectableCommands() []string {
 // ---------- build ----------
 
 // buildCommand expands the build ownership set against repoRoot. A projects/
-// or containers/ directory that exists but cannot be listed is an error: seeding
+// or images/ directory that exists but cannot be listed is an error: seeding
 // from it would silently produce an empty build-projects.
 func buildCommand(repoRoot string) (Command, error) {
 	projects, err := ProjectDirs(repoRoot)

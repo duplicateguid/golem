@@ -354,7 +354,7 @@ func TestBuildNamedImage_StageTaskFailureTolerated(t *testing.T) {
 	defer stubGuard(&ciBuildImageLabelsFn, func(string, string) builder.ImageLabels { return builder.ImageLabels{} })()
 	defer stubGuard(&builderBuildOne, func(_, _, _, _, _ string, _ bool, _ builder.ImageLabels) error { return nil })()
 
-	err := buildNamedImage("/w", "./containers", "my-app", "1.0.0", "1.0.0", "")
+	err := buildNamedImage("/w", "./images", "my-app", "1.0.0", "1.0.0", "")
 	if err != nil {
 		t.Fatalf("expected tolerated stage failure, got error: %v", err)
 	}
@@ -384,7 +384,7 @@ func TestBuildAndStageAll_StageTaskFailureTolerated(t *testing.T) {
 	defer stubGuard(&ciBuildImageLabelsFn, func(string, string) builder.ImageLabels { return builder.ImageLabels{} })()
 	defer stubGuard(&builderBuildAll, func(_, _, _, _ string, _ bool, _ builder.ImageLabels) error { return nil })()
 
-	err := buildAndStageAll("/w", "./containers", "1.0.0", "1.0.0", "")
+	err := buildAndStageAll("/w", "./images", "1.0.0", "1.0.0", "")
 	if err != nil {
 		t.Fatalf("expected tolerated stage failure, got error: %v", err)
 	}

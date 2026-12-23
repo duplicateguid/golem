@@ -203,7 +203,7 @@ func TestStreamContains_ShortFinalChunk(t *testing.T) {
 // artifacts is a regular file (ENOTDIR on the nested path).
 func TestBuildCharts_ArtifactsMkdirError(t *testing.T) {
 	root := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(root, "charts"), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, "helm-charts"), 0755); err != nil {
 		t.Fatalf("setup: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(root, "artifacts"), []byte("x"), 0600); err != nil {

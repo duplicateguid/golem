@@ -15,11 +15,11 @@ A buildable unit within a workspace, detected by language conventions (e.g., `go
 _Avoid_: Application, service, module
 
 **Container**:
-A directory under `containers/` holding a Dockerfile and its build context. Produces a container image when built.
+A directory under `images/` holding a Dockerfile and its build context. Produces a container image when built.
 _Avoid_: Docker image (refers to the output, not the source), service
 
 **Chart**:
-A Helm chart directory under `charts/`. Packages Kubernetes resources for deployment to a cluster.
+A Helm chart directory under `helm-charts/`. Packages Kubernetes resources for deployment to a cluster.
 _Avoid_: Package, manifest, template
 
 **Artifact**:
@@ -87,7 +87,7 @@ The `# golem:keep` comment at the top of a generated file that marks it as user-
 _Avoid_: Lock marker, protected file, owned file
 
 **Convention**:
-A file-system pattern that Golem auto-detects to infer build behavior (e.g., `projects/` for buildable projects, `containers/` for Docker builds, `charts/` for Helm charts).
+A file-system pattern that Golem auto-detects to infer build behavior (e.g., `projects/` for buildable projects, `images/` for Docker builds, `helm-charts/` for Helm charts).
 _Avoid_: Rule, heuristic, detection pattern
 
 ### Versioning

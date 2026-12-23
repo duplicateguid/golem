@@ -17,13 +17,13 @@ func TestNewWizardContext(t *testing.T) {
 	mkdirs(t,
 		filepath.Join(tempDir, "projects", "api"),
 		filepath.Join(tempDir, "projects", "worker"),
-		filepath.Join(tempDir, "containers", "api-image"),
-		filepath.Join(tempDir, "containers", "infra-image"),
-		filepath.Join(tempDir, "charts", "my-chart"),
+		filepath.Join(tempDir, "images", "api-image"),
+		filepath.Join(tempDir, "images", "infra-image"),
+		filepath.Join(tempDir, "helm-charts", "my-chart"),
 	)
 	ctx := NewWizardContext(tempDir)
 	assertSliceEqual(t, []string{"api", "worker"}, ctx.Projects, "projects")
-	assertSliceEqual(t, []string{"api-image", "infra-image"}, ctx.Containers, "containers")
+	assertSliceEqual(t, []string{"api-image", "infra-image"}, ctx.Containers, "images")
 	assertSliceEqual(t, []string{"my-chart"}, ctx.Charts, "charts")
 }
 
@@ -367,11 +367,11 @@ func TestDockerWorkflowGeneratorDetect(t *testing.T) {
 	}
 	gen := NewDockerWorkflowGenerator(ctx)
 	if gen.Detect(tempDir) {
-		t.Error("Should not detect without containers/ directory")
+		t.Error("Should not detect without images/ directory")
 	}
-	mkdirs(t, filepath.Join(tempDir, "containers", "my-container"))
+	mkdirs(t, filepath.Join(tempDir, "images", "my-container"))
 	if !gen.Detect(tempDir) {
-		t.Error("Should detect with containers/ directory and entries")
+		t.Error("Should detect with images/ directory and entries")
 	}
 }
 
@@ -429,11 +429,11 @@ func TestHelmWorkflowGeneratorDetect(t *testing.T) {
 	}
 	gen := NewHelmWorkflowGenerator(ctx)
 	if gen.Detect(tempDir) {
-		t.Error("Should not detect without charts/ directory")
+		t.Error("Should not detect without helm-charts/ directory")
 	}
-	mkdirs(t, filepath.Join(tempDir, "charts", "my-chart"))
+	mkdirs(t, filepath.Join(tempDir, "helm-charts", "my-chart"))
 	if !gen.Detect(tempDir) {
-		t.Error("Should detect with charts/ directory and entries")
+		t.Error("Should detect with helm-charts/ directory and entries")
 	}
 }
 
@@ -1074,7 +1074,7 @@ func TestDetectExistingGitignoreWithoutArtifacts(t *testing.T) {
 
 func TestInjectDependsOnLabelsUpdatesExisting(t *testing.T) {
 	dir := t.TempDir()
-	containerDir := filepath.Join(dir, "containers", "runner")
+	containerDir := filepath.Join(dir, "images", "runner")
 	mkdirs(t, containerDir)
 	dockerfile := filepath.Join(containerDir, "Dockerfile")
 	if err := os.WriteFile(dockerfile, []byte("FROM alpine\nLABEL golem.depends-on=\"old\"\n"), 0644); err != nil {
@@ -1199,7 +1199,7 @@ func TestCIOrchestratorGeneratorWithChartsOnly(t *testing.T) {
 
 func TestInjectDependsOnLabelsInsertNew(t *testing.T) {
 	dir := t.TempDir()
-	containerDir := filepath.Join(dir, "containers", "runner")
+	containerDir := filepath.Join(dir, "images", "runner")
 	mkdirs(t, containerDir)
 	dockerfile := filepath.Join(containerDir, "Dockerfile")
 	content := "FROM alpine\nRUN echo hello\n"
@@ -1216,7 +1216,7 @@ func TestInjectDependsOnLabelsInsertNew(t *testing.T) {
 
 func TestInjectDependsOnLabelsWithVersionLabel(t *testing.T) {
 	dir := t.TempDir()
-	containerDir := filepath.Join(dir, "containers", "svc")
+	containerDir := filepath.Join(dir, "images", "svc")
 	mkdirs(t, containerDir)
 	dockerfile := filepath.Join(containerDir, "Dockerfile")
 	content := "FROM alpine\nRUN echo hello\n# Version label\nARG version=latest\nLABEL version=$version\n"
@@ -1234,7 +1234,7 @@ func TestInjectDependsOnLabelsWithVersionLabel(t *testing.T) {
 
 func TestInjectDependsOnLabelsEmptyDeps(t *testing.T) {
 	dir := t.TempDir()
-	containerDir := filepath.Join(dir, "containers", "svc")
+	containerDir := filepath.Join(dir, "images", "svc")
 	mkdirs(t, containerDir)
 	dockerfile := filepath.Join(containerDir, "Dockerfile")
 	if err := os.WriteFile(dockerfile, []byte("FROM alpine\n"), 0644); err != nil {
@@ -1295,7 +1295,7 @@ func TestWriteFileWithPromptCreatesDirectories(t *testing.T) {
 
 func TestInjectDependsOnLabelsWithCommentBeforeVersion(t *testing.T) {
 	dir := t.TempDir()
-	containerDir := filepath.Join(dir, "containers", "svc")
+	containerDir := filepath.Join(dir, "images", "svc")
 	mkdirs(t, containerDir)
 	dockerfile := filepath.Join(containerDir, "Dockerfile")
 	content := "FROM alpine\nRUN echo hello\n# Version label for tracking\nARG version=latest\nLABEL version=$version\n"
@@ -1423,7 +1423,7 @@ func TestInjectDependsOnLabelsWriteError(t *testing.T) {
 		t.Skip("chmod does not constrain uid 0, so this permission-based failure cannot be produced")
 	}
 	dir := t.TempDir()
-	containerDir := filepath.Join(dir, "containers", "svc")
+	containerDir := filepath.Join(dir, "images", "svc")
 	mkdirs(t, containerDir)
 	dockerfile := filepath.Join(containerDir, "Dockerfile")
 	if err := os.WriteFile(dockerfile, []byte("FROM alpine\n"), 0644); err != nil {
@@ -1444,7 +1444,7 @@ func TestInjectDependsOnLabelsWriteError(t *testing.T) {
 
 func TestInjectDependsOnLabelsUpdateExisting(t *testing.T) {
 	dir := t.TempDir()
-	containerDir := filepath.Join(dir, "containers", "svc")
+	containerDir := filepath.Join(dir, "images", "svc")
 	mkdirs(t, containerDir)
 	dockerfile := filepath.Join(containerDir, "Dockerfile")
 	content := "FROM alpine\nLABEL golem.depends-on=\"old\"\nRUN echo hello\n"
@@ -1519,7 +1519,7 @@ func TestGitignoreWriteError(t *testing.T) {
 
 func TestInjectDependsOnLabelsReadError(t *testing.T) {
 	dir := t.TempDir()
-	containerDir := filepath.Join(dir, "containers", "svc")
+	containerDir := filepath.Join(dir, "images", "svc")
 	mkdirs(t, containerDir)
 	// A directory named Dockerfile exists but cannot be read (EISDIR) for
 	// every uid, unlike a mode-0000 file, which root reads anyway.
@@ -1777,7 +1777,7 @@ func TestInjectDependsOnLabels_InsertsLabel(t *testing.T) {
 	defer func() { AutoOverwrite = false }()
 
 	root := t.TempDir()
-	containerDir := filepath.Join(root, "containers", "my-app")
+	containerDir := filepath.Join(root, "images", "my-app")
 	if err := os.MkdirAll(containerDir, 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -1809,7 +1809,7 @@ func TestInjectDependsOnLabels_UpdatesExistingLabel(t *testing.T) {
 	defer func() { AutoOverwrite = false }()
 
 	root := t.TempDir()
-	containerDir := filepath.Join(root, "containers", "my-app")
+	containerDir := filepath.Join(root, "images", "my-app")
 	if err := os.MkdirAll(containerDir, 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -1844,7 +1844,7 @@ func TestInjectDependsOnLabels_EmptyMapping(t *testing.T) {
 	defer func() { AutoOverwrite = false }()
 
 	root := t.TempDir()
-	containerDir := filepath.Join(root, "containers", "standalone")
+	containerDir := filepath.Join(root, "images", "standalone")
 	if err := os.MkdirAll(containerDir, 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -1886,7 +1886,7 @@ func TestInjectDockerfileLabels_FullSet_InsertsAllLabels(t *testing.T) {
 	defer func() { AutoOverwrite = false }()
 
 	root := t.TempDir()
-	containerDir := filepath.Join(root, "containers", "my-app")
+	containerDir := filepath.Join(root, "images", "my-app")
 	if err := os.MkdirAll(containerDir, 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -1920,7 +1920,7 @@ func TestInjectDockerfileLabels_FullSet_UpdatesExisting(t *testing.T) {
 	defer func() { AutoOverwrite = false }()
 
 	root := t.TempDir()
-	containerDir := filepath.Join(root, "containers", "svc")
+	containerDir := filepath.Join(root, "images", "svc")
 	if err := os.MkdirAll(containerDir, 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -1961,7 +1961,7 @@ func TestInjectDockerfileLabels_NotFullSet_OnlyDependsOn(t *testing.T) {
 	defer func() { AutoOverwrite = false }()
 
 	root := t.TempDir()
-	containerDir := filepath.Join(root, "containers", "slim")
+	containerDir := filepath.Join(root, "images", "slim")
 	if err := os.MkdirAll(containerDir, 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -1998,7 +1998,7 @@ func TestInjectDockerfileLabels_InsertsBeforeLegacyVersionBlock(t *testing.T) {
 	defer func() { AutoOverwrite = false }()
 
 	root := t.TempDir()
-	containerDir := filepath.Join(root, "containers", "app")
+	containerDir := filepath.Join(root, "images", "app")
 	if err := os.MkdirAll(containerDir, 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -2037,7 +2037,7 @@ func TestInjectDockerfileLabels_DefaultTitleFromContainerName(t *testing.T) {
 	defer func() { AutoOverwrite = false }()
 
 	root := t.TempDir()
-	containerDir := filepath.Join(root, "containers", "my-svc")
+	containerDir := filepath.Join(root, "images", "my-svc")
 	if err := os.MkdirAll(containerDir, 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -2062,7 +2062,7 @@ func TestInjectDockerfileLabels_PreservesExistingDescription(t *testing.T) {
 	defer func() { AutoOverwrite = false }()
 
 	root := t.TempDir()
-	containerDir := filepath.Join(root, "containers", "svc")
+	containerDir := filepath.Join(root, "images", "svc")
 	if err := os.MkdirAll(containerDir, 0755); err != nil {
 		t.Fatal(err)
 	}

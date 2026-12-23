@@ -142,7 +142,7 @@ func TestExecuteSbomGeneration_CleanError(t *testing.T) {
 	initTestDeps(t)
 	removeAllFn = func(string) error { return errors.New("permission denied") }
 
-	err := executeSbomGeneration(filepath.Join(t.TempDir(), "out"), "./containers", true, true, false)
+	err := executeSbomGeneration(filepath.Join(t.TempDir(), "out"), "./images", true, true, false)
 	if err == nil || !strings.Contains(err.Error(), "failed to clean SBOM output directory") {
 		t.Fatalf("error = %v, want clean-directory failure", err)
 	}

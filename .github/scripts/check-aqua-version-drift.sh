@@ -22,7 +22,7 @@
 #
 #   toolchain/aqua-version.txt          — SOURCE OF TRUTH
 #   .github/workflows/*.yml             read it via aqua-version.sh (no literal)
-#   containers/golem-runner/Dockerfile  ARG AQUA_VERSION — a literal, because
+#   images/golem-runner/Dockerfile  ARG AQUA_VERSION — a literal, because
 #                                       `docker build` cannot run a script to
 #                                       resolve it. THIS is what drifts, so this
 #                                       is what this check guards.
@@ -32,14 +32,14 @@
 #
 # This is a static, checkout-only check — no Docker, no network — so it runs on
 # every PR from the build_golem workflow. Its counterpart
-# containers/golem-runner/tests/verify-manifest-current.sh checks the
+# images/golem-runner/tests/verify-manifest-current.sh checks the
 # complementary thing (the aqua actually BAKED into a candidate image) and needs
 # a built image, so it runs at image-publish time instead.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-DOCKERFILE="$REPO_ROOT/containers/golem-runner/Dockerfile"
+DOCKERFILE="$REPO_ROOT/images/golem-runner/Dockerfile"
 
 canonical="$("$SCRIPT_DIR/aqua-version.sh")"
 
@@ -72,7 +72,7 @@ if [ "$baked" != "$canonical" ]; then
 
 AQUA VERSION DRIFT DETECTED
 
-  containers/golem-runner/Dockerfile pins         $baked
+  images/golem-runner/Dockerfile pins         $baked
   toolchain/aqua-version.txt is $canonical
 
   These MUST agree: the runner image must bake the same aqua the workflows
@@ -81,7 +81,7 @@ AQUA VERSION DRIFT DETECTED
 
   Fix by changing BOTH:
     - toolchain/aqua-version.txt
-    - containers/golem-runner/Dockerfile           (ARG AQUA_VERSION)
+    - images/golem-runner/Dockerfile           (ARG AQUA_VERSION)
 
   and rebuild golem-runner so the published image matches.
 EOF

@@ -116,8 +116,8 @@ integration and golden tests with coverage collection. Output goes to
 | `java-repo` | Java project (pom.xml) + version.yaml | TestInit, TestInitGolden |
 | `dotnet-repo` | .NET project (.csproj) + version.yaml | TestInit, TestInitGolden |
 | `multi-project-repo` | Go + Java + chart + container + version.yaml | TestInit, TestInitGolden |
-| `containers-no-projects` | Container (Dockerfile) + version.yaml | TestInit, TestInitGolden |
-| `containers-with-deps` | Go project + container with COPY dep + version.yaml | TestInit |
+| `images-no-projects` | Container (Dockerfile) + version.yaml | TestInit, TestInitGolden |
+| `images-with-deps` | Go project + container with COPY dep + version.yaml | TestInit |
 | `existing-workflows` | Go project + pre-existing workflow files | TestInitEdgeCases |
 | `existing-taskfile` | Go project + pre-existing taskfile.yml | TestInitEdgeCases |
 | `prerelease-repo` | version.yaml with `name: alpha` | TestFlagBehaviors |
@@ -135,7 +135,7 @@ integration and golden tests with coverage collection. Output goes to
 | `init-java-only` | java-repo | ci.yaml, taskfile.yml, .gitignore |
 | `init-dotnet-only` | dotnet-repo | ci.yaml, taskfile.yml, .gitignore |
 | `init-multi-project` | multi-project-repo | ci.yaml, taskfile.yml |
-| `init-containers-no-deps` | containers-no-projects | ci.yaml |
+| `init-containers-no-deps` | images-no-projects | ci.yaml |
 
 ---
 

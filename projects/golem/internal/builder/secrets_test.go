@@ -470,7 +470,7 @@ func TestBuildImage_RefusesToBuildWithoutRequiredSecretInCI(t *testing.T) {
 // rate limit, so a build without it must not be refused.
 func TestRunnerDockerfileRequiresNoSecret(t *testing.T) {
 	const secretID = "aqua_github_token"
-	path := filepath.Join("..", "..", "..", "..", "containers", "golem-runner", "Dockerfile")
+	path := filepath.Join("..", "..", "..", "..", "images", "golem-runner", "Dockerfile")
 	if _, err := os.Stat(path); err != nil {
 		t.Skipf("runner Dockerfile not reachable from this test root: %v", err)
 	}

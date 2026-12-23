@@ -24,12 +24,12 @@ var goldenGenerateAllTests = []struct {
 		name: "full pipeline",
 		fixture: repoFixture{
 			versionYAML: "major: 1\nminor: 0\npatch: 0\n",
-			dirs:        []string{"projects/api", "charts/my-chart", "containers/runner"},
+			dirs:        []string{"projects/api", "helm-charts/my-chart", "images/runner"},
 			files: map[string]string{
-				"projects/api/go.mod":                  "module example.com/api\n\ngo 1.25.3\n",
-				"charts/my-chart/Chart.yaml":           "apiVersion: v2\nname: my-chart\nversion: 1.0.0\n",
-				"containers/runner/Dockerfile":         "FROM scratch\nLABEL golem.depends-on=\"api\"\n",
-				"containers/runner/Dockerfile.aliases": "legacy-runner\n",
+				"projects/api/go.mod":              "module example.com/api\n\ngo 1.25.3\n",
+				"helm-charts/my-chart/Chart.yaml":  "apiVersion: v2\nname: my-chart\nversion: 1.0.0\n",
+				"images/runner/Dockerfile":         "FROM scratch\nLABEL golem.depends-on=\"api\"\n",
+				"images/runner/Dockerfile.aliases": "legacy-runner\n",
 			},
 		},
 		goldenDir:  "generate-all-full-pipeline",
@@ -58,9 +58,9 @@ var goldenGenerateAllTests = []struct {
 		name: "charts only",
 		fixture: repoFixture{
 			versionYAML: "major: 1\nminor: 0\npatch: 0\n",
-			dirs:        []string{"charts/my-chart"},
+			dirs:        []string{"helm-charts/my-chart"},
 			files: map[string]string{
-				"charts/my-chart/Chart.yaml": "apiVersion: v2\nname: my-chart\nversion: 1.0.0\n",
+				"helm-charts/my-chart/Chart.yaml": "apiVersion: v2\nname: my-chart\nversion: 1.0.0\n",
 			},
 		},
 		goldenDir:  "generate-all-charts-only",
@@ -143,12 +143,12 @@ var goldenGenerateAllTests = []struct {
 		name: "multi project",
 		fixture: repoFixture{
 			versionYAML: "major: 1\nminor: 0\npatch: 0\n",
-			dirs:        []string{"projects/api", "projects/svc", "charts/my-chart", "containers/runner"},
+			dirs:        []string{"projects/api", "projects/svc", "helm-charts/my-chart", "images/runner"},
 			files: map[string]string{
-				"projects/api/go.mod":          "module example.com/api\n\ngo 1.25.3\n",
-				"projects/svc/pom.xml":         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<project>\n  <packaging>war</packaging>\n</project>\n",
-				"charts/my-chart/Chart.yaml":   "apiVersion: v2\nname: my-chart\nversion: 1.0.0\n",
-				"containers/runner/Dockerfile": "FROM scratch\n",
+				"projects/api/go.mod":             "module example.com/api\n\ngo 1.25.3\n",
+				"projects/svc/pom.xml":            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<project>\n  <packaging>war</packaging>\n</project>\n",
+				"helm-charts/my-chart/Chart.yaml": "apiVersion: v2\nname: my-chart\nversion: 1.0.0\n",
+				"images/runner/Dockerfile":        "FROM scratch\n",
 			},
 		},
 		goldenDir:  "generate-all-multi-project",
@@ -185,10 +185,10 @@ var goldenGenerateAllTests = []struct {
 		name: "containers no projects",
 		fixture: repoFixture{
 			versionYAML: "major: 1\nminor: 0\npatch: 0\n",
-			dirs:        []string{"containers/nginx"},
+			dirs:        []string{"images/nginx"},
 			files: map[string]string{
-				"containers/nginx/Dockerfile":         "FROM nginx:latest\n",
-				"containers/nginx/Dockerfile.aliases": "web-server\n",
+				"images/nginx/Dockerfile":         "FROM nginx:latest\n",
+				"images/nginx/Dockerfile.aliases": "web-server\n",
 			},
 		},
 		goldenDir:  "generate-all-containers-no-deps",

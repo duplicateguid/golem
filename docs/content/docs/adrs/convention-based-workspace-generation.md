@@ -12,7 +12,7 @@ description = "Golem generates a repository's supporting files from its layout, 
 
 ## Context
 
-A Golem repository follows a fixed layout: `projects/`, `containers/`, `charts/` and `docs/`. From
+A Golem repository follows a fixed layout: `projects/`, `images/`, `helm-charts/` and `docs/`. From
 that layout alone the supporting files of the repository can be derived: the task runner file, the
 Sonar properties, `.gitignore`, a documentation site and the workflows that build and publish it.
 Writing them by hand in every repository means they drift apart, and security fixes in them never

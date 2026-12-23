@@ -161,7 +161,7 @@ jobs:
     permissions:
       contents: read
 
-  # Publishes charts/golem-common as an OCI chart, under the same publish gate
+  # Publishes helm-charts/golem-common as an OCI chart, under the same publish gate
   # as the images. publish_chart.yml has its own ref guard.
   publish_chart:
     needs: [gate, build_docker]

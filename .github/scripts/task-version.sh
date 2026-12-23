@@ -47,7 +47,7 @@
 # and .github/actions/*: they live here but run in the caller's checkout, so
 # they are not consumers of this script.
 #
-# Nor is containers/golem-runner/Dockerfile: it bakes this very manifest to
+# Nor is images/golem-runner/Dockerfile: it bakes this very manifest to
 # /opt/aqua/config/aqua.yaml and points AQUA_GLOBAL_CONFIG at it, so that
 # image is already correct by construction. The drift is confined to jobs on
 # ubuntu-latest, where setup-task wins.

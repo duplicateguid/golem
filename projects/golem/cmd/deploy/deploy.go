@@ -119,7 +119,7 @@ Plan preview:
   --plan (or --dry-run) prints the resolved pipeline, labelling each step as a
   built-in default or an overriding Taskfile task (with the exact
   'task <name> VAR=…' invocation and the file that defines it), and honours
-  skip conditions (no charts/ directory, --run-helm-tests unset). It never
+  skip conditions (no helm-charts/ directory, --run-helm-tests unset). It never
   executes.
 
   A plan resolves the same target a run would, and validates it: a --plan for a
@@ -346,11 +346,11 @@ func runFullDeploy(d Deps, clusterName string, skipVal bool, runTst bool) error 
 }
 
 // installAndTestCharts runs the sequential deploy's chart stages: step 3
-// installs every chart under charts/, and step 4 runs their Helm tests when
+// installs every chart under helm-charts/, and step 4 runs their Helm tests when
 // requested. Both are skipped when there are no charts.
 func installAndTestCharts(d Deps, workDir, clusterName, kubeContext string, runTst bool) error {
 	cmdlog.Println("\n── Step 3: Install Helm charts ──")
-	if !hasSubdirsFn(filepath.Join(workDir, "charts")) {
+	if !hasSubdirsFn(filepath.Join(workDir, "helm-charts")) {
 		cmdlog.Println("  Helm chart installation: N/A (no charts found)")
 		return nil
 	}
@@ -393,7 +393,7 @@ func genericDeployPipeline(d Deps, clusterName string, clusterCfg *config.Cluste
 	if err != nil {
 		return nil, fmt.Errorf(errGetWd, err)
 	}
-	hasCharts := hasSubdirsFn(filepath.Join(workDir, "charts"))
+	hasCharts := hasSubdirsFn(filepath.Join(workDir, "helm-charts"))
 
 	p := &pipeline.Pipeline{
 		Title: "gol deploy --cluster " + clusterName,

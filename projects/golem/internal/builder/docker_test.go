@@ -118,7 +118,7 @@ func TestDiscoverDockerfiles_NoDockerfiles(t *testing.T) {
 }
 
 func TestDiscoverDockerfiles_MissingDir(t *testing.T) {
-	_, err := DiscoverDockerfiles("/nonexistent/path/containers")
+	_, err := DiscoverDockerfiles("/nonexistent/path/images")
 	if err == nil {
 		t.Fatal("expected error for missing directory, got nil")
 	}
@@ -237,7 +237,7 @@ func TestDiscoverDockerfiles_AbsolutePaths(t *testing.T) {
 }
 
 func TestDiscoverDockerfiles_MissingDirErrorMessage(t *testing.T) {
-	_, err := DiscoverDockerfiles("/nonexistent/path/containers")
+	_, err := DiscoverDockerfiles("/nonexistent/path/images")
 	if err == nil {
 		t.Fatal("expected error for missing directory")
 	}
@@ -1351,7 +1351,7 @@ func TestBuildOne(t *testing.T) {
 			if tt.setupDir {
 				containerDir = setupContainer(t, "my-app")
 			} else {
-				containerDir = "/nonexistent/path/containers"
+				containerDir = "/nonexistent/path/images"
 			}
 
 			// For the sbom error case, use a runner that succeeds on build
@@ -1461,7 +1461,7 @@ func TestPushOne(t *testing.T) {
 			if tt.setupDir {
 				containerDir = setupContainer(t, "my-app")
 			} else {
-				containerDir = "/nonexistent/path/containers"
+				containerDir = "/nonexistent/path/images"
 			}
 
 			_, cleanup := installFakeRunner(tt.runnerErr)
@@ -1662,7 +1662,7 @@ func TestDiscoverDockerfiles_PermissionError(t *testing.T) {
 		t.Skip("cannot test permission errors as root")
 	}
 	tmp := t.TempDir()
-	dir := filepath.Join(tmp, "containers")
+	dir := filepath.Join(tmp, "images")
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -2070,7 +2070,7 @@ func TestParseCopySources_LineNumbers(t *testing.T) {
 
 func TestDetectExternalSources_AllLocal(t *testing.T) {
 	tmp := t.TempDir()
-	containerDir := filepath.Join(tmp, "containers", "myapp")
+	containerDir := filepath.Join(tmp, "images", "myapp")
 	if err := os.MkdirAll(containerDir, 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -2091,7 +2091,7 @@ func TestDetectExternalSources_AllLocal(t *testing.T) {
 
 func TestDetectExternalSources_ExternalFile(t *testing.T) {
 	tmp := t.TempDir()
-	containerDir := filepath.Join(tmp, "containers", "myapp")
+	containerDir := filepath.Join(tmp, "images", "myapp")
 	if err := os.MkdirAll(containerDir, 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -2121,7 +2121,7 @@ func TestDetectExternalSources_ExternalFile(t *testing.T) {
 
 func TestDetectExternalSources_ExternalDirectory(t *testing.T) {
 	tmp := t.TempDir()
-	containerDir := filepath.Join(tmp, "containers", "tests")
+	containerDir := filepath.Join(tmp, "images", "tests")
 	if err := os.MkdirAll(containerDir, 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -2152,7 +2152,7 @@ func TestDetectExternalSources_ExternalDirectory(t *testing.T) {
 
 func TestDetectExternalSources_MixedLocalAndExternal(t *testing.T) {
 	tmp := t.TempDir()
-	containerDir := filepath.Join(tmp, "containers", "myapp")
+	containerDir := filepath.Join(tmp, "images", "myapp")
 	if err := os.MkdirAll(containerDir, 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -2184,7 +2184,7 @@ func TestDetectExternalSources_MixedLocalAndExternal(t *testing.T) {
 
 func TestDetectExternalSources_NeitherLocalNorRepo(t *testing.T) {
 	tmp := t.TempDir()
-	containerDir := filepath.Join(tmp, "containers", "myapp")
+	containerDir := filepath.Join(tmp, "images", "myapp")
 	if err := os.MkdirAll(containerDir, 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -2201,12 +2201,12 @@ func TestDetectExternalSources_NeitherLocalNorRepo(t *testing.T) {
 }
 
 // TestDetectExternalSources_RepoRelativePathWithLocalBasename tests the case
-// where a Dockerfile uses a repo-root-relative path (e.g. containers/myapp/lib/)
+// where a Dockerfile uses a repo-root-relative path (e.g. images/myapp/lib/)
 // but the base name (lib/) already exists in the build context. The source should
 // be detected as external (path doesn't match in context) but NeedsStaging=false.
 func TestDetectExternalSources_RepoRelativePathWithLocalBasename(t *testing.T) {
 	tmp := t.TempDir()
-	containerDir := filepath.Join(tmp, "containers", "myapp")
+	containerDir := filepath.Join(tmp, "images", "myapp")
 	libDir := filepath.Join(containerDir, "lib")
 	if err := os.MkdirAll(libDir, 0755); err != nil {
 		t.Fatal(err)
@@ -2215,9 +2215,9 @@ func TestDetectExternalSources_RepoRelativePathWithLocalBasename(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The path containers/myapp/lib exists at the repo root (it IS the local dir)
+	// The path images/myapp/lib exists at the repo root (it IS the local dir)
 	sources := []CopySource{
-		{Src: "containers/myapp/lib", Dest: "/app/lib", Line: 5, Instruction: "COPY"},
+		{Src: "images/myapp/lib", Dest: "/app/lib", Line: 5, Instruction: "COPY"},
 	}
 
 	external := DetectExternalSources(tmp, containerDir, sources)

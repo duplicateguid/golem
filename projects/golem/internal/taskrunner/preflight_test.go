@@ -297,9 +297,9 @@ func TestCheckBuildable(t *testing.T) {
 		wantErr bool
 	}{
 		{name: "projects subdir", dirs: []string{"projects/myapp"}},
-		{name: "containers subdir", dirs: []string{"containers/api"}},
-		{name: "charts subdir", dirs: []string{"charts/mychart"}},
-		{name: "multiple dirs", dirs: []string{"projects/a", "charts/b"}},
+		{name: "containers subdir", dirs: []string{"images/api"}},
+		{name: "charts subdir", dirs: []string{"helm-charts/mychart"}},
+		{name: "multiple dirs", dirs: []string{"projects/a", "helm-charts/b"}},
 		{name: "empty root", dirs: nil, wantErr: true},
 		{name: "empty projects dir", dirs: []string{"projects"}, wantErr: true},
 		{name: "only files in projects", dirs: nil, wantErr: true},

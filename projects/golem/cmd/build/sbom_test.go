@@ -62,8 +62,8 @@ func TestBuildSbomCmd_HasContainerDirFlag(t *testing.T) {
 	if flag == nil {
 		t.Fatal("sbom should have --container-dir flag")
 	}
-	if flag.DefValue != "./containers" {
-		t.Errorf("expected --container-dir default './containers', got %q", flag.DefValue)
+	if flag.DefValue != "./images" {
+		t.Errorf("expected --container-dir default './images', got %q", flag.DefValue)
 	}
 }
 
@@ -100,7 +100,7 @@ func TestExecuteSbomGeneration_RepoAndImages(t *testing.T) {
 		return nil
 	}
 
-	err := executeSbomGeneration(t.TempDir(), "./containers", false, false, false)
+	err := executeSbomGeneration(t.TempDir(), "./images", false, false, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -135,7 +135,7 @@ func TestExecuteSbomGeneration_ImagesNotBuilt(t *testing.T) {
 		return nil
 	}
 
-	err := executeSbomGeneration(t.TempDir(), "./containers", false, false, false)
+	err := executeSbomGeneration(t.TempDir(), "./images", false, false, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -170,7 +170,7 @@ func TestExecuteSbomGeneration_PartialImages(t *testing.T) {
 		return nil
 	}
 
-	err := executeSbomGeneration(t.TempDir(), "./containers", false, false, false)
+	err := executeSbomGeneration(t.TempDir(), "./images", false, false, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -198,7 +198,7 @@ func TestExecuteSbomGeneration_NoContainersDir(t *testing.T) {
 		return nil, os.ErrNotExist
 	}
 
-	err := executeSbomGeneration(t.TempDir(), "./containers", false, false, false)
+	err := executeSbomGeneration(t.TempDir(), "./images", false, false, false)
 	if err != nil {
 		t.Fatalf("expected no error when containers dir missing, got %v", err)
 	}
@@ -220,7 +220,7 @@ func TestExecuteSbomGeneration_NoDockerfiles(t *testing.T) {
 		return []builder.DockerImage{}, nil
 	}
 
-	err := executeSbomGeneration(t.TempDir(), "./containers", false, false, false)
+	err := executeSbomGeneration(t.TempDir(), "./images", false, false, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -238,7 +238,7 @@ func TestExecuteSbomGeneration_CleanOutputDir(t *testing.T) {
 		return nil
 	}
 
-	err := executeSbomGeneration(t.TempDir(), "./containers", true, false, false)
+	err := executeSbomGeneration(t.TempDir(), "./images", true, false, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -256,7 +256,7 @@ func TestExecuteSbomGeneration_NoClean(t *testing.T) {
 		return nil
 	}
 
-	err := executeSbomGeneration(t.TempDir(), "./containers", false, false, false)
+	err := executeSbomGeneration(t.TempDir(), "./images", false, false, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -272,7 +272,7 @@ func TestExecuteSbomGeneration_RepoSBOMError(t *testing.T) {
 		return fmt.Errorf("syft crashed")
 	}
 
-	err := executeSbomGeneration(t.TempDir(), "./containers", false, false, false)
+	err := executeSbomGeneration(t.TempDir(), "./images", false, false, false)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -292,7 +292,7 @@ func TestExecuteSbomGeneration_ImageSBOMError(t *testing.T) {
 		return fmt.Errorf("image scan failed")
 	}
 
-	err := executeSbomGeneration(t.TempDir(), "./containers", false, false, false)
+	err := executeSbomGeneration(t.TempDir(), "./images", false, false, false)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -306,7 +306,7 @@ func TestExecuteSbomGeneration_GetwdError(t *testing.T) {
 
 	getwdFn = func() (string, error) { return "", fmt.Errorf("no cwd") }
 
-	err := executeSbomGeneration(t.TempDir(), "./containers", false, false, false)
+	err := executeSbomGeneration(t.TempDir(), "./images", false, false, false)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -322,7 +322,7 @@ func TestExecuteSbomGeneration_VersionError(t *testing.T) {
 		return nil, fmt.Errorf("bad version")
 	}
 
-	err := executeSbomGeneration(t.TempDir(), "./containers", false, false, false)
+	err := executeSbomGeneration(t.TempDir(), "./images", false, false, false)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -350,7 +350,7 @@ func TestExecuteSbomGeneration_RepoModeOnly(t *testing.T) {
 		return nil
 	}
 
-	err := executeSbomGeneration(t.TempDir(), "./containers", false, true, false)
+	err := executeSbomGeneration(t.TempDir(), "./images", false, true, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -382,7 +382,7 @@ func TestExecuteSbomGeneration_ImagesModeOnly(t *testing.T) {
 		return nil
 	}
 
-	err := executeSbomGeneration(t.TempDir(), "./containers", false, false, true)
+	err := executeSbomGeneration(t.TempDir(), "./images", false, false, true)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -415,7 +415,7 @@ func TestExecuteSbomGeneration_BothModesExplicit(t *testing.T) {
 		return nil
 	}
 
-	err := executeSbomGeneration(t.TempDir(), "./containers", false, true, true)
+	err := executeSbomGeneration(t.TempDir(), "./images", false, true, true)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -459,7 +459,7 @@ func TestGenerateImageSBOMs_NoImages(t *testing.T) {
 		return nil, nil
 	}
 
-	err := generateImageSBOMs("./containers", "1.0.0", t.TempDir())
+	err := generateImageSBOMs("./images", "1.0.0", t.TempDir())
 	if err != nil {
 		t.Fatalf("expected nil error for no images, got %v", err)
 	}
@@ -472,7 +472,7 @@ func TestGenerateImageSBOMs_DiscoverError(t *testing.T) {
 		return nil, fmt.Errorf("walk failed")
 	}
 
-	err := generateImageSBOMs("./containers", "1.0.0", t.TempDir())
+	err := generateImageSBOMs("./images", "1.0.0", t.TempDir())
 	if err == nil {
 		t.Fatal("expected error when discovery fails with non-NotExist error, got nil")
 	}
@@ -488,7 +488,7 @@ func TestGenerateImageSBOMs_DiscoverNotExist(t *testing.T) {
 		return nil, os.ErrNotExist
 	}
 
-	err := generateImageSBOMs("./containers", "1.0.0", t.TempDir())
+	err := generateImageSBOMs("./images", "1.0.0", t.TempDir())
 	if err != nil {
 		t.Fatalf("expected nil error when container dir does not exist, got %v", err)
 	}
@@ -504,7 +504,7 @@ func TestGenerateImageSBOMs_DockerNotAvailable(t *testing.T) {
 		return false, fmt.Errorf("docker is not installed")
 	}
 
-	err := generateImageSBOMs("./containers", "1.0.0", t.TempDir())
+	err := generateImageSBOMs("./images", "1.0.0", t.TempDir())
 	if err == nil {
 		t.Fatal("expected error when docker is unavailable, got nil")
 	}
@@ -546,7 +546,7 @@ func TestValidateCleanPath(t *testing.T) {
 func TestExecuteSbomGeneration_UnsafeOutputDir(t *testing.T) {
 	initTestDeps(t)
 
-	err := executeSbomGeneration("/", "./containers", true, false, false)
+	err := executeSbomGeneration("/", "./images", true, false, false)
 	if err == nil {
 		t.Fatal("expected error for unsafe output dir, got nil")
 	}

@@ -34,7 +34,7 @@ const (
 	validateDockerJob   = "validate_docker"
 	publishBuildStep    = "Build Docker images (publish)"
 	chartOCIRepository  = "oci://ghcr.io/duplicateguid/golem/charts"
-	chartDir            = "charts/golem-common"
+	chartDir            = "helm-charts/golem-common"
 	permissionsContents = "contents"
 	permissionsPackages = "packages"
 )

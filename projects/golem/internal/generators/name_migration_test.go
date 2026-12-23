@@ -364,7 +364,7 @@ func TestNameRewrite(t *testing.T) {
 			want:    "# golem:generated x 5 sha256:000000000000@0.0.0\na: 1\n# golem:generated-end x\n",
 		},
 		{
-			name: "dockerfile labels", rel: "containers/api/api.dockerfile",
+			name: "dockerfile labels", rel: "images/api/api.dockerfile",
 			content: "FROM scratch\nLABEL {old}.depends-on=\"a\"\nLABEL {old}.required-secrets=\"b\"\n",
 			want:    "FROM scratch\nLABEL golem.depends-on=\"a\"\nLABEL golem.required-secrets=\"b\"\n",
 		},

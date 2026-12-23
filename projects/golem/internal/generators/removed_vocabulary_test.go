@@ -189,8 +189,8 @@ func writeSweepFixture(t *testing.T, root string) {
 
 	write(filepath.Join(root, "version.yaml"), "major: 1\nminor: 0\npatch: 0\n")
 	write(filepath.Join(mkdir("projects", "api"), "go.mod"), "module example.com/api\n\ngo 1.24\n")
-	write(filepath.Join(mkdir("containers", "api"), "Dockerfile"), "FROM scratch\n")
-	write(filepath.Join(mkdir("charts", "api"), "Chart.yaml"), "apiVersion: v2\nname: api\nversion: 0.1.0\n")
+	write(filepath.Join(mkdir("images", "api"), "Dockerfile"), "FROM scratch\n")
+	write(filepath.Join(mkdir("helm-charts", "api"), "Chart.yaml"), "apiVersion: v2\nname: api\nversion: 0.1.0\n")
 	mkdir("docs")
 }
 

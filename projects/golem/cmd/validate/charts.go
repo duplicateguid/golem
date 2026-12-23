@@ -27,7 +27,7 @@ func newChartsCmd() *cobra.Command {
 
 Runs the golem-helm-build Docker container in validation mode, which
 performs helm lint and template checks on every chart found
-under charts/.
+under helm-charts/.
 
 Use --skip to bypass validation (e.g. during rapid development).
 

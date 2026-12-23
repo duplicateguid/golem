@@ -32,7 +32,7 @@ for a in "$@"; do
 done
 if [ "$last" = build ] && [ -n "$semver" ] && [ -n "$src" ]; then
   mkdir -p "$src/artifacts/charts"
-  for chart in "$src"/charts/*/; do
+  for chart in "$src"/helm-charts/*/; do
     printf 'stub-chart' > "$src/artifacts/charts/$(basename "$chart")-$semver.tgz"
   done
 fi

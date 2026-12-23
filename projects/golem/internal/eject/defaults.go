@@ -30,14 +30,14 @@ func HasProjects(repoRoot string) (bool, error) {
 }
 
 // ContainerDirs returns the sorted names of the immediate, non-hidden
-// sub-directories of <repoRoot>/containers (used to expand
+// sub-directories of <repoRoot>/images (used to expand
 // stage-artifacts-<container> ownership). Error handling matches ProjectDirs.
 //
 // Unlike the generators' container detection it does not descend into nested
 // Dockerfile directories (`team/tools/go`); stageArtifactsSteps validates the
 // nested set separately through generators.ValidateContainerDirs.
 func ContainerDirs(repoRoot string) ([]string, error) {
-	return subdirNames(repoRoot, "containers")
+	return subdirNames(repoRoot, "images")
 }
 
 // subdirNames lists the immediate, non-hidden sub-directories of

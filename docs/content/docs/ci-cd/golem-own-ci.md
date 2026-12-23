@@ -24,7 +24,7 @@ them. The release branch is `main`.
 | `integration_tests.yml` | called by `ci.yaml` | Integration and golden tests against that build (`setup-golem` in artifact mode). |
 | `build_plugin.yaml` | called by `ci.yaml`, once per core-track plugin | Builds a plugin archive with the `gol` from this run. |
 | `build_docker.yml` | called by `ci.yaml` | Builds the images and, on a publishing run, pushes them to `ghcr.io/duplicateguid/golem`. |
-| `publish_chart.yml` | called by `ci.yaml` on a publishing run | Publishes `charts/golem-common`. |
+| `publish_chart.yml` | called by `ci.yaml` on a publishing run | Publishes `helm-charts/golem-common`. |
 | `publish_release.yml` | called by `ci.yaml` on a publishing run | Creates the GitHub release and moves the `v<major>` tag. |
 | `documentation.yaml` | push to `main` under `docs/`, manual dispatch | Builds and deploys this site by calling `golem-docs.yaml`. |
 | `consumer-smoke.yml` | pull requests and pushes to `main` that touch `golem-*.yaml` or an action | Runs `golem-ci.yaml` against this repository the way a consumer would, with `golem-source: artifact` and `publish: false`. |
@@ -49,13 +49,17 @@ absent; `gol plugin install` then fails with "not found" and names
 
 ## Build images that cannot be pulled
 
-The build images under `containers/` are published only by a release from
+The build images under `images/` are published only by a release from
 `main`, so a run before the first release, or one that cannot read the package,
 has nothing to pull. A job that needs one pulls it and, when that fails, builds
-it from `containers/<name>` under the same reference and puts a warning
+it from `images/<name>` under the same reference and puts a warning
 annotation on the run (`.github/scripts/ensure-build-image.sh`). Only a
 `<major>-latest` tag under `ghcr.io/duplicateguid/golem/` is built, and
 `golem-runner` never is.
+
+The Helm build image is the exception: `golem-build-helm.yaml`, when it runs on
+Golem itself, always builds it from source (`--from-source`), so that `gol` and
+the image are from the same commit.
 
 This holds on every event, publishing runs included: a run that carries the
 warning built and tested with an image made from that commit, not with a
@@ -125,7 +129,7 @@ A publishing run is a push to `main`, or a manual dispatch on `main`.
 
 ### Images
 
-`build_docker.yml` builds every image under `containers/` and pushes it to
+`build_docker.yml` builds every image under `images/` and pushes it to
 `ghcr.io/duplicateguid/golem/<image>` with its exact version and the floating
 tags, using the run's `GITHUB_TOKEN` with `packages: write`. Only the publishing
 call is granted `packages: write`. On pull requests it builds with a `pr<N>`
@@ -133,7 +137,7 @@ prerelease name and pushes nothing.
 
 ### The `golem-common` chart
 
-`publish_chart.yml` packages `charts/golem-common` and pushes it to
+`publish_chart.yml` packages `helm-charts/golem-common` and pushes it to
 `oci://ghcr.io/duplicateguid/golem/charts`. The version is the chart's own
 `Chart.yaml` `version:`, not Golem's. A version already in the registry is
 skipped; any answer other than a clear "not found" fails the job
@@ -148,7 +152,7 @@ dependencies:
     repository: oci://ghcr.io/duplicateguid/golem/charts
 ```
 
-See [`charts/golem-common`](https://github.com/duplicateguid/golem/blob/main/charts/golem-common/README.md)
+See [`helm-charts/golem-common`](https://github.com/duplicateguid/golem/blob/main/helm-charts/golem-common/README.md)
 for the templates it defines.
 
 ### Releases
@@ -185,7 +189,7 @@ the smoke run exercises a changed action too.
 
 ## Not yet wired in
 
-- `task -d charts/golem-common test`, the chart's own tests, is not run by any
+- `task -d helm-charts/golem-common test`, the chart's own tests, is not run by any
   workflow.
 - Renovate does not track the Semgrep image digest or the Trivy version and
   sha256 in `security-scanning.yml`, or the zizmor pair in `zizmor.yml`. Raise

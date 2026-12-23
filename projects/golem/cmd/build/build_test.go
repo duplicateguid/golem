@@ -92,8 +92,8 @@ func stubFnVars(t *testing.T) {
 	stubDir := t.TempDir()
 	os.WriteFile(filepath.Join(stubDir, "version.yaml"), []byte("major: 0\nminor: 0\npatch: 0\n"), 0644)
 	os.MkdirAll(filepath.Join(stubDir, "projects", "dummy"), 0755)
-	os.MkdirAll(filepath.Join(stubDir, "charts", "dummy"), 0755)
-	os.MkdirAll(filepath.Join(stubDir, "containers", "dummy"), 0755)
+	os.MkdirAll(filepath.Join(stubDir, "helm-charts", "dummy"), 0755)
+	os.MkdirAll(filepath.Join(stubDir, "images", "dummy"), 0755)
 	// The stub taskfile defines the aggregate build-projects task so the eject
 	// resolver routes the build-projects step to the (stubbed) task runner,
 	// preserving the task-driven behaviour for full-build tests.
@@ -437,8 +437,8 @@ func TestBuildCmd_FlagDefaults(t *testing.T) {
 func TestBuildCmd_ContainerDirAccessor(t *testing.T) {
 	_ = newTestCmd()
 	dir := ContainerDir()
-	if dir != "./containers" {
-		t.Errorf("expected ContainerDir() == './containers', got %q", dir)
+	if dir != "./images" {
+		t.Errorf("expected ContainerDir() == './images', got %q", dir)
 	}
 }
 
@@ -561,14 +561,14 @@ func TestRunFullBuild_Phases(t *testing.T) {
 			if tt.name == "images-only-repo" {
 				imagesDir := t.TempDir()
 				os.WriteFile(filepath.Join(imagesDir, "version.yaml"), []byte("major: 0\n"), 0644)
-				os.MkdirAll(filepath.Join(imagesDir, "containers", "myapp"), 0755)
+				os.MkdirAll(filepath.Join(imagesDir, "images", "myapp"), 0755)
 				// No projects/, no taskfile — should succeed
 				getwdFn = func() (string, error) { return imagesDir, nil }
 			}
 			if tt.name == "images-only-repo-with-aliases" {
 				imagesDir := t.TempDir()
 				os.WriteFile(filepath.Join(imagesDir, "version.yaml"), []byte("major: 0\n"), 0644)
-				os.MkdirAll(filepath.Join(imagesDir, "containers", "myapp"), 0755)
+				os.MkdirAll(filepath.Join(imagesDir, "images", "myapp"), 0755)
 				getwdFn = func() (string, error) { return imagesDir, nil }
 			}
 			if tt.name == "projects-only-repo" {
@@ -576,7 +576,7 @@ func TestRunFullBuild_Phases(t *testing.T) {
 				os.WriteFile(filepath.Join(projDir, "version.yaml"), []byte("major: 0\n"), 0644)
 				os.MkdirAll(filepath.Join(projDir, "projects", "mylib"), 0755)
 				os.WriteFile(filepath.Join(projDir, "taskfile.yml"), []byte("version: '3'\n"), 0644)
-				// No containers/, no charts/ — should skip images and charts
+				// No images/, no helm-charts/ — should skip images and charts
 				getwdFn = func() (string, error) { return projDir, nil }
 			}
 

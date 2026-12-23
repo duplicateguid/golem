@@ -80,7 +80,7 @@ func requireVerifyScript(t *testing.T, where string, cmds []string) {
 			t.Errorf("%s: %q tolerates a failure with %q in %q", where, runnerVerifyStep, tolerance, c)
 		}
 	}
-	if !hasCommand(cmds, `containers/golem-runner/tests/verify-manifest-current.sh "$image"`) {
+	if !hasCommand(cmds, `images/golem-runner/tests/verify-manifest-current.sh "$image"`) {
 		t.Errorf("%s: %q no longer runs the staleness gate against the built image: %q", where, runnerVerifyStep, cmds)
 	}
 	smokeArgs := requireStrictSmokeRun(t, where, cmds)
@@ -145,7 +145,7 @@ func requireStrictSmokeRun(t *testing.T, where string, cmds []string) []string {
 // workflow reads.
 func requireSmokeParses(t *testing.T, args []string) {
 	t.Helper()
-	script := filepath.Join(repoRootForGuards(t), "containers", "golem-runner", "tests", "smoke.sh")
+	script := filepath.Join(repoRootForGuards(t), "images", "golem-runner", "tests", "smoke.sh")
 	out, err := sourceSmoke(script, args)
 	if err != nil {
 		t.Fatalf("smoke.sh refuses the workflow's arguments %q: %v\n%s", args, err, out)
@@ -185,7 +185,7 @@ func TestFailureTolerance(t *testing.T) {
 		cmd  string
 		want string
 	}{
-		{cmd: `containers/golem-runner/tests/verify-manifest-current.sh "$image"`},
+		{cmd: `images/golem-runner/tests/verify-manifest-current.sh "$image"`},
 		{cmd: "set -euo pipefail"},
 		{cmd: "gate || true", want: "||"},
 		{cmd: "set +e", want: "set +e"},
@@ -246,7 +246,7 @@ func dockerfileInstructions(content string) []string {
 // /opt/aqua/config, aqua is pointed at it, and nothing in the image targets
 // Golem's config dir, which holds the user's configuration only.
 func TestRunnerImageBakesTheToolchainManifestOutsideGolemConfig(t *testing.T) {
-	path := filepath.Join(repoRootForGuards(t), "containers", "golem-runner", "Dockerfile")
+	path := filepath.Join(repoRootForGuards(t), "images", "golem-runner", "Dockerfile")
 	instructions := dockerfileInstructions(readFile(t, path))
 
 	copied := map[string]string{}
@@ -356,14 +356,14 @@ func runVerifyManifestCurrent(t *testing.T, mutate func(*testing.T, string), aqu
 	manifestDir := filepath.Dir(filepath.FromSlash(harness.ToolchainManifestRelPath))
 	baked := filepath.Join(imageRoot, filepath.FromSlash(toolchainManifestBakedDir))
 	for _, d := range []string{
-		filepath.Join(repo, ".github", "scripts"), filepath.Join(repo, "containers", "golem-runner", "tests"),
+		filepath.Join(repo, ".github", "scripts"), filepath.Join(repo, "images", "golem-runner", "tests"),
 		filepath.Join(repo, manifestDir), baked, bin,
 	} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	gate := filepath.Join("containers", "golem-runner", "tests", "verify-manifest-current.sh")
+	gate := filepath.Join("images", "golem-runner", "tests", "verify-manifest-current.sh")
 	writeFile(t, filepath.Join(repo, gate), readFile(t, filepath.Join(root, gate)))
 	aquaVersionScript := filepath.Join(".github", "scripts", "aqua-version.sh")
 	// The gate executes the reader directly, as in the repository.

@@ -446,8 +446,8 @@ Pre-built repo fixtures live in `projects/golem/tests/fixtures/`:
 | `charts-only` | Helm charts without application code |
 | `multi-project-repo` | Multiple projects in one repo |
 | `minimal-repo` | Bare minimum structure |
-| `containers-no-projects` | Container definitions without project dirs |
-| `containers-with-deps` | Containers with dependency ordering |
+| `images-no-projects` | Container definitions without project dirs |
+| `images-with-deps` | Containers with dependency ordering |
 | `existing-workflows` | Repo with pre-existing CI workflows |
 | `existing-taskfile` | Repo with a pre-existing taskfile |
 | `prerelease-repo` | Repo tagged with a prerelease version |
