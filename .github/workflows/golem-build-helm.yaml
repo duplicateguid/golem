@@ -67,7 +67,7 @@ jobs:
         run: cat version.env >> "$GITHUB_ENV"
 
       - name: Set up Golem
-        uses: duplicateguid/golem/.github/actions/setup-golem@v1
+        uses: $/.github/actions/setup-golem
         with:
           source: ${{ inputs.golem-source }}
           version: ${{ inputs.golem-version }}

@@ -101,7 +101,7 @@ func TestPublishPermissionsAreGrantedByTheCaller(t *testing.T) {
 func TestOnlyThePublishingDockerCallerCanWritePackages(t *testing.T) {
 	publish := readCICallerJob(t, buildDockerJob)
 	validate := readCICallerJob(t, validateDockerJob)
-	uses := "./.github/workflows/" + buildDockerWorkflow
+	uses := "$/.github/workflows/" + buildDockerWorkflow
 	for name, job := range map[string]ciCallerJob{buildDockerJob: publish, validateDockerJob: validate} {
 		if job.Uses != uses {
 			t.Errorf("%s %s: uses %q, want %q", ciWorkflow, name, job.Uses, uses)
@@ -282,8 +282,8 @@ func runRefGuardCases(t *testing.T, file, script string) {
 // and the OCI repository the rule message and READMEs name.
 func TestChartPublishWiring(t *testing.T) {
 	caller := readCICallerJob(t, publishChartJob)
-	if caller.Uses != "./.github/workflows/"+publishChartFile {
-		t.Errorf("%s %s: uses %q, want ./.github/workflows/%s", ciWorkflow, publishChartJob, caller.Uses, publishChartFile)
+	if caller.Uses != "$/.github/workflows/"+publishChartFile {
+		t.Errorf("%s %s: uses %q, want $/.github/workflows/%s", ciWorkflow, publishChartJob, caller.Uses, publishChartFile)
 	}
 	if normalizeSpace(caller.If) != publishGateIf {
 		t.Errorf("%s %s: if %q, want %q", ciWorkflow, publishChartJob, caller.If, publishGateIf)

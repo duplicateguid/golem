@@ -233,21 +233,18 @@ func TestPluginBuildsAssertDesignationNotRelease(t *testing.T) {
 //   - the action exports GOLEM_BOOTSTRAP in every source mode: its install
 //     step runs unconditionally, and running that step's script in each mode
 //     writes the designation;
-//   - Golem's own workflows call it as ./.github/actions/setup-golem, the copy
-//     at the commit under test, so a change to the action is exercised by the
-//     same run that changes it;
-//   - the consumer workflows (golem-*.yaml) call it at the published
-//     duplicateguid/golem/.github/actions/setup-golem@v1, because a `./` path
-//     inside a called workflow resolves against the caller's repository. With
-//     no consumer workflow present this part checks nothing, and that is not a
-//     failure.
+//   - every workflow, Golem's own and the consumer ones (golem-*.yaml), calls
+//     it as $/.github/actions/setup-golem. `$/` resolves to the repository and
+//     commit of the file it appears in, so a change to the action is exercised
+//     by the same run that changes it, and a consumer that pins a workflow to a
+//     commit gets the action of that commit;
+//   - no workflow or action reaches anything in this repository another way
+//     (requireSelfReferences).
 func TestSetupGolemPinIsImmutable(t *testing.T) {
-	const (
-		localRef    = "./.github/actions/setup-golem"
-		consumerRef = "duplicateguid/golem/.github/actions/setup-golem@v1"
-	)
+	const selfRef = "$/.github/actions/setup-golem"
 
 	requireSetupGolemDesignatesInEveryMode(t)
+	requireSelfReferences(t)
 
 	dir := filepath.Join(repoRootForGuards(t), ".github", "workflows")
 	entries, err := os.ReadDir(dir)
@@ -255,29 +252,58 @@ func TestSetupGolemPinIsImmutable(t *testing.T) {
 		t.Fatalf("cannot read %s: %v", dir, err)
 	}
 
-	local := 0
+	calls := 0
 	for _, entry := range entries {
 		name := entry.Name()
 		if entry.IsDir() || !isYAML(name) {
 			continue
 		}
-		want := localRef
-		if strings.HasPrefix(name, "golem-") {
-			want = consumerRef
-		}
 		for _, uses := range setupGolemUses(t, filepath.Join(dir, name)) {
-			if uses != want {
-				t.Errorf("%s calls setup-golem as %q, want %q", name, uses, want)
-			}
-			if want == localRef {
-				local++
+			calls++
+			if uses != selfRef {
+				t.Errorf("%s calls setup-golem as %q, want %q", name, uses, selfRef)
 			}
 		}
 	}
 
-	if local == 0 {
-		t.Fatal("no Golem workflow calls " + localRef + "; either the search is wrong " +
+	if calls == 0 {
+		t.Fatal("no Golem workflow calls " + selfRef + "; either the search is wrong " +
 			"or CI no longer designates a bootstrap compiler at all")
+	}
+}
+
+// foreignSelfReference matches a `uses:` that names this repository without
+// `$/`: `./` loads whatever is in the workspace, which in a called workflow is
+// the caller's checkout, and `duplicateguid/golem/...@ref` follows a tag that
+// moves independently of the calling file.
+var foreignSelfReference = regexp.MustCompile(`(?m)^\s*(?:-\s+)?uses:\s*["']?(?:\./|duplicateguid/golem/)\S*`)
+
+// requireSelfReferences checks that the workflows and actions here refer to
+// each other only through `$/`.
+func requireSelfReferences(t *testing.T) {
+	t.Helper()
+	root := filepath.Join(repoRootForGuards(t), ".github")
+	checked := 0
+	for _, dir := range []string{"workflows", "actions"} {
+		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, d os.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() || !isYAML(d.Name()) {
+				return nil
+			}
+			checked++
+			for _, uses := range foreignSelfReference.FindAllString(readFile(t, path), -1) {
+				t.Errorf("%s: %q must be a $/ reference", path, strings.TrimSpace(uses))
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("cannot walk %s: %v", dir, err)
+		}
+	}
+	if checked == 0 {
+		t.Fatalf("no workflow or action found under %s", root)
 	}
 }
 

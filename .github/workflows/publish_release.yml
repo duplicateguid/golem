@@ -277,7 +277,7 @@ jobs:
 
       - name: Publish release
         id: publish
-        uses: ./.github/actions/golem-release
+        uses: $/.github/actions/golem-release
         with:
           version_tag: ${{ env.VERSION_TAG }}
           is_release: ${{ env.IS_RELEASE }}

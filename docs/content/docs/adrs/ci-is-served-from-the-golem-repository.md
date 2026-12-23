@@ -35,7 +35,7 @@ only on self-hosted runners prepared for it.
   CI writes that ref from one constant. A breaking change to an input, output,
   secret or required permission is a new Golem major.
 - **Golem runs what it offers.** Golem's own workflows call the same actions
-  from `./.github/actions/` at the commit under test, call `golem-docs.yaml`
+  from `$/.github/actions/` at the commit under test, call `golem-docs.yaml`
   for the site, and run `golem-ci.yaml` against the repository whenever the
   consumer surface changes (`consumer-smoke.yml`). What only Golem needs sits
   on top.
@@ -64,9 +64,10 @@ only on self-hosted runners prepared for it.
   release process to keep in step.
 - Until the first release is cut, the `v1` tag does not exist and every
   generated `@v1` reference fails to resolve.
-- Inside a called `golem-*.yaml`, actions resolve at `@v1`, not at the commit
-  under test, so a change to an action is proven end to end by the smoke run
-  only after it is released.
+- Inside a called `golem-*.yaml`, actions are `$/` references, which resolve to
+  the same commit as the workflow. The smoke run exercises a change to an action
+  before it is released, and a consumer that pins a workflow to a commit gets
+  the actions of that commit. `$/` needs Actions runner 2.336.0 or newer.
 - Consumers on GitHub-hosted runners can build without preparing a runner.
   Each job installs `gol` and the toolchain, which costs time on every run.
 - Images can be published only to ghcr. A repository that published elsewhere

@@ -96,7 +96,7 @@ jobs:
 
   build_golem:
     needs: gate
-    uses: ./.github/workflows/build_golem.yml
+    uses: $/.github/workflows/build_golem.yml
     with:
       publish: ${{ needs.gate.outputs.publish == 'true' }}
     secrets: inherit
@@ -109,7 +109,7 @@ jobs:
 
   integration_tests:
     needs: build_golem
-    uses: ./.github/workflows/integration_tests.yml
+    uses: $/.github/workflows/integration_tests.yml
     secrets: inherit
     permissions:
       contents: read
@@ -117,7 +117,7 @@ jobs:
 
   build_plugin_manager:
     needs: build_golem
-    uses: ./.github/workflows/build_plugin.yaml
+    uses: $/.github/workflows/build_plugin.yaml
     with:
       plugin-name: plugin-manager
     secrets: inherit
@@ -133,7 +133,7 @@ jobs:
   build_docker:
     needs: [gate, integration_tests, build_plugin_manager]
     if: needs.gate.outputs.publish == 'true'
-    uses: ./.github/workflows/build_docker.yml
+    uses: $/.github/workflows/build_docker.yml
     with:
       publish: ${{ needs.gate.outputs.publish == 'true' }}
     secrets: inherit
@@ -147,7 +147,7 @@ jobs:
   validate_docker:
     needs: [gate, integration_tests, build_plugin_manager]
     if: needs.gate.outputs.publish != 'true'
-    uses: ./.github/workflows/build_docker.yml
+    uses: $/.github/workflows/build_docker.yml
     with:
       publish: false
     secrets: inherit
@@ -159,7 +159,7 @@ jobs:
   publish_chart:
     needs: [gate, build_docker]
     if: needs.gate.outputs.publish == 'true'
-    uses: ./.github/workflows/publish_chart.yml
+    uses: $/.github/workflows/publish_chart.yml
     permissions:
       contents: read
       packages: write
@@ -173,7 +173,7 @@ jobs:
     # `if` below reads its output.
     needs: [gate, integration_tests, build_plugin_manager, build_docker]
     if: needs.gate.outputs.publish == 'true'
-    uses: ./.github/workflows/publish_release.yml
+    uses: $/.github/workflows/publish_release.yml
     secrets: inherit
     permissions:
       contents: write

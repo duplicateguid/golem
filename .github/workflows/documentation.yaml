@@ -13,7 +13,7 @@ on:
 
 jobs:
   docs:
-    uses: ./.github/workflows/golem-docs.yaml
+    uses: $/.github/workflows/golem-docs.yaml
     permissions:
       contents: read
       pages: write

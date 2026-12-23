@@ -12,7 +12,7 @@ weight = 407
 The actions live under `.github/actions/` in `duplicateguid/golem`. A consuming
 repository calls them as
 `duplicateguid/golem/.github/actions/<name>@v1`; Golem's own workflows call
-them as `./.github/actions/<name>`, so they run at the commit under test. The
+them as `$/.github/actions/<name>`, so they run at the commit under test. The
 shell behind each action sits next to its `action.yml`.
 
 ## `setup-golem`

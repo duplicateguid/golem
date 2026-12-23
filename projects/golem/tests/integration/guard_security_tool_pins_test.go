@@ -74,7 +74,7 @@ var restatedExpectation = regexp.MustCompile(`expected="[0-9]`)
 
 // localWorkflowCall matches a workflow invoked from within this repository,
 // whose checkout is therefore this repository.
-var localWorkflowCall = regexp.MustCompile(`(?m)^\s*uses:\s*\./\.github/workflows/(\S+)`)
+var localWorkflowCall = regexp.MustCompile(`(?m)^\s*uses:\s*\$/\.github/workflows/(\S+)`)
 
 // manifestPin returns the version the toolchain manifest pins for an aqua
 // package name such as "anchore/syft", e.g. "v1.46.0".
@@ -270,7 +270,7 @@ func TestWorkflowsDoNotRestateSecurityToolVersions(t *testing.T) {
 }
 
 // localWorkflowNames returns the workflows invoked from within this repository,
-// via `uses: ./.github/workflows/...`. Their checkout is this repository, so
+// via `uses: $/.github/workflows/...`. Their checkout is this repository, so
 // repository-relative paths — including the guard script — resolve.
 //
 // The distinction is derived rather than listed, because it is load-bearing and
@@ -328,7 +328,7 @@ func TestLocallyCalledWorkflowsAssertTheResolvedBinary(t *testing.T) {
 
 	if checked == 0 {
 		t.Fatalf("no locally-called workflow installs syft, so this guard asserted "+
-			"nothing. Either the SBOM steps moved, or the `uses: ./.github/workflows/` "+
+			"nothing. Either the SBOM steps moved, or the `uses: $/.github/workflows/` "+
 			"search that identifies a local checkout no longer matches. Found local "+
 			"workflows: %v", local)
 	}

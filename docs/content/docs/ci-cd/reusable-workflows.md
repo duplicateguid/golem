@@ -30,11 +30,11 @@ repository at the same tag. Golem's own CI uses the same actions and runs
 - The generated CI writes the tag from the constant `ReusableCIRef`
   (`projects/golem/internal/generators/ci_orchestrator_generator.go`), and
   `gol preflight` reports it as `golem CI ref`.
-- Inside a called workflow, actions are referenced as
-  `duplicateguid/golem/.github/actions/<name>@v1`, never as `./`: a `./` action
-  path in a called workflow resolves against the caller's checkout. Calls from
-  `golem-ci.yaml` to the other `golem-*.yaml` files do use `./`, which resolves
-  at the called workflow's own commit.
+- Inside these workflows, the actions and the other `golem-*.yaml` files are
+  referenced as `$/.github/...`, which resolves to this repository at the called
+  workflow's own commit. Pinning a workflow to a commit therefore pins
+  everything it uses from this repository. `$/` needs Actions runner 2.336.0 or
+  newer; GitHub-hosted runners have it, a self-hosted `runs-on` must be updated.
 
 {{< alert context="warning" >}}
 Until the first 1.x release is cut, the `v1` tag does not exist and every `@v1`

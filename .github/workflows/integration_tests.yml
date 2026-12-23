@@ -46,7 +46,7 @@ jobs:
 
       # No plugins: this job never needed the semver plugin before either.
       - name: Setup golem
-        uses: ./.github/actions/setup-golem
+        uses: $/.github/actions/setup-golem
         with:
           source: artifact
           plugins: ""
