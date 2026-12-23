@@ -1,7 +1,7 @@
 +++
 title = "Reusable Workflows"
 aliases = ["/docs/ci-cd/reusable-workflows/"]
-description = "The seven reusable workflows a consuming repository calls from duplicateguid/golem: inputs, permissions, artifacts and the @v1 tag policy."
+description = "The reusable workflows a consuming repository calls from duplicateguid/golem: inputs, permissions, artifacts and the @v1 tag policy."
 icon = "account_tree"
 date = "2026-12-16T00:00:00+00:00"
 lastmod = "2026-12-23T00:00:00+00:00"
@@ -57,7 +57,8 @@ local and self-hosted use, but it is no longer part of the consumer contract.
 
 ## Common inputs and secret
 
-Every workflow except `golem-docs.yaml` accepts:
+`golem-docs.yaml`, `golem-stats.yaml` and `golem-pr-check.yaml` take only `runs-on` of
+these. The others accept all:
 
 | Input | Default | Meaning |
 |-------|---------|---------|
@@ -79,22 +80,23 @@ To set it, pass it by name:
 ```
 
 `secrets: inherit` also works, but hands the workflow every secret of your
-repository. Do not name a secret in a call to `golem-docs.yaml`: it declares none,
-and GitHub rejects the call. Image and chart pushes use
+repository. Do not name a secret in a call to `golem-docs.yaml`, `golem-stats.yaml` or
+`golem-pr-check.yaml`: they declare none, and GitHub rejects the call. Image and chart pushes use
 the run's own `GITHUB_TOKEN` with `packages: write`; no registry secret is read.
 
 ## The workflows
 
 | Workflow | Inputs beyond the common ones | What it does |
 |----------|-------------------------------|--------------|
-| `golem-ci.yaml` | `publish` (`true`), `chart-drift-check` (`warn`), `post-build-images-task`, `image-registry`, `chart-registry`, `publish-images-ref`, `release-files`, `docs-path` (`docs`) | The single entry: detects the repository shape and runs the stages below. See [Single-Entry CI](../../ci-cd/single-entry-ci/). |
-| `golem-build-projects.yaml` | none | Runs `gol build projects` and uploads the `build-projects` artifact. |
+| `golem-ci.yaml` | `publish` (`true`), `chart-drift-check` (`warn`), `post-build-images-task`, `image-registry`, `chart-registry`, `publish-images-ref`, `release-files`, `mise` (`false`), `docs` (`true`), `docs-path` (`docs`) | The single entry: detects the repository shape and runs the stages below. See [Single-Entry CI](../../ci-cd/single-entry-ci/). |
+| `golem-build-projects.yaml` | `mise` (`false`) | Runs `gol build projects` and uploads the `build-projects` artifact. `mise: true` first installs the tools of your `mise.toml`, for builds that run on the runner instead of in a container. |
 | `golem-build-docker.yaml` | `has-projects` (`true`), `post-build-images-task`, `image-registry`, `publish-images-ref`, `publish` (`false`) | Builds the images and, when allowed, publishes them with `gol publish images`. |
 | `golem-build-helm.yaml` | `has-projects` (`true`), `expect-chart-inputs` (`false`), `chart-drift-check` (`warn`) | Lints and packages the charts and uploads the `charts` artifact. |
 | `golem-publish-helm.yaml` | `chart-registry` | Pushes the packaged charts with `helm push` to an OCI registry. |
 | `golem-publish-release.yaml` | `has-projects` (`true`), `expect-project-artifacts` (`false`), `release-files` | Creates the GitHub release with [`golem-release`](../actions/#golem-release). Outputs `skipped` and `release_url`. |
-| `golem-docs.yaml` | `deploy` (`true`), `docs-path` (`docs`), `hugo-version` | Builds the Hugo site and deploys it to GitHub Pages. Needs no `gol` and takes neither `golem-version` nor `GOLEM_TOKEN`. |
+| `golem-docs.yaml` | `deploy` (`true`), `docs-path` (`docs`), `hugo-version`, `pagefind-version`, `fail-on-warnings` (`false`) | Builds the Hugo site and deploys it to GitHub Pages. See [Docs sites](#docs-sites). Needs no `gol` and takes neither `golem-version` nor `GOLEM_TOKEN`. |
 | `golem-stats.yaml` | `stats-branch` (`golem-stats`) | Saves how long the runs of your workflow took in a branch, with an SVG for the README. See [Build stats in the README](#build-stats-in-the-readme). |
+| `golem-pr-check.yaml` | `version` (`true`), `commits` (`true`) | Checks the title, the commits and the version of a pull request. Needs no `gol`. See [Pull request checks](#pull-request-checks). |
 
 Artifact names are part of the contract: `version-info`, `build-projects`,
 `chart-inputs`, `charts`, `sbom-repo`, `sbom-images`.
@@ -113,6 +115,69 @@ other registry fails the job when it would publish.
 `golem-publish-helm.yaml` pushes to `chart-registry`, which defaults to
 `oci://ghcr.io/<owner>/charts` and must start with `oci://`. `helm` must be on
 the runner's `PATH`; it is on GitHub's hosted Ubuntu runners.
+
+### Docs sites
+
+`golem-ci.yaml` builds the site in `docs-path` in pull requests and deploys it from the
+default branch. For anything beyond the defaults, turn that off with `docs: false` and
+call `golem-docs.yaml` from a workflow of your own:
+
+```yaml
+name: Docs
+on:
+  pull_request:
+    paths: ['docs/**']
+  push:
+    branches: [main]
+    paths: ['docs/**']
+
+jobs:
+  docs:
+    uses: duplicateguid/golem/.github/workflows/golem-docs.yaml@v1
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    with:
+      deploy: ${{ github.event_name != 'pull_request' }}
+      hugo-version: 0.172.4
+      pagefind-version: 1.6.0
+      fail-on-warnings: true
+```
+
+- `pagefind-version` indexes the built site with [Pagefind](https://pagefind.app). The
+  site's own layouts must load its search box.
+- `fail-on-warnings` turns every Hugo warning into an error.
+- The checkout has the full history, so `enableGitInfo` gives each page the date of its
+  last commit.
+
+### Pull request checks
+
+`golem-pr-check.yaml` fails a pull request when its title or the first line of one of its
+commits does not follow [Conventional Commits](https://www.conventionalcommits.org), or
+when it does not raise the root `version.yaml` above the base branch. One run reports
+everything that is wrong.
+
+```yaml
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]   # edited: a new title is checked
+
+jobs:
+  pull-request:
+    uses: duplicateguid/golem/.github/workflows/golem-pr-check.yaml@v1
+    permissions:
+      contents: read
+      pull-requests: read
+```
+
+- `version: false` or `commits: false` turns that check off. The title is always checked.
+- Merge commits are left out, and only the first 250 commits are checked.
+- A base branch without a `version.yaml` passes. One whose `version.yaml` has no `major`,
+  `minor` and `patch` fails, so turn the version check on after the pull request that
+  converts it.
+- To require it in a ruleset, use the name `pull-request / Commits and version`, where
+  `pull-request` is the name of your job.
 
 ### Build stats in the README
 
@@ -164,6 +229,7 @@ needs:
 | publish helm | `contents: read`, `actions: read`, `packages: write` |
 | publish release | `contents: write`, `actions: read` |
 | stats | `contents: write`, `actions: read` |
+| pull request check | `contents: read`, `pull-requests: read` |
 
 `golem-docs.yaml` declares no `permissions:` of its own. Its jobs inherit what
 the caller grants, so the caller must grant `pages: write` and `id-token: write`

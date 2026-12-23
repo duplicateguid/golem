@@ -9,8 +9,8 @@ toc = true
 weight = 400
 +++
 
-Golem's CI for GitHub Actions lives in the Golem repository itself: three
-composite actions and seven
+Golem's CI for GitHub Actions lives in the Golem repository itself: a few
+composite actions and
 [reusable workflows](../reusable-workflows/) in `duplicateguid/golem`, called
 at the floating `v1` tag. A consuming repository carries one short `ci.yaml`
 that calls them; Golem's own CI uses the same actions.

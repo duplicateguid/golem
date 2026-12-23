@@ -27,6 +27,10 @@ Where:
 `--prerelease-name <name>` takes precedence over the `name` field. With neither,
 the build is a release.
 
+A `tagPrefix` in `version.yaml` is put in front of `VERSION_TAG`: `tagPrefix: v` gives
+`v1.2.3`. It names the git tag and the release, and the images and charts take it too.
+Programs that Golem builds get the version without it, `1.2.3`.
+
 The version output is identical whether you build locally or in CI.
 
 A single Golem command resolves the version once per repository and

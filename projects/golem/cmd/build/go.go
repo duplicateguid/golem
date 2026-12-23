@@ -292,7 +292,7 @@ func executeGoBuild(args []string, flags goBuildFlags) error {
 	if err != nil {
 		return err
 	}
-	semver := result.VersionTag
+	semver := result.ProgramVersion()
 
 	opts := builder.GoBuildOptions{
 		ProjectDir:         projectDir,

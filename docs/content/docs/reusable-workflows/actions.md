@@ -1,7 +1,7 @@
 +++
 title = "Composite Actions"
 aliases = ["/docs/ci-cd/actions/"]
-description = "setup-golem, golem-version and golem-release: the three composite actions in duplicateguid/golem that Golem's own CI and the reusable workflows use."
+description = "setup-golem, golem-version, golem-release and golem-pr-check: the composite actions in duplicateguid/golem that the reusable workflows use."
 icon = "extension"
 date = "2026-12-16T00:00:00+00:00"
 lastmod = "2026-12-23T00:00:00+00:00"
@@ -78,3 +78,17 @@ Outputs: `release_url` (empty when skipped), `skipped` (`'true'` when the tag
 already existed and nothing was created) and `asset_count`.
 
 The job needs `contents: write`.
+
+## `golem-pr-check`
+
+Checks the title, the commits and the version of a pull request, as
+[`golem-pr-check.yaml`](../workflows/#pull-request-checks) describes. It needs a
+`pull_request` event and a checkout that has the root `version.yaml`, but no `gol`.
+
+| Input | Default | Meaning |
+|-------|---------|---------|
+| `version` | `"true"` | Check that `version.yaml` was raised above the base branch. |
+| `commits` | `"true"` | Check the first line of every commit. |
+| `github-token` | `github.token` | Token that can read the repository's contents and pull requests. |
+
+The job needs `contents: read` and `pull-requests: read`.

@@ -156,7 +156,7 @@ func executePnpmBuild(args []string, p pnpmBuildParams) error {
 	if err != nil {
 		return err
 	}
-	semver := result.VersionTag
+	semver := result.ProgramVersion()
 
 	opts := builder.PnpmBuildOptions{
 		ProjectDir:     projectDir,
