@@ -29,7 +29,7 @@ const (
 	loginWarning    = "::warning title=ghcr.io login skipped::"
 	fakeToken       = "fake-token-value-for-test"
 
-	localWorkflowPrefix = "./" + contractWorkflowsDir + "/"
+	localWorkflowPrefix = "$/" + contractWorkflowsDir + "/"
 )
 
 // fakeLoginDocker records its arguments and its stdin, and exits $LOGIN_EXIT.

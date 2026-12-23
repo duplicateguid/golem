@@ -178,7 +178,7 @@ func TestFloatingMajorPublicationUsesExplicitTagRef(t *testing.T) {
 
 const (
 	attestAction  = "actions/attest-build-provenance@"
-	releaseAction = "./.github/actions/golem-release"
+	releaseAction = "$/.github/actions/golem-release"
 	// releaseArtifactDir is where create_release downloads the binaries, and so
 	// the directory every attested subject and every released file lives in.
 	releaseArtifactDir = "./artifacts"
@@ -451,7 +451,7 @@ func TestReleaseTagIsTheBinarysVersion(t *testing.T) {
 }
 
 // golemVersionAction is how Golem's own workflows call the version action.
-const golemVersionAction = "./.github/actions/golem-version"
+const golemVersionAction = "$/.github/actions/golem-version"
 
 // requireReleaseActionDownloadsNothing pins that golem-release publishes the
 // bytes publish_release downloaded and attested: it may neither download
@@ -589,7 +589,7 @@ func releasePluginWaits(ci releasePluginProducerWorkflow, job string) map[string
 func releasePluginProducers(ci releasePluginProducerWorkflow, name string) []string {
 	var producers []string
 	for id, job := range ci.Jobs {
-		if job.Uses == "./.github/workflows/build_plugin.yaml" && job.With["plugin-name"] == name {
+		if job.Uses == "$/.github/workflows/build_plugin.yaml" && job.With["plugin-name"] == name {
 			producers = append(producers, id)
 		}
 	}

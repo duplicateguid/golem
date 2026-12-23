@@ -2,8 +2,8 @@
 # consumer surface changes. gol comes from this run's build (golem-source:
 # artifact) and nothing is published.
 #
-# Known gap: inside golem-ci.yaml the actions are resolved at @v1, not at this
-# commit, so a change to an action is proven end to end here only after release.
+# golem-ci.yaml refers to the actions as $/, which resolves to this commit, so a
+# change to an action is exercised here before it is released.
 name: Consumer smoke
 
 on:
@@ -28,7 +28,7 @@ permissions: {}
 
 jobs:
   build_golem:
-    uses: ./.github/workflows/build_golem.yml
+    uses: $/.github/workflows/build_golem.yml
     permissions:
       contents: read
       actions: write
@@ -39,7 +39,7 @@ jobs:
 
   golem_ci:
     needs: build_golem
-    uses: ./.github/workflows/golem-ci.yaml
+    uses: $/.github/workflows/golem-ci.yaml
     # The ceiling golem-ci.yaml's stages request; with publish: false the
     # publishing jobs are skipped.
     permissions:

@@ -83,7 +83,7 @@ jobs:
           enable_aqua_install: "false"
 
       - name: Setup golem
-        uses: ./.github/actions/setup-golem
+        uses: $/.github/actions/setup-golem
         with:
           source: artifact
           plugins: semver

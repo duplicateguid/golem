@@ -12,7 +12,7 @@ weight = 408
 Golem's own workflows live in `.github/workflows/` next to the
 [reusable workflows](../reusable-workflows/) it offers consumers, and use the
 same [composite actions](../actions/) at the commit under test
-(`./.github/actions/<name>`). Everything that only Golem needs sits on top of
+(`$/.github/actions/<name>`). Everything that only Golem needs sits on top of
 them. The release branch is `main`.
 
 ## Workflows

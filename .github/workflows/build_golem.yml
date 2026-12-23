@@ -186,7 +186,7 @@ jobs:
       # uploads version.env as the version-info artifact.
       - name: Compute version
         id: version
-        uses: ./.github/actions/golem-version
+        uses: $/.github/actions/golem-version
 
       # Same job, same checkout, right after the version step: the tag in
       # version.env and the version stamped into the binary come from one
