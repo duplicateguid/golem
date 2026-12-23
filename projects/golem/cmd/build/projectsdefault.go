@@ -12,6 +12,7 @@ import (
 	"github.com/duplicateguid/golem/projects/golem/internal/layout"
 	"github.com/duplicateguid/golem/projects/golem/internal/runreport"
 	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
+	"github.com/duplicateguid/golem/projects/golem/internal/validate"
 
 	"github.com/spf13/cobra"
 )
@@ -149,7 +150,18 @@ func defaultBuildProjectByLang(workDir, name string) error {
 	sub.SilenceUsage = true
 	sub.SilenceErrors = true
 	sub.SetArgs([]string{name})
+	defer keepRunners()()
 	return sub.Execute()
+}
+
+// keepRunners returns a function that puts back the command runners in use now.
+// A sub-command run in-process wires runners of its own and clears them when it
+// ends, but the command that ran it still has steps to run.
+func keepRunners() func() {
+	task, build, valid := deps.TaskRunner, builder.Runner, validate.Runner
+	return func() {
+		deps.TaskRunner, builder.Runner, validate.Runner = task, build, valid
+	}
 }
 
 // languageBuildCmd returns a fresh build sub-command for a detected language,

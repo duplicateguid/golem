@@ -2,6 +2,7 @@ package build
 
 import (
 	"io"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -166,5 +167,37 @@ func TestBuildPipelines_HelmImageDefault(t *testing.T) {
 				assertHelmBuildCommands(t, *commands, tt.want, builder.DefaultPullPolicy)
 			})
 		})
+	}
+}
+
+// The language default runs a sub-command in-process, which must not leave the
+// chart step after it without a runner.
+func TestBuildCmd_ChartsAfterLanguageDefault(t *testing.T) {
+	root, commands := newHelmImageBuildCmd(t)
+	buildProjectByLangFn = defaultBuildProjectByLang
+	// The stub repository has a build-projects task and a project of no language.
+	if err := os.RemoveAll("projects"); err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range map[string]string{
+		"taskfile.yml":               "version: '3'\ntasks: {}\n",
+		"projects/app/go.mod":        "module app\n\ngo 1.21\n",
+		"projects/app/main.go":       "package main\n\nfunc main() {}\n",
+		"helm-charts/app/Chart.yaml": "apiVersion: v2\nname: app\nversion: 0.0.0\n",
+	} {
+		if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	root.SetArgs([]string{"build"})
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	assertHelmBuildCommands(t, *commands, builder.DefaultHelmBuildImage, builder.DefaultPullPolicy)
+	if builder.Runner != nil || deps.TaskRunner != nil {
+		t.Error("the outer command must still clear the runners when it ends")
 	}
 }
