@@ -17,11 +17,7 @@ that calls them; Golem's own CI uses the same actions.
 
 1. **Run `gol generate all`** (or `gol generate ci`). On GitHub it writes a thin
    `ci.yaml` that calls `golem-ci.yaml@v1`.
-2. **While the Golem repositories are private**, add a `GOLEM_TOKEN` secret
-   with read access to them, and in `duplicateguid/golem` set **Settings →
-   Actions → General → Access** to allow access from repositories owned by the
-   user. Only repositories with the same owner can call the workflows then.
-3. **Push.** Each job installs `gol` from a release and runs the stages your
+2. **Push.** Each job installs `gol` from a release and runs the stages your
    repository's shape needs.
 
 ## Pages

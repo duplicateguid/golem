@@ -58,8 +58,8 @@ jobs:
 
 `golem-version` selects the `gol` release every job installs with
 [`setup-golem`](../../reusable-workflows/actions/#setup-golem). The optional `GOLEM_TOKEN` is the
-only secret passed: the jobs need it to download Golem while its repositories are
-private (see [Secrets](#secrets)).
+only secret passed: the jobs need it only if they cannot download Golem
+without it (see [Secrets](#secrets)).
 
 ## Who Owns What
 
@@ -124,13 +124,12 @@ takes precedence over the `image-registry` input. Charts go only where the
 
 ## Secrets
 
-The only secret is `GOLEM_TOKEN`, and it is optional. While
-`duplicateguid/golem` and the plugin repositories are private, the consumer's
-own `GITHUB_TOKEN` cannot download their releases, so a consumer repository
-must hold a `GOLEM_TOKEN` secret with read access to them. Without it,
-`setup-golem` falls back to `github.token`.
+You need no secret. `duplicateguid/golem` and `duplicateguid/golem-plugins` are
+public, so `setup-golem` downloads their releases with the run's `github.token`.
 
-While `duplicateguid/golem` is private, the token is not enough on its own: in `duplicateguid/golem`, **Settings → Actions → General → Access** must be set to allow access from repositories owned by the user, and only repositories with the same owner can call the reusable workflows and actions.
+The generated file still passes the optional `GOLEM_TOKEN`, which is empty when
+you have not set it. Set it only for a private fork of those repositories: a
+token with read access to them.
 
 ## Least Privilege Still Applies
 
@@ -230,10 +229,7 @@ Before the first push to the default branch after the move:
 1. Confirm the `on:` triggers still name the branch you publish from.
 2. Confirm where images and charts will go, as above, and that the consuming
    repository's packages on ghcr are where you expect.
-3. If the Golem repositories are still private, add a `GOLEM_TOKEN` secret
-   and allow Actions access from repositories owned by the user in
-   `duplicateguid/golem` (see [Secrets](#secrets)).
-4. Review the diff with `git` and read the listed items.
+3. Review the diff with `git` and read the listed items.
 
 Any workflow under `.github/` that still names an old shared repository after
 the run is reported in a one-line hint that links to this page.

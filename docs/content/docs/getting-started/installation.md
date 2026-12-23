@@ -16,7 +16,7 @@ Before installing Golem, ensure you have:
 - **Docker** — Required for building container images and running Helm chart validation
 - **Git** — For version control and version computation
 - **[Task](https://taskfile.dev/)** — Required for project builds (`gol build` calls `task` under the hood)
-- **[GitHub CLI (`gh`)](https://cli.github.com/) 2.66.0 or later, logged in** — `duplicateguid/golem` is private for now, so releases, plugins and `task bootstrap`'s pinned release download only through an authenticated `gh` (run `gh auth login` once). `gh` also verifies releases: `gol update` refuses any binary `gh attestation verify` cannot vouch for, with one exception while the repository is private (see [Integrity Verification](../../cli-reference/update/#integrity-verification))
+- **[GitHub CLI (`gh`)](https://cli.github.com/) 2.66.0 or later, logged in** — releases, plugins and `task bootstrap`'s pinned release download through `gh`, which needs a login (run `gh auth login` once). `gh` also verifies releases: `gol update` refuses any binary `gh attestation verify` cannot vouch for (see [Integrity Verification](../../cli-reference/update/#integrity-verification))
 
 ### Installing Task
 
@@ -38,12 +38,11 @@ winget install Task.Task
 Download the latest release binary using the authenticated GitHub CLI:
 
 ```bash
-gh auth login   # once; the repository is private for now
+gh auth login   # once
 gh release download --repo duplicateguid/golem --pattern 'gol' --output gol
-# Once the repository is public, verify provenance before running it:
-#   gh attestation verify gol --repo duplicateguid/golem \
-#     --cert-identity https://github.com/duplicateguid/golem/.github/workflows/publish_release.yml@refs/heads/main
-# Releases cut while it is private carry no attestation, so this step fails for them.
+# Verify where it was built. Releases up to 1.5.0 carry no attestation and fail here.
+gh attestation verify gol --repo duplicateguid/golem \
+  --cert-identity https://github.com/duplicateguid/golem/.github/workflows/publish_release.yml@refs/heads/main
 chmod +x gol
 sudo mv gol /usr/local/bin/
 

@@ -71,9 +71,8 @@ steps:
   or a commit instead. See the [tag policy](workflows/#tag-policy).
 - **The `permissions:` block is a ceiling.** Each job inside takes only what it
   needs. See [Permissions](workflows/#permissions).
-- **`GOLEM_TOKEN` is needed only while the Golem repositories are private.**
-  Access also has to be opened in Golem's settings. See
-  [Common inputs and secret](workflows/#common-inputs-and-secret).
+- **You do not need to set `GOLEM_TOKEN`.** The Golem repositories are public, so
+  the run's own token is enough. See [Common inputs and secret](workflows/#common-inputs-and-secret).
 
 The other workflows in `.github/workflows/` (without the `golem-` prefix) build
 Golem itself and are not meant to be called from elsewhere. They are described in

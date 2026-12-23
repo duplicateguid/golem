@@ -28,8 +28,8 @@ This repository holds two things:
 ## Installation
 
 You need [Docker](https://docs.docker.com/get-docker/), Git, [Task](https://taskfile.dev/) and the
-[GitHub CLI](https://cli.github.com/). The repository is private for now, so every download goes
-through an authenticated `gh` (run `gh auth login` once).
+[GitHub CLI](https://cli.github.com/). Golem downloads and verifies releases with `gh`, so run
+`gh auth login` once.
 
 ### From a release
 

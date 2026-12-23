@@ -42,8 +42,7 @@ The workflow does four things that matter:
   Zizmor can also look up the actions used: whether they have known
   vulnerabilities, and whether a pinned commit is the version its comment names.
 
-It uploads no SARIF, because GitHub code scanning is not available on a private
-personal repository. Findings are in the job log.
+It uploads no SARIF. Findings are in the job log.
 
 It is a separate workflow from `security-scanning.yml` (Semgrep and Trivy), whose
 findings are advisory and do not fail the run.
@@ -156,9 +155,3 @@ your own:
    `excessive-permissions`.
 
 With those two changes the generated `ci.yaml` has no findings in Zizmor 1.33.1.
-
-{{< alert context="info" >}}
-While `duplicateguid/golem` is private, your run's token cannot read it, so
-Zizmor's online lookups of Golem's workflows may fail. Add `--offline` to the
-Zizmor command until Golem is public.
-{{< /alert >}}

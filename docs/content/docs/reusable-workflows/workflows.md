@@ -69,11 +69,9 @@ The one secret is optional:
 
 | Secret | Purpose |
 |--------|---------|
-| `GOLEM_TOKEN` | Read access to the `duplicateguid/golem` releases and to the plugin releases `setup-golem` installs. Needed while those repositories are private: a consumer's `GITHUB_TOKEN` cannot read another private repository. Without it the run's `github.token` is used. |
+| `GOLEM_TOKEN` | Read access to the `duplicateguid/golem` releases and to the plugin releases `setup-golem` installs. Not needed while those repositories are public, as they are now: without it the run's `github.token` is used. |
 
-While `duplicateguid/golem` is private, the token is not enough on its own: in `duplicateguid/golem`, **Settings → Actions → General → Access** must be set to allow access from repositories owned by the user, and only repositories with the same owner can call the reusable workflows and actions.
-
-The caller passes it by name:
+To set it, pass it by name:
 
 ```yaml
     secrets:

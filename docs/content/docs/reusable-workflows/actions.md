@@ -30,7 +30,7 @@ the toolchain.
 | `plugins` | `semver` | Whitespace-separated plugin names installed with `gol plugin install <name>`. Empty installs none. |
 | `toolchain` | `none` | `tools`: install the `tools` plugin and run `gol tools install`, installing aqua first when it is absent. Later steps get `AQUA_GLOBAL_CONFIG`, `AQUA_POLICY_CONFIG` and aqua's `bin` directory on `PATH`. `none`: the caller provides the toolchain. |
 | `plugin-sync` | `auto` | Whether to run `gol plugin sync` after the plugins are installed, so the versions pinned in the repository's `.golem/plugins.lock` are the ones that run. `auto`: when the lock exists, so check the repository out first. `always`: every time; a missing lock fails the step. `never`: not at all. |
-| `github-token` | `github.token` | Token for the release and plugin downloads, exported as `GH_TOKEN`. Pass `secrets.GOLEM_TOKEN` while the Golem repositories are private. |
+| `github-token` | `github.token` | Token for the release and plugin downloads, exported as `GH_TOKEN`. The default is enough, because the Golem repositories are public. |
 
 Outputs: `golem-path` (absolute path of `gol`) and `golem-version` (the
 `.version` from `gol version --json`).
