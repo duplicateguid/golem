@@ -1,4 +1,4 @@
-module github.com/duplicateguid/golem/projects/golem
+module udit.ca/golem
 
 go 1.27.5
 

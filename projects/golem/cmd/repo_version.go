@@ -40,9 +40,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/passthrough"
-	"github.com/duplicateguid/golem/projects/golem/internal/semverplugin"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/internal/passthrough"
+	"udit.ca/golem/internal/semverplugin"
 )
 
 // repoVersionForwardFn forwards `repo-version` args to the semver plugin,

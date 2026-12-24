@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/vrange"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/workspace"
+	"udit.ca/golem/internal/plugin/index"
+	"udit.ca/golem/internal/plugin/vrange"
+	"udit.ca/golem/internal/plugin/workspace"
 )
 
 const (

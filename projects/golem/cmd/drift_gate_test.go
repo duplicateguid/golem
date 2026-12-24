@@ -3,9 +3,9 @@ package cmd
 import (
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/generators"
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/internal/generators"
+	"udit.ca/golem/internal/preflight"
 )
 
 // driftGateHarness wires every seam runPreflight touches so a case can drive the

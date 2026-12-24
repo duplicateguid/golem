@@ -1,7 +1,7 @@
 package preflight
 
 import (
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq"
+	"udit.ca/golem/internal/preflight/toolreq"
 )
 
 // report_json.go is the `gol preflight --json` machine contract. The

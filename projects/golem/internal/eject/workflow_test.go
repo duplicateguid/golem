@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/generators"
+	"udit.ca/golem/internal/generators"
 )
 
 // writeWorkflow writes content to <root>/<rel>, creating parent dirs, for test

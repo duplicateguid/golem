@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
+	"udit.ca/golem/internal/config"
 )
 
 // A required plugin that has no directory is listed as missing.

@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/log"
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight"
+	"udit.ca/golem/internal/preflight"
 )
 
 // ImageRegistryPrefix is the registry and repository path under which the

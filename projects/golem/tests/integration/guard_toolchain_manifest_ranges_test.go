@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq"
-	"github.com/duplicateguid/golem/projects/golem/tests/harness"
+	"udit.ca/golem/internal/preflight/toolreq"
+	"udit.ca/golem/tests/harness"
 )
 
 // Core no longer embeds the toolchain manifest. It declares, per tool,

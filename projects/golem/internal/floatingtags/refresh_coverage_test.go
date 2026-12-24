@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/registry"
+	"udit.ca/golem/internal/registry"
 )
 
 func TestCompileDefaultPattern(t *testing.T) {

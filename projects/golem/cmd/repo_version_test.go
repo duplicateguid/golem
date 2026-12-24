@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/semverplugin"
+	"udit.ca/golem/internal/semverplugin"
 )
 
 func TestRepoVersionCmd_Wiring(t *testing.T) {

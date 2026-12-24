@@ -3,7 +3,7 @@ package deploy
 import (
 	"fmt"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/eject"
+	"udit.ca/golem/internal/eject"
 )
 
 // profileStage classifies what an override profile does at one pipeline stage.

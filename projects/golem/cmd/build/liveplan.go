@@ -3,10 +3,10 @@ package build
 import (
 	"path/filepath"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
-	"github.com/duplicateguid/golem/projects/golem/internal/ejectcli"
-	"github.com/duplicateguid/golem/projects/golem/internal/layout"
-	"github.com/duplicateguid/golem/projects/golem/internal/live"
+	"udit.ca/golem/internal/builder"
+	"udit.ca/golem/internal/ejectcli"
+	"udit.ca/golem/internal/layout"
+	"udit.ca/golem/internal/live"
 )
 
 // Names of the build steps in the live tree.

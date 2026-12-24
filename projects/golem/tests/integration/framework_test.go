@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/duplicateguid/golem/projects/golem/tests/harness"
+	"udit.ca/golem/tests/harness"
 )
 
 var golemBin string

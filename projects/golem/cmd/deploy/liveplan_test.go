@@ -5,9 +5,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/live"
+	"udit.ca/golem/internal/builder"
+	"udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/live"
 )
 
 func stepNames(plan []live.StepPlan) []string {

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight"
+	"udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/preflight"
 )
 
 // compatManifest is a manifest that gives golemMajor and golemVersion as

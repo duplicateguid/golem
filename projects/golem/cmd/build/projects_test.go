@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
+	"udit.ca/golem/internal/taskrunner"
 )
 
 func TestBuildProjectsCmd_Exists(t *testing.T) {

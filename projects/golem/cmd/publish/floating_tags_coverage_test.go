@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
-	"github.com/duplicateguid/golem/projects/golem/internal/floatingtags"
-	"github.com/duplicateguid/golem/projects/golem/internal/version"
+	"udit.ca/golem/internal/builder"
+	"udit.ca/golem/internal/floatingtags"
+	"udit.ca/golem/internal/version"
 
 	"github.com/spf13/viper"
 )

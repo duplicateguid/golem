@@ -3,9 +3,9 @@ package cmd
 import (
 	"reflect"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
-	"github.com/duplicateguid/golem/projects/golem/internal/ejectcli"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/internal/cmdutil"
+	"udit.ca/golem/internal/ejectcli"
 )
 
 // Command paths (see [commandPath]) shared by the lists that exempt commands

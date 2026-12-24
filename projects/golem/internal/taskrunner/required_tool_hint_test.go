@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq"
-	"github.com/duplicateguid/golem/projects/golem/internal/toolexec"
+	"udit.ca/golem/internal/preflight/toolreq"
+	"udit.ca/golem/internal/toolexec"
 )
 
 // required_tool_hint_test.go covers the exec-time half of the no-install rule: golem no

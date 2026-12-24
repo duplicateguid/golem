@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/internal/cmdutil"
 )
 
 // strayArg names no subcommand anywhere in the tree.

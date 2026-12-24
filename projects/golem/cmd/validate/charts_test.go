@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
-	"github.com/duplicateguid/golem/projects/golem/internal/version"
+	"udit.ca/golem/internal/builder"
+	"udit.ca/golem/internal/version"
 )
 
 func TestChartsCmd_Fields(t *testing.T) {

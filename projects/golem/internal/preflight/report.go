@@ -8,10 +8,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/vrange"
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq"
-	"github.com/duplicateguid/golem/projects/golem/internal/semverplugin"
+	"udit.ca/golem/internal/plugin"
+	"udit.ca/golem/internal/plugin/vrange"
+	"udit.ca/golem/internal/preflight/toolreq"
+	"udit.ca/golem/internal/semverplugin"
 )
 
 // report.go owns the `gol preflight` report: the

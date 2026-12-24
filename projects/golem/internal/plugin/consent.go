@@ -15,9 +15,9 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
+	"udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/plugin/index"
+	"udit.ca/golem/internal/plugin/store"
 )
 
 // Hook consent (plugin spec §5, B5 and B10). A lifecycle hook is shell from

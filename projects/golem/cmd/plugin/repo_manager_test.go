@@ -9,9 +9,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
+	"udit.ca/golem/internal/cmdutil"
+	"udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/plugin/index"
 )
 
 // A plugin manager installed from a repo that is not built in ships an index

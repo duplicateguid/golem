@@ -7,8 +7,8 @@ import (
 	"os/exec"
 	"runtime"
 
-	iconfig "github.com/duplicateguid/golem/projects/golem/internal/config"
 	"github.com/spf13/cobra"
+	iconfig "udit.ca/golem/internal/config"
 )
 
 // Package-level function variables for testability.

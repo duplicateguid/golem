@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/toolexec"
+	"udit.ca/golem/internal/toolexec"
 )
 
 // TestHelmFailure asserts a best-effort helm failure reports what helm printed,

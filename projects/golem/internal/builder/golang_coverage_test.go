@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
+	"udit.ca/golem/internal/taskrunner"
 )
 
 // TestLocalReplaceMountArg_MissingTarget covers the branch where the local

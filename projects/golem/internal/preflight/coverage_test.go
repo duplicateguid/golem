@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/vrange"
+	"udit.ca/golem/internal/plugin"
+	"udit.ca/golem/internal/plugin/vrange"
 )
 
 // coverage_test.go holds small branch-coverage tests for accessors, defaults

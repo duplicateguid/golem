@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/semverplugin"
+	"udit.ca/golem/internal/semverplugin"
 )
 
 // installStandInSemver installs a stand-in semver plugin reporting version

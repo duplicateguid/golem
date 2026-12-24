@@ -7,10 +7,10 @@ import (
 
 	"charm.land/huh/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
-	iconfig "github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/toolexec"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/internal/cmdlog"
+	iconfig "udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/toolexec"
 )
 
 // huhFormInput overrides the input source for huh forms. Nil = real terminal.

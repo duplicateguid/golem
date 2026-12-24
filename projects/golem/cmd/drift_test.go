@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/generators"
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/internal/generators"
+	"udit.ca/golem/internal/preflight"
 )
 
 // errBoom is a sentinel detection error used to assert error-swallowing paths.

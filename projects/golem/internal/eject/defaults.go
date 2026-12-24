@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"sort"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
-	"github.com/duplicateguid/golem/projects/golem/internal/layout"
+	"udit.ca/golem/internal/builder"
+	"udit.ca/golem/internal/layout"
 )
 
 // ProjectDirs returns the sorted names of the immediate, non-hidden

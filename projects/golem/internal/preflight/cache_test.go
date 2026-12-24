@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq"
+	"udit.ca/golem/internal/preflight/toolreq"
 )
 
 // cache_test.go covers the success stamp's data model and the scope it

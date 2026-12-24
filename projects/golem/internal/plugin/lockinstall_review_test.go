@@ -9,11 +9,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/vrange"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/workspace"
+	"udit.ca/golem/internal/cmdutil"
+	"udit.ca/golem/internal/plugin/index"
+	"udit.ca/golem/internal/plugin/store"
+	"udit.ca/golem/internal/plugin/vrange"
+	"udit.ca/golem/internal/plugin/workspace"
 )
 
 const (

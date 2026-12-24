@@ -1,9 +1,9 @@
 package config
 
 import (
-	"github.com/duplicateguid/golem/projects/golem/cmd/config/remote"
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/cmd/config/remote"
+	"udit.ca/golem/internal/cmdutil"
 )
 
 // NewConfigCmd creates and returns the config command with sub-commands registered.

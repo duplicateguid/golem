@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
+	"udit.ca/golem/internal/plugin/index"
 )
 
 // TestLoadIndexReportsEachLayerErrorOnce: a broken user layer is one stderr

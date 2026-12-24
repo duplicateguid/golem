@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
 	"github.com/spf13/viper"
+	"udit.ca/golem/internal/config"
 )
 
 // TestExecute_UnreadableConfigExitsNonZeroWithoutWriting covers the unreadable-config

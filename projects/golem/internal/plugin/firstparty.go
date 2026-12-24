@@ -13,9 +13,9 @@ import (
 
 	"github.com/charmbracelet/log"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/vrange"
+	"udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/plugin/index"
+	"udit.ca/golem/internal/plugin/vrange"
 )
 
 // A plugin golem knows by name is one a repo in the plugin index offers

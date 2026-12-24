@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/log"
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight"
+	"udit.ca/golem/internal/preflight"
 )
 
 // RequiredSecretsLabel is the Dockerfile LABEL key that declares which of the

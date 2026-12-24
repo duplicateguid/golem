@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight"
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq"
+	"udit.ca/golem/internal/preflight"
+	"udit.ca/golem/internal/preflight/toolreq"
 )
 
 // preflight_json_cmd_test.go covers `gol preflight --json`, the

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/chartprofile"
+	"udit.ca/golem/internal/chartprofile"
 )
 
 // bothLayers is the override tree used by the stage-labelling tests: one chart

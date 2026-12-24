@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strings"
 
-	pluginpkg "github.com/duplicateguid/golem/projects/golem/internal/plugin"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
 	"github.com/spf13/cobra"
+	pluginpkg "udit.ca/golem/internal/plugin"
+	"udit.ca/golem/internal/plugin/index"
 )
 
 // `gol plugin repo hooks` (plugin spec §4.5) stores the answer about a

@@ -3,7 +3,7 @@ package index
 import (
 	"slices"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/descriptor"
+	"udit.ca/golem/internal/plugin/descriptor"
 )
 
 // latest is the newest release not marked prerelease.

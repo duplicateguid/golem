@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/ejectcli"
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
+	"udit.ca/golem/internal/ejectcli"
+	"udit.ca/golem/internal/taskrunner"
 
 	"github.com/charmbracelet/log"
 	"github.com/spf13/cobra"

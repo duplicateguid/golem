@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
+	"udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/plugin/store"
 )
 
 // allowHooks is --allow-hooks, for tests whose subject is not consent.

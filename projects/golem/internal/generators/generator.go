@@ -16,7 +16,7 @@ import (
 
 	"charm.land/huh/v2"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/layout"
+	"udit.ca/golem/internal/layout"
 )
 
 // GolemKeepMarker is the machine-detectable prefix used to mark workflow

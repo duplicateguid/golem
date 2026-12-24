@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/descriptor"
+	"udit.ca/golem/internal/plugin/descriptor"
 )
 
 // Refresh limits (§1.8.4, §3.5).

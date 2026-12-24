@@ -8,8 +8,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/vrange"
+	"udit.ca/golem/internal/plugin/index"
+	"udit.ca/golem/internal/plugin/vrange"
 )
 
 // SemverCompatibleMajor is the major version of the semver plugin this golem

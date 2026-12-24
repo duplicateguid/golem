@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/eject"
+	"udit.ca/golem/internal/eject"
 )
 
 // planFlagNames are the flags every previewable (sub-)command must expose.

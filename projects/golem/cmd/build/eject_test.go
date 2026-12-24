@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/eject"
-	"github.com/duplicateguid/golem/projects/golem/internal/ejectcli"
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
+	"udit.ca/golem/internal/eject"
+	"udit.ca/golem/internal/ejectcli"
+	"udit.ca/golem/internal/taskrunner"
 )
 
 // writeTaskfileRepo creates a minimal repo skeleton in a temp dir with the given

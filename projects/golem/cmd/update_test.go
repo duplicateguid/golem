@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/updater"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/internal/updater"
 )
 
 func TestUpdateCmd_Exists(t *testing.T) {

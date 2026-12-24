@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/tests/harness"
+	"udit.ca/golem/tests/harness"
 )
 
 // sidebarLayout is the whole-file docs artifact the layout cases edit.

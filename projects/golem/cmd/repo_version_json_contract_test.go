@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/semverplugin"
+	"udit.ca/golem/internal/semverplugin"
 )
 
 // `gol repo-version --json` is a machine-read contract. Its stdout is piped

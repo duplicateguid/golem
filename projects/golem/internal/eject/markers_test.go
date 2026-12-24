@@ -8,8 +8,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/ejectresolver"
-	"github.com/duplicateguid/golem/projects/golem/internal/generators"
+	"udit.ca/golem/internal/ejectresolver"
+	"udit.ca/golem/internal/generators"
 )
 
 // This file is the regression guard: `golem:generated` markers must never

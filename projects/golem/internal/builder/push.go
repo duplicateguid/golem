@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/log"
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
-	"github.com/duplicateguid/golem/projects/golem/internal/toolexec"
+	"udit.ca/golem/internal/taskrunner"
+	"udit.ca/golem/internal/toolexec"
 )
 
 // PushOptions controls behavior related to pushing Docker images.

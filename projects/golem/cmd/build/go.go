@@ -9,11 +9,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdrunner"
-	"github.com/duplicateguid/golem/projects/golem/internal/layout"
-	"github.com/duplicateguid/golem/projects/golem/internal/version"
+	"udit.ca/golem/internal/builder"
+	"udit.ca/golem/internal/cmdlog"
+	"udit.ca/golem/internal/cmdrunner"
+	"udit.ca/golem/internal/layout"
+	"udit.ca/golem/internal/version"
 
 	"github.com/spf13/cobra"
 )

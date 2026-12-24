@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
+	"udit.ca/golem/internal/builder"
+	"udit.ca/golem/internal/cmdlog"
 
 	"github.com/spf13/cobra"
 )

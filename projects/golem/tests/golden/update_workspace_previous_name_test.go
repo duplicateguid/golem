@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/generators"
-	"github.com/duplicateguid/golem/projects/golem/tests/harness"
+	"udit.ca/golem/internal/generators"
+	"udit.ca/golem/tests/harness"
 )
 
 // previousNameGoldenDir holds every file `update workspace --yes` writes when it

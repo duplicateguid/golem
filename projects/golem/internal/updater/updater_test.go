@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
 	"github.com/spf13/viper"
+	"udit.ca/golem/internal/config"
 )
 
 // resetConfig clears viper state and sets up a temporary config directory.

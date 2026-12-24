@@ -9,9 +9,9 @@ import (
 	"strings"
 
 	"charm.land/huh/v2"
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
-	"github.com/duplicateguid/golem/projects/golem/internal/chartprofile"
 	"gopkg.in/yaml.v3"
+	"udit.ca/golem/internal/builder"
+	"udit.ca/golem/internal/chartprofile"
 )
 
 // addedTaskComment is the head comment golem attaches to every task it adds to

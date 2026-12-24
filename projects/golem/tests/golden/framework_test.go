@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/duplicateguid/golem/projects/golem/tests/harness"
+	"udit.ca/golem/tests/harness"
 )
 
 // runnerTagRe matches the version-dependent runner image tag produced by the

@@ -6,7 +6,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
+	"udit.ca/golem/internal/config"
 )
 
 // TestHookEnvExportsEffectiveConfigDir covers the review finding: a

@@ -10,18 +10,18 @@ import (
 
 	"github.com/charmbracelet/fang"
 	"github.com/charmbracelet/log"
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/ejectcli"
-	"github.com/duplicateguid/golem/projects/golem/internal/passthrough"
-	pluginpkg "github.com/duplicateguid/golem/projects/golem/internal/plugin"
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight"
-	"github.com/duplicateguid/golem/projects/golem/internal/sudoutil"
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
-	"github.com/duplicateguid/golem/projects/golem/internal/updater"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
+	"udit.ca/golem/internal/cmdlog"
+	"udit.ca/golem/internal/cmdutil"
+	"udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/ejectcli"
+	"udit.ca/golem/internal/passthrough"
+	pluginpkg "udit.ca/golem/internal/plugin"
+	"udit.ca/golem/internal/preflight"
+	"udit.ca/golem/internal/sudoutil"
+	"udit.ca/golem/internal/taskrunner"
+	"udit.ca/golem/internal/updater"
 )
 
 // verbose enables detailed log output when true

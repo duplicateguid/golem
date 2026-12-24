@@ -14,8 +14,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/vrange"
+	"udit.ca/golem/internal/plugin/index"
+	"udit.ca/golem/internal/plugin/vrange"
 )
 
 // Resolver tests for an own-track repo, over the seed entry

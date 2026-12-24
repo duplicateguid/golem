@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/ejectcli"
+	"udit.ca/golem/internal/ejectcli"
 )
 
 // withFakePublishBinDir points PATH at a temp dir containing only the supplied

@@ -5,11 +5,11 @@ import (
 	"io"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
-	"github.com/duplicateguid/golem/projects/golem/internal/version"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
+	"udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/taskrunner"
+	"udit.ca/golem/internal/version"
 )
 
 // findSubcommand returns the sub-command whose Use field starts with the

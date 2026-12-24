@@ -10,9 +10,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
-	"github.com/duplicateguid/golem/projects/golem/internal/toolexec"
 	"gopkg.in/yaml.v3"
+	"udit.ca/golem/internal/cmdlog"
+	"udit.ca/golem/internal/toolexec"
 )
 
 // Helm and Kubernetes identifiers used to locate a release's test pods.

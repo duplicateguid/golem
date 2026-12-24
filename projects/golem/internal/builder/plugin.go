@@ -14,8 +14,8 @@ import (
 	"github.com/charmbracelet/log"
 	"gopkg.in/yaml.v3"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/descriptor"
+	"udit.ca/golem/internal/plugin"
+	"udit.ca/golem/internal/plugin/descriptor"
 )
 
 // PluginBuildOptions configures a plugin build.

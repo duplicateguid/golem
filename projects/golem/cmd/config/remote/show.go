@@ -3,8 +3,8 @@ package remote
 import (
 	"fmt"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/internal/cmdlog"
 )
 
 func newShowCmd() *cobra.Command {

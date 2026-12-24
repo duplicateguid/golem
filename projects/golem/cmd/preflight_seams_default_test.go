@@ -5,8 +5,8 @@ import (
 	"io"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight"
-	"github.com/duplicateguid/golem/projects/golem/internal/semverplugin"
+	"udit.ca/golem/internal/preflight"
+	"udit.ca/golem/internal/semverplugin"
 )
 
 // TestCommandPath_Nil covers the nil-guard: a nil command resolves to the empty

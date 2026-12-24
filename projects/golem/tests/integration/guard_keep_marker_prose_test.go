@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/generators"
+	"udit.ca/golem/internal/generators"
 )
 
 // A `golem:keep` marker is written once, by whichever release generated the

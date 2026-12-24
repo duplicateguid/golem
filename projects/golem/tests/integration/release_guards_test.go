@@ -14,7 +14,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/descriptor"
+	"udit.ca/golem/internal/plugin/descriptor"
 )
 
 // releaseStepShell is the only `shell:` a tested release step may declare. The

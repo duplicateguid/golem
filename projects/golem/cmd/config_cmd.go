@@ -1,7 +1,7 @@
 package cmd
 
 import (
-	configcmd "github.com/duplicateguid/golem/projects/golem/cmd/config"
+	configcmd "udit.ca/golem/cmd/config"
 )
 
 func init() {

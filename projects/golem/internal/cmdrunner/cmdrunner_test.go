@@ -5,9 +5,9 @@ import (
 	"io"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
-	"github.com/duplicateguid/golem/projects/golem/internal/validate"
+	"udit.ca/golem/internal/builder"
+	"udit.ca/golem/internal/taskrunner"
+	"udit.ca/golem/internal/validate"
 )
 
 func TestNew(t *testing.T) {

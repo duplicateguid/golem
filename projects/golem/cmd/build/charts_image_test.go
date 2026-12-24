@@ -8,12 +8,12 @@ import (
 	"slices"
 	"testing"
 
-	cmdvalidate "github.com/duplicateguid/golem/projects/golem/cmd/validate"
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
-	internalvalidate "github.com/duplicateguid/golem/projects/golem/internal/validate"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+	cmdvalidate "udit.ca/golem/cmd/validate"
+	"udit.ca/golem/internal/builder"
+	"udit.ca/golem/internal/taskrunner"
+	internalvalidate "udit.ca/golem/internal/validate"
 )
 
 // Keep the real chart build and validation stack; replace only Docker execution.

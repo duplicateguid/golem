@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/live"
+	"udit.ca/golem/internal/live"
 )
 
 type fakeHistory struct{ saved []live.Record }

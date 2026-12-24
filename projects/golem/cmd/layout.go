@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/layout"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/internal/layout"
 )
 
 // containerDirFlag is the flag of every command that reads container images.

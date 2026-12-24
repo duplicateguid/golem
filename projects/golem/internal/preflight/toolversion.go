@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq"
+	"udit.ca/golem/internal/preflight/toolreq"
 )
 
 // toolversion.go owns the required-tool VERSION verification.

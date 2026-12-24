@@ -8,8 +8,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq"
+	"udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/preflight/toolreq"
 )
 
 // cache.go owns the preflight success cache: the record, written after a

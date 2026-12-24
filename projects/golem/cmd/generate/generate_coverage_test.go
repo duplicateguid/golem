@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/generators"
+	"udit.ca/golem/internal/generators"
 
 	tea "charm.land/bubbletea/v2"
 )

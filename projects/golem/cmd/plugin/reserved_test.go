@@ -4,9 +4,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
-	pluginpkg "github.com/duplicateguid/golem/projects/golem/internal/plugin"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
+	"udit.ca/golem/internal/cmdutil"
+	pluginpkg "udit.ca/golem/internal/plugin"
+	"udit.ca/golem/internal/plugin/index"
 )
 
 // --plugin covers exactly the plugins named, each of which the repo must offer

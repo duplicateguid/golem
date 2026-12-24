@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
+	"udit.ca/golem/internal/config"
 )
 
 // TestMain runs the tests with a temp HOME and XDG directories, so default

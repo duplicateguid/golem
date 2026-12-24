@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin"
+	"udit.ca/golem/internal/plugin"
 )
 
 // req is a terse constructor for a mandatory-looking requirement in tests.

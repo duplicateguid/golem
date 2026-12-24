@@ -7,10 +7,10 @@ import (
 	"os/exec"
 	"path/filepath"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
-	"github.com/duplicateguid/golem/projects/golem/internal/ejectcli"
-	"github.com/duplicateguid/golem/projects/golem/internal/toolexec"
+	"udit.ca/golem/internal/builder"
+	"udit.ca/golem/internal/cmdlog"
+	"udit.ca/golem/internal/ejectcli"
+	"udit.ca/golem/internal/toolexec"
 
 	"github.com/charmbracelet/log"
 	"github.com/spf13/cobra"

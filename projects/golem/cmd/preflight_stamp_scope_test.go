@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight"
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq"
+	"udit.ca/golem/internal/preflight"
+	"udit.ca/golem/internal/preflight/toolreq"
 )
 
 // preflight_stamp_scope_test.go covers stamp scoping at the command layer, through

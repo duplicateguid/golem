@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/toolexec"
+	"udit.ca/golem/internal/toolexec"
 )
 
 // usernsKeepID gives the host user the same UID inside the container. Rootless

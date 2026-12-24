@@ -13,8 +13,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
+	"udit.ca/golem/internal/plugin/index"
+	"udit.ca/golem/internal/plugin/store"
 )
 
 // ---------------------------------------------------------------------------

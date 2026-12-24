@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"slices"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/descriptor"
+	"udit.ca/golem/internal/plugin/descriptor"
 )
 
 // own builds an own-track repo's plugins: releases matched by tag pattern,

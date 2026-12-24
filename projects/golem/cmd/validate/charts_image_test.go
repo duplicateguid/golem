@@ -8,11 +8,11 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
-	internalvalidate "github.com/duplicateguid/golem/projects/golem/internal/validate"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+	"udit.ca/golem/internal/builder"
+	"udit.ca/golem/internal/taskrunner"
+	internalvalidate "udit.ca/golem/internal/validate"
 )
 
 // Keep the real chart validator; replace only Docker execution and security scans.

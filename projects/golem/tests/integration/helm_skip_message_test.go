@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/tests/harness"
+	"udit.ca/golem/tests/harness"
 )
 
 // When helm is absent the merge-equivalence tier skips, and the skip message

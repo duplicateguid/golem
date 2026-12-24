@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
+	"udit.ca/golem/internal/cmdutil"
+	"udit.ca/golem/internal/taskrunner"
 )
 
 func TestTestChartsVars_Namespace(t *testing.T) {

@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
-	"github.com/duplicateguid/golem/projects/golem/internal/version"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/internal/builder"
+	"udit.ca/golem/internal/taskrunner"
+	"udit.ca/golem/internal/version"
 )
 
 // testDeps returns a minimal Deps suitable for unit tests that only inspect

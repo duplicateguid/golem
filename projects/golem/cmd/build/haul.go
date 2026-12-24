@@ -5,8 +5,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
-	"github.com/duplicateguid/golem/projects/golem/internal/hauler"
+	"udit.ca/golem/internal/cmdlog"
+	"udit.ca/golem/internal/hauler"
 
 	"github.com/spf13/cobra"
 )

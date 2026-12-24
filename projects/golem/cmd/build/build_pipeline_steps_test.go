@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
-	"github.com/duplicateguid/golem/projects/golem/internal/version"
+	"udit.ca/golem/internal/builder"
+	"udit.ca/golem/internal/taskrunner"
+	"udit.ca/golem/internal/version"
 )
 
 // TestRunFullBuild_EarlyErrors covers the three guard clauses that return

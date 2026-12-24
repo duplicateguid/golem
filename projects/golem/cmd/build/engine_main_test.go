@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
+	"udit.ca/golem/internal/builder"
 )
 
 // TestMain answers engine detection as Docker, so no test queries the host's

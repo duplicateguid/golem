@@ -3,7 +3,7 @@ package generators
 import (
 	"path/filepath"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
+	"udit.ca/golem/internal/builder"
 )
 
 // RepoShape is the machine-readable summary of a repository's build surface.

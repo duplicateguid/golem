@@ -3,9 +3,9 @@ package remote
 import (
 	"os/exec"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
-	iconfig "github.com/duplicateguid/golem/projects/golem/internal/config"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/internal/cmdutil"
+	iconfig "udit.ca/golem/internal/config"
 )
 
 // Package-level function variables for testability.

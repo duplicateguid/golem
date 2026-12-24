@@ -1,7 +1,7 @@
 package cmd
 
 import (
-	"github.com/duplicateguid/golem/projects/golem/cmd/eject"
+	"udit.ca/golem/cmd/eject"
 
 	"github.com/spf13/cobra"
 )

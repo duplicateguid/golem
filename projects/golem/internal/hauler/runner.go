@@ -6,8 +6,8 @@ import (
 	"os"
 	"os/exec"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
-	"github.com/duplicateguid/golem/projects/golem/internal/toolexec"
+	"udit.ca/golem/internal/taskrunner"
+	"udit.ca/golem/internal/toolexec"
 )
 
 const (

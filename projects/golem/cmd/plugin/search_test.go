@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
+	"udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/plugin/index"
 )
 
 // searchRowsOf runs `plugin search --json` and keys the results by repo/name.

@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 
 	"github.com/charmbracelet/log"
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
-	"github.com/duplicateguid/golem/projects/golem/internal/layout"
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
+	"udit.ca/golem/internal/builder"
+	"udit.ca/golem/internal/layout"
+	"udit.ca/golem/internal/taskrunner"
 )
 
 // Runner is the command runner used to execute docker CLI commands.

@@ -1,7 +1,7 @@
 package cmd
 
 import (
-	plugincmd "github.com/duplicateguid/golem/projects/golem/cmd/plugin"
+	plugincmd "udit.ca/golem/cmd/plugin"
 
 	"github.com/spf13/cobra"
 )

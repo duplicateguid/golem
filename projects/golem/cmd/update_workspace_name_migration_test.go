@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/generators"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/internal/generators"
 )
 
 func TestPrintNameMigrationSummary(t *testing.T) {
@@ -76,8 +76,8 @@ func TestPrintNameMigrationSummary(t *testing.T) {
 			absent: []string{upToDate, "locally"},
 		},
 		{
-			name:   "a moved workflow that lacks an input is named",
-			res:    generators.UpdateWorkspaceResult{NameMigration: incomplete},
+			name: "a moved workflow that lacks an input is named",
+			res:  generators.UpdateWorkspaceResult{NameMigration: incomplete},
 			want: []string{
 				"ci.yaml now calls the current workflow without `GOLEM_TOKEN` under `secrets:`; add it by hand:",
 				"while the Golem repositories are private",

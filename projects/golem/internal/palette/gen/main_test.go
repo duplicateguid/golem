@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/palette"
+	"udit.ca/golem/internal/palette"
 )
 
 func TestRun(t *testing.T) {

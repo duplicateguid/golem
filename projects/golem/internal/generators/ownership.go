@@ -29,7 +29,7 @@ package generators
 import (
 	"path/filepath"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/ejectresolver"
+	"udit.ca/golem/internal/ejectresolver"
 )
 
 // OwnershipTarget identifies what ownership is being resolved for. Root and

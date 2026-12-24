@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/internal/preflight/toolreq"
 )
 
 // cmdAtPath builds a cobra tree rooted at "gol" and returns the leaf command

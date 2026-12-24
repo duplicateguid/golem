@@ -1,6 +1,6 @@
 package plugin
 
-import "github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
+import "udit.ca/golem/internal/plugin/index"
 
 // compat.go implements the report-only plugin/CLI compatibility signal: each
 // installed plugin declares the golem versions it supports, as a range in

@@ -44,9 +44,9 @@ import (
 	"time"
 
 	"github.com/charmbracelet/log"
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/sudoutil"
-	"github.com/duplicateguid/golem/projects/golem/internal/toolexec"
+	"udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/sudoutil"
+	"udit.ca/golem/internal/toolexec"
 )
 
 // repo is the GitHub owner/repo used for release queries.

@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/palette"
+	"udit.ca/golem/internal/palette"
 )
 
 const defaultOut = "../golem-plugin-manager/palette_gen.go"

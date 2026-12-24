@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/internal/config"
 )
 
 const (

@@ -18,8 +18,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/generators"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/internal/generators"
 )
 
 // TestPrintAppliedSummaryNamesFiles asserts the summary line lists every applied

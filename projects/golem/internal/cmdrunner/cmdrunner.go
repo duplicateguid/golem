@@ -7,10 +7,10 @@ package cmdrunner
 import (
 	"io"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
-	"github.com/duplicateguid/golem/projects/golem/internal/validate"
+	"udit.ca/golem/internal/builder"
+	"udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/taskrunner"
+	"udit.ca/golem/internal/validate"
 )
 
 // New builds the command TaskRunner from w, or returns nil when w is nil.

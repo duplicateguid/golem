@@ -6,11 +6,11 @@ import (
 	"io"
 	"slices"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	pluginpkg "github.com/duplicateguid/golem/projects/golem/internal/plugin"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
+	"udit.ca/golem/internal/cmdutil"
+	"udit.ca/golem/internal/config"
+	pluginpkg "udit.ca/golem/internal/plugin"
 )
 
 // The result document every mutating command writes with --json (plugin spec

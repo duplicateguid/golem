@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/generators"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin"
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight"
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq"
+	"udit.ca/golem/internal/generators"
+	"udit.ca/golem/internal/plugin"
+	"udit.ca/golem/internal/preflight"
+	"udit.ca/golem/internal/preflight/toolreq"
 )
 
 // captureGenerators redirects the generators printer sink to a buffer for the

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
+	"udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/taskrunner"
 )
 
 // shardedJobHooks is `helm get hooks` output for a release whose test hook is

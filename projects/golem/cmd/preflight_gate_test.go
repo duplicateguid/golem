@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin"
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight"
+	"udit.ca/golem/internal/plugin"
+	"udit.ca/golem/internal/preflight"
 )
 
 // preflight_gate_test.go covers the preflight gate at the command

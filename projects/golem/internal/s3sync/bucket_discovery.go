@@ -6,7 +6,7 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/toolexec"
+	"udit.ca/golem/internal/toolexec"
 )
 
 // execCommandFn abstracts exec.Command so tests can stub it.

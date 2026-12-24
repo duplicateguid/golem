@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/hauler"
+	"udit.ca/golem/internal/hauler"
 )
 
 // TestHaulDefaultClosures_HaulerCommands invokes the DEFAULT sync/add/save

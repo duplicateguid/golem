@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
+	"udit.ca/golem/internal/taskrunner"
 )
 
 // TestBuildNamedProjects_OverrideVsDefault covers `gol build projects

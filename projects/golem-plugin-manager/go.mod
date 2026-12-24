@@ -1,4 +1,4 @@
-module github.com/duplicateguid/golem/projects/golem-plugin-manager
+module udit.ca/golem-plugin-manager
 
 go 1.27.5
 

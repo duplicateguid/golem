@@ -18,10 +18,10 @@ import (
 	"os"
 	"strings"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/chartprofile"
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
-	"github.com/duplicateguid/golem/projects/golem/internal/eject"
-	"github.com/duplicateguid/golem/projects/golem/internal/generators"
+	"udit.ca/golem/internal/chartprofile"
+	"udit.ca/golem/internal/cmdutil"
+	"udit.ca/golem/internal/eject"
+	"udit.ca/golem/internal/generators"
 
 	"github.com/charmbracelet/log"
 	"github.com/spf13/cobra"

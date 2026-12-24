@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq"
+	"udit.ca/golem/internal/preflight/toolreq"
 )
 
 // tools_scope_test.go covers operation scoping on the real [toolreq]

@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
-	"github.com/duplicateguid/golem/projects/golem/internal/chartprofile"
 	"gopkg.in/yaml.v3"
+	"udit.ca/golem/internal/builder"
+	"udit.ca/golem/internal/chartprofile"
 )
 
 func TestMergeVarsInjectsStandardVars(t *testing.T) {

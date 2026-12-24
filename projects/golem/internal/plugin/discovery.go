@@ -13,10 +13,10 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/log"
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
+	"udit.ca/golem/internal/cmdutil"
+	"udit.ca/golem/internal/plugin/store"
 )
 
 // completionResolverFn returns completion candidates for a given completion type.

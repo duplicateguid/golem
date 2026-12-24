@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	pluginpkg "github.com/duplicateguid/golem/projects/golem/internal/plugin"
 	"github.com/spf13/cobra"
+	pluginpkg "udit.ca/golem/internal/plugin"
 )
 
 // captureStdout is used by other test files in this package (e.g. disable_test.go, enable_test.go).

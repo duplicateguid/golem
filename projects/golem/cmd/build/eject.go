@@ -5,11 +5,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
-	"github.com/duplicateguid/golem/projects/golem/internal/eject"
-	"github.com/duplicateguid/golem/projects/golem/internal/ejectcli"
-	"github.com/duplicateguid/golem/projects/golem/internal/layout"
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
+	"udit.ca/golem/internal/cmdlog"
+	"udit.ca/golem/internal/eject"
+	"udit.ca/golem/internal/ejectcli"
+	"udit.ca/golem/internal/layout"
+	"udit.ca/golem/internal/taskrunner"
 )
 
 // The generic plan-preview flags, handler and step resolver live in the shared

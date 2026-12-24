@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/ejectresolver"
+	"udit.ca/golem/internal/ejectresolver"
 )
 
 // TestPublishPlanInvocationMatchesRun covers plan/run agreement for publish: every plan row's

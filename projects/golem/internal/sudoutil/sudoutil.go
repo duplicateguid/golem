@@ -12,8 +12,8 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
 	"github.com/mattn/go-isatty"
+	"udit.ca/golem/internal/config"
 )
 
 const nonInteractiveSudoMessage = "sudo password required but no TTY is available (non-interactive run); run `sudo -v` first to prime credentials, or re-run with --no-sudo and manage privileges yourself"

@@ -10,8 +10,8 @@ import (
 
 	"github.com/charmbracelet/log"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/live"
-	"github.com/duplicateguid/golem/projects/golem/internal/version"
+	"udit.ca/golem/internal/live"
+	"udit.ca/golem/internal/version"
 )
 
 const (

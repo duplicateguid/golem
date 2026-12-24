@@ -22,8 +22,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/eject"
-	"github.com/duplicateguid/golem/projects/golem/internal/ejectresolver"
+	"udit.ca/golem/internal/eject"
+	"udit.ca/golem/internal/ejectresolver"
 
 	"github.com/spf13/cobra"
 )

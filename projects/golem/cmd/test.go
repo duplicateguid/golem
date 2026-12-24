@@ -1,7 +1,7 @@
 package cmd
 
 import (
-	cmdtest "github.com/duplicateguid/golem/projects/golem/cmd/test"
+	cmdtest "udit.ca/golem/cmd/test"
 
 	"github.com/spf13/cobra"
 )

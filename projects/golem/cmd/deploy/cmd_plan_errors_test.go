@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
-	"github.com/duplicateguid/golem/projects/golem/internal/version"
+	"udit.ca/golem/internal/builder"
+	"udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/taskrunner"
+	"udit.ca/golem/internal/version"
 )
 
 // runPlanSubcmd executes `deploy <sub> --plan` against a fresh command tree with

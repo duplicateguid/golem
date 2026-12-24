@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin"
+	"udit.ca/golem/internal/plugin"
 )
 
 // perf_test.go is the preflight perf-budget regression guard.

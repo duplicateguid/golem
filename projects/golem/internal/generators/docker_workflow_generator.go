@@ -6,8 +6,8 @@ import (
 	"sort"
 
 	"charm.land/huh/v2"
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/layout"
+	"udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/layout"
 )
 
 // getDockerRemoteFn is a package-level variable for testability.

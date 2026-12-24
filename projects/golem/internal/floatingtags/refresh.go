@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"sync"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/registry"
+	"udit.ca/golem/internal/registry"
 )
 
 // defaultMaxParallelImages bounds how many images Refresh processes at once.

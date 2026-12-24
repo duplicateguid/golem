@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/plugin/index"
 )
 
 // The repos, versions and names the command tests work with.

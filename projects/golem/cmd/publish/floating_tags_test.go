@@ -7,10 +7,10 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
-	"github.com/duplicateguid/golem/projects/golem/internal/floatingtags"
-	"github.com/duplicateguid/golem/projects/golem/internal/registry"
-	"github.com/duplicateguid/golem/projects/golem/internal/version"
+	"udit.ca/golem/internal/builder"
+	"udit.ca/golem/internal/floatingtags"
+	"udit.ca/golem/internal/registry"
+	"udit.ca/golem/internal/version"
 )
 
 // stubDiscoveredImages overrides the image-discovery seam so runFloatingTagRefresh

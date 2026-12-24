@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/semverplugin"
-	"github.com/duplicateguid/golem/projects/golem/internal/version"
+	"udit.ca/golem/internal/semverplugin"
+	"udit.ca/golem/internal/version"
 )
 
 // fakeResolver records the arguments it was called with and returns canned

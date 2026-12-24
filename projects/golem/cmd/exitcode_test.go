@@ -6,8 +6,8 @@ import (
 	"os/exec"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
-	pluginpkg "github.com/duplicateguid/golem/projects/golem/internal/plugin"
+	"udit.ca/golem/internal/cmdutil"
+	pluginpkg "udit.ca/golem/internal/plugin"
 )
 
 // A plugin's exit code is the only channel it has for telling a caller *which*

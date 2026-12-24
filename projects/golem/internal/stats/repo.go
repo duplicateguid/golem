@@ -9,7 +9,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/version"
+	"udit.ca/golem/internal/version"
 )
 
 // maxFileName keeps the file name of a repo with a very long path valid.

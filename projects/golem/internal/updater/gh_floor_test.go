@@ -3,7 +3,7 @@ package updater
 import (
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq"
+	"udit.ca/golem/internal/preflight/toolreq"
 )
 
 // firstAttestationSafeGh is the oldest gh release whose `gh attestation verify`

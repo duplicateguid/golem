@@ -5,12 +5,12 @@ import (
 	"os"
 	"os/exec"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdrunner"
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/live"
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
+	"udit.ca/golem/internal/cmdlog"
+	"udit.ca/golem/internal/cmdrunner"
+	"udit.ca/golem/internal/cmdutil"
+	"udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/live"
+	"udit.ca/golem/internal/taskrunner"
 
 	"github.com/spf13/cobra"
 )

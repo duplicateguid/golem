@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/ejectresolver"
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
+	"udit.ca/golem/internal/ejectresolver"
+	"udit.ca/golem/internal/taskrunner"
 )
 
 // This file covers a defect where `gol build --plan --skip-validation` printed

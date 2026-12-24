@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/generators"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/internal/generators"
 )
 
 // ---------- naming-collision guardrail ----------

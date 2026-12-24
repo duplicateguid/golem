@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq"
+	"udit.ca/golem/internal/preflight/toolreq"
 )
 
 // toolversion_test.go covers the required-tool version verification: the per-tool probe table, the five-verdict classification against

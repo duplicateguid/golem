@@ -15,10 +15,10 @@ import (
 	"github.com/charmbracelet/log"
 	"gopkg.in/yaml.v3"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/workspace"
+	"udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/plugin/index"
+	"udit.ca/golem/internal/plugin/store"
+	"udit.ca/golem/internal/plugin/workspace"
 )
 
 // Located is the copy of a plugin that runs here (spec §13.2). Every reader

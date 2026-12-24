@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
+	"udit.ca/golem/internal/taskrunner"
 )
 
 func TestBuildCmd_Exists(t *testing.T) {

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq"
+	"udit.ca/golem/internal/preflight/toolreq"
 )
 
 // TestWarnOnUnsupportedProducer pins the SBOM-producer warning against syft's

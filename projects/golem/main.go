@@ -1,6 +1,6 @@
 package main
 
-import "github.com/duplicateguid/golem/projects/golem/cmd"
+import "udit.ca/golem/cmd"
 
 func main() {
 	cmd.Execute()

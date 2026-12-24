@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/layout"
+	"udit.ca/golem/internal/layout"
 )
 
 // This file owns the single definition of the `stage-artifacts-<container>`

@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
+	"udit.ca/golem/internal/plugin/index"
 )
 
 // AvailableRelease returns the cached release of plugin name that an install

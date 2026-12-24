@@ -8,12 +8,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
-	"github.com/duplicateguid/golem/projects/golem/internal/chartprofile"
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/layout"
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
-	"github.com/duplicateguid/golem/projects/golem/internal/version"
+	"udit.ca/golem/internal/builder"
+	"udit.ca/golem/internal/chartprofile"
+	"udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/layout"
+	"udit.ca/golem/internal/taskrunner"
+	"udit.ca/golem/internal/version"
 )
 
 // guardFault is a broken override tree that --plan rejects.

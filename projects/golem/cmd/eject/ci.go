@@ -6,8 +6,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/eject"
-	"github.com/duplicateguid/golem/projects/golem/internal/generators"
+	"udit.ca/golem/internal/eject"
+	"udit.ca/golem/internal/generators"
 
 	"github.com/spf13/cobra"
 )
