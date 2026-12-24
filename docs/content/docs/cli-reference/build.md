@@ -310,11 +310,14 @@ gol build charts --helm-image golem-helm-build:local --pull-policy never
 
 Both `--helm-image` and `--pull-policy` apply to the validation step as well as the build step.
 
-The build step is self-sufficient: it generates values schemas, cleans leftover
-`tmpcharts*` directories and stale archives of declared dependencies, runs
-`helm dependency update`, stamps subchart versions and packages. It does not
-depend on `gol validate charts` having run first, so
+The build step is self-sufficient: it generates values schemas, runs
+`helm dependency update` and packages. It does not depend on `gol validate charts` having run first, so
 `gol build charts --skip-validation` produces complete chart packages.
+
+A chart that keeps subcharts in its `charts/` directory must declare them in its
+`Chart.yaml`, and only the packaged chart gets the build's version. See
+[Subcharts](https://github.com/duplicateguid/golem/blob/main/images/golem-helm-build/README.md#subcharts)
+in the golem-helm-build README.
 
 When `--helm-image` is omitted, both steps use the default image with its host
 replaced by `registries.pull`. The full build pipeline uses the same default.

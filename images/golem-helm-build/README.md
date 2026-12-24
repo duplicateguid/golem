@@ -25,7 +25,7 @@ The build runs the Semgrep rule tests and the chart smoke test (`tests/charts/sm
 ## What This Container Does
 
 - **Validates** all Helm charts using static analysis tools (e.g., Semgrep, kubeconform).
-- **Lints** charts and their subcharts, ensuring best practices and Helm conventions are followed.
+- **Lints** every chart and subchart, ensuring best practices and Helm conventions are followed.
 - **Packages** Helm charts for distribution.
 - **Runs tests** on packaged charts.
 - **Surfaces and reports** on issues such as:
@@ -39,7 +39,7 @@ The build runs the Semgrep rule tests and the chart smoke test (`tests/charts/sm
 
 - **Modular Semgrep Rules**: Organized into logical groups (`helm/`, `k8s/`, `general/`) for targeted validation
 - **DRY Task Architecture**: Reusable `semgrep-scan` task eliminates code duplication
-- **Conditional Schema Processing**: Automatically skips schema preparation when `values.yaml` or `values.schema.yaml` are missing
+- **Schema Generation**: Generates `values.schema.json` for every chart and subchart that has a `values.schema.yaml`
 - **Flexible Severity Handling**: Supports different severity levels (INFO, WARNING, ERROR) with appropriate exit behavior
 - **Comprehensive Output**: Generates both JSON and SARIF format reports for integration with various tools
 
@@ -126,8 +126,8 @@ The container uses organized Semgrep rules categorized by scope:
 ### Validation Phases
 
 1. **Pre-processing**:
-   - Conditional processing of `values.schema.yaml` to generate `values.schema.json`
-     - Converts valid YAML schema to JSON format, if both `values.yaml` and `values.schema.yaml` are present in chart directory
+   - Generates `values.schema.json` from `values.schema.yaml`
+     - Converts valid YAML schema to JSON format, if `values.schema.yaml` is present in chart directory
      - Embeds definitions from `definitions.json` into the generated JSON schema, referencing them directly
      - Performs this processing on base charts as well as subcharts, ensuring all available schemas are prepared
      - JSON format is used as the standard for defining values schemas for Helm charts, while YAML sources are converted to JSON during pre-processing
@@ -170,9 +170,8 @@ The container uses organized Semgrep rules categorized by scope:
    - General repository checks (any finding fails; the only rule is ERROR)
 
 3. **Chart Linting & Dependency Resolution**: 
-   - Dependency preparation (`deps.sh`) for every chart and subchart: removes leftover `tmpcharts*` working directories and sets aside the existing archives of declared dependencies in a temporary backup outside the chart, then runs `helm dependency update`. If any update fails, the newly downloaded archives are removed and the set-aside archives are restored, so a failed run never loses valid archives from the checkout; the backup is deleted only after the parent chart's update succeeds. Vendored archives that are not declared dependencies are left untouched
-   - Helm lint validation for standalone charts and individual subcharts
-   - For parent charts with embedded subcharts, parent-level `helm lint` is skipped (because Helm rejects undeclared `charts/` entries); the parent is instead validated via `helm template` rendering
+   - `helm dependency update` for every chart and subchart
+   - `helm lint --with-subcharts` for every chart
    - Template rendering checks (`helm template --include-crds`), skipped for library charts (`type: library` in `Chart.yaml`) because Helm cannot template them; they are still linted and scanned
 
 4. **Kubernetes Resource Analysis**:
@@ -196,6 +195,27 @@ third-party dependency whose resources lack the required labels fails validation
 Semgrep applies the `.semgrepignore` at the root of a git checkout to every scan, and its built-in ignore list (which
 includes `tests/`, so also `templates/tests/`) when there is none. An entry that covers `artifacts/` also hides the
 rendered output, which lives under `artifacts/charts/templated/`: the `k8s/` rules then scan no files and pass.
+
+### Subcharts
+
+A chart can keep subcharts in its `charts/` directory. They follow Helm's own rules:
+
+- The parent declares each of them under `dependencies` in its `Chart.yaml`, by name and version and without a
+  `repository`. `helm lint` fails on a subchart that is not declared.
+
+  ```yaml
+  dependencies:
+    - name: my-subchart
+      version: 1.0.0
+  ```
+
+- A subchart declares the dependencies it uses itself, such as `golem-common`, because it is also linted on its own.
+- `SEMVER` is the version of the packaged chart only. A subchart keeps the version in its own `Chart.yaml`, which is
+  also the default image tag of `golem.image.v1` in that subchart, so set `tag` on its images. A subchart that has to
+  be versioned with the build belongs in the charts directory of the repository, as a chart of its own.
+
+If Helm is stopped in the middle of a download, it can leave a `charts/tmpcharts-*` directory behind, and every later
+run fails because that directory has no `Chart.yaml`. Delete it.
 
 ### Output and Reporting
 
@@ -230,8 +250,8 @@ All results are output to the `artifacts/` directory:
    - `k8s/` - Kubernetes resource rules  
    - `general/` - Repository-wide rules
 6. **Tests** for Semgrep rules are in `tests/` (mirroring the rule structure). When a rule names a `golem.*` template, keep it in step with `helm-charts/golem-common`, whose `task test` checks a consumer chart against these rules.
-7. **Scripts** such as `lint.sh` can be modified to adjust linting logic. `deps.sh` prepares dependencies, `package.sh` stamps subchart versions and packages (restoring `Chart.yaml` files on every path), and `common.sh` holds shared helpers.
-8. **Smoke test** `tests/charts/smoke.sh` runs against the offline fixture in `tests/charts/fixture-repo/` during the image build. It builds without a prior validate, validates repeatedly (including with leftover `tmpcharts-*` directories), checks that a failing package leaves `Chart.yaml` files untouched, and checks that each repo in `tests/charts/known-bad/` fails `validate` with exactly its one ERROR finding.
+7. **`prepare.sh`** generates the values schemas and downloads the dependencies. Everything else is a plain `helm` command in `taskfile.yml`.
+8. **Smoke test** `tests/charts/smoke.sh` runs against the offline fixture in `tests/charts/fixture-repo/` during the image build. It builds without a prior validate, validates repeatedly, checks that a lint error in a parent or a subchart and an undeclared subchart fail, and checks that each repo in `tests/charts/known-bad/` fails `validate` with exactly its one ERROR finding.
 
 ### Local Development
 
@@ -253,16 +273,13 @@ docker run --rm \
 The `taskfile.yml` uses a modular approach:
 
 - **`semgrep-scan`**: Reusable task for running Semgrep with configurable options (always runs with `--metrics=off --disable-version-check`). Its optional variables (`SEVERITIES`, `SARIF_OUTPUT`, `JSON_OUTPUT`, `EXTRA_FLAGS`) deliberately have no task-level `vars:` defaults, which go-task would rank above the caller's values
-- **`process_chart_schemas`**: Converts `values.schema.yaml` to `values.schema.json` for a chart and its subcharts
-- **`prepare_dependencies`**: Cleans leftover `tmpcharts*` directories and sets aside declared-dependency archives (restored if any update fails), then runs `helm dependency update`
-- **`validate_chart`**: Per-chart validation (dependency preparation, lint, template)
+- **`prepare`**: Runs `prepare.sh`, which generates `values.schema.json` and runs `helm dependency update` for every chart and subchart
+- **`validate_chart`**: Per-chart validation (lint, template)
 - **`preflight`** (alias `validate`): Orchestrates all validation phases with appropriate severity handling
-- **`package_chart`**: Self-sufficient packaging (schemas, dependencies, version stamping, `helm package`)
-- **`build`**: Packages every chart via `package_chart`. It does not require `validate` to have run, so `gol build charts --skip-validation` yields complete packages
+- **`build`**: Runs `prepare` and packages every chart with `helm package`. It does not require `validate` to have run, so `gol build charts --skip-validation` yields complete packages
 
 Key improvements:
 - DRY principle applied to eliminate code duplication
-- Conditional logic skips unnecessary steps (e.g., schema prep when files are missing)
 - Severity-based execution (INFO/WARNING don't fail the build, ERROR does)
 - Comprehensive output in both JSON and SARIF formats
 
