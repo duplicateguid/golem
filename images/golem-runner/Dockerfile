@@ -222,38 +222,6 @@ RUN set -eu; \
     chown root:root /opt/config && \
     chmod 0755 /opt/config
 
-# Sonar scanner toolchain contract.
-#
-# SonarSource/sonarqube-scan-action downloads the scanner CLI, verifies its detached
-# OpenPGP signature, then extracts the zip. Each step needs a package that the action
-# fails hard without:
-#
-#   gpg, gpg-agent   - `gpg --version` gates verification; without gpg-agent every
-#                      invocation emits "can't connect to the gpg-agent".
-#   gnupg-dirmngr    - the action imports SonarSource's public key from a keyserver
-#                      (`gpg --recv-keys`), and GnuPG 2.x delegates all keyserver access
-#                      to dirmngr. With gpg present but dirmngr absent the import fails
-#                      with "keyserver receive failed: No dirmngr".
-#   unzip            - must be Info-ZIP, not the busybox applet. The scanner zip bundles a
-#                      JRE containing compressed symlinks; busybox unzip prints
-#                      "compressed symlink is not supported" *and still exits 0*.
-#
-# All four are still installed explicitly: this image is the toolchain contract for
-# Golem CI jobs, which run without sudo and refuse runtime tool installs, so the
-# contract must not depend on what the base image happens to ship.
-# Packages already present in the base resolve to a no-op.
-#
-# On Wolfi the gpg binary ships in a package named `gpg` (not `gnupg`) and dirmngr in
-# `gnupg-dirmngr` (not `dirmngr`); `apk add gnupg` succeeds while leaving no gpg on PATH.
-#
-# The final checks fail the build rather than ship an image that silently breaks Sonar
-# analysis; the grep guards against unzip resolving to the busybox applet.
-RUN apk add --no-cache gpg gpg-agent gnupg-dirmngr unzip && \
-    gpg --version > /dev/null && \
-    dirmngr --version > /dev/null && \
-    gpg-agent --version > /dev/null && \
-    unzip -v | grep -q Info-ZIP
-
 # Tools for CI scripts.
 #
 # Repo `taskfile` targets run by `gol build projects` are commonly written
@@ -270,7 +238,7 @@ RUN apk add --no-cache gpg gpg-agent gnupg-dirmngr unzip && \
 #
 # The final checks fail the build rather than ship an image that breaks those
 # scripts; the `--version | grep -q GNU` guards against `timeout` resolving to the
-# BusyBox applet, like the Info-ZIP guard on unzip above.
+# BusyBox applet.
 RUN apk add --no-cache openssh-keygen coreutils && \
     command -v ssh-keygen > /dev/null && \
     timeout --kill-after=1 1 true && \

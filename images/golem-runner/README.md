@@ -51,8 +51,6 @@ The image is the toolchain: CI runs no runtime installs and has no sudo, so
 every tool a job needs has to be in the image. Beyond the aqua-pinned toolchain
 it installs, via `apk`:
 
-- `gpg`, `gpg-agent`, `gnupg-dirmngr` and Info-ZIP `unzip`: the Sonar scanner
-  action's signature verification and extraction.
 - `openssh-keygen` and `coreutils`: `ssh-keygen` for scripts that
   generate keys, and GNU `timeout`, because the BusyBox applet rejects GNU
   options such as `--kill-after`. The build fails if `ssh-keygen` is missing or
