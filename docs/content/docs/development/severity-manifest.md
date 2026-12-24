@@ -10,7 +10,7 @@ weight = 520
 +++
 
 Golem owns the `golem:generated` sections it writes into a workspace's
-generated files (workflows, taskfiles, sonar config, and so on). When you change
+generated files (workflows, taskfiles, and so on). When you change
 a template, `gol update` must decide **how** to push that change to every
 downstream repository. That decision is driven by the **embedded severity
 manifest**.
@@ -64,7 +64,7 @@ Each entry **must** target at least one `section` or one `kind`:
 - `sections` are matched against the managed-section `Name` from the
   `golem:generated` begin marker (see `section_markers.go`).
 - `kinds` are matched against `RenderedFile.Kind` (`taskfile`, `workflow`,
-  `sonar`, `gitignore`, `docs`; see `render_plan.go`).
+  `gitignore`, `docs`; see `render_plan.go`).
 
 ## Resolution rules
 

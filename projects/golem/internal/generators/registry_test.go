@@ -19,7 +19,6 @@ func TestAllGenerators_CanonicalList(t *testing.T) {
 		"GitHub Pages Workflow",
 		"Documentation",
 		"Taskfile Generation",
-		"SonarQube Properties",
 		".gitignore Updates",
 	}
 	if len(gens) != len(want) {

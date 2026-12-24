@@ -42,7 +42,6 @@ func TestGeneratedProseNamesNoRemovedCommand(t *testing.T) {
 		{"CISchemaMarkerLine(fat)", CISchemaMarkerLine(CISchemaFat)},
 		{"CISchemaMarkerLine(thin)", CISchemaMarkerLine(CISchemaThin)},
 		{"addedTaskComment", addedTaskComment},
-		{"sonar properties header", newSonarProperties("k", nil, "1.0.0")},
 		{"OCI label block", strings.Join(insertLabelBlock(nil, []string{"LABEL a=b"}), "\n")},
 	}
 	for _, tt := range tests {

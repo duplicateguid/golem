@@ -371,7 +371,6 @@ func (ctx *WizardContext) detectExisting(root string) {
 	wfDir := filepath.Join(root, ghWorkflowsDir)
 
 	ctx.Existing["Taskfile Generation"] = FileExists(filepath.Join(root, taskfileFile))
-	ctx.Existing["SonarQube Properties"] = FileExists(filepath.Join(root, sonarPropertiesFile))
 	ctx.Existing["CI Orchestrator"] = FileExists(filepath.Join(wfDir, ciWorkflowFile))
 	ctx.Existing["Build Projects"] = FileExists(filepath.Join(wfDir, "build_projects.yaml")) ||
 		ciWorkflowReferences(wfDir, "golem-build-projects.yaml")

@@ -156,9 +156,8 @@ var goldenGenerateAllTests = []struct {
 	},
 	{
 		// A single repo exercising every supported project language at once
-		// (Go, Java, .NET, Python) so the generated taskfile, CI workflow and
-		// language-aware sonar exclusions are all covered together. The remote
-		// URL gives the sonar generator a project key to emit.
+		// (Go, Java, .NET, Python) so the generated taskfile and CI workflow
+		// are covered together.
 		name: "all languages",
 		fixture: repoFixture{
 			versionYAML: "major: 1\nminor: 0\npatch: 0\n",
@@ -178,7 +177,7 @@ var goldenGenerateAllTests = []struct {
 		goldenDir: "generate-all-languages",
 		checkFiles: []string{
 			"taskfile.yml", ".gitignore",
-			".github/workflows/ci.yaml", "sonar-project.properties",
+			".github/workflows/ci.yaml",
 		},
 	},
 	{
@@ -193,50 +192,6 @@ var goldenGenerateAllTests = []struct {
 		},
 		goldenDir:  "generate-all-containers-no-deps",
 		checkFiles: []string{".github/workflows/ci.yaml"},
-	},
-	{
-		name: "sonar create",
-		fixture: repoFixture{
-			versionYAML: "major: 1\nminor: 0\npatch: 0\n",
-			dirs:        []string{"projects/api", "projects/svc"},
-			files: map[string]string{
-				"projects/api/go.mod":  "module example.com/api\n\ngo 1.25.3\n",
-				"projects/svc/pom.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<project>\n  <packaging>war</packaging>\n</project>\n",
-			},
-			remoteURL: "git@github.com:duplicateguid/widget-service.git",
-		},
-		goldenDir:  "generate-all-sonar-create",
-		checkFiles: []string{"sonar-project.properties"},
-	},
-	{
-		name: "sonar merge preserves valid file",
-		fixture: repoFixture{
-			versionYAML: "major: 1\nminor: 0\npatch: 0\n",
-			dirs:        []string{"projects/api", "projects/svc"},
-			files: map[string]string{
-				"projects/api/go.mod":  "module example.com/api\n\ngo 1.25.3\n",
-				"projects/svc/pom.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<project>\n  <packaging>war</packaging>\n</project>\n",
-				// A realistic, hand-tuned file (go + java) modelled on a real
-				// repo. Every managed key is already present, so generate all
-				// must leave it byte-for-byte unchanged.
-				"sonar-project.properties": "sonar.sources=projects/api,projects/svc\n" +
-					"sonar.exclusions=\\\n" +
-					"  projects/svc/src/test/**/*,\\\n" +
-					"  # Exclude generated classes\n" +
-					"  projects/**/*_test.go,\\\n" +
-					"  projects/**/*_mock.go\n" +
-					"sonar.tests=projects/svc/src/test,projects/api\n\n" +
-					"# Java specific properties\n" +
-					"sonar.java.binaries=projects/svc/target/classes\n" +
-					"sonar.coverage.jacoco.xmlReportPaths=projects/svc/target/jacoco-report/jacoco.xml\n\n" +
-					"sonar.projectKey=duplicateguid:widget-service\n" +
-					"sonar.devops.platform=duplicateguid\n\n" +
-					"# Go project configuration\n" +
-					"sonar.go.coverage.reportPaths=artifacts/api/test-results/*coverage.out\n",
-			},
-		},
-		goldenDir:  "generate-all-sonar-merge",
-		checkFiles: []string{"sonar-project.properties"},
 	},
 }
 

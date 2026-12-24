@@ -28,7 +28,6 @@ Each subcommand maps to exactly one generator:
 | Subcommand | Generates | Underlying generator |
 |---|---|---|
 | `taskfile` | `taskfile.yml` | Taskfile Generation |
-| `sonar` | `sonar-project.properties` | SonarQube Properties |
 | `gitignore` | `.gitignore` | .gitignore Updates |
 | `docs` | `docs/` Hugo site | Documentation |
 | `ci` | `.github/workflows/ci.yaml` | CI Orchestrator |
@@ -141,7 +140,6 @@ already has `docs/hugo.toml` or `docs/content/` never gains them.
 | Subcommand | Default (no flag) | `--update` |
 |---|---|---|
 | `taskfile` | Create `taskfile.yml` if missing, else add only the **missing** required tasks; never touch user-edited task bodies, and [keep your layout](../../development/generation-internals/#the-taskfile-merge-keeps-your-lines). | **Same as default** + prints a no-op notice (the merge is already non-destructive). |
-| `sonar` | Non-destructive merge: keep every existing line byte-for-byte, append only missing managed keys. | **Same as default** + prints a no-op notice. |
 | `gitignore` | Append only missing required entries; existing lines untouched. | **Same as default** + prints a no-op notice. |
 | `docs` | If `docs/` is missing → scaffold the full Hugo site. If it exists → leave the tree as-is (refuse with a message; pass `--update` to refresh). | Refresh golem-**managed** layouts/partials/archetypes still carrying a Golem render from the latest templates (bug fixes) — [customised ones](#customised-docs-layouts) are skipped — bump the `go` directive in `docs/go.mod` to Golem's target Go (gated on your local Go version), then run `hugo mod get -u && hugo mod tidy` in `docs/` to update dependencies. User content and `hugo.toml` are untouched. |
 | `ci` | Write `ci.yaml` if missing. If it exists and is unmarked → **refuse** (exit 0, no write); pass `--update` to refresh. | Overwrite `ci.yaml` with the freshly-rendered template. |
@@ -155,7 +153,7 @@ interactive wizard create an empty `chart-overrides/` directory if there is none
 `generate all` does not.
 
 {{% alert context="info" %}}
-**`--update` no-op notice.** For `taskfile`, `sonar`, and `gitignore`, `--update` currently has no extra effect over the default merge (the merge is already non-destructive). To avoid confusion, these subcommands print a short notice when `--update` is passed, e.g. `taskfile: --update has no extra effect yet — the task merge is already non-destructive`. Per-section refresh of Golem-managed regions builds on the `# golem:generated` markers described in [Section markers](#section-markers).
+**`--update` no-op notice.** For `taskfile` and `gitignore`, `--update` currently has no extra effect over the default merge (the merge is already non-destructive). To avoid confusion, these subcommands print a short notice when `--update` is passed, e.g. `taskfile: --update has no extra effect yet — the task merge is already non-destructive`. Per-section refresh of Golem-managed regions builds on the `# golem:generated` markers described in [Section markers](#section-markers).
 {{% /alert %}}
 
 ## Project directory names
@@ -270,7 +268,6 @@ section-name vocabulary is fixed and shared across those consumers:
 | File | Section name(s) |
 |---|---|
 | `taskfile.yml` | one per managed task: `default`, `build-<project>`, `build-projects`, `install-charts`, `test-charts`, `stage-artifacts`, `stage-artifacts-<container>`, `clean-project`, `clean-projects` |
-| `sonar-project.properties` | `sonar-managed-keys` (the block of managed `sonar.*` keys) |
 | `.gitignore` | `gitignore-entries` (the block of Golem-managed ignore paths) |
 
 **CI workflows are intentionally section-less.** `ci.yaml` and
@@ -302,7 +299,7 @@ On a **missing** `docs/` tree, `--update` just scaffolds the site. The freshly-g
 
 `generate` is built to be composable inside "generate all" loops and CI steps:
 
-- A generator whose `Detect` step finds nothing applicable (e.g. `sonar` with no `projects/`) **skips with a message and exits 0**.
+- A generator whose `Detect` step finds nothing applicable (e.g. `taskfile` with no projects, charts or images) **skips with a message and exits 0**.
 - The overwrite-guard refusal for `ci`/`docs-workflow` (file exists, no `--update`) also **exits 0** without writing.
 - A non-zero exit is reserved for **real failures** only — write errors or bad flags.
 

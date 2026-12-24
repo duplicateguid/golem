@@ -24,7 +24,6 @@ func TestRunAll_FreshRepo(t *testing.T) {
 		".github/workflows/ci.yaml",
 		".gitignore",
 		"taskfile.yml",
-		"sonar-project.properties",
 	} {
 		if _, err := os.Stat(filepath.Join(dir, rel)); err != nil {
 			t.Errorf("expected %s to be generated: %v", rel, err)

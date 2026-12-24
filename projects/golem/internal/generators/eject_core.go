@@ -41,8 +41,6 @@ const (
 	// KindWorkflow tags a GitHub Actions workflow artifact under
 	// .github/workflows (ci.yaml, documentation.yaml, …).
 	KindWorkflow = "workflow"
-	// KindSonar tags the sonar-project.properties artifact.
-	KindSonar = "sonar"
 	// KindGitignore tags the .gitignore artifact.
 	KindGitignore = "gitignore"
 	// KindDocs tags a documentation artifact under docs/.

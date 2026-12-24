@@ -103,7 +103,7 @@ WHAT IT WILL NOT TOUCH:
     the getting-started docs. Your content in them is the intended end state,
     not drift.
   • Lines you have ADDED inside a ` + generatedMarkerLiteral + ` block.
-  • Tasks, .gitignore entries and sonar keys you defined OUTSIDE any
+  • Tasks and .gitignore entries you defined OUTSIDE any
     ` + generatedMarkerLiteral + ` markers — including tasks an older golem seeded that
     you have since customised. They are yours and are not drift.
 

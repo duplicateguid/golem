@@ -56,11 +56,6 @@ func TestGeneratorsSurfaceUnreadableArtifacts(t *testing.T) {
 			newGen: func(ctx *WizardContext) mergeGenerator { return NewGitignoreGenerator(ctx) },
 		},
 		{
-			name:   "sonar",
-			rel:    sonarPropertiesFile,
-			newGen: func(ctx *WizardContext) mergeGenerator { return NewSonarGenerator(ctx) },
-		},
-		{
 			name:   "taskfile",
 			rel:    taskfileFile,
 			newGen: func(ctx *WizardContext) mergeGenerator { return NewTaskfileGenerator(ctx) },
@@ -106,14 +101,6 @@ func TestGeneratorsSurfaceWriteFailures(t *testing.T) {
 			name: "gitignore",
 			generate: func(ctx *WizardContext, root string) error {
 				g := NewGitignoreGenerator(ctx)
-				g.SetConfirmed(true)
-				return g.Generate(root)
-			},
-		},
-		{
-			name: "sonar",
-			generate: func(ctx *WizardContext, root string) error {
-				g := NewSonarGenerator(ctx)
 				g.SetConfirmed(true)
 				return g.Generate(root)
 			},
@@ -177,30 +164,5 @@ func TestTaskfileRenderSurfacesUnparseableYAML(t *testing.T) {
 	// The unparseable file must still be on disk, untouched.
 	if got := readRepoFile(t, root, taskfileFile); !strings.Contains(got, "not yaml") {
 		t.Errorf("the unparseable taskfile was rewritten: got %q", got)
-	}
-}
-
-// TestRepoFromRemoteDegenerateForms extends the existing remote-URL table with
-// the shapes that yield no name at all. The result becomes sonar.projectKey, so
-// a remote golem cannot parse must produce an empty key that the caller can
-// detect, not a fragment of the URL.
-func TestRepoFromRemoteDegenerateForms(t *testing.T) {
-	tests := []struct {
-		name   string
-		remote string
-		want   string
-	}{
-		{name: "trailing slash", remote: "https://github.com/owner/repo/", want: "repo"},
-		{name: "surrounding whitespace", remote: "  https://github.com/owner/repo\n", want: "repo"},
-		{name: "whitespace only", remote: "   \n"},
-		{name: "no separator at all", remote: "repo"},
-		{name: "only a separator", remote: "/"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := repoFromRemote(tt.remote); got != tt.want {
-				t.Errorf("repoFromRemote(%q) = %q, want %q", tt.remote, got, tt.want)
-			}
-		})
 	}
 }

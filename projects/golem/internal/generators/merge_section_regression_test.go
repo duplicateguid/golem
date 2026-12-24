@@ -134,69 +134,6 @@ func TestGitignoreGenerateAloneNeverDoublesSection(t *testing.T) {
 	}
 }
 
-func TestMergeSonarPropertiesSingleManagedBlock(t *testing.T) {
-	t.Parallel()
-	managed := []sonarKV{
-		{key: "sonar.projectKey", value: "org_repo"},
-		{key: "sonar.sources", value: "."},
-		{key: "sonar.exclusions", value: "**/vendor/**"},
-	}
-	generated := func(lines ...string) string {
-		body := ""
-		for _, l := range lines {
-			body += l + "\n"
-		}
-		return "# golem:generated sonar-managed-keys 5.0.0\n" + body +
-			"# golem:generated-end sonar-managed-keys\n"
-	}
-	tests := []struct {
-		name        string
-		existing    string
-		wantOutside []string
-	}{
-		{name: "fresh file", existing: ""},
-		{
-			name:     "key deleted from inside the managed block is restored",
-			existing: generated("sonar.projectKey=org_repo", "sonar.sources=."),
-		},
-		{
-			name: "file poisoned by the pre-fix delta append collapses to one block",
-			existing: generated("sonar.projectKey=org_repo", "sonar.sources=.") + "\n" +
-				generated("sonar.exclusions=**/vendor/**"),
-		},
-		{
-			name:        "user keys outside the markers survive",
-			existing:    "# mine\nsonar.host.url=https://sonar.example\n" + generated("sonar.projectKey=org_repo"),
-			wantOutside: []string{"# mine", "sonar.host.url=https://sonar.example"},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			got := mergeSonarProperties(tt.existing, managed, "5.0.0")
-			want := []string{"sonar.projectKey=org_repo", "sonar.sources=.", "sonar.exclusions=**/vendor/**"}
-			assertSingleUnionBlock(t, got, "sonar-managed-keys", want, tt.wantOutside)
-			if again := mergeSonarProperties(got, managed, "5.0.0"); again != got {
-				t.Errorf("second merge changed the file:\n got %q\nwant %q", again, got)
-			}
-		})
-	}
-}
-
-// TestSonarMergePreservesUserValues locks in that a key the user has already set
-// is never overwritten, even when the managed value differs.
-func TestSonarMergePreservesUserValues(t *testing.T) {
-	t.Parallel()
-	managed := []sonarKV{{key: "sonar.sources", value: "."}}
-	got := mergeSonarProperties("sonar.sources=src\n", managed, "5.0.0")
-	if !containsLine(got, "sonar.sources=src") {
-		t.Errorf("user value was overwritten:\n%s", got)
-	}
-	if containsLine(got, "sonar.sources=.") {
-		t.Errorf("managed value was added on top of the user value:\n%s", got)
-	}
-}
-
 func TestValidateSingleBlock(t *testing.T) {
 	t.Parallel()
 	dup := generatedGitignore("artifacts/") + "\n" +
@@ -221,7 +158,7 @@ func TestValidateSingleBlock(t *testing.T) {
 			name: "violation in a later file is still caught",
 			files: []RenderedFile{
 				{Path: ".gitignore", Content: []byte(generatedGitignore("artifacts/"))},
-				{Path: "sonar-project.properties", Content: []byte(
+				{Path: "other.properties", Content: []byte(
 					"# golem:generated k 5.0.0\na=1\n# golem:generated-end k\n" +
 						"# golem:generated k 5.0.0\nb=2\n# golem:generated-end k\n")},
 			},

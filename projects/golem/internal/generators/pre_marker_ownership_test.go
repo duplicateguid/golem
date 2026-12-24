@@ -16,7 +16,7 @@ import (
 // reconciliation appended template lines into customised YAML (a second build
 // cmd, every chart installed twice, a `deps:` the user had removed) or reported
 // bodies the user never touched as "modified inside the markers". Required
-// .gitignore entries and sonar keys written outside a managed block were
+// .gitignore entries written outside a managed block were
 // reported as a missing section no write could insert, so the drift nag never
 // cleared.
 
@@ -26,7 +26,7 @@ import (
 func preMarkerWorkspace(t *testing.T) (string, *WizardContext) {
 	t.Helper()
 	root, ctx := generatedWorkspace(t)
-	for _, rel := range []string{taskfileFile, gitignoreFile, sonarPropertiesFile} {
+	for _, rel := range []string{taskfileFile, gitignoreFile} {
 		writeRepoFile(t, root, rel, stripSectionMarkerLines(readRepoFile(t, root, rel), MarkerStyleHash))
 	}
 	return root, ctx
@@ -151,25 +151,6 @@ func TestEntriesOutsideManagedBlock(t *testing.T) {
 			},
 			wantDrifted: true,
 		},
-		{
-			name: "sonar missing one key, others hand-tuned outside a block",
-			rel:  sonarPropertiesFile,
-			content: func(t *testing.T, root string) string {
-				content := strings.Replace(readRepoFile(t, root, sonarPropertiesFile),
-					"sonar.sources=projects/api", "sonar.sources=projects/api/src", 1)
-				return strings.Replace(content, "sonar.tests=projects/api\n", "", 1)
-			},
-			wantDrifted: true,
-		},
-		{
-			name: "sonar with every managed key hand-tuned outside a block",
-			rel:  sonarPropertiesFile,
-			content: func(t *testing.T, root string) string {
-				return strings.Replace(readRepoFile(t, root, sonarPropertiesFile),
-					"sonar.sources=projects/api", "sonar.sources=projects/api/src", 1)
-			},
-			wantDrifted: false,
-		},
 	}
 
 	for _, tc := range cases {
@@ -196,7 +177,7 @@ func TestEntriesOutsideManagedBlock(t *testing.T) {
 	}
 }
 
-// assertNoDuplicateEntries fails when a repair copied an entry or key the user
+// assertNoDuplicateEntries fails when a repair copied an entry the user
 // already provides outside the managed block into it.
 func assertNoDuplicateEntries(t *testing.T, rel, content string) {
 	t.Helper()
@@ -206,14 +187,10 @@ func assertNoDuplicateEntries(t *testing.T, rel, content string) {
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
 			continue
 		}
-		id := trimmed
-		if rel == sonarPropertiesFile {
-			id = propertyKey(trimmed)
+		if seen[trimmed] {
+			t.Fatalf("%s defines %q twice:\n%s", rel, trimmed, content)
 		}
-		if seen[id] {
-			t.Fatalf("%s defines %q twice:\n%s", rel, id, content)
-		}
-		seen[id] = true
+		seen[trimmed] = true
 	}
 }
 
@@ -367,12 +344,11 @@ func TestMarkerLineHelpers(t *testing.T) {
 }
 
 // TestCoveredOutside checks that only content outside the managed sections
-// covers a reference line, judged by entry for .gitignore and by key for sonar.
+// covers a reference line, judged by entry for .gitignore.
 func TestCoveredOutside(t *testing.T) {
 	block := func(body string) string {
 		return SectionBeginMarker(MarkerStyleHash, "s", "5") + "\n" + body + SectionEndMarker(MarkerStyleHash, "s") + "\n"
 	}
-	sonar := "sonar.exclusions=\\\n  sonar.sources=continuation,\\\n  x\nsonar.tests=mine\n" + block("sonar.sources=inblock\n")
 	cases := []struct {
 		name string
 		path string
@@ -382,9 +358,6 @@ func TestCoveredOutside(t *testing.T) {
 	}{
 		{"gitignore entry outside", gitignoreFile, "logs/\n" + block("x/\n"), "logs/", true},
 		{"gitignore entry only in block", gitignoreFile, "logs/\n" + block("x/\n"), "x/", false},
-		{"sonar key outside, other value", sonarPropertiesFile, sonar, "sonar.tests=projects/api", true},
-		{"sonar key only in block", sonarPropertiesFile, sonar, "sonar.sources=projects/api", false},
-		{"sonar continuation is not a key", sonarPropertiesFile, sonar, "sonar.sources=x", false},
 		{"taskfile covers nothing", taskfileFile, "build-api:\n", "build-api:", false},
 	}
 	for _, tc := range cases {

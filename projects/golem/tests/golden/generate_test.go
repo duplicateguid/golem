@@ -44,18 +44,6 @@ var goldenGenerateTests = []struct {
 		checkFiles: []string{".gitignore"},
 	},
 	{
-		name: "sonar create",
-		fixture: repoFixture{
-			versionYAML: "major: 1\nminor: 0\npatch: 0\n",
-			dirs:        []string{"projects/api"},
-			files:       map[string]string{"projects/api/go.mod": goGoMod},
-			remoteURL:   "git@github.com:duplicateguid/widget-service.git",
-		},
-		args:       []string{"generate", "sonar"},
-		goldenDir:  "generate-sonar",
-		checkFiles: []string{"sonar-project.properties"},
-	},
-	{
 		name: "ci",
 		fixture: repoFixture{
 			versionYAML: "major: 1\nminor: 0\npatch: 0\n",

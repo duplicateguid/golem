@@ -44,7 +44,7 @@ var misnamedFiles = []string{".golem", ".golem.yml"}
 var reservedDirs = []string{".git", ".github", ".golem", "artifacts"}
 
 // dirRe is the text a directory may be. The value is written into generated
-// taskfiles, Sonar globs and workflow steps unquoted, so it is an allow-list,
+// taskfiles and workflow steps unquoted, so it is an allow-list,
 // and no segment may start with a hyphen, which would read as a flag.
 var dirRe = regexp.MustCompile(`^[A-Za-z0-9_.][A-Za-z0-9_.-]*(/[A-Za-z0-9_.][A-Za-z0-9_.-]*)*$`)
 

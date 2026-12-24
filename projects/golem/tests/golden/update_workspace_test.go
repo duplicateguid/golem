@@ -490,7 +490,7 @@ func sortedKeys(m map[string]string) []string {
 }
 
 // goFixture is the shared Go-project fixture: enough for the taskfile, gitignore,
-// sonar, docs and workflow generators to all fire.
+// docs and workflow generators to all fire.
 func goFixture() repoFixture {
 	return repoFixture{
 		versionYAML: "major: 1\nminor: 0\npatch: 0\n",

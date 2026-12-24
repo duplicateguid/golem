@@ -9,13 +9,13 @@ import (
 
 // This file guards the property that makes `golem:generated` markers mean
 // anything at all on the MERGE-mode artifacts (taskfile.yml,
-// sonar-project.properties, .gitignore): golem can tell whether a managed
+// .gitignore): golem can tell whether a managed
 // section still carries the lines its template requires.
 //
-// It exists because that mechanism was, for these three files, structurally
+// It exists because that mechanism was, for these files, structurally
 // incapable of firing. The expected content of a merge-mode file is
 // computed FROM the file on disk — taskfile.yml by stripping the markers and
-// re-wrapping the on-disk bodies verbatim, sonar/.gitignore via
+// re-wrapping the on-disk bodies verbatim, .gitignore via
 // upsertManagedBlock's "keep the body verbatim" — so `expected = f(actual)` and a
 // section diff could only surface what the merge would ADD. A section present
 // with a gutted body compared equal to itself, the version stamp was the only
@@ -36,8 +36,6 @@ import (
 //     `task` refuses to parse the whole file — and appending a changed step
 //     extends the user's own `cmds:` list, which parses but runs an extra step,
 //     so a task body is also compared structurally (taskUnionConflict).
-//     sonar-project.properties is last-wins key/value, so appending a managed
-//     key beside the user's silently changes the effective value.
 //  3. WHAT CANNOT BE RECONCILED IS REPORTED, NEVER COUNTED AS APPLIED, AND NEVER
 //     RESTAMPED. The version stamp is the only durable evidence a body predates
 //     the current template; rewriting it is what destroyed the signal once before.
@@ -265,45 +263,9 @@ func taskfileCases() []sectionCase {
 	}
 }
 
-// blockCases covers sonar-project.properties and .gitignore, the other artifacts affected.
+// blockCases covers .gitignore, the other artifact affected.
 func blockCases() []sectionCase {
 	return []sectionCase{
-		{
-			name: "corrupted sonar value inside the managed block is drift",
-			rel:  sonarPropertiesFile, section: sonarSectionName,
-			damage: func(t *testing.T, root string) {
-				body := sectionOnDisk(t, root, sonarPropertiesFile, sonarSectionName).Content
-				setSectionOnDisk(t, root, sonarPropertiesFile, sonarSectionName, "5",
-					strings.Replace(body, "sonar.sources=projects/api", "sonar.sources=WRONG", 1))
-			},
-			wantDrifted: true, wantKind: SectionModified, checkKind: true,
-		},
-		{
-			name: "deleted sonar key inside the managed block is drift",
-			rel:  sonarPropertiesFile, section: sonarSectionName,
-			damage: func(t *testing.T, root string) {
-				body := sectionOnDisk(t, root, sonarPropertiesFile, sonarSectionName).Content
-				setSectionOnDisk(t, root, sonarPropertiesFile, sonarSectionName, "5",
-					strings.Replace(body, "sonar.sources=projects/api\n", "", 1))
-			},
-			wantDrifted: true, wantKind: SectionModified, checkKind: true,
-		},
-		{
-			name: "a sonar key the user added inside the block is not drift",
-			rel:  sonarPropertiesFile, section: sonarSectionName,
-			damage: func(t *testing.T, root string) {
-				body := sectionOnDisk(t, root, sonarPropertiesFile, sonarSectionName).Content
-				setSectionOnDisk(t, root, sonarPropertiesFile, sonarSectionName, "5",
-					body+"sonar.qualitygate.wait=true\n")
-			},
-			wantDrifted: false, wantKind: SectionUpToDate, checkKind: true,
-		},
-		{
-			name: "untouched sonar block is clean",
-			rel:  sonarPropertiesFile, section: sonarSectionName,
-			damage:      func(_ *testing.T, _ string) {},
-			wantDrifted: false, wantKind: SectionUpToDate, checkKind: true,
-		},
 		{
 			name: "corrupted gitignore entry inside the managed block is drift",
 			rel:  gitignoreFile, section: gitignoreSectionName,
@@ -369,7 +331,6 @@ func TestSupportedEditsConvergeSilently(t *testing.T) {
 		add  string
 	}{
 		{"taskfile", taskfileFile, buildAPI, "    silent: true\n"},
-		{"sonar", sonarPropertiesFile, sonarSectionName, "sonar.qualitygate.wait=true\n"},
 		{"gitignore", gitignoreFile, gitignoreSectionName, "my-scratch/\n"},
 	}
 
@@ -439,15 +400,6 @@ func TestReductiveDamageIsReconciledAdditively(t *testing.T) {
 			},
 			want: "artifacts/",
 		},
-		{
-			name: "sonar block lost a managed key", rel: sonarPropertiesFile, sec: sonarSectionName,
-			damage: func(t *testing.T, root string) {
-				body := sectionOnDisk(t, root, sonarPropertiesFile, sonarSectionName).Content
-				setSectionOnDisk(t, root, sonarPropertiesFile, sonarSectionName, "5",
-					strings.Replace(body, "sonar.sources=projects/api\n", "", 1))
-			},
-			want: "sonar.sources=projects/api",
-		},
 	}
 
 	for _, tc := range cases {
@@ -479,8 +431,7 @@ func TestReductiveDamageIsReconciledAdditively(t *testing.T) {
 // TestMutativeDamageIsReportedNotOverwritten covers the damage additive
 // reconciliation CANNOT repair, and is the heart of the matter. Appending the template
 // lines beside the user's changed ones would create a conflicting definition —
-// a duplicate YAML mapping key that makes `task` refuse the whole file, or a
-// duplicate properties key that silently changes the effective value. So nothing
+// a duplicate YAML mapping key that makes `task` refuse the whole file. So nothing
 // is written; the section is named; and — critically — the stamp is NOT rewritten,
 // because that is what erased the evidence and silenced the detector.
 //
@@ -498,7 +449,6 @@ func TestMutativeDamageIsReportedNotOverwritten(t *testing.T) {
 		{"taskfile cmd customised", taskfileFile, buildAPI, func(pristine string) string {
 			return strings.Replace(pristine, "gol build go api", "gol build go api --build-package ./cmd", 1)
 		}},
-		{"sonar", sonarPropertiesFile, sonarSectionName, constBody("sonar.sources=WRONG\n")},
 	}
 
 	for _, tc := range cases {
@@ -715,7 +665,6 @@ func TestManagedSectionReferenceIsIndependentOfDisk(t *testing.T) {
 		damaged string
 	}{
 		{"taskfile", taskfileFile, buildAPI, guttedBody},
-		{"sonar", sonarPropertiesFile, sonarSectionName, "sonar.sources=WRONG\n"},
 		{"gitignore", gitignoreFile, gitignoreSectionName, "WRONGDIR/\n"},
 	}
 
@@ -762,9 +711,8 @@ func TestExpectedOutputPublishesTheReference(t *testing.T) {
 		t.Fatalf("ExpectedOutputForContext: %v", err)
 	}
 	want := map[string]string{
-		taskfileFile:        buildAPI,
-		sonarPropertiesFile: sonarSectionName,
-		gitignoreFile:       gitignoreSectionName,
+		taskfileFile:  buildAPI,
+		gitignoreFile: gitignoreSectionName,
 	}
 	for i := range files {
 		section, ok := want[files[i].Path]
@@ -798,7 +746,7 @@ func declaresSection(sections []ManagedSection, name string) bool {
 // worse than the blindness being fixed — so the reference is adapted to the
 // file's dominant line ending before it is compared or written.
 func TestCRLFCheckoutIsNotFalseDrift(t *testing.T) {
-	for _, rel := range []string{taskfileFile, sonarPropertiesFile, gitignoreFile} {
+	for _, rel := range []string{taskfileFile, gitignoreFile} {
 		t.Run(rel, func(t *testing.T) {
 			root, ctx := generatedWorkspace(t)
 			writeRepoFile(t, root, rel, toCRLF(readRepoFile(t, root, rel)))
@@ -839,7 +787,7 @@ func TestCRLFReconciliationDoesNotMixLineEndings(t *testing.T) {
 // work.
 //
 // Per-unit eject is registered for taskfile.yml alone (externalUnitOwners), so
-// `gol eject task sonar-managed-keys` fails with `Unknown task step`. A
+// `gol eject task gitignore-entries` fails with `Unknown task step`. A
 // remedy line is a promise; one that costs the user a round trip to discover is
 // wrong is worse than offering no remedy at all.
 func TestUnreconciledRemedyNamesOnlyWorkingCommands(t *testing.T) {
@@ -855,14 +803,6 @@ func TestUnreconciledRemedyNamesOnlyWorkingCommands(t *testing.T) {
 			wantEject: true,
 			wantSubstr: []string{
 				taskfileFile, buildAPI, "gol eject task " + buildAPI, "--force-managed-sections",
-			},
-		},
-		{
-			name:      "sonar offers whole-file ownership instead",
-			section:   UnreconciledSection{Path: sonarPropertiesFile, Name: sonarSectionName, Reason: "twice"},
-			wantEject: false,
-			wantSubstr: []string{
-				sonarPropertiesFile, sonarSectionName, GolemKeepMarker, "--force-managed-sections",
 			},
 		},
 		{

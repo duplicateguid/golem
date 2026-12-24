@@ -3,7 +3,6 @@ package generators
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -93,18 +92,5 @@ func TestGrWriteFileWithPromptCreatesMissing(t *testing.T) {
 	}
 	if string(got) != "hello" {
 		t.Errorf("unexpected content %q", got)
-	}
-}
-
-// TestGrSonarDescription pins the SonarGenerator description text, covering the
-// otherwise-unexercised Description() accessor.
-func TestGrSonarDescription(t *testing.T) {
-	gen := NewSonarGenerator(&WizardContext{})
-	desc := gen.Description()
-	if !strings.Contains(desc, "sonar-project.properties") {
-		t.Errorf("description should mention the managed file, got %q", desc)
-	}
-	if !strings.Contains(desc, "coverage") {
-		t.Errorf("description should mention coverage, got %q", desc)
 	}
 }

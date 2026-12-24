@@ -13,9 +13,9 @@ import (
 // THE INVARIANT: within one file, a managed-section name identifies exactly one
 // block. The section IS the managed region — not one arbitrary slice of it.
 //
-// WHY IT EXISTS. The merge-mode generators (.gitignore, sonar-project.properties)
-// originally reconciled by APPENDING a delta block holding only the entries that
-// were missing from disk. That satisfied write_plan.go's file-level contract
+// WHY IT EXISTS. The merge-mode .gitignore generator originally reconciled
+// by APPENDING a delta block holding only the entries that were missing from
+// disk. That satisfied write_plan.go's file-level contract
 // ("RenderedFile.Content already is the full merge result") while quietly
 // breaking the section-level invariant, because the appended block reused the
 // name of the block already in the file. The delta append was sound while

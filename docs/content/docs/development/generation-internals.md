@@ -65,7 +65,7 @@ Each managed artifact is returned as a `RenderedFile`:
 | `Path` | Repo-relative path of the artifact. |
 | `Content` | Full expected content, byte-exact to what `generate` writes. |
 | `Mode` | `WriteMode` reconciliation strategy (see below). |
-| `Kind` | Coarse routing tag (`taskfile`, `workflow`, `sonar`, `gitignore`, `docs`, …). Eject routes on it; drift ignores it. |
+| `Kind` | Coarse routing tag (`taskfile`, `workflow`, `gitignore`, `docs`, …). Eject routes on it; drift ignores it. |
 | `Owned` | Whole-file ownership: the on-disk file carries `# golem:keep`. Populated by `RenderPlan` via `IsOwned`. |
 | `Units` | The artifact's `golem:generated` managed units (nil for whole-file artifacts). Each carries its own `Owned` flag. |
 | `Reference` | The **pristine** body of each managed section, rendered without reading the file on disk. Nil for artifacts whose `Content` is already a template render; **required** for `WriteModeMerge` artifacts that carry sections (see below). |
@@ -78,7 +78,7 @@ cases:
 | Mode | Behaviour |
 |---|---|
 | `WriteModeCreate` | Written once; an existing file that **holds content** is left in place (user-owned scaffold seeds). A file that is empty or whitespace-only is **repaired** from the template — see [The scaffold-seed contract](#the-scaffold-seed-contract). |
-| `WriteModeMerge` | `Content` is the **full merge result**; written verbatim (taskfile, sonar, gitignore). |
+| `WriteModeMerge` | `Content` is the **full merge result**; written verbatim (taskfile, gitignore). |
 | `WriteModeOverwriteGuarded` | Refreshed from the current template, unless the file is owned (`golem:keep`) or — absent `--update` — already exists (workflows). |
 
 ## The scaffold-seed contract
@@ -203,8 +203,8 @@ A `WriteModeMerge` generator reads the file on disk, because that is what makes
 it a merge. `taskfile.yml` strips the on-disk `golem:generated` markers, adds
 only the *missing* tasks and re-wraps the on-disk bodies verbatim — but only the
 bodies Golem claims (see [Which sections Golem claims](#which-sections-golem-claims));
-`upsertManagedBlock` keeps the `.gitignore` and `sonar-project.properties` block
-bodies verbatim and appends only the missing lines. Both are correct for
+`upsertManagedBlock` keeps the `.gitignore` block
+body verbatim and appends only the missing lines. Both are correct for
 **writing** — `write_plan.go`'s contract is that `Content` already *is* the full
 merge result.
 
@@ -219,8 +219,7 @@ its own, which is why it survived review.
 
 `RenderedFile.Reference` is the second, independent quantity: the template body
 of each managed section, rendered **without reading the on-disk body**
-(`taskfile.yml` renders from its skeleton; sonar and gitignore render their key
-and entry lists). `RenderPlan` enforces this with `validateMergeReference` — a
+(`taskfile.yml` renders from its skeleton; gitignore renders its entry list). `RenderPlan` enforces this with `validateMergeReference` — a
 merge-mode file whose `Content` carries managed sections but which declares no
 `Reference` fails the render, so a new merge generator cannot ship markers that
 can never be found to have drifted.
@@ -245,7 +244,6 @@ the file format**:
 |---|---|---|---|
 | `.gitignore` | unordered set of entries | none possible | always repairable |
 | `taskfile.yml` | YAML | two `cmds:` keys in one mapping; a restored line extending a list or key the user defined; `deps:` restored beside the user's own `cmds:` | `task` refuses to parse the **whole file**, or the task silently runs extra or duplicated steps |
-| `sonar-project.properties` | last-wins key/value | same key defined twice | the effective value changes silently |
 
 For a task body a duplicate-key check is not enough, because it only catches
 the appends that fail to parse. `taskUnionConflict` therefore also compares the
@@ -253,7 +251,7 @@ template, on-disk and merged bodies structurally: the merge may only restore
 keys and list items the task lost, never alter one the user defined.
 
 So the split is by **damage shape**, not by file. A body that merely *lost* lines
-is repaired on all three. A body whose lines were *changed* is repaired only on
+is repaired in both. A body whose lines were *changed* is repaired only on
 `.gitignore`; elsewhere it is reported, left untouched, and — critically — **not
 restamped**, because the stamp is the only durable evidence the body predates the
 current template. `--force-managed-sections` is the documented opt-in that
@@ -290,9 +288,9 @@ forever. An unknown or equal version never upgrades.
   result as a user edit.
 - **A marker without a hash** is compared with the current template body
   (`pristineTaskBodies`). A body identical to it is stamped as this CLI's. Any
-  other body keeps no hash and is reconciled additively. `.gitignore` and sonar
-  blocks are never stamped: their additive repair already covers every change
-  their templates make.
+  other body keeps no hash and is reconciled additively. The `.gitignore`
+  block is never stamped: its additive repair already covers every change its
+  template makes.
 
 The merge render is the authority on these stamps. Drift and reconciliation
 read an unstamped section on disk through `withRenderedStamp`, which adopts the
@@ -300,16 +298,16 @@ stamp the render gives the same section when it certifies that body.
 
 ### Which sections Golem claims
 
-Before markers existed, a merge only ever *added* what was missing; once a task,
-entry or key was on disk it was the user's. The marker model keeps that promise,
+Before markers existed, a merge only ever *added* what was missing; once a task or
+entry was on disk it was the user's. The marker model keeps that promise,
 so a merge-mode renderer claims — wraps in markers — only content Golem wrote:
 
 - **`taskfile.yml`** (`claimedTaskSet`): a managed task is claimed when the merge
   added it, when the file already carries its markers, or when its body is
   byte-identical to the current template. A task the user customised without
   markers is left unwrapped and stays theirs.
-- **`.gitignore` / sonar**: `upsertManagedBlock` creates a block only for the
-  entries or keys missing from the whole file, so ones written outside a block
+- **`.gitignore`**: `upsertManagedBlock` creates a block only for the entries
+  missing from the whole file, so ones written outside a block
   stay the user's.
 
 Drift detection follows the renderer (`claimedReference`): a reference section
@@ -317,7 +315,7 @@ absent **both** from disk and from the merge result is dropped before diffing,
 because no write could insert it — reporting it would be drift `update
 workspace` can never clear. Every kept section is also narrowed to the lines the
 user does not already provide *outside* the managed sections (`coveredOutside`,
-judged by entry for `.gitignore` and by key for sonar), so when some entries sit
+judged by entry for `.gitignore`), so when some entries sit
 outside a block and one is missing, the reference asks for exactly what the
 merge inserts and the user's entries are never copied into the block. The one-time marker migration matches against the
 same merge result, so it wraps only claimed sections and reports the rest as

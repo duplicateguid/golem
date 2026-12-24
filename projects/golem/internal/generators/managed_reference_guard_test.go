@@ -21,7 +21,7 @@ import (
 
 // referencelessMergeGenerator is the adversary: it renders a merge-mode file
 // wrapped in managed section markers and declares no Reference, which is
-// precisely how taskfile.yml, sonar-project.properties and .gitignore each
+// precisely how taskfile.yml and .gitignore each
 // acquired decorative markers whose bodies could never be found to have drifted.
 type referencelessMergeGenerator struct{ path string }
 
@@ -157,7 +157,7 @@ func TestEveryRealMergeGeneratorDeclaresAReference(t *testing.T) {
 			t.Errorf("%s renders managed sections in merge mode but declares no Reference", plan[i].Path)
 		}
 	}
-	for _, want := range []string{sonarPropertiesFile, gitignoreFile} {
+	for _, want := range []string{gitignoreFile} {
 		if !found[want] {
 			t.Errorf("%s was not rendered as a sectioned merge-mode artifact; the check is vacuous for it", want)
 		}

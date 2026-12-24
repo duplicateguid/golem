@@ -1859,3 +1859,15 @@ func TestNoopStageTaskYAML(t *testing.T) {
 		t.Error("expected stage artifacts description in output")
 	}
 }
+
+// mkProject creates projects/<name> under root holding one marker file.
+func mkProject(t *testing.T, root, name, marker, content string) {
+	t.Helper()
+	dir := filepath.Join(root, "projects", name)
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, marker), []byte(content), 0644); err != nil {
+		t.Fatalf("write marker: %v", err)
+	}
+}

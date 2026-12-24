@@ -101,7 +101,6 @@ func TestUnitsForKind(t *testing.T) {
 	}{
 		{KindTaskfile, []string{"taskfile.yml"}},
 		{KindWorkflow, []string{".github/workflows/ci.yaml", ".github/workflows/documentation.yaml"}},
-		{KindSonar, []string{}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.kind, func(t *testing.T) {

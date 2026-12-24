@@ -81,7 +81,6 @@ mindmap
         remove
     generate
       taskfile
-      sonar
       gitignore
       docs
       ci

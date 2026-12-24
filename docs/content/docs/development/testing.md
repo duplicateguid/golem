@@ -325,7 +325,7 @@ func TestGenerateAllGolden(t *testing.T) {
 }
 ```
 
-Per-subcommand golden coverage (`generate taskfile`, `generate ci`, `generate sonar`, …)
+Per-subcommand golden coverage (`generate taskfile`, `generate ci`, …)
 lives alongside in `TestGenerateGolden`; `TestGenerateAllGolden` exercises the
 non-interactive `generate all` batch across every language and multi-artifact
 fixture. The pure in-memory render API (`generators.RenderPlan`) is covered by
@@ -404,7 +404,7 @@ When `gol generate` output changes intentionally:
 
 ### Baseline Directory Structure
 
-Golden baselines live in `tests/golden/testdata/`, with one directory per fixture scenario (`generate-*` for per-subcommand cases, `generate-all-*` for the batch, `update-*` for drift reconciliation, and `eject-*` for eject scopes). Each contains the generated files checked for that scenario (typically `taskfile.yml`, `.github/workflows/ci.yaml`, `.gitignore`, `sonar-project.properties`).
+Golden baselines live in `tests/golden/testdata/`, with one directory per fixture scenario (`generate-*` for per-subcommand cases, `generate-all-*` for the batch, `update-*` for drift reconciliation, and `eject-*` for eject scopes). Each contains the generated files checked for that scenario (typically `taskfile.yml`, `.github/workflows/ci.yaml`, `.gitignore`).
 
 ## Writing Test Instruments
 

@@ -3,7 +3,6 @@ package generators
 const (
 	labelTaskfileGen      = "Taskfile Generation"
 	labelGitignoreUpdates = ".gitignore Updates"
-	labelSonarProperties  = "SonarQube Properties"
 )
 
 // Preset defines a named collection of generators for the init wizard.
@@ -31,7 +30,6 @@ func Presets() []Preset {
 				"GitHub Pages Workflow",
 				"Documentation",
 				labelTaskfileGen,
-				labelSonarProperties,
 				labelGitignoreUpdates,
 			},
 		},
@@ -44,7 +42,6 @@ func Presets() []Preset {
 				"Build Containers",
 				"Build Helm Charts",
 				labelTaskfileGen,
-				labelSonarProperties,
 				labelGitignoreUpdates,
 			},
 		},

@@ -70,12 +70,12 @@ changes:
     reason: "Best practice: add timeout-minutes"
     sections:
       - ci.yaml
-  - id: sonar-quality-gate
+  - id: ignore-build-output
     severity: mandatory
     since: 5.0.0
-    reason: "Compliance: enforce the shared quality gate"
+    reason: "Compliance: never commit build output"
     kinds:
-      - sonar
+      - gitignore
 `
 
 func TestClassify(t *testing.T) {
@@ -120,10 +120,10 @@ func TestClassifyKind(t *testing.T) {
 		fromVersion string
 		want        Severity
 	}{
-		{name: "known mandatory kind", kind: "sonar", fromVersion: "4.9.0", want: SeverityMandatory},
+		{name: "known mandatory kind", kind: "gitignore", fromVersion: "4.9.0", want: SeverityMandatory},
 		{name: "workflow kind mandatory via pin-checkout", kind: "workflow", fromVersion: "5.0.0", want: SeverityMandatory},
 		{name: "unknown kind falls back to default", kind: "taskfile", fromVersion: "5.0.0", want: SeveritySuggested},
-		{name: "sonar already applied falls back to default", kind: "sonar", fromVersion: "5.0.0", want: SeveritySuggested},
+		{name: "gitignore already applied falls back to default", kind: "gitignore", fromVersion: "5.0.0", want: SeveritySuggested},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -16,7 +16,6 @@ func AllGenerators(ctx *WizardContext) []Generator {
 		NewGHPagesWorkflowGenerator(ctx),
 		NewDocsGenerator(),
 		NewTaskfileGenerator(ctx),
-		NewSonarGenerator(ctx),
 		NewGitignoreGenerator(ctx),
 	}
 }
