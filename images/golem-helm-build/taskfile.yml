@@ -102,10 +102,7 @@ tasks:
           SARIF_OUTPUT: "{{.SEMGREP_GENERAL_SARIF_RESULTS}}"
           JSON_OUTPUT: "{{.SEMGREP_GENERAL_VALIDATION_RESULTS}}"
 
-      - for: { var: CHARTS, as: ITEM }
-        task: process_chart_schemas
-        vars:
-          CHART_NAME: "{{.ITEM}}"
+      - task: prepare
 
       # Library charts render nothing, so the templated directory must exist for the k8s scan even when nothing fills it
       - cmd: mkdir -p {{.BUILD_DIR}}
@@ -164,68 +161,18 @@ tasks:
           if [ -f {{.VALIDATION_RESULTS}} ]; then cat {{.VALIDATION_RESULTS}}; fi
       - cmd: rm -rf {{.BUILD_DIR}}
 
-  process_json_values_schema:
-    desc: Generate the values.schema.json file for a given chart by converting existing values.schema.yaml, if both it and a values.yaml file exists
-    label: "process-json-values-schema-{{.CHART_PATH}}"
-    requires:
-      vars: [CHART_PATH]
+  prepare:
+    desc: Generate the values schemas and download the dependencies of every chart and subchart
+    run: once
     cmds:
-      - cmd: |
-          # Schema preparation only if both values.yaml and values.schema.yaml exist
-          if [ -f "{{.CHARTS_DIR}}/{{.CHART_PATH}}/values.yaml" ] && [ -f "{{.CHARTS_DIR}}/{{.CHART_PATH}}/values.schema.yaml" ]; then
-            echo "Preparing schema for {{.CHART_PATH}}..."
-            # Remove stale schema file that may have been left by a previous run
-            rm -f {{.CHARTS_DIR}}/{{.CHART_PATH}}/values.schema.json
-            # Convert the yaml into json
-            yq -o=json eval {{.CHARTS_DIR}}/{{.CHART_PATH}}/values.schema.yaml > {{.CHARTS_DIR}}/{{.CHART_PATH}}/values.schema.json
-            # Add definitions to values.schema.json
-            jq --slurpfile defs definitions.json '.definitions = $defs[0]' {{.CHARTS_DIR}}/{{.CHART_PATH}}/values.schema.json > {{.CHARTS_DIR}}/{{.CHART_PATH}}/temp.json
-            mv {{.CHARTS_DIR}}/{{.CHART_PATH}}/temp.json {{.CHARTS_DIR}}/{{.CHART_PATH}}/values.schema.json
-            # Replace the base schema $ref in values.schema.json
-            sed -i 's|base_schema-1.0.json#/definitions|#/definitions|g' {{.CHARTS_DIR}}/{{.CHART_PATH}}/values.schema.json
-          else
-            echo "Skipping schema preparation for {{.CHART_PATH}} (missing values.yaml or values.schema.yaml)"
-          fi
-        silent: true
-
-  process_chart_schemas:
-    desc: Generate values.schema.json for a chart and all of its embedded subcharts
-    label: "process-chart-schemas-{{.CHART_NAME}}"
-    requires:
-      vars: [CHART_NAME]
-    cmds:
-      # main chart json values schema processing
-      - task: process_json_values_schema
-        vars:
-          CHART_PATH: "{{.CHART_NAME}}"
-
-      # subchart json values schema processing
-      - cmd: |
-          if [ -d "{{.CHARTS_DIR}}/{{.CHART_NAME}}/charts" ]; then
-            find {{.CHARTS_DIR}}/{{.CHART_NAME}}/charts -mindepth 1 -maxdepth 1 -type d -not -name 'tmpcharts*' 2>/dev/null | while read subchart_dir; do
-              subchart_path="{{.CHART_NAME}}/charts/$(basename "$subchart_dir")"
-              task process_json_values_schema CHART_PATH="$subchart_path"
-            done
-          fi
-
-  prepare_dependencies:
-    desc: Remove stale helm leftovers and download the dependencies of a chart and its embedded subcharts
-    label: "prepare-dependencies-{{.CHART_NAME}}"
-    requires:
-      vars: [CHART_NAME]
-    cmds:
-      - cmd: bash deps.sh {{.CHARTS_DIR}}/{{.CHART_NAME}}
+      - cmd: bash prepare.sh {{.CHARTS_DIR}}
 
   validate_chart:
     label: "validate-{{.CHART_NAME}}"
     requires:
       vars: [CHART_NAME]
     cmds:
-      - task: prepare_dependencies
-        vars:
-          CHART_NAME: "{{.CHART_NAME}}"
-
-      - cmd: bash lint.sh {{.CHARTS_DIR}}/{{.CHART_NAME}}
+      - cmd: helm lint --with-subcharts --quiet {{.CHARTS_DIR}}/{{.CHART_NAME}}
 
       # Helm refuses to template a library chart ("library charts are not installable")
       - cmd: |
@@ -236,31 +183,15 @@ tasks:
           fi
         silent: true
 
-  package_chart:
-    desc: Prepare (values schemas, dependencies) and package a single helm chart, without requiring `validate` to have run
-    label: "package-{{.CHART_NAME}}"
-    requires:
-      vars: [CHART_NAME, SEMVER]
-    cmds:
-      - task: process_chart_schemas
-        vars:
-          CHART_NAME: "{{.CHART_NAME}}"
-
-      - task: prepare_dependencies
-        vars:
-          CHART_NAME: "{{.CHART_NAME}}"
-
-      # Stamps the embedded subcharts with SEMVER and restores their Chart.yaml files even when packaging fails
-      - cmd: bash package.sh {{.CHARTS_DIR}}/{{.CHART_NAME}} {{.SEMVER}} {{.CHART_ARTIFACTS_DIR}}
-
   build:
     desc: Package all helm charts in the repo (self-sufficient, does not require `validate` to have run)
     run: when_changed
+    requires:
+      vars: [SEMVER]
     cmds:
+      - task: prepare
       - for: { var: CHARTS, as: ITEM }
-        task: package_chart
-        vars:
-          CHART_NAME: "{{.ITEM}}"
+        cmd: helm package {{.CHARTS_DIR}}/{{.ITEM}} --version {{.SEMVER}} --destination {{.CHART_ARTIFACTS_DIR}}
 
   test:
     desc: Invoke tests for all helm charts in the repo
