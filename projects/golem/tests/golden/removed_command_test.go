@@ -42,7 +42,7 @@ func namesRemovedCommand(content, cmd string) bool {
 // and asserts that nothing it produced names a retired subcommand.
 //
 // Regression caught: a defect where the golem:keep marker, the taskfile
-// "ADDED by" attribution, the sonar properties header, the Dockerfile OCI
+// "ADDED by" attribution, the Dockerfile OCI
 // label block, and the no-projects build hint all still said `gol init` —
 // the last of those instructing the reader to *run* a command that no longer
 // exists.

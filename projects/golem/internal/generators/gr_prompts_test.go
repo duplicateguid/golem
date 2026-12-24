@@ -31,7 +31,6 @@ func grPromptGenerators() []grPromptGen {
 		{"ghpages", NewGHPagesWorkflowGenerator(ctx)},
 		{"helm", NewHelmWorkflowGenerator(ctx)},
 		{"build-projects", NewBuildProjectsGenerator(ctx)},
-		{"sonar", NewSonarGenerator(ctx)},
 		{"gitignore", NewGitignoreGenerator(ctx)},
 		{"taskfile", NewTaskfileGenerator(ctx)},
 		{"docs", NewDocsGenerator()},

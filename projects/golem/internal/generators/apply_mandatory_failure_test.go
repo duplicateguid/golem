@@ -183,11 +183,11 @@ func TestApplyMandatoryWholeFileOnlyForcesMandatory(t *testing.T) {
 // section path, risk a re-render of user-owned regions for no benefit.
 func TestApplyMandatorySectionsLeavesTheFileAloneWhenNothingApplies(t *testing.T) {
 	root := t.TempDir()
-	const path = "sonar-project.properties"
+	const path = ".gitignore"
 	onDisk := blockDoc("ci.yaml", "v1", "old\n")
 	writeRepoFile(t, root, path, onDisk)
 
-	rf := RenderedFile{Path: path, Content: []byte(blockDoc("ci.yaml", "v2", "new\n")), Kind: "sonar", Mode: WriteModeMerge}
+	rf := RenderedFile{Path: path, Content: []byte(blockDoc("ci.yaml", "v2", "new\n")), Kind: KindGitignore, Mode: WriteModeMerge}
 	fd, err := classifyFile(root, expectedFileFor(rf))
 	if err != nil {
 		t.Fatalf("classifyFile: %v", err)

@@ -68,7 +68,7 @@ var (
 	previousLabelRe = regexp.MustCompile(`\b` + PreviousName + `\.(depends-on|required-secrets)\b`)
 
 	// previousGeneratedCommentRe matches the comments the tool wrote into the
-	// taskfile and sonar properties it generated, with or without markers.
+	// taskfile it generated, with or without markers.
 	previousGeneratedCommentRe = regexp.MustCompile(`(?m)^[ \t]*# (?:(?:Required|ADDED|Managed|Generated) by ` +
 		PreviousName + `\b|TODO\(` + PreviousName + `\)|─── ` + previousTitleName + ` (?:Generate|Init) Merge)`)
 
@@ -239,7 +239,6 @@ func generatedUnderPreviousName(rel string, content []byte) bool {
 	return hasMarkerOf(PreviousName, rel, content) ||
 		isOverrideOf(PreviousName, rel) ||
 		hasPreviousTaskfileTrace(rel, content) ||
-		(rel == sonarPropertiesFile && previousGeneratedCommentRe.Match(content)) ||
 		(isDockerfileName(filepath.Base(rel)) &&
 			(previousLabelRe.Match(content) || previousLabelCommentRe.Match(content))) ||
 		(strings.HasPrefix(rel, chartOverridesDir) && previousSeedCommentRe.Match(content))

@@ -15,14 +15,14 @@ import (
 // the template body of each section, computed WITHOUT reading the body on disk.
 //
 // WHY IT EXISTS. Drift detection asks "does this section match what golem would
-// generate?" and answered it, for the three merge-mode artifacts, by diffing the
+// generate?" and answered it, for the merge-mode artifacts, by diffing the
 // on-disk bytes against RenderedFile.Content. For a merge-mode file Content is
 // the MERGE RESULT, and a merge — correctly — reads what is on disk:
 //
 //   - taskfile.yml: renderTaskfileFromSource strips the on-disk markers, merges
 //     in only the MISSING tasks, and re-wraps the on-disk bodies verbatim.
-//   - sonar-project.properties / .gitignore: upsertManagedBlock keeps the block
-//     body verbatim and appends only the missing lines.
+//   - .gitignore: upsertManagedBlock keeps the block body verbatim and appends
+//     only the missing lines.
 //
 // So `expected = f(actual)`, and a section present with a wrong body was
 // compared against itself. diffSections could only ever return SectionUpToDate,
@@ -38,7 +38,7 @@ import (
 //
 // WHAT THE REFERENCE DOES NOT AUTHORISE. A merge-mode managed block carries a
 // documented promise that the user's lines inside the markers survive (see
-// managed_block.go, and the sonar-project.properties header). The reference
+// managed_block.go). The reference
 // makes a divergence VISIBLE; it does not make it golem's to overwrite.
 // Reconciliation stays additive by default and a diverged body is reported, not
 // replaced — see reconcileSections in suggested_review.go.
@@ -137,17 +137,13 @@ func missingReferenceLines(reference, actual string) []string {
 // coveredOutside returns a predicate reporting whether a reference line is
 // already provided by the user's content OUTSIDE every managed section of the
 // file, judged the way that file's merge judges it when deciding not to add a
-// line: .gitignore by the entry itself (containsLine), sonar-project.properties
-// by the key alone, whatever its value (mergeSonarProperties). Other files have
-// no such notion and cover nothing.
+// line: .gitignore by the entry itself (containsLine). Other files have no such
+// notion and cover nothing.
 func coveredOutside(path string, actual []byte) func(string) bool {
 	outside := outsideSectionsText(actual, MarkerStyleForFilename(path))
 	switch filepath.Base(path) {
 	case gitignoreFile:
 		return func(line string) bool { return containsLine(outside, line) }
-	case sonarPropertiesFile:
-		keys := propertyKeys(outside)
-		return func(line string) bool { return keys[propertyKey(line)] }
 	default:
 		return func(string) bool { return false }
 	}
@@ -166,24 +162,6 @@ func outsideSectionsText(content []byte, style MarkerStyle) string {
 	return b.String()
 }
 
-// propertyKeys returns the key of every entry in a properties document, skipping
-// comments and the continuation lines of multi-line values.
-func propertyKeys(text string) map[string]bool {
-	keys := make(map[string]bool)
-	lines := strings.Split(text, lineEndingLF)
-	for i := 0; i < len(lines); i++ {
-		trimmed := strings.TrimSpace(lines[i])
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "!") {
-			continue
-		}
-		keys[propertyKey(trimmed)] = true
-		for isContinuation(strings.TrimRight(lines[i], "\r")) && i+1 < len(lines) {
-			i++
-		}
-	}
-	return keys
-}
-
 // withoutCoveredLines returns body without the lines covered reports as already
 // provided elsewhere, preserving each kept line byte-for-byte.
 func withoutCoveredLines(body string, covered func(string) bool) string {
@@ -198,7 +176,7 @@ func withoutCoveredLines(body string, covered func(string) bool) string {
 
 // unionBody returns the managed body an additive reconciliation would produce:
 // the on-disk body with every missing reference line appended, exactly as
-// mergeBlockBody does for .gitignore and sonar-project.properties.
+// mergeBlockBody does for .gitignore.
 func unionBody(reference, actual string) string {
 	return mergeBlockBody(actual, missingReferenceLines(reference, actual))
 }
@@ -221,18 +199,12 @@ func unionBody(reference, actual string) string {
 //     an appended `deps:` beside the user's own `cmds:` makes the task run both.
 //     Both parse cleanly, so the task body is also compared structurally — see
 //     taskUnionConflict.
-//   - sonar-project.properties is last-wins key/value. Appending
-//     `sonar.sources=<template>` beside a user's `sonar.sources=<theirs>` leaves
-//     their line in the file but silently changes the effective value, which is
-//     overwriting in all but the letter. It is refused for that reason alone —
-//     golem does not need to take a position on how a scanner resolves a
-//     duplicate key in order to decline to create one.
 //
 // The rule is therefore one rule: an additive reconciliation is safe exactly
 // when it creates no CONFLICTING DEFINITION. It splits by damage shape rather
-// than by file — a body that merely LOST lines is repaired on all three, and a
-// body whose lines were CHANGED is reported on the two formats where a
-// definition means something.
+// than by file — a body that merely LOST lines is repaired in both, and a body
+// whose lines were CHANGED is reported in the taskfile, where a definition means
+// something.
 func unionConflict(path string, repaired []byte, section sectionUnion) error {
 	switch filepath.Base(path) {
 	case taskfileFile:
@@ -240,8 +212,6 @@ func unionConflict(path string, repaired []byte, section sectionUnion) error {
 			return err
 		}
 		return taskUnionConflict(section)
-	case sonarPropertiesFile:
-		return propertiesUnionConflict(repaired)
 	default:
 		return nil
 	}
@@ -408,33 +378,15 @@ func sortedKeys(m map[string]interface{}) []string {
 	return keys
 }
 
-// propertiesUnionConflict reports a key defined more than once in a properties
-// document, where a later definition silently supersedes an earlier one.
-func propertiesUnionConflict(repaired []byte) error {
-	seen := make(map[string]bool)
-	for _, line := range strings.Split(string(repaired), lineEndingLF) {
-		trimmed := strings.TrimSpace(line)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "!") {
-			continue
-		}
-		key := propertyKey(trimmed)
-		if seen[key] {
-			return fmt.Errorf("property %q would be defined twice", key)
-		}
-		seen[key] = true
-	}
-	return nil
-}
-
 // validateMergeReference enforces that a WriteModeMerge file whose rendered
 // Content carries `golem:generated` sections also declares the pristine
 // Reference drift detection needs.
 //
 // It is the guard that stops this defect class recurring rather than only fixing
-// today's three instances. Without it a new merge-mode generator can wrap its
+// today's instances. Without it a new merge-mode generator can wrap its
 // output in markers, satisfy every existing test, and ship a section that can
-// never be found to have drifted — which is exactly how taskfile.yml,
-// sonar-project.properties and .gitignore each acquired decorative markers.
+// never be found to have drifted — which is exactly how taskfile.yml and
+// .gitignore each acquired decorative markers.
 // RenderPlan calls it so the plan fails loudly instead.
 func validateMergeReference(generator string, files []RenderedFile) error {
 	for i := range files {

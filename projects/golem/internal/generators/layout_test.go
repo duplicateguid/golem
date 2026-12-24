@@ -49,15 +49,6 @@ func TestRenderPlanFollowsLayoutFile(t *testing.T) {
 	if build := NewTaskfileGenerator(ctx).projectBuildTaskYAML("api"); !strings.Contains(build, "gol build go api") {
 		t.Errorf("the language of apps/api was not detected:\n%s", build)
 	}
-	sonar := NewSonarGenerator(ctx)
-	for _, kv := range sonar.managedKeys() {
-		if strings.HasPrefix(kv.value, "projects/") || strings.Contains(kv.value, ",projects/") {
-			t.Errorf("%s = %q names projects/", kv.key, kv.value)
-		}
-		if kv.key == "sonar.sources" && kv.value != "apps/api" {
-			t.Errorf("sonar.sources = %q, want apps/api", kv.value)
-		}
-	}
 	if err := InjectDockerfileLabels(root, "runner", ContainerLabels{DependsOn: "api,web"}, false); err != nil {
 		t.Fatal(err)
 	}

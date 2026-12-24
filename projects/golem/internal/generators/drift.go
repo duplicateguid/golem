@@ -293,8 +293,8 @@ func classifyFile(root string, ef ExpectedFile) (FileDrift, error) {
 // file: those absent both from disk and from the merge result.
 //
 // A merge-mode renderer decides for itself whether a unit is covered. The
-// .gitignore and sonar merges treat a required entry or key written anywhere in
-// the file as present, and the taskfile merge leaves a task the user defined
+// .gitignore merge treats a required entry written anywhere in the file as
+// present, and the taskfile merge leaves a task the user defined
 // without markers as theirs (claimedTaskSet). In each case the merge result
 // carries no managed section, because there is nothing for golem to insert.
 // Reporting the section as missing anyway contradicts the renderer: it is drift
@@ -308,8 +308,7 @@ func classifyFile(root string, ef ExpectedFile) (FileDrift, error) {
 // provide OUTSIDE the managed sections (coveredOutside). When some entries sit
 // outside a block and one is missing, the merge emits a block holding only the
 // missing one; the reference must say the same, or reconciliation copies the
-// user's entries into the block — duplicating .gitignore lines, and on sonar
-// defining a key twice, which is refused and never converges.
+// user's entries into the block, duplicating .gitignore lines.
 func claimedReference(ef ExpectedFile, reference []ManagedSection, actual []byte) []ManagedSection {
 	if len(ef.Reference) == 0 {
 		return reference

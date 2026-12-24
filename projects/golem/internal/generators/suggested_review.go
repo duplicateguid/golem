@@ -119,7 +119,7 @@ func (u UnreconciledSection) Remedy() string {
 //
 // It names `gol eject task` ONLY for taskfile.yml, because per-unit eject is
 // registered for that kind alone (externalUnitOwners in ownership.go).
-// Suggesting it for a sonar or gitignore block would print a remedy that fails
+// Suggesting it for a gitignore block would print a remedy that fails
 // with `Unknown task step` — a remedy that cannot work is worse than none,
 // since it costs the user a round trip to discover the report is wrong about
 // its own fix.
@@ -396,7 +396,7 @@ func planAccepted(root string, c SuggestedChange, force bool) (plannedWrite, err
 //     workflows, docs). Its Content IS the template render and it carries no
 //     promise that edits inside the markers survive; `golem:keep` is its escape
 //     hatch. Each expected section is replaced verbatim, exactly as before.
-//   - REFERENCE — a merge-mode file (taskfile.yml, sonar-project.properties,
+//   - REFERENCE — a merge-mode file (taskfile.yml,
 //     .gitignore). The managed block promises that lines the user adds inside the
 //     markers survive, so reconciliation is ADDITIVE and a body that cannot be
 //     brought up to date additively is reported rather than replaced.

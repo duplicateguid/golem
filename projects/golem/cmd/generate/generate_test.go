@@ -41,7 +41,7 @@ func specBySub(t *testing.T, sub string) GeneratorSpec {
 
 func TestGeneratorSpecs_Surface(t *testing.T) {
 	specs := GeneratorSpecs()
-	wantSubs := []string{"taskfile", "sonar", "gitignore", "docs", "ci", "docs-workflow"}
+	wantSubs := []string{"taskfile", "gitignore", "docs", "ci", "docs-workflow"}
 	if len(specs) != len(wantSubs) {
 		t.Fatalf("got %d specs, want %d", len(specs), len(wantSubs))
 	}
@@ -98,9 +98,9 @@ func findSubcommand(cmds []*cobra.Command, use string) *cobra.Command {
 }
 
 func TestRunGenerator_DetectSkip(t *testing.T) {
-	// Empty repo: sonar/taskfile have no projects, so Detect is false and the
+	// Empty repo: taskfile has no projects, so Detect is false and the
 	// command exits 0 without writing anything.
-	for _, sub := range []string{"sonar", "taskfile"} {
+	for _, sub := range []string{"taskfile"} {
 		t.Run(sub, func(t *testing.T) {
 			dir := t.TempDir()
 			withWorkdir(t, dir)

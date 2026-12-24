@@ -134,33 +134,6 @@ func buildTaskNodeForTest(body string) (any, error) {
 	return buildTaskNode(body)
 }
 
-// TestSonarSectionEmission covers the sonar family: the managed keys are wrapped
-// in a hash-style sonar-managed-keys section, Units are populated, and a merge
-// over the already-wrapped file is byte-stable.
-func TestSonarSectionEmission(t *testing.T) {
-	root := t.TempDir()
-	mkProject(t, root, "api", "go.mod", "module example.com/api\n")
-	g := newSonarGen(t, root, []string{"api"})
-	g.ctx.MajorVersion = "5"
-
-	sonar := renderOne(t, g, root, sonarPropertiesFile)
-	if len(sonar.Units) != 1 {
-		t.Fatalf("sonar Units = %d, want 1 (%v)", len(sonar.Units), unitNames(sonar.Units))
-	}
-	if sonar.Units[0].Name != sonarSectionName || !sonar.Units[0].Managed {
-		t.Errorf("sonar unit = %+v, want managed %q", sonar.Units[0], sonarSectionName)
-	}
-	assertContainsStr(t, string(sonar.Content), "# golem:generated "+sonarSectionName+" 5")
-	assertContainsStr(t, string(sonar.Content), "sonar.sources=projects/api")
-
-	// Merge over the already-wrapped on-disk file is a byte-stable no-op.
-	writeFileT(t, filepath.Join(root, sonarPropertiesFile), sonar.Content)
-	sonar2 := renderOne(t, g, root, sonarPropertiesFile)
-	if string(sonar2.Content) != string(sonar.Content) {
-		t.Errorf("sonar re-render not idempotent:\n%s\n---\n%s", sonar.Content, sonar2.Content)
-	}
-}
-
 // TestGitignoreSectionEmission covers the gitignore family: the required entries
 // are wrapped in a hash-style gitignore-entries section, Units are populated,
 // and a re-render over the wrapped file adds nothing.

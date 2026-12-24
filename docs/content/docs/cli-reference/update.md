@@ -280,9 +280,8 @@ Left 2 existing section(s) unmarked because they differ from the current templat
 To adopt the current template for one, delete it and re-run `gol update workspace`.
 ```
 
-The same holds for `.gitignore` entries and `sonar-project.properties` keys you
-wrote outside a managed block: when every required entry or key is already
-present, nothing is reported. Only a genuinely missing one is drift, and
+The same holds for `.gitignore` entries you wrote outside a managed block: when
+every required entry is already present, nothing is reported. Only a genuinely missing one is drift, and
 accepting it adds a managed block holding it.
 
 #### Fat → thin CI migration
@@ -390,9 +389,8 @@ requires:
   would create a conflicting definition — two `cmds:` keys in one YAML mapping
   (which makes `task` refuse to parse the whole taskfile), an extra step
   appended to your own `cmds:` list (a build step you gave an extra flag would
-  run a second time without it), a `deps:` list added beside your own `cmds:`
-  (so the task runs both), or the same property defined twice in
-  `sonar-project.properties`. Golem will not do that and will
+  run a second time without it), or a `deps:` list added beside your own `cmds:`
+  (so the task runs both). Golem will not do that and will
   not silently discard your version either, so it **reports the section and
   leaves the file untouched**, keeping the version stamp the body was generated
   at:
@@ -408,15 +406,14 @@ requires:
 Whether appending is safe is a property of the **file format**: `.gitignore` is
 an unordered set of entries, so appending never conflicts; `taskfile.yml` is
 YAML, where a restored line must only put back what a task lost, never alter or
-extend a key you defined; and `sonar-project.properties` is last-wins
-key/value, so a duplicate key changes the effective value.
+extend a key you defined.
 
 Three ways to resolve a reported section:
 
 1. **Restore the managed body** (for example `git checkout` the file) and re-run.
 2. **Take ownership.** For a task, `gol eject task <name>` moves it into your
    own taskfile and Golem stops managing it, so it is never reported again.
-   `sonar-project.properties` and `.gitignore` have no per-unit eject — add
+   `.gitignore` has no per-unit eject — add
    `# golem:keep` to take ownership of the whole file instead.
 3. **Take the template** with `gol update workspace --yes --force-managed-sections`,
    which replaces the body and discards your edit. Review the result with `git`.

@@ -40,7 +40,7 @@ const (
 	// WriteModeMerge reconciles rendered content into an existing file
 	// non-destructively (adding only what is missing) — the Content is the
 	// full merge result, i.e. what the file would become. Used by the
-	// taskfile, sonar and gitignore generators.
+	// taskfile and gitignore generators.
 	WriteModeMerge
 	// WriteModeOverwriteGuarded replaces the whole file from the current
 	// template, unless the on-disk file carries the golem:keep marker (in
@@ -97,7 +97,7 @@ type RenderedFile struct {
 	// Mode is the write reconciliation strategy for this file.
 	Mode WriteMode
 	// Kind is a coarse routing tag for the artifact (e.g. "taskfile",
-	// "workflow", "sonar", "gitignore", "docs"). Eject uses
+	// "workflow", "gitignore", "docs"). Eject uses
 	// it to route seeding; F5 ignores it.
 	Kind string
 	// Owned reports coarse whole-file ownership: the on-disk file carries the
@@ -191,7 +191,7 @@ func unitsFromContent(path string, content []byte) []RenderedUnit {
 //
 // Silence is part of the contract, deliberately widened: this seam was
 // originally specified as write-free only, which left narration permitted, and
-// merge-mode generators (taskfile, sonar, gitignore) duly narrate their
+// merge-mode generators (taskfile, gitignore) duly narrate their
 // reconciliation through the shared printer, whose sink is os.Stdout. A bare
 // render therefore leaked lines like "Task 'build' already exists, skipping"
 // onto the stdout of whatever command triggered it. Because the report-only

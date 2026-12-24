@@ -88,14 +88,6 @@ func GeneratorSpecs() []GeneratorSpec {
 			skipReason: "no projects, charts, or containers detected",
 		},
 		{
-			Sub: "sonar", Name: "SonarQube Properties",
-			Short:      "Create or merge sonar-project.properties",
-			New:        func(ctx *generators.WizardContext) generators.Generator { return generators.NewSonarGenerator(ctx) },
-			Mode:       updateMergeOnly,
-			noOpHint:   "managed keys are already merged non-destructively",
-			skipReason: "no projects detected",
-		},
-		{
 			Sub: "gitignore", Name: ".gitignore Updates",
 			Short:    "Append required entries to .gitignore",
 			New:      func(ctx *generators.WizardContext) generators.Generator { return generators.NewGitignoreGenerator(ctx) },
@@ -151,7 +143,6 @@ Run every generator at once, non-interactively:
 Or target one generator at a time:
 
   gol generate taskfile       Create or merge taskfile.yml
-  gol generate sonar          Create or merge sonar-project.properties
   gol generate gitignore      Append required .gitignore entries
   gol generate docs           Scaffold a Hugo docs site
   gol generate ci             Generate the ci.yaml orchestrator workflow

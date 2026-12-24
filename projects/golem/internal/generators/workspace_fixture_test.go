@@ -112,7 +112,7 @@ func changedLines(actual, expected string) string {
 // starts from a whole generated repository.
 func TestPreviousNameFixtureIsComplete(t *testing.T) {
 	root := previousNameWorkspace(t)
-	for _, rel := range []string{taskfileFile, gitignoreFile, sonarPropertiesFile, CIWorkflowPath, "docs/hugo.toml"} {
+	for _, rel := range []string{taskfileFile, gitignoreFile, CIWorkflowPath, "docs/hugo.toml"} {
 		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel))); err != nil {
 			t.Errorf("the fixture workspace has no %s: %v", rel, err)
 		}

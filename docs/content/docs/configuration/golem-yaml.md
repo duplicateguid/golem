@@ -35,8 +35,7 @@ may be nested. It may hold letters, digits, `-`, `_`, `.` and `/`.
 
 - Every `gol` command that reads the repository: `build`, `validate`, `test`,
   `deploy`, `publish`, `generate`, `eject`, `update workspace` and `ci detect`.
-- The files `gol generate` writes, such as `taskfile.yml` and
-  `sonar-project.properties`. Run `gol update workspace` after changing the file.
+- The files `gol generate` writes, such as `taskfile.yml`. Run `gol update workspace` after changing the file.
 - Golem's [reusable workflows](../../reusable-workflows/), with no extra input.
 
 An explicit `--container-dir` or `--project-dir` still wins over the file.

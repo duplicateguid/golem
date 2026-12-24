@@ -69,8 +69,7 @@ func TestLayoutFile_Generate(t *testing.T) {
 		t.Fatalf("exit = %d\n%s", exit, out)
 	}
 	for name, want := range map[string]string{
-		"sonar-project.properties": "sonar.sources=apps/api",
-		"taskfile.yml":             "gol build go api",
+		"taskfile.yml": "gol build go api",
 	} {
 		data, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil {

@@ -284,7 +284,7 @@ func TestUpdateWorkspaceCIReportOnly(t *testing.T) {
 // while a missing file it does write still is.
 func TestUpdateWorkspaceReportsOnlyMissingFilesItWrites(t *testing.T) {
 	const (
-		written  = "sonar-project.properties"
+		written  = ".gitignore"
 		workflow = ".github/workflows/documentation.yaml"
 	)
 	root, _ := generatedWorkspace(t)

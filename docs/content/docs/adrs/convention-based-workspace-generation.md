@@ -13,8 +13,8 @@ description = "Golem generates a repository's supporting files from its layout, 
 ## Context
 
 A Golem repository follows a fixed layout: `projects/`, `images/`, `helm-charts/` and `docs/`. From
-that layout alone the supporting files of the repository can be derived: the task runner file, the
-Sonar properties, `.gitignore`, a documentation site and the workflows that build and publish it.
+that layout alone the supporting files of the repository can be derived: the task runner file,
+`.gitignore`, a documentation site and the workflows that build and publish it.
 Writing them by hand in every repository means they drift apart, and security fixes in them never
 reach most repositories.
 
@@ -31,8 +31,7 @@ The directory names are a default. A repository that chose others names them in
 [`.golem.yaml`](../../configuration/golem-yaml/), and everything below follows. The file moves the
 source directories and nothing else: what is built is still read from the layout.
 
-`gol generate` (and `gol generate all`) writes `taskfile.yml`, `sonar-project.properties`,
-`.gitignore`, a Hugo documentation site, the `ci.yaml` workflow and the `documentation.yaml` Pages
+`gol generate` (and `gol generate all`) writes `taskfile.yml`, `.gitignore`, a Hugo documentation site, the `ci.yaml` workflow and the `documentation.yaml` Pages
 workflow from what the repository contains.
 
 Rendering and writing are separate steps. `RenderPlan` renders every applicable generator to memory

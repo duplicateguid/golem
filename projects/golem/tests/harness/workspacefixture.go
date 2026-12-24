@@ -19,8 +19,7 @@ import (
 const PreviousNameFixture = "internal/generators/testdata/previous_name_workspace.txtar"
 
 // FixtureRepoName is the directory name of a fixture repository.
-// sonar.projectKey is derived from it, so two trees that are compared must use
-// the same one.
+// Two trees that are compared must use the same one.
 const FixtureRepoName = "repo"
 
 // FixtureRepoInputs is a repository with nothing generated: one project per

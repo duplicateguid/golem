@@ -162,7 +162,7 @@ func TestRenderPlanIsReadOnly(t *testing.T) {
 	after := snapshotTree(t, root)
 	assertSnapshotsEqual(t, before, after)
 
-	assertPlanContainsKinds(t, plan, "taskfile", "sonar", "gitignore", "workflow", "docs")
+	assertPlanContainsKinds(t, plan, "taskfile", "gitignore", "workflow", "docs")
 	assertCIOwned(t, plan)
 }
 
@@ -286,7 +286,6 @@ func TestRenderPlanFileModesAndOwnership(t *testing.T) {
 	}{
 		{"taskfile.yml", WriteModeCreate}, // no taskfile on disk → create
 		{".gitignore", WriteModeMerge},
-		{"sonar-project.properties", WriteModeMerge},
 		{filepath.Join(".github", "workflows", "ci.yaml"), WriteModeOverwriteGuarded},
 	}
 	for _, w := range wantModes {
@@ -350,7 +349,6 @@ func TestRenderMatchesGenerateBytes(t *testing.T) {
 	gens := []renderableGenerator{
 		{"ci", func(ctx *WizardContext) Generator { return NewCIOrchestratorGenerator(ctx) }},
 		{"docs-workflow", func(ctx *WizardContext) Generator { return NewGHPagesWorkflowGenerator(ctx) }},
-		{"sonar", func(ctx *WizardContext) Generator { return NewSonarGenerator(ctx) }},
 		{"gitignore", func(_ *WizardContext) Generator { return NewGitignoreGenerator(nil) }},
 		{"taskfile", func(ctx *WizardContext) Generator { return NewTaskfileGenerator(ctx) }},
 		{"docs", func(_ *WizardContext) Generator { return NewDocsGenerator() }},
@@ -407,7 +405,6 @@ func TestRenderNoWritesPerGenerator(t *testing.T) {
 	gens := []renderableGenerator{
 		{"ci", func(ctx *WizardContext) Generator { return NewCIOrchestratorGenerator(ctx) }},
 		{"docs-workflow", func(ctx *WizardContext) Generator { return NewGHPagesWorkflowGenerator(ctx) }},
-		{"sonar", func(ctx *WizardContext) Generator { return NewSonarGenerator(ctx) }},
 		{"gitignore", func(_ *WizardContext) Generator { return NewGitignoreGenerator(nil) }},
 		{"taskfile", func(ctx *WizardContext) Generator { return NewTaskfileGenerator(ctx) }},
 		{"docs", func(_ *WizardContext) Generator { return NewDocsGenerator() }},
@@ -464,7 +461,7 @@ func TestRenderTaskfileMergeRepresentsResult(t *testing.T) {
 }
 
 // TestRenderPlanIsSilent proves the read-only render emits nothing through the
-// shared printer. The merge generators (taskfile, sonar, gitignore) narrate
+// shared printer. The merge generators (taskfile, gitignore) narrate
 // their reconciliation with PrintSkip/PrintStatus, whose sink is os.Stdout by
 // default, so a chatty render corrupts the stdout of any command that merely
 // triggers a plan — the report-only drift check runs one on every invocation,
@@ -490,11 +487,10 @@ func TestRenderPlanIsSilent(t *testing.T) {
 			},
 		},
 		{
-			name: "existing gitignore and sonar trigger merge notices",
+			name: "existing gitignore triggers merge notices",
 			seed: func(t *testing.T, root string) {
 				t.Helper()
 				writeRepoFile(t, root, ".gitignore", "artifacts/\n")
-				writeRepoFile(t, root, "sonar-project.properties", "sonar.projectKey=demo\n")
 			},
 		},
 	}
