@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/charmbracelet/log"
-	"github.com/duplicateguid/golem/projects/golem/internal/live"
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
+	"udit.ca/golem/internal/live"
+	"udit.ca/golem/internal/taskrunner"
 )
 
 // imageStatus represents the current state of an image build for display.

@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/tests/harness"
+	"udit.ca/golem/tests/harness"
 )
 
 // The deploy CLI reference documents Helm's merge semantics — deep-merged maps,

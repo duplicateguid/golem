@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	pluginpkg "github.com/duplicateguid/golem/projects/golem/internal/plugin"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/internal/cmdlog"
+	"udit.ca/golem/internal/cmdutil"
+	"udit.ca/golem/internal/config"
+	pluginpkg "udit.ca/golem/internal/plugin"
+	"udit.ca/golem/internal/plugin/index"
 )
 
 // The --json contracts and error codes of the plugin commands (plugin spec

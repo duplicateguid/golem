@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
+	"udit.ca/golem/internal/taskrunner"
 )
 
 // testDeps returns a minimal Deps suitable for unit tests that only inspect

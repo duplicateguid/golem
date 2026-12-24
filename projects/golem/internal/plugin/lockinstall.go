@@ -6,10 +6,10 @@ import (
 	"os"
 	"strings"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/vrange"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/workspace"
+	"udit.ca/golem/internal/plugin/index"
+	"udit.ca/golem/internal/plugin/store"
+	"udit.ca/golem/internal/plugin/vrange"
+	"udit.ca/golem/internal/plugin/workspace"
 )
 
 // `gol plugin sync` (§8.4): install exactly the locked set into the store.

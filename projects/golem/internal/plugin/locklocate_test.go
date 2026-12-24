@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/workspace"
+	"udit.ca/golem/internal/cmdutil"
+	"udit.ca/golem/internal/plugin/index"
+	"udit.ca/golem/internal/plugin/store"
+	"udit.ca/golem/internal/plugin/workspace"
 )
 
 // inDir runs the run-time lock lookup from dir, with env as the environment,

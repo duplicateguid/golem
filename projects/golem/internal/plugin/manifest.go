@@ -10,8 +10,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/vrange"
+	"udit.ca/golem/internal/plugin/store"
+	"udit.ca/golem/internal/plugin/vrange"
 )
 
 const (

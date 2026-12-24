@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq"
+	"udit.ca/golem/internal/preflight/toolreq"
 )
 
 func TestRun_CreatesTheConfigDirOnlyForToolchainWork(t *testing.T) {

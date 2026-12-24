@@ -26,11 +26,11 @@ import (
 	"io"
 	"strings"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/generators"
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight"
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq"
-	"github.com/duplicateguid/golem/projects/golem/internal/semverplugin"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/internal/generators"
+	"udit.ca/golem/internal/preflight"
+	"udit.ca/golem/internal/preflight/toolreq"
+	"udit.ca/golem/internal/semverplugin"
 )
 
 // preflightCheckOnly is bound to `--check`: exit non-zero on any missing,

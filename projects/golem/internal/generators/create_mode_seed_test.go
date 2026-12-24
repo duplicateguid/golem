@@ -24,7 +24,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/chartprofile"
+	"udit.ca/golem/internal/chartprofile"
 )
 
 // seedSentinel is the marker appended to a create-mode seed to stand in for

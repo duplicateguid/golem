@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
+	"udit.ca/golem/internal/config"
 )
 
 // checkAlignmentFn compares the target cluster's kube-context with kubectl's

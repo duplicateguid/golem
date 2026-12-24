@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/live"
+	"udit.ca/golem/internal/live"
 )
 
 // formatSample is what this version writes. The stats plugin in golem-plugins

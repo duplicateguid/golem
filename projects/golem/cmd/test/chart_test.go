@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
+	"udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/taskrunner"
 )
 
 // --- Structure tests ---

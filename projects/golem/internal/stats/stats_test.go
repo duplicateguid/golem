@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/live"
+	"udit.ca/golem/internal/live"
 )
 
 func TestRemoteID(t *testing.T) {

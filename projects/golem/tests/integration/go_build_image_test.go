@@ -13,7 +13,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
+	"udit.ca/golem/internal/builder"
 )
 
 // The repo used to name its Go build image in several places across two rolling

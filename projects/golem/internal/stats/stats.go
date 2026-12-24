@@ -15,7 +15,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
+	"udit.ca/golem/internal/config"
 )
 
 // Schema is the version of the line format, which other programs read too. It is

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq"
+	"udit.ca/golem/internal/preflight/toolreq"
 )
 
 // report_json_test.go pins the `gol preflight --json` machine contract

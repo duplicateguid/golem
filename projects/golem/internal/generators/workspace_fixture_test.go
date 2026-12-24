@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/tests/harness"
+	"udit.ca/golem/tests/harness"
 )
 
 // updateCLIVersion is the CLI version the upgrade tests run as.

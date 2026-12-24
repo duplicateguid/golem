@@ -1,7 +1,7 @@
 package cmd
 
 import (
-	cmdvalidate "github.com/duplicateguid/golem/projects/golem/cmd/validate"
+	cmdvalidate "udit.ca/golem/cmd/validate"
 
 	"github.com/spf13/cobra"
 )

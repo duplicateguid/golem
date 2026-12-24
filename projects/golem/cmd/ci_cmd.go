@@ -1,7 +1,7 @@
 package cmd
 
 import (
-	cicmd "github.com/duplicateguid/golem/projects/golem/cmd/ci"
+	cicmd "udit.ca/golem/cmd/ci"
 )
 
 func init() {

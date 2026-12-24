@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/version"
+	"udit.ca/golem/internal/version"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/toolexec"
+	"udit.ca/golem/internal/toolexec"
 )
 
 // withFakeBuildBinDir points PATH at a fresh directory containing only the

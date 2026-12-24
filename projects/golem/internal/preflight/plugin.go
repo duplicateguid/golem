@@ -5,8 +5,8 @@ import (
 	"io"
 	"os"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
+	"udit.ca/golem/internal/plugin"
+	"udit.ca/golem/internal/plugin/index"
 )
 
 // ── seams for testing ─────────────────────────────────────────────────────

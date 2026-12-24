@@ -8,9 +8,9 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	pluginpkg "github.com/duplicateguid/golem/projects/golem/internal/plugin"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
 	"github.com/spf13/cobra"
+	pluginpkg "udit.ca/golem/internal/plugin"
+	"udit.ca/golem/internal/plugin/index"
 )
 
 // `plugin search` reads the index and the cache only (plugin spec §4.6).

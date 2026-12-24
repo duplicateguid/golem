@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
-	"github.com/duplicateguid/golem/projects/golem/internal/version"
+	"udit.ca/golem/internal/builder"
+	"udit.ca/golem/internal/version"
 )
 
 func TestBuildPnpmCmd_Exists(t *testing.T) {

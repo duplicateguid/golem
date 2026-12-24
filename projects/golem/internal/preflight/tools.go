@@ -8,7 +8,7 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq"
+	"udit.ca/golem/internal/preflight/toolreq"
 )
 
 // tools.go owns the required-tool policy: the preflight [CheckFunc] that

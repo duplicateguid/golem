@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/eject"
+	"udit.ca/golem/internal/eject"
 )
 
 // TestRenderPlan_GoldenOutput locks the exact `--plan` rendering: the header,

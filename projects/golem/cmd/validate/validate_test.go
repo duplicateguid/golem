@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/version"
+	"udit.ca/golem/internal/version"
 
 	"github.com/spf13/cobra"
 )

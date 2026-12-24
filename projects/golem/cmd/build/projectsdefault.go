@@ -6,14 +6,14 @@ import (
 	"path/filepath"
 	"sort"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
-	"github.com/duplicateguid/golem/projects/golem/internal/ejectcli"
-	"github.com/duplicateguid/golem/projects/golem/internal/layout"
-	"github.com/duplicateguid/golem/projects/golem/internal/live"
-	"github.com/duplicateguid/golem/projects/golem/internal/runreport"
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
-	"github.com/duplicateguid/golem/projects/golem/internal/validate"
+	"udit.ca/golem/internal/builder"
+	"udit.ca/golem/internal/cmdlog"
+	"udit.ca/golem/internal/ejectcli"
+	"udit.ca/golem/internal/layout"
+	"udit.ca/golem/internal/live"
+	"udit.ca/golem/internal/runreport"
+	"udit.ca/golem/internal/taskrunner"
+	"udit.ca/golem/internal/validate"
 
 	"github.com/spf13/cobra"
 )

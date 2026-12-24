@@ -4,8 +4,8 @@ import (
 	"os"
 	"sync"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/semverplugin"
-	"github.com/duplicateguid/golem/projects/golem/internal/version"
+	"udit.ca/golem/internal/semverplugin"
+	"udit.ca/golem/internal/version"
 )
 
 // versionResolver is the subset of the semver plugin client that resolveVersion

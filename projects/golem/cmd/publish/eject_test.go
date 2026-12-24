@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
-	"github.com/duplicateguid/golem/projects/golem/internal/version"
+	"udit.ca/golem/internal/builder"
+	"udit.ca/golem/internal/version"
 )
 
 // saveEjectVars snapshots the per-command plan flag structs and the task-runner

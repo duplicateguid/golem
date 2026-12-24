@@ -12,8 +12,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/vrange"
+	"udit.ca/golem/internal/plugin/index"
+	"udit.ca/golem/internal/plugin/vrange"
 )
 
 // KindLock is the kind of .golem/plugins.lock.

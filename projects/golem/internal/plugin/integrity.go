@@ -13,7 +13,7 @@ import (
 
 	"github.com/charmbracelet/log"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
+	"udit.ca/golem/internal/plugin/store"
 )
 
 // placement puts one version of a plugin into the store (§7.2).

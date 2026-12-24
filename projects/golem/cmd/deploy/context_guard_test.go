@@ -8,7 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
+	"udit.ca/golem/internal/config"
 )
 
 const guardCluster = "staging"

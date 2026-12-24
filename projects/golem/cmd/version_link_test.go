@@ -17,7 +17,7 @@ import (
 // checking the builder's flag strings alone cannot prevent this regression.
 func TestVersionLinkContract(t *testing.T) {
 	const (
-		module = "github.com/duplicateguid/golem/projects/golem/cmd."
+		module = "udit.ca/golem/cmd."
 		commit = "bb0701916c8eff3b4b8f0c188da5ce47dd805965"
 		date   = "2026-09-17T12:00:00Z"
 	)

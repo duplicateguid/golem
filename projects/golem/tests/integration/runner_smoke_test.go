@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/tests/harness"
+	"udit.ca/golem/tests/harness"
 )
 
 // The offline check must report only what the mode that ran proves: without the

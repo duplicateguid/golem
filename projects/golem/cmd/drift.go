@@ -10,10 +10,10 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/generators"
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/generators"
+	"udit.ca/golem/internal/preflight"
 )
 
 // failOnDrift is bound to the persistent --fail-on-drift flag: when set, a

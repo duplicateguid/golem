@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
+	"udit.ca/golem/internal/taskrunner"
 )
 
 // TestNewTestCmd_NoClusterError exercises the PersistentPreRunE cluster-

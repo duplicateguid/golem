@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/eject"
-	"github.com/duplicateguid/golem/projects/golem/internal/ejectcli"
+	"udit.ca/golem/internal/eject"
+	"udit.ca/golem/internal/ejectcli"
 )
 
 // This file covers a defect where `gol build --plan` previewed every pipeline step as

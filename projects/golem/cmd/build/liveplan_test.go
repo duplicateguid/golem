@@ -6,9 +6,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
-	"github.com/duplicateguid/golem/projects/golem/internal/live"
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
+	"udit.ca/golem/internal/builder"
+	"udit.ca/golem/internal/live"
+	"udit.ca/golem/internal/taskrunner"
 )
 
 func TestPlanFullBuild(t *testing.T) {

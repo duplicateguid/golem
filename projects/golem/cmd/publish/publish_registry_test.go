@@ -3,7 +3,7 @@ package publish
 import (
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/version"
+	"udit.ca/golem/internal/version"
 )
 
 // TestNewPublishCmd_Run_GetwdFailure covers the top-of-Run guard where the

@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
+	"udit.ca/golem/internal/builder"
 )
 
 const (

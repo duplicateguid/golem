@@ -1,9 +1,9 @@
 package plugin
 
 import (
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	pluginpkg "github.com/duplicateguid/golem/projects/golem/internal/plugin"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/internal/config"
+	pluginpkg "udit.ca/golem/internal/plugin"
 )
 
 // discoverPluginsFn is the function used for plugin discovery in completions.

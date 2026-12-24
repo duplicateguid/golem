@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/live"
-	"github.com/duplicateguid/golem/projects/golem/internal/runreport"
+	"udit.ca/golem/internal/live"
+	"udit.ca/golem/internal/runreport"
 )
 
 // maxPushParallelismCap bounds the default push concurrency. Pushing is

@@ -5,11 +5,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/explain"
-	"github.com/duplicateguid/golem/projects/golem/internal/live"
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
+	"udit.ca/golem/internal/cmdlog"
+	"udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/explain"
+	"udit.ca/golem/internal/live"
+	"udit.ca/golem/internal/taskrunner"
 
 	"github.com/spf13/cobra"
 )

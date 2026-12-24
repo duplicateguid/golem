@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"strconv"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
+	"udit.ca/golem/internal/cmdutil"
+	"udit.ca/golem/internal/plugin/store"
 )
 
 // execCommandFn is a package-level function variable for testability.

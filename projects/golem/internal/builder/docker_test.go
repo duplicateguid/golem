@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
 	"github.com/spf13/viper"
+	"udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/taskrunner"
 )
 
 // setDockerNetworkHost configures the docker-network-host setting for tests

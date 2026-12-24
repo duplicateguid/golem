@@ -12,7 +12,7 @@ import (
 	"sync"
 
 	"github.com/charmbracelet/log"
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
+	"udit.ca/golem/internal/taskrunner"
 )
 
 // ErrSBOMDirUnreadable reports that the SBOM directory exists in some form but

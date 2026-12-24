@@ -7,8 +7,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/descriptor"
+	"udit.ca/golem/internal/cmdlog"
+	"udit.ca/golem/internal/plugin/descriptor"
 
 	"github.com/spf13/cobra"
 )

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
+	"udit.ca/golem/internal/config"
 )
 
 func TestCIOrchestratorGeneratorName(t *testing.T) {

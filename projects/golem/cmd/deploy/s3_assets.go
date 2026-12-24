@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/s3sync"
+	"udit.ca/golem/internal/cmdlog"
+	"udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/s3sync"
 
 	"github.com/spf13/cobra"
 )

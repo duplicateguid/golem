@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
+	"udit.ca/golem/internal/plugin/index"
 )
 
 // refreshRepoFn refreshes one repo when its entry is stale or missing. A

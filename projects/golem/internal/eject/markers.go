@@ -5,7 +5,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/generators"
+	"udit.ca/golem/internal/generators"
 )
 
 // This file keeps `golem:generated` ownership markers out of the user-owned

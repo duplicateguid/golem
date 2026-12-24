@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/layout"
+	"udit.ca/golem/internal/layout"
 )
 
 // TestRenderPlanFollowsLayoutFile renders a repository whose three source

@@ -11,11 +11,11 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	pluginpkg "github.com/duplicateguid/golem/projects/golem/internal/plugin"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/internal/cmdutil"
+	"udit.ca/golem/internal/config"
+	pluginpkg "udit.ca/golem/internal/plugin"
+	"udit.ca/golem/internal/plugin/index"
 )
 
 // The `plugin repo` commands (plugin spec §4.1-§4.4) edit the user layer of

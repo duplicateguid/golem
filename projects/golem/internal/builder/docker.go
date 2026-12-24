@@ -14,8 +14,8 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/log"
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
+	"udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/taskrunner"
 )
 
 // Runner is the command runner used to execute docker and syft CLI commands.

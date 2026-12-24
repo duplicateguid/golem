@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/updater"
+	"udit.ca/golem/internal/updater"
 )
 
 // TestUpdateCmd_FailureReachesTheExitStatus pins the contract a script depends

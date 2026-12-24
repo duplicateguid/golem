@@ -14,9 +14,9 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/log"
-	"github.com/duplicateguid/golem/projects/golem/internal/live"
-	"github.com/duplicateguid/golem/projects/golem/internal/toolexec"
 	"github.com/mattn/go-isatty"
+	"udit.ca/golem/internal/live"
+	"udit.ca/golem/internal/toolexec"
 )
 
 // cancelGracePeriod is how long we wait after sending SIGINT before

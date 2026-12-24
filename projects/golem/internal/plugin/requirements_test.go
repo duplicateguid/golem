@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
+	"udit.ca/golem/internal/plugin/index"
 )
 
 // boolPtr returns a pointer to b, mirroring how manifests express the

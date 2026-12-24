@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/generators"
+	"udit.ca/golem/internal/generators"
 )
 
 // TestRunAll_FreshRepo verifies that `generate all` renders and writes every

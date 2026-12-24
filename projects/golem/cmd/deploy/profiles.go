@@ -6,9 +6,9 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/chartprofile"
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
+	"udit.ca/golem/internal/chartprofile"
+	"udit.ca/golem/internal/cmdlog"
+	"udit.ca/golem/internal/cmdutil"
 
 	"github.com/spf13/cobra"
 )

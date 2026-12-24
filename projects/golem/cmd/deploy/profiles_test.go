@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/chartprofile"
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
+	"udit.ca/golem/internal/chartprofile"
+	"udit.ca/golem/internal/config"
 )
 
 // writeMultiClusterProfileTree builds a chart-overrides tree with two clusters,

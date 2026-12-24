@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/chartprofile"
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/layout"
+	"udit.ca/golem/internal/chartprofile"
+	"udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/layout"
 )
 
 const (

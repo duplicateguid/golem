@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
-	"github.com/duplicateguid/golem/projects/golem/internal/version"
+	"udit.ca/golem/internal/taskrunner"
+	"udit.ca/golem/internal/version"
 
 	"github.com/spf13/cobra"
 )

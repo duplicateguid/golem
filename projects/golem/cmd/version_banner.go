@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/internal/taskrunner"
 )
 
 // RunnerVersionEnv is the environment variable name that the golem-runner

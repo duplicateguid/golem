@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/palette"
+	"udit.ca/golem/internal/palette"
 )
 
 func TestGetPanelWidthMinimum(t *testing.T) {

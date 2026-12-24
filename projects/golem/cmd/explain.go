@@ -5,9 +5,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/explain"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/explain"
 )
 
 // analyzeLogFn is a seam for tests, which must not start the Copilot CLI.

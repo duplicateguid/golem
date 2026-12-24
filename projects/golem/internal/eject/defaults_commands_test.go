@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
+	"udit.ca/golem/internal/builder"
 )
 
 // dirLayout prepares <root>/<dir> in one of the states ProjectDirs and

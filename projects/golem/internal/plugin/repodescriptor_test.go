@@ -7,9 +7,9 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/descriptor"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
+	"udit.ca/golem/internal/plugin"
+	"udit.ca/golem/internal/plugin/descriptor"
+	"udit.ca/golem/internal/plugin/index"
 )
 
 // repoRoot is this repository's root, seen from this package.

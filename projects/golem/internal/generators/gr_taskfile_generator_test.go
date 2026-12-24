@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
 	"gopkg.in/yaml.v3"
+	"udit.ca/golem/internal/builder"
 )
 
 // grCaptureOutput redirects the generators printer to a buffer for the duration

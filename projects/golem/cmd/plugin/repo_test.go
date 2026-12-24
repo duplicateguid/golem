@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/internal/cmdutil"
+	"udit.ca/golem/internal/plugin/index"
 )
 
 func readUserLayer(t *testing.T, e testEnv) string {

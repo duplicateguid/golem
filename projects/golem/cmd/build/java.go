@@ -5,9 +5,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdrunner"
+	"udit.ca/golem/internal/builder"
+	"udit.ca/golem/internal/cmdlog"
+	"udit.ca/golem/internal/cmdrunner"
 
 	"github.com/spf13/cobra"
 )

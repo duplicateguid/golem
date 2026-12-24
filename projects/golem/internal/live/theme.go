@@ -10,7 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/term"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/palette"
+	"udit.ca/golem/internal/palette"
 )
 
 // defaultWidth is assumed when the terminal does not tell its size.

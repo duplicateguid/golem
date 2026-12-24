@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/hauler"
+	"udit.ca/golem/internal/hauler"
 )
 
 // stubHaulFns replaces the haul package-level function variables with no-ops

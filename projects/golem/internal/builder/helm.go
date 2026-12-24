@@ -9,7 +9,7 @@ import (
 
 	"github.com/charmbracelet/log"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/layout"
+	"udit.ca/golem/internal/layout"
 )
 
 // getUID and getGID are package-level vars so tests can stub them via stubGuard.

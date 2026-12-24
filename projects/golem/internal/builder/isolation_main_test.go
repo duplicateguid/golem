@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
+	"udit.ca/golem/internal/config"
 )
 
 // realLocalImageExists keeps the docker-backed probe for its own test.

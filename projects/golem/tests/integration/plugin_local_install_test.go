@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
+	"udit.ca/golem/internal/plugin/store"
 )
 
 const pluginInstallTimeout = 10 * time.Minute

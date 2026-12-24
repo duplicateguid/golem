@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"charm.land/huh/v2"
-	iconfig "github.com/duplicateguid/golem/projects/golem/internal/config"
 	"github.com/spf13/cobra"
+	iconfig "udit.ca/golem/internal/config"
 )
 
 // ---------------------------------------------------------------------------

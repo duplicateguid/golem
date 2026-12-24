@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
-	"github.com/duplicateguid/golem/projects/golem/internal/validate"
+	"udit.ca/golem/internal/builder"
+	"udit.ca/golem/internal/validate"
 )
 
 // TestWireRunners verifies that wireRunners wires the TaskRunner to

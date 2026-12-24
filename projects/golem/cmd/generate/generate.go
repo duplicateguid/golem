@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/chartprofile"
-	"github.com/duplicateguid/golem/projects/golem/internal/generators"
+	"udit.ca/golem/internal/chartprofile"
+	"udit.ca/golem/internal/generators"
 
 	"github.com/charmbracelet/log"
 	"github.com/spf13/cobra"

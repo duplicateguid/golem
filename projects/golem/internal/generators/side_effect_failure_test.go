@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
 	"gopkg.in/yaml.v3"
+	"udit.ca/golem/internal/builder"
 )
 
 // This file covers the write-time side effects that sit outside the RenderPlan

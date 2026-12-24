@@ -3,7 +3,7 @@ package plugin
 import (
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
+	"udit.ca/golem/internal/plugin/index"
 )
 
 func setCLIVersion(t *testing.T, version string) {

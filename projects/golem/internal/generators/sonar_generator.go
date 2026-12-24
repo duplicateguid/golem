@@ -7,8 +7,8 @@ import (
 	"strings"
 
 	"charm.land/huh/v2"
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
-	"github.com/duplicateguid/golem/projects/golem/internal/version"
+	"udit.ca/golem/internal/builder"
+	"udit.ca/golem/internal/version"
 )
 
 // sonarPropertiesFile is the repo-root filename managed by this generator.

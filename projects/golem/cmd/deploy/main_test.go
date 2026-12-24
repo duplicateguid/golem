@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
+	"udit.ca/golem/internal/config"
 )
 
 // TestMain keeps every test in this package away from the real helm build

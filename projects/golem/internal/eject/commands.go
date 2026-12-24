@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
-	"github.com/duplicateguid/golem/projects/golem/internal/generators"
-	"github.com/duplicateguid/golem/projects/golem/internal/layout"
+	"udit.ca/golem/internal/builder"
+	"udit.ca/golem/internal/generators"
+	"udit.ca/golem/internal/layout"
 )
 
 // The seed bodies below are PROVISIONAL. The ownership sets (task names, order,

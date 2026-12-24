@@ -22,10 +22,10 @@ import (
 	"os"
 	"strings"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/generators"
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight"
 	"github.com/mattn/go-isatty"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/internal/generators"
+	"udit.ca/golem/internal/preflight"
 )
 
 // bulletLine is the one-per-line list format every summary in this file uses:

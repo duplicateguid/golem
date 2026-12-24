@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
-	"github.com/duplicateguid/golem/projects/golem/internal/ejectcli"
-	internalvalidate "github.com/duplicateguid/golem/projects/golem/internal/validate"
+	"udit.ca/golem/internal/cmdlog"
+	"udit.ca/golem/internal/ejectcli"
+	internalvalidate "udit.ca/golem/internal/validate"
 
 	"github.com/spf13/cobra"
 )

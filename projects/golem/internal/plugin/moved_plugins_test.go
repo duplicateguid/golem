@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
+	"udit.ca/golem/internal/plugin/index"
 )
 
 // movedPlugins left the golem repo for duplicateguid/golem-plugins.

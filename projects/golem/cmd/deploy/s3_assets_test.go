@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/s3sync"
+	"udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/s3sync"
 )
 
 func TestS3AssetsCmd_Exists(t *testing.T) {

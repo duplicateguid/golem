@@ -3,8 +3,8 @@ package cmd
 import (
 	"strings"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/internal/preflight/toolreq"
 )
 
 // preflight_operations.go maps a command to the units of work it performs, so

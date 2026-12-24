@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin"
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq"
+	"udit.ca/golem/internal/plugin"
+	"udit.ca/golem/internal/preflight/toolreq"
 )
 
 // report_test.go covers the `gol preflight` report's tool rows: which copy resolves, the other copies it shadows on PATH, and the

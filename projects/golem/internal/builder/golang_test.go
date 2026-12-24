@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
+	"udit.ca/golem/internal/taskrunner"
 )
 
 func TestExtractModuleName_ValidGoMod(t *testing.T) {

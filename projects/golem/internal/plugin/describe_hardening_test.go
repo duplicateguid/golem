@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
+	"udit.ca/golem/internal/plugin/store"
 )
 
 // loadedBy runs LoadDescribed in a goroutine and fails the test when it does

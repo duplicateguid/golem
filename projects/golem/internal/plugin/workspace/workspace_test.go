@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
+	"udit.ca/golem/internal/plugin/store"
 )
 
 const testDecl = `apiVersion: golem.udit.ca/v1

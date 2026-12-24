@@ -4,7 +4,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
+	"udit.ca/golem/internal/plugin/store"
 )
 
 // SemverRepoVersionStub is a POSIX-sh stand-in for the semver plugin's

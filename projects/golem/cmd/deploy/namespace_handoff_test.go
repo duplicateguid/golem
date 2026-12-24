@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/version"
+	"udit.ca/golem/internal/builder"
+	"udit.ca/golem/internal/cmdutil"
+	"udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/version"
 )
 
 // handoffEnv is a snapshot of the two namespace handoff variables a parent

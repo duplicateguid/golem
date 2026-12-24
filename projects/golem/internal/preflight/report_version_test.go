@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin"
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq"
+	"udit.ca/golem/internal/plugin"
+	"udit.ca/golem/internal/preflight/toolreq"
 )
 
 // report_version_test.go covers observed versions against ranges: the

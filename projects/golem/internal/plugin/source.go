@@ -9,8 +9,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/vrange"
+	"udit.ca/golem/internal/plugin/index"
+	"udit.ca/golem/internal/plugin/vrange"
 )
 
 // explicitSourceRe is the "owner/name:plugin" install source (§1.5 point 2).

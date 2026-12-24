@@ -3,11 +3,11 @@ package build
 import (
 	"fmt"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdlog"
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdrunner"
-	"github.com/duplicateguid/golem/projects/golem/internal/ejectcli"
-	"github.com/duplicateguid/golem/projects/golem/internal/live"
+	"udit.ca/golem/internal/builder"
+	"udit.ca/golem/internal/cmdlog"
+	"udit.ca/golem/internal/cmdrunner"
+	"udit.ca/golem/internal/ejectcli"
+	"udit.ca/golem/internal/live"
 
 	"github.com/spf13/cobra"
 )

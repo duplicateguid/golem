@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"strings"
 
-	pluginpkg "github.com/duplicateguid/golem/projects/golem/internal/plugin"
 	"github.com/mattn/go-isatty"
 	"github.com/spf13/cobra"
+	pluginpkg "udit.ca/golem/internal/plugin"
 )
 
 // The hook consent flags of install and update (plugin spec §5.4).

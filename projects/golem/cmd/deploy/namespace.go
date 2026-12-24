@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
+	"udit.ca/golem/internal/cmdutil"
 
 	"github.com/spf13/cobra"
 )

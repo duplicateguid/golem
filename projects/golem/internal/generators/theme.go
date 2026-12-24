@@ -10,7 +10,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/term"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/palette"
+	"udit.ca/golem/internal/palette"
 )
 
 // ── Color palette ──────────────────────────────────────────────────────────

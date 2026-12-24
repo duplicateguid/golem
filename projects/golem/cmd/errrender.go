@@ -26,7 +26,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/fang"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/live"
+	"udit.ca/golem/internal/live"
 )
 
 // usageErrorPrefixes are the cobra/pflag parse failures that warrant the

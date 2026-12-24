@@ -35,8 +35,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
-	"github.com/duplicateguid/golem/projects/golem/tests/harness"
+	"udit.ca/golem/internal/builder"
+	"udit.ca/golem/tests/harness"
 )
 
 // defaultImage is the build image used when GOLEM_PYTHON_E2E_IMAGE /

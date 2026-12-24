@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/toolexec"
+	"udit.ca/golem/internal/toolexec"
 )
 
 // TestRunDockerCaptured_DiagnosesDockerFailures asserts the captured docker

@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/eject"
-	"github.com/duplicateguid/golem/projects/golem/internal/ejectcli"
-	"github.com/duplicateguid/golem/projects/golem/internal/layout"
+	"udit.ca/golem/internal/eject"
+	"udit.ca/golem/internal/ejectcli"
+	"udit.ca/golem/internal/layout"
 
 	"github.com/spf13/cobra"
 )

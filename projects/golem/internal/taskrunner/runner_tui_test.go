@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/live"
+	"udit.ca/golem/internal/live"
 )
 
 // useTUI makes commands run behind the live tree, without a terminal.

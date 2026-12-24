@@ -12,7 +12,7 @@ import (
 
 	"github.com/charmbracelet/log"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/layout"
+	"udit.ca/golem/internal/layout"
 )
 
 const (

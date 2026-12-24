@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin"
+	"udit.ca/golem/internal/plugin"
 )
 
 func readStub(t *testing.T, configDir string) string {

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin"
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq"
+	"udit.ca/golem/internal/plugin"
+	"udit.ca/golem/internal/preflight/toolreq"
 )
 
 // TestEveryMandatoryPluginHasAnOperationCheck: preflight's plugin check says

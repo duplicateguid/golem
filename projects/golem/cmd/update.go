@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
-	"github.com/duplicateguid/golem/projects/golem/internal/updater"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/internal/cmdutil"
+	"udit.ca/golem/internal/updater"
 )
 
 var (

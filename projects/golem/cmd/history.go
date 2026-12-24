@@ -4,10 +4,10 @@ import (
 	"os"
 	"strings"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdrunner"
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight"
-	"github.com/duplicateguid/golem/projects/golem/internal/stats"
+	"udit.ca/golem/internal/cmdrunner"
+	"udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/preflight"
+	"udit.ca/golem/internal/stats"
 )
 
 // useHistory makes build, deploy and test save their times, unless the user

@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/tests/harness"
+	"udit.ca/golem/tests/harness"
 )
 
 // internal/generators/removed_vocabulary_test.go sweeps the RENDERED output of

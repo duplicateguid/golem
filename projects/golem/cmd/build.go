@@ -1,8 +1,8 @@
 package cmd
 
 import (
-	"github.com/duplicateguid/golem/projects/golem/cmd/build"
-	"github.com/duplicateguid/golem/projects/golem/internal/taskrunner"
+	"udit.ca/golem/cmd/build"
+	"udit.ca/golem/internal/taskrunner"
 
 	"github.com/spf13/cobra"
 )

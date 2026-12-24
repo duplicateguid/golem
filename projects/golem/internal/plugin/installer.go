@@ -21,12 +21,12 @@ import (
 
 	"github.com/charmbracelet/log"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/layout"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/index"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/vrange"
-	"github.com/duplicateguid/golem/projects/golem/internal/toolexec"
+	"udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/layout"
+	"udit.ca/golem/internal/plugin/index"
+	"udit.ca/golem/internal/plugin/store"
+	"udit.ca/golem/internal/plugin/vrange"
+	"udit.ca/golem/internal/toolexec"
 )
 
 // Package-level function variables for testability.

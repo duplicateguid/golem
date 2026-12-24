@@ -9,8 +9,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/vrange"
+	"udit.ca/golem/internal/plugin/store"
+	"udit.ca/golem/internal/plugin/vrange"
 )
 
 // A plugin name a command is given is checked before any path is built from it

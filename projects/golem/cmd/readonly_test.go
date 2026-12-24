@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/internal/preflight"
 )
 
 // commandAtPath returns the command at path in the real command tree.

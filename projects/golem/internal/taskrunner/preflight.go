@@ -12,9 +12,9 @@ import (
 
 	"charm.land/lipgloss/v2"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/layout"
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq"
-	"github.com/duplicateguid/golem/projects/golem/internal/toolexec"
+	"udit.ca/golem/internal/layout"
+	"udit.ca/golem/internal/preflight/toolreq"
+	"udit.ca/golem/internal/toolexec"
 )
 
 const (

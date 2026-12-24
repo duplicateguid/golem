@@ -6,8 +6,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/toolexec"
 	"github.com/spf13/viper"
+	"udit.ca/golem/internal/toolexec"
 )
 
 // currentKubeContextFn runs `kubectl config current-context`. Package-level

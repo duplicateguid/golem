@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/store"
+	"udit.ca/golem/internal/plugin/store"
 )
 
 // The manager layer is the index the plugin manager ships, plus a newer copy

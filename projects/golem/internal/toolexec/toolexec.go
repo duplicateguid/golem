@@ -8,7 +8,7 @@
 //
 // The package imports only the standard library, so any package can use it.
 //
-// [toolreq]: github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq
+// [toolreq]: udit.ca/golem/internal/preflight/toolreq
 package toolexec
 
 import (

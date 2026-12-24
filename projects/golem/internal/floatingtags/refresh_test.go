@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/registry"
+	"udit.ca/golem/internal/registry"
 )
 
 func TestFilterFloating(t *testing.T) {

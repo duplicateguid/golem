@@ -11,9 +11,9 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/cmdutil"
-	"github.com/duplicateguid/golem/projects/golem/internal/generators"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/internal/cmdutil"
+	"udit.ca/golem/internal/generators"
 )
 
 // Package-level seams for testability: unit tests swap these so they exercise

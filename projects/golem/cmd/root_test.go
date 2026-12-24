@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight"
-	"github.com/duplicateguid/golem/projects/golem/internal/sudoutil"
-	"github.com/duplicateguid/golem/projects/golem/internal/updater"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+	"udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/preflight"
+	"udit.ca/golem/internal/sudoutil"
+	"udit.ca/golem/internal/updater"
 )
 
 func TestNoSudoFlagValueSetsUseSudo(t *testing.T) {

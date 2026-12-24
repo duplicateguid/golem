@@ -20,12 +20,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/config"
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight"
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq"
-	"github.com/duplicateguid/golem/projects/golem/internal/semverplugin"
-	"github.com/duplicateguid/golem/projects/golem/internal/toolexec"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/internal/config"
+	"udit.ca/golem/internal/preflight"
+	"udit.ca/golem/internal/preflight/toolreq"
+	"udit.ca/golem/internal/semverplugin"
+	"udit.ca/golem/internal/toolexec"
 )
 
 // configDirFn is the seam for resolving the config dir the success stamp lives

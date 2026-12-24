@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/generators"
+	"udit.ca/golem/internal/generators"
 )
 
 // shapeFixtures enumerates the representative repo shapes plus their exact

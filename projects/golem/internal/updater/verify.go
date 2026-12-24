@@ -17,8 +17,8 @@ import (
 	"time"
 
 	"github.com/charmbracelet/log"
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight"
-	"github.com/duplicateguid/golem/projects/golem/internal/toolexec"
+	"udit.ca/golem/internal/preflight"
+	"udit.ca/golem/internal/toolexec"
 )
 
 // A self-updater cannot carry a pre-shared digest for a release that did not

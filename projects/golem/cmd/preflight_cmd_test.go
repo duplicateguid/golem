@@ -7,11 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/generators"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin"
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight"
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/internal/generators"
+	"udit.ca/golem/internal/plugin"
+	"udit.ca/golem/internal/preflight"
+	"udit.ca/golem/internal/preflight/toolreq"
 )
 
 // rangeCmdLinuxAMD64 is the platform the tests render hints for unless a case

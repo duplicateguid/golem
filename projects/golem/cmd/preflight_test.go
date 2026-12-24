@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight"
-	"github.com/duplicateguid/golem/projects/golem/internal/preflight/toolreq"
 	"github.com/spf13/cobra"
+	"udit.ca/golem/internal/preflight"
+	"udit.ca/golem/internal/preflight/toolreq"
 )
 
 // stubPreflightSeams neutralizes every external side effect of runPreflight so

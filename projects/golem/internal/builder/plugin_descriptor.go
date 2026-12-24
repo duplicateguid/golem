@@ -10,8 +10,8 @@ import (
 	"github.com/charmbracelet/log"
 	"gopkg.in/yaml.v3"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin"
-	"github.com/duplicateguid/golem/projects/golem/internal/plugin/descriptor"
+	"udit.ca/golem/internal/plugin"
+	"udit.ca/golem/internal/plugin/descriptor"
 )
 
 // majorRangeFormat is the version range a manifest's golemMajor stands for when

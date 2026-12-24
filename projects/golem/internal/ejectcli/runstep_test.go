@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/ejectresolver"
+	"udit.ca/golem/internal/ejectresolver"
 )
 
 // withResolverTasks swaps the package resolver factory for one whose presence

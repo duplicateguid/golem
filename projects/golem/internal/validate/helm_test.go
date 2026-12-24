@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/duplicateguid/golem/projects/golem/internal/builder"
 	"github.com/spf13/viper"
+	"udit.ca/golem/internal/builder"
 )
 
 func TestValidateCharts_NoChartsDir(t *testing.T) {
