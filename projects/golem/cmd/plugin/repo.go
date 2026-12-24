@@ -36,6 +36,9 @@ const (
 	// beside the repos that failed.
 	managerIndexName = "the plugin manager's index"
 
+	// managerPluginName is the plugin that ships the index of golem's plugins.
+	managerPluginName = "plugin-manager"
+
 	flagNoRefresh = "no-refresh"
 	flagIfStale   = "if-stale"
 )
@@ -475,6 +478,37 @@ func runRepoRefresh(cmd *cobra.Command, repos []string, ifStale, jsonOutput bool
 	printRefresh(cmd.OutOrStdout(), doc.Results, noGH)
 	printManagerRefresh(cmd.OutOrStdout(), doc.ManagerIndex, noGH)
 	return err
+}
+
+// fetchAfterInstall fetches what the stale repos of the index offer once the
+// plugin manager is installed: its index lists golem's other plugins, which
+// would show without a version or description until the first refresh. The
+// plugin is installed either way, so a repo that cannot be fetched is a note.
+func fetchAfterInstall(cmd *cobra.Command, stdout io.Writer, name string) {
+	if name != managerPluginName {
+		return
+	}
+	c := loadCatalog()
+	results := refreshFn(commandContext(cmd), c.ix, c.cache, nil, true)
+	var fetched []refreshRow
+	for _, r := range results {
+		if !r.Skipped && r.Err == nil {
+			fetched = append(fetched, c.refreshRowOf(r))
+		}
+	}
+	printRefresh(stdout, fetched, false)
+
+	stderr := cmd.ErrOrStderr()
+	if ghMissing(results, index.ManagerResult{}) {
+		_, _ = fmt.Fprintf(stderr, "note: the plugin list was not fetched: %v\n", index.ErrGHMissing)
+		return
+	}
+	for _, r := range results {
+		if r.Err != nil {
+			_, _ = fmt.Fprintf(stderr, "note: could not fetch the plugins of %s: %s; run `gol plugin repo refresh`\n",
+				cleanLine(r.Repo), index.CleanLine(r.Err.Error()))
+		}
+	}
 }
 
 func ghMissing(results []index.RefreshResult, manager index.ManagerResult) bool {
