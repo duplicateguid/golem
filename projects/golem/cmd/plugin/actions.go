@@ -172,6 +172,7 @@ func installJSON(cmd *cobra.Command, source string, opts pluginpkg.InstallOpts) 
 	}
 	r.Repo = repoOf(m.Name)
 	printInstallResult(io.Discard, cmd.ErrOrStderr(), res) // the release note
+	fetchAfterInstall(cmd, io.Discard, m.Name)
 	return emitAction(cmd, actionInstall, r, nil)
 }
 

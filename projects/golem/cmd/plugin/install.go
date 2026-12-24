@@ -50,6 +50,8 @@ Plugins by name:
   build that is not a release ("dev", a prerelease) uses the latest release
   instead and says so. Prebuilt plugins are published for linux/amd64; on
   another platform, build from source with --from-source.
+  Installing the plugin manager also fetches the list of plugins the indexed
+  repos offer, as gol plugin repo refresh --if-stale does.
   --repo or the org/repo:<name> form installs a name from that repo, whether
   or not the index lists it.
 
@@ -148,6 +150,7 @@ func runInstall(cmd *cobra.Command, source string, flags installFlags) error {
 	}
 
 	printInstallResult(cmd.OutOrStdout(), cmd.ErrOrStderr(), res)
+	fetchAfterInstall(cmd, cmd.OutOrStdout(), res.Manifest.Name)
 	return nil
 }
 

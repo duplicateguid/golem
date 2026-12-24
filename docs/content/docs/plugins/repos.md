@@ -161,10 +161,12 @@ says there is no matching release.
 
 What each repo offers is cached in `<config-dir>/cache/plugin-repos/`, one file per repo. `gol
 plugin search`, `gol plugin list` and the plugin manager read only the cache; `gol plugin repo
-refresh` is what reaches the network, through `gh`.
+refresh` is what fetches it, through `gh`.
 
 - An entry is **stale** after 24 hours. A `core`-track entry is also stale when a different `gol`
   version fetched it, so the first refresh after a `gol` upgrade fetches it again.
+- Installing the plugin manager with `gol plugin install` fetches the stale repos too, so the
+  plugins its index lists show their versions and descriptions at once.
 - A failed refresh keeps the last good data. A repo that was never fetched offers only the names
   its index entry lists (`provides`).
 - A built-in repo always offers the names it lists, whatever its cache says.

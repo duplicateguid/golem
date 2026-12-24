@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -163,5 +164,56 @@ func TestRepoRefresh_ReadsTheNewerIndex(t *testing.T) {
 
 	if !listed {
 		t.Errorf("the refresh did not see %s", added)
+	}
+}
+
+// Installing the plugin manager fetches the stale repos, so the plugins its
+// index lists show with a version and description at once.
+func TestInstallPluginManager_FetchesRepos(t *testing.T) {
+	const manager = "plugin-manager"
+	fetchedRepo := index.RefreshResult{Repo: pluginsRepo}
+	fresh := index.RefreshResult{Repo: coreRepo, Skipped: true}
+	tests := []struct {
+		name       string
+		plugin     string
+		args       []string
+		results    []index.RefreshResult
+		wantCalls  int
+		wantStdout string
+		wantStderr string
+	}{
+		{"fetched", manager, nil, []index.RefreshResult{fresh, fetchedRepo}, 1, "✓ " + pluginsRepo + ": 1 plugins\n", ""},
+		{"json stays one document", manager, []string{"--json"}, []index.RefreshResult{fetchedRepo}, 1, "", ""},
+		{"failure is a note", manager, nil, []index.RefreshResult{{Repo: pluginsRepo, Err: errTest}}, 1, "",
+			"note: could not fetch the plugins of " + pluginsRepo},
+		{"no gh is said once", manager, nil, []index.RefreshResult{
+			{Repo: coreRepo, Err: index.ErrGHMissing}, {Repo: pluginsRepo, Err: index.ErrGHMissing},
+		}, 1, "", "note: the plugin list was not fetched: " + index.ErrGHMissing.Error() + "\n"},
+		{"another plugin", notesPlugin, nil, nil, 0, "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newTestEnv(t)
+			e.cache(t, cached(pluginsRepo, index.TrackOwn, offering(clusterPlugin)))
+			calls := stubRefresh(t, tt.results...)
+			src := t.TempDir()
+			writePlugin(t, src, manifestText(tt.plugin, "1.0.0", ""))
+
+			stdout, stderr, err := runPlugin(t, "", append([]string{"install", src}, tt.args...)...)
+			if err != nil {
+				t.Fatalf("install: %v", err)
+			}
+			if len(*calls) != tt.wantCalls {
+				t.Errorf("refreshed %d times, want %d", len(*calls), tt.wantCalls)
+			}
+			if slices.Contains(tt.args, "--json") {
+				decode[actionDoc](t, stdout)
+			}
+			assertContains(t, stdout, tt.wantStdout)
+			assertContains(t, stderr, tt.wantStderr)
+			if n := strings.Count(stderr, "note:"); tt.wantStderr == "" && n > 0 || n > 1 {
+				t.Errorf("stderr = %q", stderr)
+			}
+		})
 	}
 }

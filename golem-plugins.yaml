@@ -1,6 +1,8 @@
 # The plugins this repository publishes. `gol build plugin <name>` keeps each
 # entry's name, path and shortDescription in step with its plugin.yaml. Versions
 # are not recorded here: the release carries its own descriptor.
+# Golem's other plugins are listed in duplicateguid/golem-plugins; the repos gol
+# looks in are in projects/golem-plugin-manager/golem-plugin-index.yaml.
 apiVersion: golem.udit.ca/v1
 kind: PluginRepo
 plugins:
