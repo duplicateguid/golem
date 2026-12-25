@@ -36,8 +36,9 @@ func TestCIWorkflowPlan(t *testing.T) {
 	step := findJobStep(t, readWorkflowJob(t, ciWorkflow, ciGateJob), "the plan", stepWithID(golemCIPlanStep))
 	requireUnconditional(t, ciWorkflow, step)
 
-	mainPullRequest := map[string]string{"PULL_REQUEST": gateTrue, "MAIN_PULL_REQUEST": gateTrue}
-	otherPullRequest := map[string]string{"PULL_REQUEST": gateTrue}
+	mainPullRequest := map[string]string{"LINK_CHECK": gateTrue, "MAIN_PULL_REQUEST": gateTrue}
+	otherPullRequest := map[string]string{"LINK_CHECK": gateTrue}
+	manual := map[string]string{"LINK_CHECK": gateTrue}
 	publish := map[string]string{"PUBLISH": gateTrue}
 	docsOnly := map[string]string{"DOCS_ONLY": gateTrue}
 	build := []string{ciBuildGolemJob, ciIntegrationTestsJob, ciBuildPluginManagerJob}
@@ -58,16 +59,18 @@ func TestCIWorkflowPlan(t *testing.T) {
 		{name: "pull request into another branch", env: []map[string]string{otherPullRequest}, want: checked},
 		{name: "push to main", env: []map[string]string{publish}, want: published},
 		{name: "docs-only push to main", env: []map[string]string{publish, docsOnly}},
-		{name: "manual run off main", want: validate},
+		{name: "manual run off main", env: []map[string]string{manual}, want: checked},
+		{name: "manual run on main", env: []map[string]string{manual, publish},
+			want: slices.Concat(published, []string{ciDocsLinkCheckJob})},
 		{name: "classifier crashed", env: []map[string]string{otherPullRequest, {"DOCS_ONLY": ""}}, want: checked},
 		{name: "publish gate missing", env: []map[string]string{{"PUBLISH": ""}}, wantErr: true},
-		{name: "event missing", env: []map[string]string{{"PULL_REQUEST": ""}}, wantErr: true},
+		{name: "event missing", env: []map[string]string{{"LINK_CHECK": ""}}, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			env := map[string]string{
 				"DOCS_ONLY": gateFalse, "PUBLISH": gateFalse,
-				"PULL_REQUEST": gateFalse, "MAIN_PULL_REQUEST": gateFalse,
+				"LINK_CHECK": gateFalse, "MAIN_PULL_REQUEST": gateFalse,
 			}
 			for _, extra := range tt.env {
 				maps.Copy(env, extra)
@@ -165,9 +168,10 @@ func TestCIWorkflowGate(t *testing.T) {
 		t.Errorf("the plan step's shell is %q, want %s", plan.step.Shell, gateShell)
 	}
 	wantEnv := map[string]string{
-		"DOCS_ONLY":         "${{ steps." + docsOnlyStepID + ".outputs.docs_only }}",
-		"PUBLISH":           "${{ steps.g.outputs.publish }}",
-		"PULL_REQUEST":      "${{ github.event_name == 'pull_request' }}",
+		"DOCS_ONLY": "${{ steps." + docsOnlyStepID + ".outputs.docs_only }}",
+		"PUBLISH":   "${{ steps.g.outputs.publish }}",
+		"LINK_CHECK": "${{ github.event_name == 'pull_request' || " +
+			"github.event_name == 'workflow_dispatch' }}",
 		"MAIN_PULL_REQUEST": "${{ " + ciMainPullRequestIf + " }}",
 	}
 	if !maps.Equal(plan.step.Env, wantEnv) {

@@ -182,11 +182,11 @@ jobs:
         env:
           DOCS_ONLY: ${{ steps.docs-only.outputs.docs_only }}
           PUBLISH: ${{ steps.g.outputs.publish }}
-          PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
+          LINK_CHECK: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' }}
           MAIN_PULL_REQUEST: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' }}
         run: |
           set -euo pipefail
-          for name in PUBLISH PULL_REQUEST MAIN_PULL_REQUEST; do
+          for name in PUBLISH LINK_CHECK MAIN_PULL_REQUEST; do
             case "${!name}" in
               true|false) ;;
               *) echo "::error::${name} is '${!name}', want true or false"; exit 1 ;;
@@ -214,7 +214,7 @@ jobs:
           plan publish_chart "$code" "$PUBLISH"
           plan publish_release "$code" "$PUBLISH"
           plan stats "$code" "$PUBLISH"
-          plan docs_link_check "$PULL_REQUEST"
+          plan docs_link_check "$LINK_CHECK"
 
   # PR-TIME companion to publish_release.yml's version-shape guard. That guard
   # refuses a prerelease-shaped version.yaml (a `name:` field) at *publish* time on main;
@@ -354,8 +354,9 @@ jobs:
       contents: write
       actions: read
 
-  # Every pull request, not only docs-only ones: a change to code and docs needs
-  # the link check too, and so this needs no second statement of the path rule.
+  # Every pull request and manual run, not only docs-only ones: a change to code
+  # and docs needs the link check too, and so this needs no second statement of
+  # the path rule.
   docs_link_check:
     needs: gate
     if: needs.gate.outputs.run-docs_link_check == 'true'

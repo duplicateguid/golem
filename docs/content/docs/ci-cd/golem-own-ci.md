@@ -33,7 +33,7 @@ them. The release branch is `main`.
 | `pr-conventions.yml` | every pull request | The `version.yaml` bump check and the conventional title check. |
 | `security-scanning.yml` | every pull request | Semgrep and Trivy. |
 | `zizmor.yml` | every pull request | Zizmor on the workflows and actions. |
-| `docs-link-check.yml` | called by `ci.yaml` on every pull request | Builds the site, checks every internal link and anchor, and runs the docs-agreement tests (`tests/integration/docsagreement`). |
+| `docs-link-check.yml` | called by `ci.yaml` on every pull request and manual dispatch | Builds the site, checks every internal link and anchor, and runs the docs-agreement tests (`tests/integration/docsagreement`). |
 
 ### Docs-only changes and the required check
 
@@ -41,7 +41,8 @@ them. The release branch is `main`.
 job classifies the change with the same
 [rule as `golem-ci.yaml`](../single-entry-ci/#documentation-only-changes) and
 plans the jobs. On a docs-only run the build, test, image, chart, release and
-stats jobs are skipped; the docs link check still runs on a pull request.
+stats jobs are skipped; the docs link check still runs on a pull request. It
+also runs on a manual dispatch, which is never docs-only.
 
 The last job, **`CI result`**, passes only when `gate` succeeded and every
 planned job succeeded. It is the check of `ci.yaml` to require in the ruleset on

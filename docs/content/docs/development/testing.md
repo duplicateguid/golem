@@ -175,7 +175,7 @@ A guard that asserts a docs page agrees with the pin or name it cites belongs in
 `projects/golem/tests/integration/docsagreement/`, not in the `integration`
 package. On a docs-only pull request `ci.yaml` skips the integration tests, so
 only the `doc-agreement` job of `docs-link-check.yml`, which `ci.yaml` calls on
-every pull request, runs, and it runs that package without a Golem binary. Tests
+every pull request and manual dispatch, runs, and it runs that package without a Golem binary. Tests
 there must not need `GOLEM_BIN`: no `TestMain`, nothing that execs the CLI.
 Resolve the repository root with `harness.RepoRoot`.
 
