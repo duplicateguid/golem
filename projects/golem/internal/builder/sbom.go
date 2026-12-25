@@ -8,7 +8,13 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/log"
+
+	"udit.ca/golem/internal/cmdlog"
+	"udit.ca/golem/internal/scanpaths"
 )
+
+// sbomFileSuffix ends the name of every SBOM file golem writes.
+const sbomFileSuffix = "-sbom.spdx.json"
 
 // SBOMOutputDir is the default directory for SBOM artifacts.
 var SBOMOutputDir = "artifacts/sboms"
@@ -33,7 +39,7 @@ func GenerateImageSBOM(imageName, imageTag, outputDir string) error {
 	}
 
 	sanitized := strings.ReplaceAll(imageName, "/", "-")
-	outFile := filepath.Join(absDir, fmt.Sprintf("%s-%s-sbom.spdx.json", sanitized, imageTag))
+	outFile := filepath.Join(absDir, fmt.Sprintf("%s-%s%s", sanitized, imageTag, sbomFileSuffix))
 
 	log.Infof("Generating SBOM for image %s:%s -> %s", imageName, imageTag, outFile)
 
@@ -47,6 +53,9 @@ func GenerateImageSBOM(imageName, imageTag, outputDir string) error {
 
 // GenerateRepoSBOM runs syft against the repository filesystem and writes
 // an SPDX JSON SBOM to <outputDir>/<repoName>-<semver>-sbom.spdx.json.
+//
+// Paths that are not the checked-out source or current build output (see
+// scanpaths.Resolve) are excluded.
 func GenerateRepoSBOM(repoRoot, repoName, semver, outputDir string) error {
 	absRoot, err := filepath.Abs(repoRoot)
 	if err != nil {
@@ -62,7 +71,7 @@ func GenerateRepoSBOM(repoRoot, repoName, semver, outputDir string) error {
 		return fmt.Errorf("creating SBOM output directory: %w", err)
 	}
 
-	outFile := filepath.Join(absDir, fmt.Sprintf("%s-%s-sbom.spdx.json", repoName, semver))
+	outFile := filepath.Join(absDir, fmt.Sprintf("%s-%s%s", repoName, semver, sbomFileSuffix))
 
 	log.Infof("Generating repository SBOM -> %s", outFile)
 
@@ -72,8 +81,29 @@ func GenerateRepoSBOM(repoRoot, repoName, semver, outputDir string) error {
 		"--source-version", semver,
 		"--output", fmt.Sprintf("spdx-json=%s", outFile),
 	}
+	args = append(args, repoExcludeArgs(absRoot)...)
 
 	return runSyft(args...)
+}
+
+// repoExcludeArgs returns the --exclude arguments of a repository scan and says
+// what they skip. `gol build` logs errors only, so the warning is one and the
+// count goes to stdout.
+func repoExcludeArgs(absRoot string) []string {
+	if scanpaths.ExclusionsUnreliable(absRoot) {
+		log.Error("syft ignores exclusions for this repository, so the SBOM may list stale build output and worktrees; "+
+			"the repository path, or the path it links to, contains one of "+scanpaths.UnescapableInRoot, "root", absRoot)
+	}
+
+	paths := scanpaths.Resolve(absRoot)
+	cmdlog.Printf("Skipping %d path(s) in the repository SBOM\n", len(paths))
+
+	args := make([]string, 0, 2*len(paths))
+	for _, p := range paths {
+		log.Debug("Skipped in the repository SBOM", "path", p.Rel)
+		args = append(args, "--exclude", p.Glob())
+	}
+	return args
 }
 
 // runSyft executes a syft CLI command inside the TUI runner (when a TTY
