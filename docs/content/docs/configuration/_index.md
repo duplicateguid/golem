@@ -14,7 +14,7 @@ Golem uses these configuration files:
 | File | Location | Purpose |
 |------|----------|---------|
 | `version.yaml` | Project root | Define your project's semantic version |
-| `.golem.yaml` | Project root, optional | Name the directories of projects, images and charts when they are not the default ones |
+| `.golem.yaml` | Project root, optional | Name the directories of projects, images and charts when they are not the default ones, and paths a security scan skips |
 | `config.yaml` | `$XDG_CONFIG_HOME/golem/config.yaml` (default `~/.config/golem/config.yaml`) on Linux, `~/.golem/config.yaml` elsewhere; overridden by `--config <dir>` or `GOLEM_CONFIG_DIR` (see [File Location](config-yaml/#file-location)) | CLI settings, cluster definitions, and update behavior |
 
 No container registries, Helm remotes or clusters are configured by default. Add
@@ -25,7 +25,7 @@ your own with `gol config remote add` and `gol cluster add` (after
 
 - [Versioning](versioning/) — How Golem computes semantic versions
 - [version.yaml Reference](version-yaml/) — Version file schema
-- [.golem.yaml Reference](golem-yaml/) — Directory names of a repository
+- [.golem.yaml Reference](golem-yaml/) — Directory names and scan exclusions of a repository
 - [config.yaml Reference](config-yaml/) — CLI configuration settings
 - [Stats Files](stats-files/) — the saved times of builds, for programs that read them
 - [Cluster Configuration](cluster-config/) — Configure target clusters for deploy and publish
