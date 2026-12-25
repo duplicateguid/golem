@@ -3,7 +3,7 @@ title = "gol build"
 description = "Build projects, container images, and Helm charts."
 icon = "build"
 date = "2026-02-26T00:00:00+00:00"
-lastmod = "2026-12-23T00:00:00+00:00"
+lastmod = "2026-12-25T00:00:00+00:00"
 draft = false
 toc = true
 weight = 210
@@ -441,6 +441,35 @@ This allows CI to split SBOM generation across jobs:
 - run: gol build sbom --images
 ```
 
+#### The scan SBOM
+
+Each SBOM, repository or image, comes with a second file written by the same syft run:
+
+```
+artifacts/sboms/<name>-<semver>-sbom.spdx.json       # the published SBOM
+artifacts/sboms/scan/<name>-<semver>-sbom.syft.json  # read by gol validate security
+```
+
+With `--output-dir`, the `scan/` folder is created inside that directory. SPDX has no place for
+the function symbols of Go binaries, which grype uses to drop advisories for vulnerable code
+that is not linked in. Golem therefore runs syft with `SYFT_GOLANG_CAPTURE_SYMBOLS=all` and
+writes syft's own format too, which carries them.
+[`gol validate security`](../validate/#which-file-grype-reads) scans that file.
+
+Removing unreachable findings needs syft 1.48.0 or newer and grype 0.116.0 or newer. An older
+syft ignores the setting. Both files are still written with Golem's minimum syft, but Go
+findings are then reported for the whole module.
+
+Symbol capture also changes the `SPDXID` of the packages found in Go binaries in the published
+SBOM. Anything that compares those ids with the ids in an SBOM from an earlier `gol` sees
+different values.
+
+Golem's release workflows do not publish the scan file: they attach the files directly in the
+SBOM folder, not those in `scan/`. The CI artifacts `sbom-repo` and `sbom-images` upload the
+whole of `artifacts/sboms/`, so they carry the scan files and are larger. A workflow of your own
+that publishes `artifacts/sboms/**` publishes them too; name `artifacts/sboms/*.spdx.json`
+instead.
+
 #### What a repository scan skips
 
 The repository SBOM, and the folder scan that [`gol validate security`](../validate/#gol-validate-security)
@@ -453,6 +482,8 @@ falls back to, report on the checked-out source and the current build output. Bo
 - in `artifacts/projects/<project>/`, a file or folder that the build manifest
   (`.golem-artifacts.json`) does not list **and** that is older than the manifest. A folder is
   as old as the newest thing in it;
+- the pnpm store `<project>/.pnpm-store` of a project folder, when
+  [it only caches what is installed elsewhere](#the-pnpm-store);
 - the paths in [`scan.exclude`](../../configuration/golem-yaml/#scan-exclusions).
 
 Everything else is scanned, including the binaries of the current build. `gol build sbom` prints
@@ -475,6 +506,28 @@ Two cases change what is skipped:
 - **`exclude:` in `.syft.yaml` or `.grype.yaml`**: the paths Golem passes replace that list,
   so its entries no longer apply. Move them to `scan.exclude`.
 {{< /alert >}}
+
+##### The pnpm store
+
+`<project>/.pnpm-store` is where `gol build pnpm` keeps downloaded packages by default. What is
+installed in `node_modules` is scanned, so the store would count the same files again, along with
+older downloads. It is skipped only when all of these hold:
+
+- `<project>` is a folder directly inside the projects directory, and it holds both
+  `.pnpm-store` and `node_modules`;
+- `<project>/node_modules/.modules.yaml`, which pnpm writes on install, names a
+  `virtualStoreDir` that is not inside a `.pnpm-store`;
+- that `virtualStoreDir`, taken relative to `node_modules` and with links resolved, is an
+  existing directory inside the repository. One outside it, such as a container's `/tmp/vs`,
+  is not scanned;
+- the store holds no `<store>/*/links` folder. pnpm keeps a global virtual store there, and a
+  sibling project that uses this store with `--store-dir` has its packages only in it;
+- no link in the project folder, outside the store itself, leads into a `.pnpm-store`.
+
+Otherwise the store is scanned, because the installed packages may only be in it. That includes a
+project folder that cannot be read in full. A store in the project under another name, set with `--store-dir`,
+is always scanned: add it to [`scan.exclude`](../../configuration/golem-yaml/#scan-exclusions)
+if you want it skipped.
 
 ---
 

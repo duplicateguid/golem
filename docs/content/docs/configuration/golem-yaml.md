@@ -45,6 +45,19 @@ The repository SBOM and the folder scan of `gol validate security` skip these pa
 addition to [what they always skip](../../cli-reference/build/#what-a-repository-scan-skips).
 Requires `gol` 1.13.0; an older `gol` rejects the `scan` key.
 
+The pnpm store `<project>/.pnpm-store` needs no entry when
+[Golem can tell it only caches the installed packages](../../cli-reference/build/#the-pnpm-store).
+A store in the project under another name, set with `gol build pnpm --store-dir`, does:
+
+```yaml
+scan:
+  exclude:
+    - projects/web/.store
+```
+
+An exclusion applies when the repository SBOM is built and when the folder is scanned, to both
+the published SBOM and its [scan SBOM](../../cli-reference/build/#the-scan-sbom).
+
 Each entry is one file or folder, relative to the repository root, with `/` separators. A folder
 is skipped with everything in it. Entries are literal paths, not patterns: `*` and `?` are
 rejected, and `[` or `{` are ordinary characters in a name. A path that does not exist is
