@@ -3,7 +3,7 @@ title = "gol validate"
 description = "Validate Helm charts and run security scans."
 icon = "verified"
 date = "2026-02-26T00:00:00+00:00"
-lastmod = "2026-02-26T00:00:00+00:00"
+lastmod = "2026-12-25T00:00:00+00:00"
 draft = false
 toc = true
 weight = 265
@@ -89,12 +89,13 @@ The scan reads `artifacts/sboms/`, and which cataloguer it uses depends on what 
 
 | SBOM directory | Behaviour |
 |----------------|-----------|
-| Contains SBOMs | Each SBOM is scanned individually |
+| Contains SBOMs | Each SBOM is scanned individually, through its [scan SBOM](#which-file-grype-reads) when usable |
 | Empty, or does not exist | Falls back to scanning the filesystem |
 | Exists but cannot be listed (permission error, not a directory, I/O error) | **Fails.** Nothing is scanned |
 
-The filesystem scan leaves out `.git/`, linked worktrees, reports, stale build output and the
-`scan.exclude` paths, the same as the repository SBOM does: see
+The filesystem scan leaves out `.git/`, linked worktrees, reports, stale build output, a
+project's [pnpm store](../build/#the-pnpm-store) when it only caches what is installed
+elsewhere in the repository, and the `scan.exclude` paths, the same as the repository SBOM does: see
 [what a repository scan skips](../build/#what-a-repository-scan-skips). An `exclude:` list in
 `.grype.yaml` is replaced by these paths, so move its entries to
 [`scan.exclude`](../../configuration/golem-yaml/#scan-exclusions). A scan of SBOMs excludes
@@ -110,6 +111,21 @@ gol validate security
 
 Output location: `artifacts/sarif/security/`
 
+#### Which file grype reads
+
+SBOMs are discovered among the files directly in `artifacts/sboms/`; the `scan/` folder below it
+is not searched. For each `<stem>.spdx.json`, grype reads
+`artifacts/sboms/scan/<stem>.syft.json`, the [scan SBOM](../build/#the-scan-sbom) written beside
+it, which lets grype drop Go advisories for code that is not linked in (syft 1.48.0 or newer and
+grype 0.116.0 or newer).
+
+The scan SBOM is used only when it lists the same package ids, each with the same package URL
+(purl), as the SPDX file. When it is missing, cannot be read or does not match, grype reads the
+SPDX file instead and the scan logs a warning that Go findings may include vulnerable code that is
+never reached. The SARIF report is named after the SPDX file either way.
+
+A Go finding from a scan SBOM is located at the binary it was found in.
+
 #### Scan provenance in every SARIF report
 
 The log expires with the job; the SARIF does not. So every report also records which cataloguer produced its findings, in the SARIF run's property bag (`runs[].properties.golemScanProvenance`):
@@ -121,11 +137,13 @@ jq '.runs[].properties.golemScanProvenance' artifacts/sarif/security/*.sarif
 | Field | Meaning |
 |-------|---------|
 | `schemaVersion` | Version of this record's shape (currently `1`) |
+| `golemVersion` | Version of the `gol` that ran the scan, or `unknown` |
 | `scanMode` | `sbom` or `filesystem` |
 | `cataloguer` | `syft` (the SBOM names syft as its producer), `grype-embedded-syft` (filesystem mode: the syft compiled into grype, whose version follows the grype release in `runs[].tool.driver.version`), or `unknown` (the SBOM does not name syft; see `sbomCreators`) |
 | `fallbackReason` | Filesystem mode only: why the scan fell back |
 | `exclusions` | Filesystem mode only: `applied` says whether paths were left out of the scan, and `count` how many files and folders. It is `false` and `0` when nothing was excluded, including when grype ignores exclusions because of the repository path |
-| `sbom` | SBOM mode only: the scanned SBOM, relative to the repository root |
+| `sbom` | SBOM mode only: the discovered (SPDX) SBOM, relative to the repository root |
+| `scannedSbom` | SBOM mode only: the file grype read, relative to the repository root: the scan SBOM, or the same file as `sbom` on fallback |
 | `sbomCreators` | SBOM mode only: the SBOM's SPDX `creationInfo.creators`, verbatim |
 | `syftVersion` | SBOM mode only: the syft version that produced the SBOM, or `unknown` if the SBOM does not name it |
 | `pinnedSyftVersion` | The minimum syft this Golem supports (the lower bound of `supportedSyftRange`, e.g. `1.46.0`), for comparison with `syftVersion`. |
