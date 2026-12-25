@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/log"
 
 	"udit.ca/golem/internal/layout"
+	"udit.ca/golem/internal/scanpaths"
 )
 
 const (
@@ -25,7 +26,7 @@ const (
 	// It is relative so it resolves under the writable working directory in
 	// both the container (/app/.pnpm-store) and local (<projectDir>/.pnpm-store)
 	// execution paths, avoiding writes to an unwritable HOME.
-	DefaultPnpmStoreDir = ".pnpm-store"
+	DefaultPnpmStoreDir = scanpaths.PnpmStoreDir
 
 	// DefaultPnpmLintScript is the default package.json script for linting.
 	DefaultPnpmLintScript = "lint"
