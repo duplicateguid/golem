@@ -24,16 +24,17 @@ import (
 // always(); a job that must still report after a needed job fails uses
 // !cancelled(), which is false once the run is cancelled.
 //
-// golem-ci.yaml's result job is the one exception. It is a required check, and
-// GitHub counts a skipped required check as passed, so it must report a
-// failure for a cancelled run. It is one short step, but it runs on
-// inputs.runs-on, which may be self-hosted: a cancelled run can then wait for a
-// runner, holding the group until one is free. That cost is accepted.
+// The `CI result` jobs of golem-ci.yaml and ci.yaml are the exceptions. Each is
+// a required check, and GitHub counts a skipped required check as passed, so it
+// must report a failure for a cancelled run. It is one short step. golem-ci.yaml
+// runs it on inputs.runs-on, which may be self-hosted: a cancelled run can then
+// wait for a runner, holding the group until one is free. That cost is accepted.
 
 // mustReportWhenCancelled lists the jobs allowed to use always(), as
 // <workflow>/<job>.
 var mustReportWhenCancelled = map[string]bool{
 	golemCIWorkflow + "/" + ciResultJob: true,
+	ciWorkflow + "/" + ciResultJob:      true,
 }
 
 // usesAlways matches the always() status function in a job condition, in

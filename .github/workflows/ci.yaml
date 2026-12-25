@@ -1,32 +1,13 @@
 # golem:keep — golem will not overwrite this file
 name: ci (golem)
 on:
+  # No paths filter on either event, so that `CI result`, the check to require
+  # in a ruleset, reports on every run. A docs-only change skips the build inside
+  # the run instead; see the `gate` job.
   push:
     branches:
       - main
-    paths-ignore:
-      - 'docs/**'
-      - '*.md'
   pull_request:
-    # REQUIRABILITY CONSTRAINT — read before making any check here required.
-    # `paths-ignore` skips this whole workflow when *every* changed path matches, so a
-    # docs-only or *.md-only PR never triggers `ci (golem)` and none of its checks
-    # (`gate`, the `build_*` jobs, `integration_tests`) report at all. That is deliberate
-    # and worth keeping: it saves a full pipeline on documentation-only changes.
-    #
-    # The cost of keeping it: none of these check *names* may be added to a ruleset as a
-    # REQUIRED status check. GitHub treats a required check that never posts as permanently
-    # `expected`/pending, so a docs-only PR would be blocked with no red X and
-    # nothing to click. Only a separate, unfiltered workflow could rescue this case.
-    # If a check here must become requirable, drop `paths-ignore` first so it always reports.
-    #
-    # This docs-only set is mirrored by the docs-only exemption of the version.yaml check in
-    # pr-conventions.yml (step `docs-only`); change both together. It is also
-    # mirrored by docs-link-check.yml's `paths`, which runs the doc guards on exactly the
-    # PRs this workflow skips (enforced by TestDocsOnlyWorkflowRunsTheDocAgreementGuards).
-    paths-ignore:
-      - 'docs/**'
-      - '*.md'
   workflow_dispatch:
 
 permissions:
@@ -39,15 +20,41 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Compute the publish gate once and expose it as a job output so the
-  # branch/event condition is not duplicated across the reusable workflows.
-  # Publishing runs on pushes to the release branch (main) only, plus a
-  # manual workflow_dispatch on main (the manual-release path).
+  # Compute once what this run does, and expose it as job outputs so no
+  # condition is duplicated across the reusable workflows.
+  #
+  # `publish`: publishing runs on pushes to the release branch (main) only, plus
+  # a manual workflow_dispatch on main (the manual-release path).
+  #
+  # `run-<job>`: the plan `CI result` holds the run to. A docs-only change
+  # builds and publishes nothing.
   gate:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # actions: read is for asking whether this workflow passed the commit a push
+    # builds on.
+    permissions:
+      contents: read
+      actions: read
     outputs:
       publish: ${{ steps.g.outputs.publish }}
+      run-assert_main_pr_is_ga_shaped: ${{ steps.plan.outputs.run-assert_main_pr_is_ga_shaped }}
+      run-build_golem: ${{ steps.plan.outputs.run-build_golem }}
+      run-integration_tests: ${{ steps.plan.outputs.run-integration_tests }}
+      run-build_plugin_manager: ${{ steps.plan.outputs.run-build_plugin_manager }}
+      run-build_docker: ${{ steps.plan.outputs.run-build_docker }}
+      run-validate_docker: ${{ steps.plan.outputs.run-validate_docker }}
+      run-publish_chart: ${{ steps.plan.outputs.run-publish_chart }}
+      run-publish_release: ${{ steps.plan.outputs.run-publish_release }}
+      run-stats: ${{ steps.plan.outputs.run-stats }}
+      run-docs_link_check: ${{ steps.plan.outputs.run-docs_link_check }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+
       - id: g
         shell: bash
         env:
@@ -61,6 +68,153 @@ jobs:
           else
             echo "publish=false" >> "$GITHUB_OUTPUT"
           fi
+
+      # golem-ci.yaml's classifier, verbatim; the reasons for each condition are
+      # there. A test keeps the two equal and compares the rule with
+      # pr-conventions.yml's.
+      - name: Classify docs-only change
+        id: docs-only
+        continue-on-error: true
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          PUSH_AFTER_SHA: ${{ github.event.after }}
+          PUSH_FORCED: ${{ github.event.forced }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          docs_only=false
+          reason=""
+          # Succeeds when this workflow has a successful push run for the commit
+          # on this branch.
+          passed_before() {
+            local file count
+            file="${GITHUB_WORKFLOW_REF:-}"
+            file="${file%%@*}"
+            file="${file##*/}"
+            if ! [[ "$file" =~ ^[^?#]+\.ya?ml$ ]]; then return 1; fi
+            count=$(gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/${file}/runs" \
+              -f head_sha="$1" -f event=push -f branch="$GITHUB_REF_NAME" -f status=success \
+              --jq .total_count) || return 1
+            [[ "$count" =~ ^[1-9][0-9]*$ ]]
+          }
+          classify() {
+            local base head from
+            case "$EVENT_NAME" in
+              pull_request)
+                if [ -z "$DEFAULT_BRANCH" ] || [ "$PR_BASE_REF" != "$DEFAULT_BRANCH" ]; then
+                  reason="the pull request does not target the default branch"
+                  return
+                fi
+                base="$PR_BASE_SHA"; head="$PR_HEAD_SHA" ;;
+              push)
+                if [ "$PUSH_FORCED" != false ]; then
+                  reason="the push is forced"
+                  return
+                fi
+                base="$PUSH_BEFORE_SHA"; head="$PUSH_AFTER_SHA" ;;
+              *) reason="event ${EVENT_NAME} is never docs-only"; return ;;
+            esac
+            if [ "$(git rev-parse --is-shallow-repository)" != false ]; then
+              reason="the clone is shallow"
+              return
+            fi
+            local sha
+            for sha in "$base" "$head"; do
+              if ! [[ "$sha" =~ ^[0-9a-f]{40,64}$ ]] || ! git cat-file -e "${sha}^{commit}"; then
+                reason="commit '${sha}' is not available"
+                return
+              fi
+            done
+            # Several merge bases print several lines, which the test rejects.
+            if ! from=$(git merge-base --all "$base" "$head") || ! [[ "$from" =~ ^[0-9a-f]+$ ]]; then
+              reason="there is no single merge base"
+              return
+            fi
+            if [ "$EVENT_NAME" = push ] && [ "$from" != "$base" ]; then
+              reason="the push does not extend the previous commit"
+              return
+            fi
+            local paths="${RUNNER_TEMP}/changed-paths"
+            if ! git diff-tree -r -z --name-only --no-renames --ignore-submodules=none "$from" "$head" > "$paths"; then
+              reason="could not list the changed files"
+              return
+            fi
+            local count=0 path
+            while IFS= read -r -d '' path; do
+              count=$((count + 1))
+              case "$path" in
+                docs/?*) ;;
+                */*) reason="a changed path is not documentation"; return ;;
+                *.md) ;;
+                *) reason="a changed path is not documentation"; return ;;
+              esac
+            done < "$paths"
+            if [ "$count" -eq 0 ]; then
+              reason="no changed files were found"
+              return
+            fi
+            if [ "$EVENT_NAME" = push ] && ! passed_before "$base"; then
+              reason="no successful run of this workflow is known for '${base}'"
+              return
+            fi
+            docs_only=true
+            reason="all ${count} changed files match docs/** or a root-level *.md"
+          }
+          classify
+          echo "docs_only=${docs_only}" >> "$GITHUB_OUTPUT"
+          if [ "$docs_only" = true ]; then
+            echo "::notice title=Build skipped::Docs-only change: ${reason}."
+          else
+            echo "Not a docs-only change: ${reason}."
+          fi
+
+      # The one place that decides which jobs this run needs. `CI result` holds
+      # the jobs to it, so a job that should have run cannot pass as skipped.
+      - name: Plan jobs
+        id: plan
+        shell: bash
+        env:
+          DOCS_ONLY: ${{ steps.docs-only.outputs.docs_only }}
+          PUBLISH: ${{ steps.g.outputs.publish }}
+          PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
+          MAIN_PULL_REQUEST: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' }}
+        run: |
+          set -euo pipefail
+          for name in PUBLISH PULL_REQUEST MAIN_PULL_REQUEST; do
+            case "${!name}" in
+              true|false) ;;
+              *) echo "::error::${name} is '${!name}', want true or false"; exit 1 ;;
+            esac
+          done
+          code=true
+          if [ "$DOCS_ONLY" = true ]; then code=false; fi
+          validate=true
+          if [ "$PUBLISH" = true ]; then validate=false; fi
+          # plan <job> <condition>...: the job runs when every condition is true.
+          plan() {
+            local job="$1" run=true condition
+            shift
+            for condition in "$@"; do
+              if [ "$condition" != true ]; then run=false; fi
+            done
+            echo "run-${job}=${run}" >> "$GITHUB_OUTPUT"
+          }
+          plan assert_main_pr_is_ga_shaped "$MAIN_PULL_REQUEST"
+          plan build_golem "$code"
+          plan integration_tests "$code"
+          plan build_plugin_manager "$code"
+          plan build_docker "$code" "$PUBLISH"
+          plan validate_docker "$code" "$validate"
+          plan publish_chart "$code" "$PUBLISH"
+          plan publish_release "$code" "$PUBLISH"
+          plan stats "$code" "$PUBLISH"
+          plan docs_link_check "$PULL_REQUEST"
 
   # PR-TIME companion to publish_release.yml's version-shape guard. That guard
   # refuses a prerelease-shaped version.yaml (a `name:` field) at *publish* time on main;
@@ -96,8 +250,11 @@ jobs:
           fi
           echo "version.yaml is GA-shaped (no name:); safe to merge into main."
 
+  # A docs-only change skips this job, and with it every job below that needs
+  # it without a status function in its `if`.
   build_golem:
     needs: gate
+    if: needs.gate.outputs.run-build_golem == 'true'
     uses: $/.github/workflows/build_golem.yml
     with:
       publish: ${{ needs.gate.outputs.publish == 'true' }}
@@ -191,8 +348,65 @@ jobs:
   # Last, so that every job above has a time. It also runs after a failure.
   stats:
     needs: [gate, integration_tests, build_plugin_manager, build_docker, publish_chart, publish_release]
-    if: ${{ !cancelled() && needs.gate.outputs.publish == 'true' }}
+    if: ${{ !cancelled() && needs.gate.outputs.run-stats == 'true' }}
     uses: $/.github/workflows/golem-stats.yaml
     permissions:
       contents: write
       actions: read
+
+  # Every pull request, not only docs-only ones: a change to code and docs needs
+  # the link check too, and so this needs no second statement of the path rule.
+  docs_link_check:
+    needs: gate
+    if: needs.gate.outputs.run-docs_link_check == 'true'
+    uses: $/.github/workflows/docs-link-check.yml
+    permissions:
+      contents: read
+
+  # The check to require in a ruleset. Its name is part of that contract. GitHub
+  # counts a skipped required check as passed, so this job uses always(), not
+  # !cancelled(): a cancelled run must report a failure. It needs every other
+  # job; a new job is added to `needs`, to the plan step and to RESULTS.
+  ci-result:
+    name: CI result
+    needs: [gate, assert_main_pr_is_ga_shaped, build_golem, integration_tests, build_plugin_manager, build_docker, validate_docker, publish_chart, publish_release, stats, docs_link_check]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Check that every planned job succeeded
+        if: ${{ always() }}
+        shell: bash
+        env:
+          GATE_RESULT: ${{ needs.gate.result }}
+          # <job> <planned> <result>
+          RESULTS: |
+            assert_main_pr_is_ga_shaped ${{ needs.gate.outputs.run-assert_main_pr_is_ga_shaped }} ${{ needs.assert_main_pr_is_ga_shaped.result }}
+            build_golem ${{ needs.gate.outputs.run-build_golem }} ${{ needs.build_golem.result }}
+            integration_tests ${{ needs.gate.outputs.run-integration_tests }} ${{ needs.integration_tests.result }}
+            build_plugin_manager ${{ needs.gate.outputs.run-build_plugin_manager }} ${{ needs.build_plugin_manager.result }}
+            build_docker ${{ needs.gate.outputs.run-build_docker }} ${{ needs.build_docker.result }}
+            validate_docker ${{ needs.gate.outputs.run-validate_docker }} ${{ needs.validate_docker.result }}
+            publish_chart ${{ needs.gate.outputs.run-publish_chart }} ${{ needs.publish_chart.result }}
+            publish_release ${{ needs.gate.outputs.run-publish_release }} ${{ needs.publish_release.result }}
+            stats ${{ needs.gate.outputs.run-stats }} ${{ needs.stats.result }}
+            docs_link_check ${{ needs.gate.outputs.run-docs_link_check }} ${{ needs.docs_link_check.result }}
+        run: |
+          set -euo pipefail
+          if [ "$GATE_RESULT" != success ]; then
+            echo "::error::gate: ${GATE_RESULT}"
+            exit 1
+          fi
+          failed=false
+          while read -r job planned result; do
+            if [ -z "$job" ]; then continue; fi
+            case "${planned}:${result}" in
+              true:success) echo "${job}: success" ;;
+              false:skipped) echo "${job}: not needed" ;;
+              *)
+                echo "::error::${job}: planned '${planned}', result '${result}'"
+                failed=true ;;
+            esac
+          done <<< "$RESULTS"
+          if [ "$failed" = true ]; then exit 1; fi

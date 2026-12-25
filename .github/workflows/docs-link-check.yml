@@ -16,25 +16,17 @@
 # The doc-agreement job runs the Go guards that assert a docs page agrees
 # with the pin or name it cites, and the removed-vocabulary sweep over every
 # hand-written text file (projects/golem/tests/integration/docsagreement).
-# ci.yaml ignores docs/** and root *.md, so without this job those guards never
-# ran on a docs-only PR — the one edit they exist to catch — and the drift
-# surfaced later as a failure in some unrelated PR. The two workflows partition
-# the paths: ci.yaml covers everything but its paths-ignore, this workflow covers
-# exactly that set. Keep the two lists identical.
+# ci.yaml skips its build on a docs-only pull request — the one edit these guards
+# exist to catch — so it calls this workflow on every pull request and counts it
+# in `CI result`. It has no trigger of its own: a run outside ci.yaml would not
+# count towards that check.
 name: Docs Link Check
 
 on:
-  pull_request:
-    paths:
-      - "docs/**"
-      - "*.md"
+  workflow_call:
 
 permissions:
   contents: read
-
-concurrency:
-  group: docs-link-check-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
 
 defaults:
   run:

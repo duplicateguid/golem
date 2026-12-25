@@ -18,7 +18,8 @@ import (
 // golem-ci.yaml decides in its detect job which jobs a run needs, and its
 // `CI result` job, the check rulesets require, holds the run to that plan.
 // These tests execute the workflow's own `run:` blocks, extracted from the
-// YAML, and pin the expressions that connect them.
+// YAML, and pin the expressions that connect them. The verdict and its wiring
+// are also checked on ci.yaml, which gates the same way.
 
 const (
 	golemCIWorkflow   = "golem-ci.yaml"
@@ -36,6 +37,7 @@ const (
 
 	gateDefaultBranch = "main"
 	gateRepository    = "octo/app"
+	gateShell         = "bash"
 	gateWorkflowRef   = gateRepository + "/.github/workflows/ci.yaml@refs/heads/" + gateDefaultBranch
 	gatePassedRuns    = "1"
 )
@@ -45,8 +47,74 @@ var golemCIPlannedJobs = []string{
 	"build-projects", "build-docker", "build-helm", "publish-helm", "publish-release", "docs", "docs-validate",
 }
 
+// gatedWorkflow is a workflow whose `CI result` job holds a run to the plan of
+// its gate job.
+type gatedWorkflow struct {
+	file      string
+	gate      string
+	resultEnv string
+	planned   []string
+	// eachJobNamesItsPlan says every planned job starts from its own plan
+	// output; otherwise some are skipped through needs.
+	eachJobNamesItsPlan bool
+}
+
+var gatedWorkflows = []gatedWorkflow{
+	{file: golemCIWorkflow, gate: golemCIDetectJob, resultEnv: "DETECT_RESULT",
+		planned: golemCIPlannedJobs, eachJobNamesItsPlan: true},
+	{file: ciWorkflow, gate: ciGateJob, resultEnv: "GATE_RESULT", planned: ciPlannedJobs},
+}
+
+// gatedJob is what decides whether a job runs and whether `CI result` sees it.
+type gatedJob struct {
+	Name        string            `yaml:"name"`
+	If          string            `yaml:"if"`
+	Needs       any               `yaml:"needs"`
+	Uses        string            `yaml:"uses"`
+	Outputs     map[string]string `yaml:"outputs"`
+	Permissions map[string]string `yaml:"permissions"`
+}
+
+func readGatedJobs(t *testing.T, file string) map[string]gatedJob {
+	t.Helper()
+	var doc struct {
+		Jobs map[string]gatedJob `yaml:"jobs"`
+	}
+	path := filepath.Join(repoRootForGuards(t), ".github", "workflows", file)
+	if err := yaml.Unmarshal([]byte(readFile(t, path)), &doc); err != nil {
+		t.Fatalf("parsing %s: %v", file, err)
+	}
+	return doc.Jobs
+}
+
+// plannedOutput is the expression that reads a job's plan.
+func plannedOutput(gate, job string) string {
+	return "needs." + gate + ".outputs.run-" + job
+}
+
+// requirePlan fails unless outputs plans exactly the jobs in want.
+func requirePlan(t *testing.T, outputs map[string]string, planned, want []string) {
+	t.Helper()
+	for _, job := range planned {
+		expected := gateFalse
+		if slices.Contains(want, job) {
+			expected = gateTrue
+		}
+		if got := outputs["run-"+job]; got != expected {
+			t.Errorf("run-%s = %q, want %q", job, got, expected)
+		}
+	}
+}
+
 func stepWithID(id string) func(jobStep) bool {
 	return func(s jobStep) bool { return s.ID == id }
+}
+
+// verdictStep is the script of the result job of file.
+func verdictStep(t *testing.T, file string) indexedStep {
+	t.Helper()
+	return findJobStep(t, readWorkflowJob(t, file, ciResultJob), "the verdict",
+		func(s jobStep) bool { return s.Run != "" })
 }
 
 // runGateScript runs a step's script with the flags of `shell: bash` and
@@ -62,7 +130,7 @@ func runGateScript(t *testing.T, step jobStep, dir string, env map[string]string
 		t.Fatal(err)
 	}
 	output := filepath.Join(temp, "github_output")
-	cmd := exec.Command("bash", "--noprofile", "--norc", "-e", "-o", "pipefail", script)
+	cmd := exec.Command(gateShell, "--noprofile", "--norc", "-e", "-o", "pipefail", script)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GITHUB_OUTPUT="+output, "RUNNER_TEMP="+temp)
 	for key := range step.Env {
@@ -167,7 +235,13 @@ func setRunContext(t *testing.T, workflowRef string) {
 
 func classifierStep(t *testing.T) jobStep {
 	t.Helper()
-	return findJobStep(t, readWorkflowJob(t, golemCIWorkflow, golemCIDetectJob), "the classifier", stepWithID(docsOnlyStepID)).step
+	return classifierOf(t, golemCIWorkflow, golemCIDetectJob).step
+}
+
+// classifierOf is the docs-only step of a workflow's gate job.
+func classifierOf(t *testing.T, file, gate string) indexedStep {
+	t.Helper()
+	return findJobStep(t, readWorkflowJob(t, file, gate), "the classifier", stepWithID(docsOnlyStepID))
 }
 
 func requireDocsOnly(t *testing.T, dir string, env map[string]string, want string) {
@@ -429,104 +503,105 @@ func TestGolemCIPlan(t *testing.T) {
 			if tt.wantErr {
 				return
 			}
-			for _, job := range golemCIPlannedJobs {
-				want := gateFalse
-				if slices.Contains(tt.want, job) {
-					want = gateTrue
-				}
-				if got := outputs["run-"+job]; got != want {
-					t.Errorf("run-%s = %q, want %q", job, got, want)
-				}
-			}
+			requirePlan(t, outputs, golemCIPlannedJobs, tt.want)
 		})
 	}
 }
 
-func TestGolemCIResult(t *testing.T) {
-	step := findJobStep(t, readWorkflowJob(t, golemCIWorkflow, ciResultJob), "the verdict",
-		func(s jobStep) bool { return s.Run != "" }).step
-
+func TestCIResultVerdict(t *testing.T) {
 	tests := []struct {
 		name    string
-		detect  string
+		gate    string
 		results string
 		wantErr bool
 	}{
-		{name: "planned jobs succeeded", detect: "success", results: "a true success\nb false skipped\n"},
-		{name: "everything skipped by the gate", detect: "success", results: "a false skipped\nb false skipped\n"},
-		{name: "failure", detect: "success", results: "a true failure\nb false skipped\n", wantErr: true},
-		{name: "failure in the last job", detect: "success", results: "a true success\nb true failure\n", wantErr: true},
-		{name: "cancelled", detect: "success", results: "a true cancelled\n", wantErr: true},
-		{name: "planned but skipped", detect: "success", results: "a true skipped\n", wantErr: true},
-		{name: "unplanned but failed", detect: "success", results: "a false failure\n", wantErr: true},
-		{name: "plan missing", detect: "success", results: "a  skipped\n", wantErr: true},
-		{name: "detect failed", detect: "failure", results: "a  skipped\n", wantErr: true},
-		{name: "detect cancelled", detect: "cancelled", results: "a  skipped\n", wantErr: true},
-		{name: "detect skipped", detect: "skipped", results: "a false skipped\n", wantErr: true},
+		{name: "planned jobs succeeded", gate: "success", results: "a true success\nb false skipped\n"},
+		{name: "everything skipped by the gate", gate: "success", results: "a false skipped\nb false skipped\n"},
+		{name: "failure", gate: "success", results: "a true failure\nb false skipped\n", wantErr: true},
+		{name: "failure in the last job", gate: "success", results: "a true success\nb true failure\n", wantErr: true},
+		{name: "cancelled", gate: "success", results: "a true cancelled\n", wantErr: true},
+		{name: "planned but skipped", gate: "success", results: "a true skipped\n", wantErr: true},
+		{name: "unplanned but failed", gate: "success", results: "a false failure\n", wantErr: true},
+		{name: "plan missing", gate: "success", results: "a  skipped\n", wantErr: true},
+		{name: "gate failed", gate: "failure", results: "a  skipped\n", wantErr: true},
+		{name: "gate cancelled", gate: "cancelled", results: "a  skipped\n", wantErr: true},
+		{name: "gate skipped", gate: "skipped", results: "a false skipped\n", wantErr: true},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			_, log, err := runGateScript(t, step, t.TempDir(), map[string]string{"DETECT_RESULT": tt.detect, "RESULTS": tt.results})
-			if (err != nil) != tt.wantErr {
-				t.Fatalf("error = %v, want error %v\n%s", err, tt.wantErr, log)
+	for _, wf := range gatedWorkflows {
+		step := verdictStep(t, wf.file).step
+		for _, tt := range tests {
+			t.Run(wf.file+"/"+tt.name, func(t *testing.T) {
+				_, log, err := runGateScript(t, step, t.TempDir(), map[string]string{wf.resultEnv: tt.gate, "RESULTS": tt.results})
+				if (err != nil) != tt.wantErr {
+					t.Fatalf("error = %v, want error %v\n%s", err, tt.wantErr, log)
+				}
+			})
+		}
+	}
+}
+
+// TestCIResultCoversEveryJob pins the wiring: every job is planned, needed by
+// the result job and judged by it.
+func TestCIResultCoversEveryJob(t *testing.T) {
+	for _, wf := range gatedWorkflows {
+		t.Run(wf.file, func(t *testing.T) {
+			jobs := readGatedJobs(t, wf.file)
+			requireResultJob(t, wf, jobs[ciResultJob])
+			for name := range jobs {
+				if name != wf.gate && name != ciResultJob {
+					requireJobJudged(t, wf, jobs, name)
+				}
+			}
+			for _, name := range wf.planned {
+				if _, ok := jobs[name]; !ok {
+					t.Errorf("planned job %q is not in the workflow", name)
+				}
 			}
 		})
 	}
 }
 
-// TestGolemCIResultCoversEveryJob pins the wiring: every job is planned,
-// started from its plan, needed by the result job and judged by it.
-func TestGolemCIResultCoversEveryJob(t *testing.T) {
-	var doc struct {
-		Jobs map[string]struct {
-			Name    string            `yaml:"name"`
-			If      string            `yaml:"if"`
-			Needs   any               `yaml:"needs"`
-			Outputs map[string]string `yaml:"outputs"`
-		} `yaml:"jobs"`
-	}
-	path := filepath.Join(repoRootForGuards(t), ".github", "workflows", golemCIWorkflow)
-	if err := yaml.Unmarshal([]byte(readFile(t, path)), &doc); err != nil {
-		t.Fatal(err)
-	}
-	result := doc.Jobs[ciResultJob]
+// requireResultJob pins what makes the result job fit to be a required check.
+func requireResultJob(t *testing.T, wf gatedWorkflow, result gatedJob) {
+	t.Helper()
 	if result.Name != ciResultCheckName {
 		t.Errorf("the result job is named %q; rulesets require %q", result.Name, ciResultCheckName)
 	}
 	if !regexp.MustCompile(`^\$\{\{ always\(\) \}\}$`).MatchString(result.If) {
 		t.Errorf("the result job runs if %q, want always() alone: a skipped required check counts as passed", result.If)
 	}
-	step := findJobStep(t, readWorkflowJob(t, golemCIWorkflow, ciResultJob), "the verdict",
-		func(s jobStep) bool { return s.Run != "" })
-	requireFailsTheJob(t, golemCIWorkflow, step)
+	step := verdictStep(t, wf.file)
+	requireFailsTheJob(t, wf.file, step)
 	if !usesAlways.MatchString(step.step.If) {
 		t.Errorf("the verdict step runs if %q, want always()", step.step.If)
 	}
-	needs, _ := result.Needs.([]any)
-	if !slices.Contains(needs, any(golemCIDetectJob)) {
-		t.Errorf("the result job does not need %s", golemCIDetectJob)
+	if got, want := step.step.Env[wf.resultEnv], "${{ needs."+wf.gate+".result }}"; got != want {
+		t.Errorf("%s = %q, want %q", wf.resultEnv, got, want)
 	}
+	if !slices.Contains(releasePluginNeeds(result.Needs), wf.gate) {
+		t.Errorf("the result job does not need %s", wf.gate)
+	}
+}
 
-	for name, job := range doc.Jobs {
-		if name == golemCIDetectJob || name == ciResultJob {
-			continue
-		}
-		if !slices.Contains(golemCIPlannedJobs, name) {
-			t.Errorf("job %q is not covered by these tests", name)
-		}
-		planned := "needs.detect.outputs.run-" + name
-		if !strings.Contains(job.If, planned+" == 'true'") {
-			t.Errorf("job %q runs if %q, which does not follow the plan", name, job.If)
-		}
-		if got, want := doc.Jobs[golemCIDetectJob].Outputs["run-"+name], "${{ steps.plan.outputs.run-"+name+" }}"; got != want {
-			t.Errorf("detect output run-%s = %q, want %q", name, got, want)
-		}
-		if !slices.Contains(needs, any(name)) {
-			t.Errorf("the result job does not need %q", name)
-		}
-		line := name + " ${{ " + planned + " }} ${{ needs." + name + ".result }}\n"
-		if !strings.Contains(step.step.Env["RESULTS"], line) {
-			t.Errorf("RESULTS has no line %q", strings.TrimSpace(line))
-		}
+// requireJobJudged fails unless the job is planned, needed and judged.
+func requireJobJudged(t *testing.T, wf gatedWorkflow, jobs map[string]gatedJob, name string) {
+	t.Helper()
+	if !slices.Contains(wf.planned, name) {
+		t.Errorf("job %q is not covered by these tests", name)
+	}
+	planned := plannedOutput(wf.gate, name)
+	if wf.eachJobNamesItsPlan && !strings.Contains(jobs[name].If, planned+" == 'true'") {
+		t.Errorf("job %q runs if %q, which does not follow the plan", name, jobs[name].If)
+	}
+	if got, want := jobs[wf.gate].Outputs["run-"+name], "${{ steps.plan.outputs.run-"+name+" }}"; got != want {
+		t.Errorf("%s output run-%s = %q, want %q", wf.gate, name, got, want)
+	}
+	if !slices.Contains(releasePluginNeeds(jobs[ciResultJob].Needs), name) {
+		t.Errorf("the result job does not need %q", name)
+	}
+	step := verdictStep(t, wf.file)
+	line := name + " ${{ " + planned + " }} ${{ needs." + name + ".result }}\n"
+	if !strings.Contains(step.step.Env["RESULTS"], line) {
+		t.Errorf("RESULTS has no line %q", strings.TrimSpace(line))
 	}
 }

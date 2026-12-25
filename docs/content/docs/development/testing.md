@@ -173,10 +173,11 @@ package integration
 
 A guard that asserts a docs page agrees with the pin or name it cites belongs in
 `projects/golem/tests/integration/docsagreement/`, not in the `integration`
-package. `ci.yaml` ignores `docs/**`, so only the `doc-agreement` job in
-`docs-link-check.yml` runs on a docs-only pull request, and it runs that package
-without a Golem binary. Tests there must not need `GOLEM_BIN`: no `TestMain`,
-nothing that execs the CLI. Resolve the repository root with `harness.RepoRoot`.
+package. On a docs-only pull request `ci.yaml` skips the integration tests, so
+only the `doc-agreement` job of `docs-link-check.yml`, which `ci.yaml` calls on
+every pull request, runs, and it runs that package without a Golem binary. Tests
+there must not need `GOLEM_BIN`: no `TestMain`, nothing that execs the CLI.
+Resolve the repository root with `harness.RepoRoot`.
 
 ### Test Structure
 
@@ -515,7 +516,7 @@ Every uid-0 check in a test is recorded, by file and function, in the ledger in 
 Two guards keep removed commands from re-entering text a user reads:
 
 - `internal/generators/removed_vocabulary_test.go` (unit suite) sweeps the **rendered output of every generator**. Generated text may never name a removed command.
-- `tests/integration/docsagreement/removed_vocabulary_source_test.go` (integration tier) sweeps **every hand-written text file in the repository**: Go source, docs pages, Dockerfiles, workflows, and taskfiles. It reads the repository root, which is why it is not a unit test. It lives in the `docsagreement` package, which needs no Golem binary, so `docs-link-check.yml` runs it on docs-only and root `*.md` pull requests that `ci.yaml` skips.
+- `tests/integration/docsagreement/removed_vocabulary_source_test.go` (integration tier) sweeps **every hand-written text file in the repository**: Go source, docs pages, Dockerfiles, workflows, and taskfiles. It reads the repository root, which is why it is not a unit test. It lives in the `docsagreement` package, which needs no Golem binary, so `docs-link-check.yml` runs it on docs-only and root `*.md` pull requests, for which `ci.yaml` skips the integration tests.
 
 Hand-written text sometimes has to name a removed command, for example in a migration note, an ADR, a read-only backward-compatibility anchor, or a guard test. Those uses opt out in place with a marker instead of a path list:
 
