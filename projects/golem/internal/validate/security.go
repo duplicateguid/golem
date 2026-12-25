@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/charmbracelet/log"
+	"udit.ca/golem/internal/scanpaths"
 	"udit.ca/golem/internal/taskrunner"
 )
 
@@ -229,18 +230,39 @@ func ScanFilesystem(repoRoot string) error {
 }
 
 // scanFilesystem runs the filesystem scan and stamps its SARIF report with a
-// record naming grype's embedded syft as the cataloguer and the reason the
-// scan fell back to it.
+// record naming grype's embedded syft as the cataloguer, the reason the scan
+// fell back to it, and whether stale paths were excluded.
 func scanFilesystem(absRoot, sarifDir string, reason fallbackReason) error {
-	prov, err := filesystemProvenance(reason)
+	excluded := scanpaths.Resolve(absRoot)
+	prov, err := filesystemProvenance(reason, exclusionsFor(absRoot, excluded))
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrSARIFUnattributed, err)
 	}
 	sarifFile := filepath.Join(sarifDir, "filesystem.sarif")
-	if err := runGrypeFilesystem(absRoot, sarifFile); err != nil {
+	if err := runGrypeFilesystem(absRoot, sarifFile, excluded); err != nil {
 		return err
 	}
 	return stampSARIFProvenance(sarifFile, prov)
+}
+
+// exclusionsFor describes what passing excluded to grype does to a scan of
+// absRoot. Where grype ignores the exclusions it warns, and reports none
+// applied, since the findings then include the stale paths.
+func exclusionsFor(absRoot string, excluded []scanpaths.Path) scanExclusions {
+	if len(excluded) == 0 {
+		return scanExclusions{}
+	}
+	if scanpaths.ExclusionsUnreliable(absRoot) {
+		log.Warnf("grype ignores path exclusions because the repository path %s, or the path it links to, "+
+			"contains one of %s; the scan may report findings from old build output and other worktrees",
+			absRoot, scanpaths.UnescapableInRoot)
+		return scanExclusions{}
+	}
+	log.Infof("Filesystem scan skips %d path(s)", len(excluded))
+	for _, p := range excluded {
+		log.Debug("Skipped in the filesystem scan", "path", p.Rel)
+	}
+	return scanExclusions{Applied: true, Count: len(excluded)}
 }
 
 // scanResult is the outcome of scanning one SBOM.
@@ -374,8 +396,9 @@ func runGrypeSBOM(sbomPath, sarifFile string) (string, string, error) {
 }
 
 // runGrypeFilesystem scans the repository filesystem with the native grype
-// binary, producing both table output and a SARIF report.
-func runGrypeFilesystem(repoRoot, sarifFile string) error {
+// binary, skipping the excluded paths and producing both table output and a
+// SARIF report.
+func runGrypeFilesystem(repoRoot, sarifFile string, excluded []scanpaths.Path) error {
 	absSarif, err := filepath.Abs(sarifFile)
 	if err != nil {
 		return fmt.Errorf("resolving SARIF path: %w", err)
@@ -392,6 +415,9 @@ func runGrypeFilesystem(repoRoot, sarifFile string) error {
 		"dir:" + repoRoot,
 		"-o", "table",
 		"-o", "sarif=" + absSarif,
+	}
+	for _, p := range excluded {
+		args = append(args, "--exclude", p.Glob())
 	}
 
 	return runGrype(args...)

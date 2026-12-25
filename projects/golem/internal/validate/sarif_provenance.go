@@ -75,6 +75,10 @@ type scanProvenance struct {
 	// FallbackReason says why a filesystem scan was chosen. Filesystem mode
 	// only.
 	FallbackReason string `json:"fallbackReason,omitempty"`
+	// Exclusions says whether paths were left out of the scan and how many.
+	// Filesystem mode only: what an SBOM leaves out was decided when it was
+	// built. It is additive, so SchemaVersion is unchanged.
+	Exclusions *scanExclusions `json:"exclusions,omitempty"`
 	// SBOM is the scanned SBOM, relative to the repository root where
 	// possible. SBOM mode only.
 	SBOM string `json:"sbom,omitempty"`
@@ -96,6 +100,16 @@ type scanProvenance struct {
 	SupportedSyftRange string `json:"supportedSyftRange"`
 }
 
+// scanExclusions records the paths Golem kept a filesystem scan from reading.
+type scanExclusions struct {
+	// Applied is false when nothing was excluded, including when grype
+	// ignores the exclusions it is given (see scanpaths.ExclusionsUnreliable).
+	Applied bool `json:"applied"`
+	// Count is the number of excluded files and directories; everything below
+	// an excluded directory is part of that one entry.
+	Count int `json:"count"`
+}
+
 // syftRequirementFn returns the syft requirement this Golem supports. It is a
 // package-level variable so tests can simulate a build that declares none.
 var syftRequirementFn = syftRequirement
@@ -111,7 +125,7 @@ func syftRequirement() (toolreq.Requirement, error) {
 }
 
 // filesystemProvenance builds the record for a filesystem scan.
-func filesystemProvenance(reason fallbackReason) (scanProvenance, error) {
+func filesystemProvenance(reason fallbackReason, exclusions scanExclusions) (scanProvenance, error) {
 	syft, err := syftRequirementFn()
 	if err != nil {
 		return scanProvenance{}, err
@@ -121,6 +135,7 @@ func filesystemProvenance(reason fallbackReason) (scanProvenance, error) {
 		ScanMode:           scanModeFilesystem.String(),
 		Cataloguer:         cataloguerGrypeEmbedded,
 		FallbackReason:     reason.String(),
+		Exclusions:         &exclusions,
 		PinnedSyftVersion:  syft.Min,
 		SupportedSyftRange: syft.Range(),
 	}, nil
