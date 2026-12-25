@@ -24,7 +24,9 @@ func newSecurityCmd() *cobra.Command {
 
 If SBOMs exist in artifacts/sboms/ (produced by the build pipeline), each
 SBOM is scanned individually. If that directory is empty or absent, the
-repository filesystem is scanned instead.
+repository filesystem is scanned instead. That scan skips .git, linked git
+worktrees, reports and stale build output in artifacts/, and the scan.exclude
+paths of .golem.yaml.
 
 If the directory exists but cannot be listed - a permission error, or
 something other than a directory in its place - the scan fails rather than
