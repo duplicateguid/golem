@@ -10,16 +10,18 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/log"
+
+	"udit.ca/golem/internal/artifactmanifest"
 )
 
 // artifactManifestName is the ownership record golem writes into an artifact
 // directory. It lists the entries the previous gol build placed there so a
 // later build can remove its own stale output without touching anything golem
 // did not produce.
-const artifactManifestName = ".golem-artifacts.json"
+const artifactManifestName = artifactmanifest.FileName
 
 // artifactManifestVersion is the on-disk schema version of the manifest.
-const artifactManifestVersion = 1
+const artifactManifestVersion = artifactmanifest.Version
 
 // maxReportedUnownedEntries caps how many preserved entry names are named in a
 // single warning, so a directory full of unrelated files cannot flood the log.
@@ -166,10 +168,7 @@ func assertDestinationOutsideSource(srcDir, dstDir string) error {
 }
 
 // artifactManifest is the on-disk ownership record.
-type artifactManifest struct {
-	Version int      `json:"version"`
-	Entries []string `json:"entries"`
-}
+type artifactManifest = artifactmanifest.Manifest
 
 // readArtifactManifest returns the entry names the previous gol build
 // recorded in dir. A missing, unreadable or malformed manifest yields no
