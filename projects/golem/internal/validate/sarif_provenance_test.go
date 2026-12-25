@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"udit.ca/golem/internal/cmdlog"
 	"udit.ca/golem/internal/preflight/toolreq"
 )
 
@@ -48,6 +49,17 @@ func readProvenance(t *testing.T, path string) []scanProvenance {
 	return out
 }
 
+// testGolemVersion is the version a test pretends this Golem has.
+const testGolemVersion = "9.8.7"
+
+// setGolemVersion makes v the running Golem's version for the test.
+func setGolemVersion(t *testing.T, v string) {
+	t.Helper()
+	orig := cmdlog.Version
+	cmdlog.Version = v
+	t.Cleanup(func() { cmdlog.Version = orig })
+}
+
 // supportedSyft reads syft's minimum and range from core's requirement table
 // directly, so no test in this file restates them as literals.
 func supportedSyft(t *testing.T) (minVersion, supportedRange string) {
@@ -60,6 +72,7 @@ func supportedSyft(t *testing.T) (minVersion, supportedRange string) {
 }
 
 func TestScanSecurity_StampsProvenanceIntoEverySARIF(t *testing.T) {
+	setGolemVersion(t, testGolemVersion)
 	pinned, syftRange := supportedSyft(t)
 
 	tests := []struct {
@@ -74,10 +87,11 @@ func TestScanSecurity_StampsProvenanceIntoEverySARIF(t *testing.T) {
 			sbom:   `{"spdxVersion":"SPDX-2.3","creationInfo":{"creators":["Organization: Anchore, Inc","Tool: syft-` + pinned + `"]}}`,
 			report: "app.sarif",
 			want: scanProvenance{
-				SchemaVersion:     provenanceSchemaVersion,
+				SchemaVersion: provenanceSchemaVersion, GolemVersion: testGolemVersion,
 				ScanMode:          "sbom",
 				Cataloguer:        cataloguerSyft,
 				SBOM:              "artifacts/sboms/app.json",
+				ScannedSBOM:       "artifacts/sboms/app.json",
 				SBOMCreators:      []string{"Organization: Anchore, Inc", "Tool: syft-" + pinned},
 				SyftVersion:       pinned,
 				PinnedSyftVersion: pinned, SupportedSyftRange: syftRange,
@@ -88,10 +102,11 @@ func TestScanSecurity_StampsProvenanceIntoEverySARIF(t *testing.T) {
 			sbom:   `{"creationInfo":{"creators":["Tool: syft-0.1.0"]}}`,
 			report: "app.sarif",
 			want: scanProvenance{
-				SchemaVersion:     provenanceSchemaVersion,
+				SchemaVersion: provenanceSchemaVersion, GolemVersion: testGolemVersion,
 				ScanMode:          "sbom",
 				Cataloguer:        cataloguerSyft,
 				SBOM:              "artifacts/sboms/app.json",
+				ScannedSBOM:       "artifacts/sboms/app.json",
 				SBOMCreators:      []string{"Tool: syft-0.1.0"},
 				SyftVersion:       "0.1.0",
 				PinnedSyftVersion: pinned, SupportedSyftRange: syftRange,
@@ -102,10 +117,11 @@ func TestScanSecurity_StampsProvenanceIntoEverySARIF(t *testing.T) {
 			sbom:   `{"bomFormat":"CycloneDX"}`,
 			report: "app.sarif",
 			want: scanProvenance{
-				SchemaVersion:     provenanceSchemaVersion,
+				SchemaVersion: provenanceSchemaVersion, GolemVersion: testGolemVersion,
 				ScanMode:          "sbom",
 				Cataloguer:        cataloguerUnknown,
 				SBOM:              "artifacts/sboms/app.json",
+				ScannedSBOM:       "artifacts/sboms/app.json",
 				SyftVersion:       unknownVersion,
 				PinnedSyftVersion: pinned, SupportedSyftRange: syftRange,
 			},
@@ -115,10 +131,11 @@ func TestScanSecurity_StampsProvenanceIntoEverySARIF(t *testing.T) {
 			sbom:   `{"creationInfo":{"creators":["Tool: trivy-0.50.0"]}}`,
 			report: "app.sarif",
 			want: scanProvenance{
-				SchemaVersion:     provenanceSchemaVersion,
+				SchemaVersion: provenanceSchemaVersion, GolemVersion: testGolemVersion,
 				ScanMode:          "sbom",
 				Cataloguer:        cataloguerUnknown,
 				SBOM:              "artifacts/sboms/app.json",
+				ScannedSBOM:       "artifacts/sboms/app.json",
 				SBOMCreators:      []string{"Tool: trivy-0.50.0"},
 				SyftVersion:       unknownVersion,
 				PinnedSyftVersion: pinned, SupportedSyftRange: syftRange,
@@ -128,7 +145,7 @@ func TestScanSecurity_StampsProvenanceIntoEverySARIF(t *testing.T) {
 			name:   "filesystem fallback, directory absent",
 			report: "filesystem.sarif",
 			want: scanProvenance{
-				SchemaVersion:     provenanceSchemaVersion,
+				SchemaVersion: provenanceSchemaVersion, GolemVersion: testGolemVersion,
 				ScanMode:          "filesystem",
 				Cataloguer:        cataloguerGrypeEmbedded,
 				FallbackReason:    fallbackAbsent.String(),
@@ -141,7 +158,7 @@ func TestScanSecurity_StampsProvenanceIntoEverySARIF(t *testing.T) {
 			emptyDir: true,
 			report:   "filesystem.sarif",
 			want: scanProvenance{
-				SchemaVersion:     provenanceSchemaVersion,
+				SchemaVersion: provenanceSchemaVersion, GolemVersion: testGolemVersion,
 				ScanMode:          "filesystem",
 				Cataloguer:        cataloguerGrypeEmbedded,
 				FallbackReason:    fallbackEmpty.String(),
@@ -185,6 +202,7 @@ func TestScanSecurity_StampsProvenanceIntoEverySARIF(t *testing.T) {
 // the SBOM it was scanned from; provenance computed once and reused across
 // SBOMs would attribute one producer's findings to another.
 func TestScanSecurity_StampsEachSBOMsOwnProvenance(t *testing.T) {
+	setGolemVersion(t, testGolemVersion)
 	pinned, syftRange := supportedSyft(t)
 	sboms := map[string]string{
 		"api.json":    `{"creationInfo":{"creators":["Tool: syft-` + pinned + `"]}}`,
@@ -193,18 +211,18 @@ func TestScanSecurity_StampsEachSBOMsOwnProvenance(t *testing.T) {
 	}
 	want := map[string]scanProvenance{
 		"api.sarif": {
-			SchemaVersion: provenanceSchemaVersion, ScanMode: "sbom", Cataloguer: cataloguerSyft,
-			SBOM: "artifacts/sboms/api.json", SBOMCreators: []string{"Tool: syft-" + pinned},
+			SchemaVersion: provenanceSchemaVersion, GolemVersion: testGolemVersion, ScanMode: "sbom", Cataloguer: cataloguerSyft,
+			SBOM: "artifacts/sboms/api.json", ScannedSBOM: "artifacts/sboms/api.json", SBOMCreators: []string{"Tool: syft-" + pinned},
 			SyftVersion: pinned, PinnedSyftVersion: pinned, SupportedSyftRange: syftRange,
 		},
 		"web.sarif": {
-			SchemaVersion: provenanceSchemaVersion, ScanMode: "sbom", Cataloguer: cataloguerUnknown,
-			SBOM: "artifacts/sboms/web.json", SBOMCreators: []string{"Tool: trivy-0.50.0"},
+			SchemaVersion: provenanceSchemaVersion, GolemVersion: testGolemVersion, ScanMode: "sbom", Cataloguer: cataloguerUnknown,
+			SBOM: "artifacts/sboms/web.json", ScannedSBOM: "artifacts/sboms/web.json", SBOMCreators: []string{"Tool: trivy-0.50.0"},
 			SyftVersion: unknownVersion, PinnedSyftVersion: pinned, SupportedSyftRange: syftRange,
 		},
 		"worker.sarif": {
-			SchemaVersion: provenanceSchemaVersion, ScanMode: "sbom", Cataloguer: cataloguerSyft,
-			SBOM: "artifacts/sboms/worker.json", SBOMCreators: []string{"Tool: syft-0.1.0"},
+			SchemaVersion: provenanceSchemaVersion, GolemVersion: testGolemVersion, ScanMode: "sbom", Cataloguer: cataloguerSyft,
+			SBOM: "artifacts/sboms/worker.json", ScannedSBOM: "artifacts/sboms/worker.json", SBOMCreators: []string{"Tool: syft-0.1.0"},
 			SyftVersion: "0.1.0", PinnedSyftVersion: pinned, SupportedSyftRange: syftRange,
 		},
 	}
@@ -337,7 +355,7 @@ func installSARIFWritingGrype(t *testing.T, content string) *int {
 }
 
 func TestStampSARIFProvenance(t *testing.T) {
-	prov := scanProvenance{SchemaVersion: provenanceSchemaVersion, ScanMode: "sbom", Cataloguer: cataloguerSyft, PinnedSyftVersion: "1.0.0"}
+	prov := scanProvenance{SchemaVersion: provenanceSchemaVersion, GolemVersion: testGolemVersion, ScanMode: "sbom", Cataloguer: cataloguerSyft, PinnedSyftVersion: "1.0.0"}
 
 	tests := []struct {
 		name    string
@@ -617,4 +635,19 @@ func countEntries(t *testing.T, dir string) int {
 		t.Fatalf("listing %s: %v", dir, err)
 	}
 	return len(entries)
+}
+
+func TestRunningGolemVersion(t *testing.T) {
+	tests := []struct{ name, set, want string }{
+		{"set by the cmd package", testGolemVersion, testGolemVersion},
+		{"not set", "", unknownVersion},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setGolemVersion(t, tt.set)
+			if got := runningGolemVersion(); got != tt.want {
+				t.Errorf("runningGolemVersion() = %q, want %q", got, tt.want)
+			}
+		})
+	}
 }

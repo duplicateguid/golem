@@ -21,13 +21,16 @@ import (
 // SPDX cannot carry the Go function symbols grype needs to drop advisories for
 // code that is not linked in; syft's own format can. The scan file sits in a
 // subdirectory so that patterns matching the published SBOMs do not match it.
-// The scan matches the two by package id, and an id depends on the captured
-// symbols, so both files must come from one run.
+// The scan matches the two by package id and package URL, and an id depends on
+// the captured symbols, so both files must come from one run.
 const (
 	sbomStemSuffix = "-sbom"
-	spdxFileSuffix = ".spdx.json"
-	scanSBOMDir    = "scan"
-	scanFileSuffix = ".syft.json"
+	// SPDXFileSuffix ends the name of a published SBOM.
+	SPDXFileSuffix = ".spdx.json"
+	// ScanSBOMDir is the subdirectory holding the scan files.
+	ScanSBOMDir = "scan"
+	// ScanFileSuffix ends the name of a scan file.
+	ScanFileSuffix = ".syft.json"
 )
 
 // captureGoSymbolsEnv makes syft record the function symbols of Go binaries. A
@@ -39,7 +42,7 @@ var SBOMOutputDir = "artifacts/sboms"
 
 // GenerateImageSBOM runs syft against a built container image and writes
 // an SPDX JSON SBOM to <outputDir>/<imageName>-<imageTag>-sbom.spdx.json, and
-// its scan file to the scan subdirectory (see scanSBOMDir).
+// its scan file to the scan subdirectory (see ScanSBOMDir).
 // imageName is the image name (e.g. "myapp") and imageTag is the version
 // tag (e.g. "1.0.0"). The scan target uses the imageTag since golem
 // never produces a bare "latest" tag — builds are tagged with semver,
@@ -62,7 +65,7 @@ func GenerateImageSBOM(imageName, imageTag, outputDir string) error {
 
 // GenerateRepoSBOM runs syft against the repository filesystem and writes
 // an SPDX JSON SBOM to <outputDir>/<repoName>-<semver>-sbom.spdx.json, and its
-// scan file to the scan subdirectory (see scanSBOMDir).
+// scan file to the scan subdirectory (see ScanSBOMDir).
 //
 // Paths that are not the checked-out source or current build output (see
 // scanpaths.Resolve) are excluded.
@@ -104,15 +107,15 @@ func prepareSBOMOutput(outputDir, name, version string) (sbomOutput, error) {
 		return sbomOutput{}, fmt.Errorf("resolving SBOM output directory: %w", err)
 	}
 
-	scanDir := filepath.Join(absDir, scanSBOMDir)
+	scanDir := filepath.Join(absDir, ScanSBOMDir)
 	if err := os.MkdirAll(scanDir, 0755); err != nil {
 		return sbomOutput{}, fmt.Errorf("creating SBOM output directory: %w", err)
 	}
 
 	stem := fmt.Sprintf("%s-%s%s", name, version, sbomStemSuffix)
 	return sbomOutput{
-		spdx: filepath.Join(absDir, stem+spdxFileSuffix),
-		scan: filepath.Join(scanDir, stem+scanFileSuffix),
+		spdx: filepath.Join(absDir, stem+SPDXFileSuffix),
+		scan: filepath.Join(scanDir, stem+ScanFileSuffix),
 	}, nil
 }
 

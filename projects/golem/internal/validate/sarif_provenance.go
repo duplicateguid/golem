@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/log"
+	"udit.ca/golem/internal/cmdlog"
 	"udit.ca/golem/internal/preflight/toolreq"
 )
 
@@ -50,7 +51,7 @@ const (
 )
 
 // unknownVersion is recorded when an SBOM does not name the syft that
-// produced it. It is written explicitly rather than omitted: an absent field
+// produced it, or when this Golem's own version is not set. It is written explicitly rather than omitted: an absent field
 // reads as "not applicable", whereas this is "applicable and not known".
 const unknownVersion = "unknown"
 
@@ -66,6 +67,9 @@ const syftBinary = "syft"
 // the job log has expired, which cataloguer produced the findings.
 type scanProvenance struct {
 	SchemaVersion int `json:"schemaVersion"`
+	// GolemVersion is the version of the Golem that ran the scan, or
+	// "unknown". It is additive, so SchemaVersion is unchanged.
+	GolemVersion string `json:"golemVersion"`
 	// ScanMode is "sbom" or "filesystem" (see scanMode).
 	ScanMode string `json:"scanMode"`
 	// Cataloguer names what catalogued the packages grype matched against:
@@ -79,13 +83,17 @@ type scanProvenance struct {
 	// Filesystem mode only: what an SBOM leaves out was decided when it was
 	// built. It is additive, so SchemaVersion is unchanged.
 	Exclusions *scanExclusions `json:"exclusions,omitempty"`
-	// SBOM is the scanned SBOM, relative to the repository root where
+	// SBOM is the discovered SBOM, relative to the repository root where
 	// possible. SBOM mode only.
 	SBOM string `json:"sbom,omitempty"`
-	// SBOMCreators is the SPDX creationInfo.creators list of the scanned
+	// ScannedSBOM is the file grype read, in the same form: the syft-json
+	// paired with SBOM, or SBOM itself when there is no usable pair. SBOM
+	// mode only. It is additive, so SchemaVersion is unchanged.
+	ScannedSBOM string `json:"scannedSbom,omitempty"`
+	// SBOMCreators is the SPDX creationInfo.creators list of the discovered
 	// SBOM, verbatim. SBOM mode only.
 	SBOMCreators []string `json:"sbomCreators,omitempty"`
-	// SyftVersion is the version of the syft that produced the scanned SBOM,
+	// SyftVersion is the version of the syft that produced the discovered SBOM,
 	// or "unknown" when the SBOM does not say. SBOM mode only.
 	SyftVersion string `json:"syftVersion,omitempty"`
 	// PinnedSyftVersion is the MINIMUM syft version this Golem supports
@@ -124,6 +132,15 @@ func syftRequirement() (toolreq.Requirement, error) {
 	return req, nil
 }
 
+// runningGolemVersion returns the version of this Golem, which the cmd package
+// hands to cmdlog at start-up.
+func runningGolemVersion() string {
+	if cmdlog.Version == "" {
+		return unknownVersion
+	}
+	return cmdlog.Version
+}
+
 // filesystemProvenance builds the record for a filesystem scan.
 func filesystemProvenance(reason fallbackReason, exclusions scanExclusions) (scanProvenance, error) {
 	syft, err := syftRequirementFn()
@@ -132,6 +149,7 @@ func filesystemProvenance(reason fallbackReason, exclusions scanExclusions) (sca
 	}
 	return scanProvenance{
 		SchemaVersion:      provenanceSchemaVersion,
+		GolemVersion:       runningGolemVersion(),
 		ScanMode:           scanModeFilesystem.String(),
 		Cataloguer:         cataloguerGrypeEmbedded,
 		FallbackReason:     reason.String(),
@@ -160,6 +178,7 @@ func sbomProvenance(absRoot, sbomPath string) (scanProvenance, error) {
 	}
 	return scanProvenance{
 		SchemaVersion:      provenanceSchemaVersion,
+		GolemVersion:       runningGolemVersion(),
 		ScanMode:           scanModeSBOM.String(),
 		Cataloguer:         cataloguer,
 		SBOM:               displayPath(absRoot, sbomPath),
