@@ -8,6 +8,7 @@ package scanpaths
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
@@ -19,16 +20,27 @@ import (
 	"time"
 
 	"github.com/charmbracelet/log"
+	"gopkg.in/yaml.v3"
 
 	"udit.ca/golem/internal/artifactmanifest"
 	"udit.ca/golem/internal/layout"
 )
+
+// PnpmStoreDir is the directory in a project folder that golem's pnpm builds use
+// as the package store unless told otherwise.
+const PnpmStoreDir = ".pnpm-store"
 
 const (
 	gitEntry       = ".git"
 	artifactsDir   = "artifacts"
 	projectsDir    = artifactsDir + "/projects"
 	testResultsDir = "test-results"
+	nodeModulesDir = "node_modules"
+	// modulesFile is the record of an install that pnpm writes in node_modules.
+	modulesFile = ".modules.yaml"
+	// globalLinksDir is where a pnpm store keeps the packages of its global
+	// virtual store, below the directory of its layout version.
+	globalLinksDir = "links"
 
 	gitCommand = "git"
 	// worktreeWord is git's worktree subcommand and the key worktrees are
@@ -84,6 +96,10 @@ func (p Path) Glob() string {
 //   - reports in artifacts/ (sboms, sarif, logs and every test-results);
 //   - entries of artifacts/projects/<project>/ that its manifest does not list
 //     and that are older than it;
+//   - the pnpm store of a project folder whose node_modules records that the
+//     installed packages are in a directory inside the root and outside any
+//     store, unless the store has a global virtual store or something in the
+//     folder links into a store;
 //   - the scan.exclude entries of the repository's .golem.yaml.
 //
 // It never fails: what cannot be determined is logged at debug level and stays
@@ -99,6 +115,7 @@ func Resolve(repoRoot string) []Path {
 	candidates = append(candidates, reportDirs...)
 	candidates = append(candidates, testResults(root)...)
 	candidates = append(candidates, staleArtifacts(root)...)
+	candidates = append(candidates, pnpmStores(root)...)
 	candidates = append(candidates, configured(root)...)
 	return outermost(existing(root, candidates))
 }
@@ -271,6 +288,166 @@ func isLinkedWorktree(dir, adminDir string) bool {
 	return err == nil && filepath.Dir(resolved) == adminDir
 }
 
+// pnpmStores returns the pnpm store of each project folder that is known to hold
+// what was installed from it in a scanned directory outside the store, and that
+// holds no installed packages of another project. The store is then a cache of
+// that and of older downloads.
+func pnpmStores(root string) []string {
+	dirs, err := layout.Load(root)
+	if err != nil {
+		log.Debug("scan exclusions: pnpm stores not skipped, no usable layout", "err", err)
+		return nil
+	}
+	var stores []string
+	for _, project := range readDir(root, dirs.Projects) {
+		if !project.IsDir() {
+			continue
+		}
+		rel := path.Join(dirs.Projects, project.Name())
+		store := path.Join(rel, PnpmStoreDir)
+		if !isDir(root, store) || !isDir(root, path.Join(rel, nodeModulesDir)) {
+			continue
+		}
+		if !installedOutsideStore(root, rel) || hasGlobalVirtualStore(root, store) || linksIntoStore(root, rel, store) {
+			log.Debug("scan exclusions: pnpm store kept, installed packages may be in it", "dir", store)
+			continue
+		}
+		stores = append(stores, store)
+	}
+	return stores
+}
+
+// isDir reports whether rel is a directory, and not a symlink to one.
+func isDir(root, rel string) bool {
+	info, err := os.Lstat(filepath.Join(root, filepath.FromSlash(rel)))
+	return err == nil && info.IsDir()
+}
+
+// installedOutsideStore reports whether the record pnpm leaves of an install
+// names a directory for the installed packages that is scanned and is not in a
+// .pnpm-store. With a global virtual store they are in the store, and there may
+// be no link to them in the project: nodeLinker pnp or loaded, virtualStoreOnly,
+// or a workspace that includes folders beside it. It is false without a record
+// that says where they are, as a node_modules directory may hold nothing but the
+// caches of tools.
+func installedOutsideStore(root, project string) bool {
+	dir, err := virtualStoreDir(root, project)
+	if err != nil {
+		log.Debug("scan exclusions: no usable record of a pnpm install", "dir", project, "err", err)
+		return false
+	}
+	if dir == "" || inPnpmStore(dir) {
+		return false
+	}
+	modules := filepath.Join(root, filepath.FromSlash(project), nodeModulesDir)
+	return isScannedDir(root, absoluteFrom(modules, dir))
+}
+
+// isScannedDir reports whether name is an existing directory that, with links
+// resolved, is inside root and outside any pnpm store. A directory elsewhere,
+// such as one in a build container, is not part of the scan.
+func isScannedDir(root, name string) bool {
+	resolved, err := resolvedPath(name)
+	if err != nil {
+		log.Debug("scan exclusions: installed packages not found", "dir", name, "err", err)
+		return false
+	}
+	rel, err := filepath.Rel(root, resolved)
+	if err != nil || !filepath.IsLocal(rel) || inPnpmStore(filepath.ToSlash(rel)) {
+		return false
+	}
+	info, err := os.Stat(resolved)
+	return err == nil && info.IsDir()
+}
+
+// hasGlobalVirtualStore reports whether packages may be installed in store
+// itself. A sibling project can use it with --store-dir and a global virtual
+// store, and leaves no record of that in this project folder. It is true when the
+// store cannot be read.
+func hasGlobalVirtualStore(root, store string) bool {
+	dir := filepath.Join(root, filepath.FromSlash(store))
+	versions, err := os.ReadDir(dir)
+	if err != nil {
+		log.Debug("scan exclusions: cannot read the pnpm store", "dir", store, "err", err)
+		return true
+	}
+	return slices.ContainsFunc(versions, func(version os.DirEntry) bool {
+		if version.Type().IsRegular() {
+			return false
+		}
+		_, err := os.Lstat(filepath.Join(dir, version.Name(), globalLinksDir))
+		return !errors.Is(err, fs.ErrNotExist)
+	})
+}
+
+// virtualStoreDir returns where the record of the install in the project folder
+// says the installed packages are. pnpm writes the record as JSON, which is read
+// as such because YAML limits the length of a key; older releases wrote YAML.
+func virtualStoreDir(root, project string) (string, error) {
+	content, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(project), nodeModulesDir, modulesFile))
+	if err != nil {
+		return "", err
+	}
+	var record struct {
+		VirtualStoreDir string `json:"virtualStoreDir" yaml:"virtualStoreDir"`
+	}
+	if json.Unmarshal(content, &record) == nil {
+		return record.VirtualStoreDir, nil
+	}
+	err = yaml.Unmarshal(content, &record)
+	return record.VirtualStoreDir, err
+}
+
+// inPnpmStore reports whether a part of the path name is a pnpm store. The name
+// may have the separators of Windows, whatever system reads it.
+func inPnpmStore(name string) bool {
+	return slices.Contains(strings.Split(strings.ReplaceAll(name, `\`, "/"), "/"), PnpmStoreDir)
+}
+
+// linksIntoStore reports whether a link in the project folder, outside store,
+// leads into a pnpm store. It is a second check beside the record of the install,
+// for packages that are linked from the store although the record does not say
+// so, such as those of a workspace package with a record of its own. It finds
+// nothing when packages are used from the store without a link in this folder.
+// The target's text is compared, not where it resolves to: a link made in a build
+// container may not resolve here. It is true when the folder cannot be read in
+// full.
+func linksIntoStore(root, project, store string) bool {
+	found := false
+	err := fs.WalkDir(os.DirFS(root), project, func(rel string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if rel == store {
+			return fs.SkipDir
+		}
+		if !namesStore(root, rel, entry) {
+			return nil
+		}
+		found = true
+		return fs.SkipAll
+	})
+	if err != nil {
+		log.Debug("scan exclusions: cannot search for links into the pnpm store", "dir", project, "err", err)
+		return true
+	}
+	return found
+}
+
+// namesStore reports whether entry is a link with a pnpm store in its target. A
+// Windows junction is an irregular file, not a symlink, so everything that is
+// neither a directory nor a regular file is read as a link.
+func namesStore(root, rel string, entry fs.DirEntry) bool {
+	if entry.IsDir() || entry.Type().IsRegular() {
+		return false
+	}
+	target, err := os.Readlink(filepath.Join(root, filepath.FromSlash(rel)))
+	if err != nil {
+		return entry.Type()&fs.ModeSymlink != 0
+	}
+	return inPnpmStore(target)
+}
+
 // testResults returns every test-results directory below artifacts/, except one
 // that is the artifact directory of a project with that name.
 func testResults(root string) []string {
@@ -398,7 +575,7 @@ func walkArtifacts(root, start string, visit func(rel string, entry fs.DirEntry)
 func readDir(root, rel string) []os.DirEntry {
 	entries, err := os.ReadDir(filepath.Join(root, filepath.FromSlash(rel)))
 	if err != nil {
-		log.Debug("scan exclusions: cannot read build output", "path", rel, "err", err)
+		log.Debug("scan exclusions: cannot read directory", "path", rel, "err", err)
 		return nil
 	}
 	return entries

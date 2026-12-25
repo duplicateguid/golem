@@ -1,11 +1,16 @@
 package scanpaths
 
 import (
+	"cmp"
+	"io/fs"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"udit.ca/golem/internal/artifactmanifest"
@@ -164,6 +169,171 @@ func TestResolveWithoutGit(t *testing.T) {
 			// Keeps git from finding a repository above the temporary directory.
 			t.Setenv("GIT_CEILING_DIRECTORIES", os.TempDir())
 			assertPaths(t, Resolve(repo(t, tt.files)), tt.want...)
+		})
+	}
+}
+
+func TestResolvePnpmStore(t *testing.T) {
+	const (
+		web       = "projects/web"
+		store     = web + "/" + PnpmStoreDir
+		blob      = store + "/v11/files/00/a"
+		modules   = web + "/" + nodeModulesDir
+		installed = modules + "/.pnpm/ms@1.0.0/node_modules/ms/package.json"
+		// api is a second project folder.
+		api    = "projects/api"
+		linked = PnpmStoreDir + "/v11/links/@/ms/1.0.0/node_modules/ms"
+		record = modules + "/" + modulesFile
+		// outside and inStore are records as pnpm writes them.
+		outside = `{"layoutVersion":5,"virtualStoreDir":".pnpm"}`
+		inStore = `{"layoutVersion":5,"virtualStoreDir":"../.pnpm-store/v11/links"}`
+	)
+	tests := []struct {
+		name  string
+		files []string
+		// record is the content of every .modules.yaml in files; outside when empty.
+		record string
+		// config is the content of the layout file; none is written when empty.
+		config string
+		// links holds symlink targets by the path of the link.
+		links map[string]string
+		want  []Path
+	}{
+		{name: "beside node_modules", files: []string{blob, record, installed}, want: []Path{dir(store)}},
+		{name: "empty node_modules", files: []string{blob, modules + "/.vite/cache"}},
+		{name: "record in YAML", files: []string{blob, record, installed}, record: "layoutVersion: 5\nvirtualStoreDir: .pnpm\n", want: []Path{dir(store)}},
+		{name: "record with a key too long for YAML", files: []string{blob, record, installed},
+			record: `{"` + strings.Repeat("k", 2000) + `":1,"virtualStoreDir":".pnpm"}`, want: []Path{dir(store)}},
+		{name: "packages in the store without a link", files: []string{blob, record}, record: inStore},
+		{name: "packages in the store, recorded in YAML", files: []string{blob, record},
+			record: "virtualStoreDir: ../.pnpm-store/v11/links\n"},
+		{name: "packages in the store, recorded on Windows", files: []string{blob, record},
+			record: `{"virtualStoreDir":"..\\.pnpm-store\\v11\\links"}`},
+		{name: "packages in a store elsewhere", files: []string{blob, record},
+			record: `{"virtualStoreDir":"/app/.pnpm-store/v11/links"}`},
+		{name: "virtual store elsewhere in the repository", files: []string{blob, record, "vs/a"},
+			record: `{"virtualStoreDir":"../../../vs"}`, want: []Path{dir(store)}},
+		{name: "virtual store recorded as an absolute path outside the repository", files: []string{blob, record, installed},
+			record: `{"virtualStoreDir":"` + filepath.ToSlash(t.TempDir()) + `"}`},
+		{name: "virtual store recorded as a relative path outside the repository", files: []string{blob, record},
+			record: `{"virtualStoreDir":"../../../.."}`},
+		{name: "virtual store missing", files: []string{blob, record},
+			record: `{"virtualStoreDir":"/tmp/golem-absent/vs"}`},
+		{name: "virtual store is a file", files: []string{blob, record, modules + "/.pnpm"}},
+		{name: "virtual store is a link out of the repository", files: []string{blob, record},
+			links: map[string]string{modules + "/.pnpm": t.TempDir()}},
+		{name: "virtual store is a link into a store", files: []string{blob, record},
+			links: map[string]string{modules + "/.pnpm": "../" + PnpmStoreDir + "/v11"}},
+		{name: "virtual store inside the store", files: []string{blob, record, store + "/virtual/a"},
+			record: `{"virtualStoreDir":"../.pnpm-store/virtual"}`},
+		{name: "virtual store inside a sibling store", files: []string{blob, record, api + "/.pnpm-store/virtual/a"},
+			record: `{"virtualStoreDir":"../../api/.pnpm-store/virtual"}`},
+		{name: "global virtual store of a sibling project", files: []string{blob, record, installed,
+			store + "/v11/links/@/ms/1.0.0/node_modules/ms/package.json"}},
+		{name: "links file in the store", files: []string{blob, record, installed, store + "/v11/files/links", store + "/links"},
+			want: []Path{dir(store)}},
+		{name: "record without a virtual store", files: []string{blob, record}, record: `{"layoutVersion":5}`},
+		{name: "unparsable record", files: []string{blob, record}, record: "{not: [json"},
+		{name: "record is a directory", files: []string{blob, record + "/a"}},
+		{name: "no node_modules", files: []string{blob, web + "/package.json"}},
+		{name: "node_modules without a store", files: []string{installed}},
+		{name: "node_modules in another project", files: []string{blob, "projects/api/node_modules/" + modulesFile}},
+		{name: "node_modules is a file", files: []string{blob, modules}},
+		{name: "store is a file", files: []string{store, record}},
+		{name: "store at the repository root", files: []string{PnpmStoreDir + "/v11/files/a", "node_modules/" + modulesFile}},
+		{name: "store deeper in a project", files: []string{web + "/sub/.pnpm-store/a", web + "/sub/node_modules/" + modulesFile}},
+		{name: "file beside the projects", files: []string{blob, record, installed, "projects/README.md"}, want: []Path{dir(store)}},
+		{name: "custom projects directory",
+			files: []string{"src/apps/web/.pnpm-store/a", "src/apps/web/node_modules/" + modulesFile,
+				"src/apps/web/node_modules/.pnpm/a", blob, record},
+			config: "dirs:\n  projects: src/apps\n", want: []Path{dir("src/apps/web/.pnpm-store")}},
+		{name: "invalid layout", files: []string{blob, record}, config: "dirs:\n  projects: ../apps\n"},
+		{name: "links within node_modules", files: []string{blob, record, installed},
+			links: map[string]string{modules + "/ms": ".pnpm/ms@1.0.0/node_modules/ms"}, want: []Path{dir(store)}},
+		{name: "links from the store do not count", files: []string{blob, record, installed},
+			links: map[string]string{store + "/v11/projects": "../../.pnpm-store/v11/files"}, want: []Path{dir(store)}},
+		{name: "node_modules is a link into the store", files: []string{blob, store + "/v11/" + modulesFile, store + "/v11/.pnpm/a"},
+			links: map[string]string{modules: PnpmStoreDir + "/v11"}},
+		{name: "store is a link", files: []string{record, installed, "cache/a"},
+			links: map[string]string{store: "../../cache"}},
+		{name: "package linked into the store", files: []string{blob, record, installed},
+			links: map[string]string{modules + "/ms": "../" + linked}},
+		{name: "workspace package linked into the store", files: []string{blob, record, installed, web + "/packages/a/node_modules/x"},
+			links: map[string]string{web + "/packages/a/node_modules/ms": "../../../" + linked}},
+		{name: "link made in a container", files: []string{blob, record, installed},
+			links: map[string]string{modules + "/ms": "/app/" + linked}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("GIT_CEILING_DIRECTORIES", os.TempDir())
+			files := map[string]string{}
+			content := cmp.Or(tt.record, outside)
+			for _, name := range tt.files {
+				files[name] = ""
+				if path.Base(name) == modulesFile {
+					files[name] = content
+				}
+			}
+			if tt.config != "" {
+				files[layout.FileName] = tt.config
+			}
+			root := repo(t, files)
+			for name, target := range tt.links {
+				if err := os.Symlink(filepath.FromSlash(target), filepath.Join(root, filepath.FromSlash(name))); err != nil {
+					t.Skip(err)
+				}
+			}
+			assertPaths(t, Resolve(root), tt.want...)
+		})
+	}
+}
+
+func TestResolvePnpmStoreKeptWhenProjectIsUnreadable(t *testing.T) {
+	t.Setenv("GIT_CEILING_DIRECTORIES", os.TempDir())
+	root := repo(t, map[string]string{
+		"projects/web/.pnpm-store/a":                "",
+		"projects/web/node_modules/" + modulesFile:  `{"virtualStoreDir":".pnpm"}`,
+		"projects/web/node_modules/ms/package.json": "",
+		"projects/web/node_modules/.pnpm/a":         "",
+	})
+	locked := filepath.Join(root, "projects", "web", nodeModulesDir, "ms")
+	if err := os.Chmod(locked, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o700) })
+	if _, err := os.ReadDir(locked); err == nil {
+		t.Skip("permissions are not enforced for this user")
+	}
+	assertPaths(t, Resolve(root))
+}
+
+func TestHasGlobalVirtualStoreUnreadableStore(t *testing.T) {
+	// The store is not there, so it cannot be read.
+	if !hasGlobalVirtualStore(t.TempDir(), PnpmStoreDir) {
+		t.Error("hasGlobalVirtualStore() = false, want true")
+	}
+}
+
+func TestNamesStoreUnreadableLink(t *testing.T) {
+	tests := []struct {
+		name string
+		mode fs.FileMode
+		// want is true for a symlink, whose unknown target may be in a store.
+		want bool
+	}{
+		{"symlink", fs.ModeSymlink, true},
+		{"other irregular file", fs.ModeIrregular, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			entries, err := fs.ReadDir(fstest.MapFS{"gone": {Mode: tt.mode}}, ".")
+			if err != nil {
+				t.Fatal(err)
+			}
+			// The directory holds no such entry, so reading the link fails.
+			if got := namesStore(t.TempDir(), "gone", entries[0]); got != tt.want {
+				t.Errorf("namesStore() = %v, want %v", got, tt.want)
+			}
 		})
 	}
 }
