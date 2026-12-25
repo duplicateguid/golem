@@ -4,7 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -421,5 +423,78 @@ func TestGenerateRepoSBOM_MkdirAllError(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "SBOM output directory") {
 		t.Errorf("expected 'SBOM output directory' in error, got %q", err.Error())
+	}
+}
+
+// Both generators run syft once, with symbol capture on, and have that run write
+// the published SPDX file and the scan file named after it.
+func TestGenerateSBOM_SyftCommand(t *testing.T) {
+	const version = "1.2.3"
+	// A value from the caller must not switch capture off.
+	t.Setenv("SYFT_GOLANG_CAPTURE_SYMBOLS", "none")
+	t.Setenv("GOLEM_TEST_INHERITED", "yes")
+	repoRoot := t.TempDir()
+	writeSBOMTestFile(t, repoRoot, "artifacts/logs/a.log", "")
+
+	tests := []struct {
+		name     string
+		generate func(outputDir string) error
+		target   []string
+		stem     string
+		trailing []string
+	}{
+		{
+			name:     "repository",
+			generate: func(dir string) error { return GenerateRepoSBOM(repoRoot, testSBOMRepo, version, dir) },
+			target:   []string{"dir:" + repoRoot, "--source-name", testSBOMRepo, "--source-version", version},
+			stem:     "repo-1.2.3-sbom",
+			trailing: []string{"--exclude", "./artifacts/logs/**"},
+		},
+		{
+			name:     "image",
+			generate: func(dir string) error { return GenerateImageSBOM("app", version, dir) },
+			target:   []string{"app:1.2.3"},
+			stem:     "app-1.2.3-sbom",
+		},
+		{
+			name:     "image with a nested name",
+			generate: func(dir string) error { return GenerateImageSBOM("team/app", version, dir) },
+			target:   []string{"team/app:1.2.3"},
+			stem:     "team-app-1.2.3-sbom",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fake, cleanup := installFakeRunner(nil)
+			defer cleanup()
+			outputDir := filepath.Join(t.TempDir(), "sboms")
+
+			if err := tt.generate(outputDir); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			if len(fake.Args) != 1 {
+				t.Fatalf("got %d syft runs, want 1", len(fake.Args))
+			}
+			want := slices.Concat([]string{"syft", "scan"}, tt.target, []string{
+				"--output", "spdx-json=" + filepath.Join(outputDir, tt.stem+".spdx.json"),
+				"--output", "syft-json=" + filepath.Join(outputDir, "scan", tt.stem+".syft.json"),
+			}, tt.trailing)
+			if !slices.Equal(fake.Args[0], want) {
+				t.Errorf("args = %q\nwant %q", fake.Args[0], want)
+			}
+
+			// Environ resolves duplicates the way the started process sees them.
+			env := (&exec.Cmd{Env: fake.envs[0]}).Environ()
+			for _, entry := range []string{"SYFT_GOLANG_CAPTURE_SYMBOLS=all", "GOLEM_TEST_INHERITED=yes"} {
+				if !slices.Contains(env, entry) {
+					t.Errorf("syft environment misses %s", entry)
+				}
+			}
+
+			if info, err := os.Stat(filepath.Join(outputDir, "scan")); err != nil || !info.IsDir() {
+				t.Errorf("scan directory not created: %v", err)
+			}
+		})
 	}
 }
