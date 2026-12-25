@@ -206,7 +206,7 @@ func deployPreRun(cmd *cobra.Command, _ []string) error {
 	if deps.Verbose() {
 		log.SetLevel(log.DebugLevel)
 	} else {
-		log.SetLevel(log.FatalLevel)
+		log.SetLevel(log.ErrorLevel)
 	}
 	if err := cmdutil.ValidateNamespace(namespace); err != nil {
 		return err
