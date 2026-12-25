@@ -3,7 +3,7 @@ title = "Golem's Own CI"
 description = "The workflows that build, check and release Golem itself, the pull-request checks, and how images, the golem-common chart and releases are published."
 icon = "build_circle"
 date = "2026-12-16T00:00:00+00:00"
-lastmod = "2026-12-23T00:00:00+00:00"
+lastmod = "2026-12-25T00:00:00+00:00"
 draft = false
 toc = true
 weight = 408
@@ -28,7 +28,8 @@ them. The release branch is `main`.
 | `publish_release.yml` | called by `ci.yaml` on a publishing run | Creates the GitHub release and moves the `v<major>` tag. |
 | `golem-stats.yaml` | called by `ci.yaml` on a publishing run, also after a failure | Saves the times of the runs on `main` and in pull requests in the `golem-stats` branch, for the picture in the README. |
 | `documentation.yaml` | push to `main` under `docs/`, manual dispatch | Builds and deploys this site by calling `golem-docs.yaml`. |
-| `consumer-smoke.yml` | pull requests and pushes to `main` that touch `golem-*.yaml` or an action | Runs `golem-ci.yaml` against this repository the way a consumer would, with `golem-source: artifact` and `publish: false`. |
+| `consumer-smoke.yml` | pull requests and pushes to `main` that touch `golem-*.yaml` or an action | Runs `golem-ci.yaml` against this repository the way a consumer would, with `golem-source: artifact` and `publish: false`, and asserts the conclusion of each of its jobs. |
+| `consumer-smoke-docs.yml` | pull requests to `main` that touch `docs/` or a root `*.md` file | On a docs-only one, runs `golem-ci.yaml` with the released `gol` and asserts that the build stages are skipped, the docs are validated and `CI result` passes. |
 | `pr-conventions.yml` | every pull request | The `version.yaml` bump check and the conventional title check. |
 | `security-scanning.yml` | every pull request | Semgrep and Trivy. |
 | `zizmor.yml` | every pull request | Zizmor on the workflows and actions. |
@@ -173,7 +174,15 @@ CLI handles an unattested release.
 `consumer-smoke.yml` builds `gol` with `build_golem.yml` and calls
 `golem-ci.yaml` from this commit with `golem-source: artifact` and
 `publish: false`, so a change to the reusable workflows is exercised before it
-is released.
+is released. Its `assert_stages` job reads the conclusion of each job of the
+run (`.github/scripts/assert-job-conclusions.sh`): the build stages and
+`CI result` succeed, and the publishing stages are skipped.
+
+A docs-only change cannot be forced, because `golem-ci.yaml` takes no input that
+skips builds. `consumer-smoke-docs.yml` therefore proves it on each real
+docs-only pull request. Its `scope` job stops any pull request that changes
+more. A failed or cancelled stage is not staged on GitHub either, as it would
+turn the run red; the integration tests run the `CI result` script for both.
 
 Inside `golem-ci.yaml` the other workflows and the actions are referenced as
 `$/…`, which GitHub resolves to the commit `golem-ci.yaml` itself comes from, so

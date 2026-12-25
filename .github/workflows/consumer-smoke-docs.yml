@@ -1,0 +1,110 @@
+# Runs golem-ci.yaml on a pull request that changes only documentation, and
+# asserts that every build stage is skipped, the docs are validated and
+# `CI result` passes.
+#
+# Only a real docs-only pull request into the default branch produces that case:
+# golem-ci.yaml takes no input that forces it, and must not, since a caller
+# could use one to skip its builds. `paths` starts this workflow for any pull
+# request that touches docs, so `scope` stops the ones that change more.
+# Nothing is built here, so gol comes from the release.
+name: Consumer smoke (docs-only)
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "docs/**"
+      - "*.md"
+
+concurrency:
+  group: consumer-smoke-docs-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      docs-only: ${{ steps.scope.outputs.docs-only }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+
+      # The rule of golem-ci.yaml's classifier, stated apart from it on
+      # purpose: the assertions below fail if the two disagree.
+      - name: Is the change docs-only?
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          paths="${RUNNER_TEMP}/changed-paths"
+          git diff -z --name-only --no-renames --ignore-submodules=none "${BASE_SHA}...${HEAD_SHA}" > "$paths"
+          docs_only=false
+          if [ -s "$paths" ]; then docs_only=true; fi
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              docs/?*) ;;
+              */*) docs_only=false ;;
+              *.md) ;;
+              *) docs_only=false ;;
+            esac
+          done < "$paths"
+          echo "docs-only=${docs_only}" >> "$GITHUB_OUTPUT"
+
+  golem_ci:
+    needs: scope
+    if: ${{ needs.scope.outputs.docs-only == 'true' }}
+    uses: $/.github/workflows/golem-ci.yaml
+    # The ceiling golem-ci.yaml's stages request; with publish: false the
+    # publishing jobs are skipped.
+    permissions:
+      actions: write
+      contents: write
+      packages: write
+      pages: write
+      id-token: write
+    secrets:
+      GOLEM_TOKEN: ${{ secrets.GOLEM_TOKEN }}
+    with:
+      publish: false
+
+  assert_stages:
+    needs: golem_ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Assert the conclusion of each stage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          .github/scripts/assert-job-conclusions.sh
+          'golem_ci / detect=success'
+          'golem_ci / build-projects=skipped'
+          'golem_ci / build-docker=skipped'
+          'golem_ci / build-helm=skipped'
+          'golem_ci / publish-helm=skipped'
+          'golem_ci / publish-release=skipped'
+          'golem_ci / docs=skipped'
+          'golem_ci / docs-validate=success'
+          'golem_ci / CI result=success'
