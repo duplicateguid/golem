@@ -3,7 +3,7 @@ title = "gol deploy"
 description = "Build, push, and install to a target cluster."
 icon = "cloud_upload"
 date = "2026-02-26T00:00:00+00:00"
-lastmod = "2026-12-23T00:00:00+00:00"
+lastmod = "2026-12-25T00:00:00+00:00"
 draft = false
 toc = true
 weight = 230
@@ -430,6 +430,8 @@ To take ownership of a step, use the [`gol eject`](../eject/) subcommands.
 On a terminal, `gol deploy` shows its steps as a tree that updates in place: what is done, what is running and for how long, and what is still to come. The top line has the overall progress, and the last lines of output are shown below the tree. When the command ends, a summary with one line per step stays in the scrollback.
 
 In CI, when the output is piped, and with `--verbose`, the output is printed line by line instead.
+
+Errors that Golem logs during a deploy, including those from its build step, are printed with the rest of the output and saved in the [log file](#command-logging). In the tree view they appear in the lines below the tree. `--verbose` also shows warnings and debug messages.
 
 Press `Ctrl+C` to stop. Golem waits for the running commands to end. Press it again to stop them at once.
 

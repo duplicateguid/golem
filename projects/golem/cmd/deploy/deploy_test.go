@@ -5,9 +5,11 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/log"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	"udit.ca/golem/internal/builder"
@@ -694,15 +696,17 @@ func TestDeployCmd_SubcommandsInheritCluster(t *testing.T) {
 
 func TestDeployCmd_PersistentPreRun(t *testing.T) {
 	tests := []struct {
-		name    string
-		verbose bool
+		name      string
+		verbose   bool
+		wantLevel log.Level
 	}{
-		{"verbose", true},
-		{"non-verbose", false},
+		{"verbose", true, log.DebugLevel},
+		{"non-verbose", false, log.ErrorLevel},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			restoreLogLevel(t)
 			d := testDeps()
 			d.Verbose = func() bool { return tt.verbose }
 			cmd := NewDeployCmd(d)
@@ -717,8 +721,69 @@ func TestDeployCmd_PersistentPreRun(t *testing.T) {
 			if err := cmd.PersistentPreRunE(cmd, nil); err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
+			if got := log.GetLevel(); got != tt.wantLevel {
+				t.Errorf("log level = %v, want %v", got, tt.wantLevel)
+			}
 		})
 	}
+}
+
+// A deploy runs the full build, so what that build logs as an error has to
+// reach the terminal and the session log.
+func TestDeployCmd_BuildErrorLogIsShownAndSaved(t *testing.T) {
+	const logged = "logged during the build step"
+	restoreLogLevel(t)
+	dir := t.TempDir()
+	t.Chdir(dir)
+
+	d := testDeps()
+	d.RunFullBuild = func(*taskrunner.TaskRunner, bool, bool) (string, error) {
+		log.Error(logged)
+		return "1.0.0", nil
+	}
+	d.ResolveVersion = func(string) (*version.VersionResult, error) {
+		return &version.VersionResult{VersionTag: "1.0.0", IsRelease: true}, nil
+	}
+	defer stubGuard(&configGetCluster, func(string) (*config.ClusterConfig, error) {
+		return &config.ClusterConfig{Registries: []string{"reg.example.com"}, KubeContext: "ctx"}, nil
+	})()
+	defer stubGuard(&builderPushAll, func(_, _, _, _, _ string, _ builder.PushOptions) error { return nil })()
+
+	// Not a terminal, so the output is printed line by line wherever the test runs.
+	stdout, err := os.Create(filepath.Join(dir, "stdout"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stderr, err := os.Create(filepath.Join(dir, "stderr"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _, _ = stdout.Close(), stderr.Close() }()
+	defer stubGuard(&os.Stdout, stdout)()
+	defer stubGuard(&os.Stderr, stderr)()
+
+	cmd := NewDeployCmd(d)
+	cmd.SetArgs([]string{"--cluster", "test"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	for _, path := range []string{stderr.Name(), filepath.Join("logs", "deploy-success.log")} {
+		got, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("read %s: %v", path, err)
+		}
+		if !strings.Contains(string(got), logged) {
+			t.Errorf("%s = %q, want substring %q", path, got, logged)
+		}
+	}
+}
+
+// restoreLogLevel puts the level of the shared logger back after a test.
+func restoreLogLevel(t *testing.T) {
+	t.Helper()
+	level := log.GetLevel()
+	t.Cleanup(func() { log.SetLevel(level) })
 }
 
 func TestDeployCmd_PersistentPreRunE_ClusterValidation(t *testing.T) {
