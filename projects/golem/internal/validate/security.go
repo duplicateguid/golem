@@ -2,9 +2,11 @@ package validate
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,6 +14,7 @@ import (
 	"sync"
 
 	"github.com/charmbracelet/log"
+	"udit.ca/golem/internal/builder"
 	"udit.ca/golem/internal/scanpaths"
 	"udit.ca/golem/internal/taskrunner"
 )
@@ -92,6 +95,31 @@ func (r fallbackReason) String() string {
 // tree the caller named. Use sarifDirFor to anchor it to a repository root.
 const SarifOutputDir = "artifacts/sarif/security"
 
+// A repository or image SBOM is a pair of files written by one syft run. The
+// SPDX document is the published one and the one discovery finds. SPDX cannot
+// carry the Go function symbols grype uses to drop advisories for code that is
+// not linked in, so a syft-json document beside it carries them for grype:
+//
+//	<dir>/<stem>.spdx.json
+//	<dir>/scan/<stem>.syft.json
+//
+// builder writes both and names the parts of those paths.
+
+// How syft derives an SPDXID: every package's ends in "-" and the package's
+// syft-json id. The package standing for the scanned source has no such id.
+const (
+	spdxIDSeparator  = "-"
+	spdxRootIDPrefix = "SPDXRef-DocumentRoot-"
+)
+
+// spdxPurlRefType is the type of the SPDX external reference holding a purl.
+const spdxPurlRefType = "purl"
+
+// errScanSBOMMismatch reports a syft-json document that does not list the same
+// packages and package URLs as the SPDX document it is paired with.
+var errScanSBOMMismatch = errors.New(
+	"it does not list the same packages and package URLs as the SPDX file, so it is from another syft run")
+
 // sarifDirFor resolves the SARIF output directory against an absolute
 // repository root.
 func sarifDirFor(absRoot string) string {
@@ -143,7 +171,8 @@ func removeDirBeneathRoot(root, dir string) error {
 //
 // It resolves sbomDir against repoRoot and asks it which SBOMs exist. If the
 // directory reports SBOMs, each is scanned individually with the locally
-// installed grype binary. If the directory positively reports that it holds no
+// installed grype binary, through its syft-json pair when it has a usable one
+// (see selectScanSBOM). If the directory positively reports that it holds no
 // SBOMs — because it is empty, or because it does not exist — the scan falls
 // back to cataloguing the filesystem.
 //
@@ -273,8 +302,133 @@ type scanResult struct {
 	err    error
 }
 
-// scanOneSBOM scans a single SBOM and stamps its SARIF report with the syft
-// that produced the SBOM. The SBOM's provenance is read before grype runs, so
+// selectScanSBOM returns the file grype should read for the discovered SBOM:
+// the syft-json paired with it, or the SBOM itself.
+//
+// The syft-json is used only when it demonstrably describes the same packages
+// (see checkScanSBOM).
+// A stale or damaged one could hide findings, whereas the SPDX can only report
+// too many, so every doubt is settled in favour of the SPDX, with a warning.
+// An SBOM not named *.spdx.json has no pair and is scanned as it is.
+func selectScanSBOM(sbom string) string {
+	name := filepath.Base(sbom)
+	stem, ok := strings.CutSuffix(name, builder.SPDXFileSuffix)
+	if !ok {
+		return sbom
+	}
+
+	paired := filepath.Join(filepath.Dir(sbom), builder.ScanSBOMDir, stem+builder.ScanFileSuffix)
+	err := checkScanSBOM(sbom, paired)
+	if err == nil {
+		return paired
+	}
+
+	cause := fmt.Sprintf("cannot use %s: %v", paired, err)
+	if errors.Is(err, fs.ErrNotExist) {
+		cause = fmt.Sprintf("%s does not exist", paired)
+	}
+	log.Warnf("Scanning %s itself, so Go findings may include vulnerable code that is never reached: %s", name, cause)
+	return sbom
+}
+
+// checkScanSBOM returns nil when the syft-json at paired lists exactly the
+// packages of the SPDX document at spdx, each with the same package URL.
+// Package ids are hashes over the package's content, Go symbols included, but
+// not over the distro grype matches OS advisories against, which the package
+// URL carries. Modification times would not show that the files belong
+// together: they do not survive a checkout or an artifact download.
+func checkScanSBOM(spdx, paired string) error {
+	got, err := syftPackagePurls(paired)
+	if err != nil {
+		return err
+	}
+	want, err := spdxPackagePurls(spdx)
+	if err != nil {
+		return err
+	}
+	if !maps.Equal(got, want) {
+		return errScanSBOMMismatch
+	}
+	return nil
+}
+
+// syftPackagePurls maps the id of each package of the syft-json document at
+// path to its package URL, which is empty for a package without one.
+func syftPackagePurls(path string) (map[string]string, error) {
+	var doc struct {
+		Artifacts []struct {
+			ID   string `json:"id"`
+			PURL string `json:"purl"`
+		} `json:"artifacts"`
+	}
+	if err := readJSON(path, &doc); err != nil {
+		return nil, err
+	}
+	if doc.Artifacts == nil {
+		return nil, errors.New("it has no artifacts list")
+	}
+	purls := make(map[string]string, len(doc.Artifacts))
+	for _, a := range doc.Artifacts {
+		purls[a.ID] = a.PURL
+	}
+	return purls, nil
+}
+
+// spdxExternalRef is an external reference of an SPDX package.
+type spdxExternalRef struct {
+	Type    string `json:"referenceType"`
+	Locator string `json:"referenceLocator"`
+}
+
+// spdxPackagePurls maps the syft id embedded in the SPDXID of each package of
+// the SPDX document at path to its package URL, leaving out the package for the
+// scanned source itself.
+func spdxPackagePurls(path string) (map[string]string, error) {
+	var doc struct {
+		Packages []struct {
+			SPDXID       string            `json:"SPDXID"`
+			ExternalRefs []spdxExternalRef `json:"externalRefs"`
+		} `json:"packages"`
+	}
+	if err := readJSON(path, &doc); err != nil {
+		return nil, err
+	}
+	if doc.Packages == nil {
+		return nil, fmt.Errorf("%s has no packages list to compare it with", filepath.Base(path))
+	}
+	purls := make(map[string]string, len(doc.Packages))
+	for _, p := range doc.Packages {
+		if strings.HasPrefix(p.SPDXID, spdxRootIDPrefix) {
+			continue
+		}
+		purls[p.SPDXID[strings.LastIndex(p.SPDXID, spdxIDSeparator)+1:]] = spdxPurl(p.ExternalRefs)
+	}
+	return purls, nil
+}
+
+// spdxPurl returns the package URL among refs, or "" when there is none.
+func spdxPurl(refs []spdxExternalRef) string {
+	for _, r := range refs {
+		if r.Type == spdxPurlRefType {
+			return r.Locator
+		}
+	}
+	return ""
+}
+
+// readJSON decodes the JSON file at path into v.
+func readJSON(path string, v any) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(data, v)
+}
+
+// scanOneSBOM scans a single SBOM, through its paired syft-json where that is
+// usable (see selectScanSBOM), and stamps its SARIF report with the syft that
+// produced the SBOM and the file grype read. The report is named after the
+// discovered SBOM either way. The SBOM's provenance is read before grype runs, so
 // a report is never written for an SBOM whose producer cannot be read.
 func scanOneSBOM(absRoot, sbom, sarifDir string) scanResult {
 	reportName := strings.TrimSuffix(filepath.Base(sbom), filepath.Ext(sbom))
@@ -286,8 +440,11 @@ func scanOneSBOM(absRoot, sbom, sarifDir string) scanResult {
 		return res
 	}
 
+	scanned := selectScanSBOM(sbom)
+	prov.ScannedSBOM = displayPath(absRoot, scanned)
+
 	sarifFile := filepath.Join(sarifDir, reportName+".sarif")
-	res.stdout, res.stderr, res.err = runGrypeSBOM(sbom, sarifFile)
+	res.stdout, res.stderr, res.err = runGrypeSBOM(scanned, sarifFile)
 	if res.err != nil {
 		return res
 	}

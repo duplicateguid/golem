@@ -46,8 +46,13 @@ By default it generates both a repository SBOM and image SBOMs. Use --repo
 or --images to generate only one kind, which is useful in CI pipelines where
 binary and Docker image builds happen in separate jobs.
 
+Each SBOM comes with a syft-json file of the same run in scan/ beside it,
+which gol validate security reads.
+
 The repository SBOM leaves out .git, linked worktrees, report folders, stale
-build output and the paths listed under scan.exclude in .golem.yaml.
+build output, a project's pnpm store when it only caches what is installed
+elsewhere in the repository, and the paths listed under scan.exclude in
+.golem.yaml.
 
 Examples:
   gol build sbom                          # generate repo + image SBOMs
