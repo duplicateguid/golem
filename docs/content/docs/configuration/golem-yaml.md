@@ -1,9 +1,9 @@
 +++
 title = ".golem.yaml Reference"
-description = "Tell Golem where a repository keeps its projects, images and Helm charts when the directories are not the default ones."
+description = "Tell Golem where a repository keeps its projects, images and Helm charts, and which paths security scans skip."
 icon = "folder_managed"
 date = "2026-12-23T00:00:00+00:00"
-lastmod = "2026-12-23T00:00:00+00:00"
+lastmod = "2026-12-25T00:00:00+00:00"
 draft = false
 toc = true
 weight = 325
@@ -27,9 +27,32 @@ dirs:
 | `dirs.projects` | string | `projects` | Directory holding one subdirectory per project |
 | `dirs.images` | string | `images` | Directory searched for Dockerfiles |
 | `dirs.helm-charts` | string | `helm-charts` | Directory holding one subdirectory per Helm chart |
+| `scan.exclude` | list of strings | empty | Paths that security scans skip. See [Scan exclusions](#scan-exclusions) |
 
-Set only the ones that differ. Each is a path relative to the repository root and
+Set only the `dirs` that differ. Each is a path relative to the repository root and
 may be nested. It may hold letters, digits, `-`, `_`, `.` and `/`.
+
+## Scan exclusions
+
+```yaml
+scan:
+  exclude:
+    - third_party/samples
+    - artifacts/charts
+```
+
+The repository SBOM and the folder scan of `gol validate security` skip these paths, in
+addition to [what they always skip](../../cli-reference/build/#what-a-repository-scan-skips).
+Requires `gol` 1.13.0; an older `gol` rejects the `scan` key.
+
+Each entry is one file or folder, relative to the repository root, with `/` separators. A folder
+is skipped with everything in it. Entries are literal paths, not patterns: `*` and `?` are
+rejected, and `[` or `{` are ordinary characters in a name. A path that does not exist is
+ignored.
+
+Move any `exclude:` entries of `.syft.yaml` or `.grype.yaml` here: the paths Golem passes to
+those tools replace their lists. Exclusions have no effect when the repository path contains
+`[`, `{` or `\`.
 
 ## What follows the file
 
@@ -53,6 +76,9 @@ A mistake in the file stops the command, because ignoring it would skip builds a
 still pass. That covers:
 
 - a key that is not in the table above;
+- a `scan.exclude` entry that is empty, absolute (a drive letter included), the repository root,
+  outside the repository, or not in its shortest form (`a//b`, `a/../b`);
+- a `scan.exclude` entry that holds `*`, `?`, `\` or a control character;
 - a directory that is set but does not exist;
 - a path outside the repository, or in `artifacts/`, `.git/`, `.github/` or `.golem/`;
 - two directories that are the same, or one inside the other;

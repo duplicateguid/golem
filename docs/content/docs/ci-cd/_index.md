@@ -59,3 +59,8 @@ artifacts/
 ```
 
 Collect these after the pipeline runs.
+
+The repository SBOM in `artifacts/sboms/` describes the checked-out source and the current build
+output. Linked worktrees and build output left by earlier runs, which matters on a runner that
+keeps its workspace, are [skipped](../cli-reference/build/#what-a-repository-scan-skips). Add
+files to `artifacts/projects/` after `gol build`, not before it, or they can be skipped as stale.

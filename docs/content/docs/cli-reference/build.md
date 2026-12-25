@@ -427,7 +427,7 @@ SBOMs are generated in [SPDX](https://spdx.dev/) JSON format (`spdx-json`) using
 #### Behavior
 
 1. **Default (no flags)** — both repo and image SBOMs are generated.
-2. **`--repo`** — generates only the repo/filesystem SBOM. Scans the repo filesystem and writes `<repo-name>-<semver>-sbom.spdx.json`. Useful in CI when Docker images haven't been built yet.
+2. **`--repo`** — generates only the repo/filesystem SBOM. Scans the repo filesystem, [skipping stale paths](#what-a-repository-scan-skips), and writes `<repo-name>-<semver>-sbom.spdx.json`. Useful in CI when Docker images haven't been built yet.
 3. **`--images`** — generates only image SBOMs. Useful in CI after Docker images have been built.
 4. **Image SBOMs are best-effort** — each image is checked in the local Docker daemon (`docker image inspect`). If the image exists with the computed semver tag, an SBOM is generated. If not, the image is skipped with an informational log.
 
@@ -440,6 +440,41 @@ This allows CI to split SBOM generation across jobs:
 # In build_docker job (Docker images built):
 - run: gol build sbom --images
 ```
+
+#### What a repository scan skips
+
+The repository SBOM, and the folder scan that [`gol validate security`](../validate/#gol-validate-security)
+falls back to, report on the checked-out source and the current build output. Both skip:
+
+- `.git/`;
+- linked git worktrees inside the repository, such as `.claude/worktrees/<name>/`;
+- the reports in `artifacts/sboms/`, `artifacts/sarif/`, `artifacts/logs/` and every
+  `test-results/` folder below `artifacts/`;
+- in `artifacts/projects/<project>/`, a file or folder that the build manifest
+  (`.golem-artifacts.json`) does not list **and** that is older than the manifest. A folder is
+  as old as the newest thing in it;
+- the paths in [`scan.exclude`](../../configuration/golem-yaml/#scan-exclusions).
+
+Everything else is scanned, including the binaries of the current build. `gol build sbom` prints
+how many paths it skipped, and `--verbose` lists them.
+
+The age rule has limits:
+
+- A file built before `gol build` runs in the same task, or copied there with its old
+  timestamp (`cp -p`), is skipped. A file added after the build is scanned.
+- A file the manifest lists stays in the scan until its project is rebuilt, even if the source
+  has changed since.
+- A project folder without a manifest is scanned whole, as is the rest of `artifacts/`, such as
+  old packages in `artifacts/charts/`. Builds defined in your own taskfile write no manifest.
+
+{{< alert context="warning" >}}
+Two cases change what is skipped:
+
+- **Repository path containing `[`, `{` or `\`** (the path itself, or what it links to): syft
+  and grype ignore the exclusions, so stale paths are scanned. Golem logs this.
+- **`exclude:` in `.syft.yaml` or `.grype.yaml`**: the paths Golem passes replace that list,
+  so its entries no longer apply. Move them to `scan.exclude`.
+{{< /alert >}}
 
 ---
 
