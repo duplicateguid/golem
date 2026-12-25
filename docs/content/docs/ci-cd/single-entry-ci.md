@@ -3,7 +3,7 @@ title = "Single-Entry CI Contract"
 description = "The thin generated ci.yaml, the golem-ci.yaml workflow it calls, ejection, and how CI generated against the old shared repositories is moved."
 icon = "conveyor_belt"
 date = "2026-08-19T00:00:00+00:00"
-lastmod = "2026-12-23T00:00:00+00:00"
+lastmod = "2026-12-25T00:00:00+00:00"
 draft = false
 toc = true
 weight = 405
@@ -25,19 +25,15 @@ This is the file Golem writes (the default branch is read from
 `origin/HEAD` when the file is generated, `main` when there is none):
 
 ```yaml
-# golem:keep ci-schema=3 — golem will not overwrite this file
+# golem:keep ci-schema=4 — golem will not overwrite this file
 name: ci (golem)
+# No paths filter: a run that never starts never reports the "ci / CI result"
+# check. The workflow below skips the build for documentation-only changes.
 on:
   push:
     branches:
       - main
-    paths-ignore:
-      - 'docs/**'
-      - '*.md'
   pull_request:
-    paths-ignore:
-      - 'docs/**'
-      - '*.md'
 
 jobs:
   ci:
@@ -82,9 +78,11 @@ facts:
 
 - **`golem:keep`**: the file belongs to the repository. `gol generate` does not
   overwrite it and `gol update` leaves it out of drift detection.
-- **`ci-schema=3`**: the shape of the CI file. `1` is the fat file with every
+- **`ci-schema=4`**: the shape of the CI file. `1` is the fat file with every
   stage inline; `2` is the first thin file, which called the old shared
-  workflows with a `runner-image-tag` input; `3` is the current thin file.
+  workflows with a `runner-image-tag` input; `3` is the thin file with a
+  `paths-ignore` for documentation; `4` is the current thin file, which has no
+  paths filter.
   `gol update workspace` reads it to decide what to offer (see
   [Moving older CI](#moving-older-ci)).
 
@@ -96,17 +94,22 @@ A **detect** job checks out the repository, installs `gol`, computes the
 version with [`golem-version`](../../reusable-workflows/actions/#golem-version) (which uploads the
 `version-info` artifact) and reports the repository shape with
 [`gol ci detect --github-output`](../../cli-reference/ci/). Every later stage is
-gated on that output:
+gated on that output and on whether the change is
+[documentation only](#documentation-only-changes):
 
-| Stage | Runs when |
-|-------|-----------|
-| `build-projects` | `has-projects` |
-| `build-docker` | `has-containers`, after `build-projects` when it ran |
-| `build-helm` | `has-charts`, after `build-projects` when it ran |
-| `publish-helm` | `publish`, `build-helm` succeeded, on a push to the default branch |
-| `publish-release` | `publish`, no build stage failed, on a push to the default branch |
-| `docs` | `publish`, a docs site exists, on a push to the default branch |
-| `docs-validate` | a docs site exists, on a pull request |
+| Job | Runs when |
+|-----|-----------|
+| `build-projects` | `has-projects`, not a docs-only change |
+| `build-docker` | `has-containers`, not a docs-only change, after `build-projects` when it ran and did not fail |
+| `build-helm` | `has-charts`, not a docs-only change, after `build-projects` when it ran and did not fail |
+| `publish-helm` | `publish`, not a docs-only change, `build-helm` succeeded and no other build failed, on a push to the default branch |
+| `publish-release` | `publish`, not a docs-only change, no build stage failed, on a push to the default branch |
+| `docs` | `docs`, `publish`, a docs site exists, on a push to the default branch |
+| `docs-validate` | `docs`, a docs site exists, on a pull request |
+| `CI result` | always (see [Requiring one check](#requiring-one-check)) |
+
+`publish` and `docs` are inputs of `golem-ci.yaml`, both `true` by default. A
+docs site exists when the `docs-path` directory does.
 
 The default branch is read from the event
 (`github.event.repository.default_branch`); no branch name is written into the
@@ -121,6 +124,98 @@ a registry reported by `gol ci detect` (from the repository's Golem config)
 takes precedence over the `image-registry` input. Charts go only where the
 `chart-registry` input says; the Golem config is not read for them. Images can be published only to a
 `ghcr.io/<owner>` path; any other registry fails the publish.
+
+## Documentation-only changes
+
+A change is **docs-only** when it changes at least one file and every changed
+path is under `docs/` or is a `*.md` file in the repository root. A rename
+counts both its old and its new path. A docs-only run skips the build and publish
+jobs; `docs` and `docs-validate` still run by the rules above.
+
+The run must also be one of these:
+
+- **A pull request that targets the default branch.** A pull request into any
+  other branch always builds.
+- **A push that is not forced**, on top of a commit for which **the same
+  workflow already has a successful push run** on that branch. So a docs-only
+  push builds after a run that failed, was cancelled, is still running or never
+  happened.
+
+{{< alert context="warning" >}}
+A docs-only push made while the previous commit has no successful run yet, one
+that is still running or that failed, runs the full pipeline, publishing
+included. The version has not changed, so images and charts may be pushed again
+under the same version.
+{{< /alert >}}
+
+To avoid this when the previous run is only still running, you can give pushes a
+concurrency group that does not cancel, so that each run starts after the one
+before it. Add it to the top level of your `ci.yaml`; Golem does not generate it:
+
+```yaml
+concurrency:
+  # One group per branch for pushes; every other run has a group of its own.
+  group: ci-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: false
+```
+
+GitHub keeps one waiting run per group and cancels an older waiting one, so a
+docs-only push that replaces a waiting run still builds.
+
+Any other event, and any case the job cannot decide, builds.
+
+{{< alert context="warning" >}}
+If your build reads `docs/` or a root `*.md` file (a README copied into an image
+or a package, say), a change to only those files does not build.
+`golem-ci.yaml` has no input to turn this off. Run [`gol eject ci`](#gol-eject-ci)
+and delete the `Classify docs-only change` step, after which every change builds.
+This affects you if your `ci.yaml` has no paths filter for those files.
+{{< /alert >}}
+
+## Requiring one check
+
+The last job, `CI result`, reports on every run. It passes only when `detect`
+succeeded and each job that should have run succeeded, and it fails when one of
+them failed or the run was cancelled. It is the one check to require:
+
+| Your `ci.yaml` | Check to require |
+|----------------|------------------|
+| Calls `golem-ci.yaml` from a job named `ci`, as generated | `ci / CI result` |
+| Written by [`gol eject ci`](#gol-eject-ci) | `CI result` |
+
+The stage jobs differ between repositories and a skipped required check counts as
+passed, so do not require them one by one. Rulesets refer to the check by name:
+if you rename the calling job, change the ruleset too. A job you add to your own
+`ci.yaml` beside `ci` is not part of `ci / CI result`.
+
+What it does not cover:
+
+- With `docs: false`, it does not include a docs build. A workflow of your own
+  that calls `golem-docs.yaml` reports its own check; do not require that check
+  while the workflow has a paths filter.
+- An ejected `ci.yaml` has no docs job, so a docs-only pull request passes
+  `CI result` without the docs being checked.
+
+### Set it up, in this order
+
+**Change the trigger first, require the check second.** A pull request that a
+paths filter skips never reports the check, so a ruleset that requires it holds
+the pull request back forever.
+
+1. Remove any `paths` or `paths-ignore` under `on.push` and `on.pull_request` in
+   `ci.yaml`, with [`gol update workspace`](../../cli-reference/update/#the-paths-filter-of-an-older-ciyaml)
+   or by hand, and merge that into the default branch. The check needs Golem
+   1.15.0 or later on the `v1` tag.
+2. Open or update a pull request and confirm that the check appears. A pull
+   request that was already open reports it after its next commit.
+3. In the repository on GitHub, open **Settings**, then **Rules** and
+   **Rulesets**, and create a branch ruleset (or edit yours):
+   - set **Enforcement status** to **Active**;
+   - add the default branch to **Target branches**;
+   - turn on **Require status checks to pass**, add `ci / CI result` (or
+     `CI result`) and save.
+
+To use auto-merge, also turn on **Allow auto-merge** in the general settings.
 
 ## Secrets
 
@@ -155,9 +250,11 @@ you set it to an exact version. You then own moving the pin.
 
 [`gol eject ci`](../../cli-reference/eject/#eject-ci--expand-the-thin-wrapper-into-the-full-inline-orchestration)
 replaces the thin file with the **full inline orchestration**: a `set_version`
-job on the runner (checkout, `setup-golem`, `golem-version`) and one job per
-stage, each calling its `golem-<stage>.yaml@v1` workflow with its own
-`permissions:`. The repository then owns the file.
+job on the runner (checkout, `setup-golem`, `golem-version`, the docs-only
+classification), one job per stage, each calling its `golem-<stage>.yaml@v1`
+workflow with its own `permissions:`, and a `CI result` job. There is no docs
+job. The repository then owns the file. A job you add must be listed in the
+`needs` and `RESULTS` of `ci_result`, or its failure does not count.
 
 Reach for it when the pipeline needs structure `golem-ci.yaml` does not offer:
 extra jobs between stages, different gating or sequencing.
@@ -176,7 +273,9 @@ To go back, delete the `# golem:keep` line and run `gol generate ci --update`.
 ## Moving Older CI
 
 `gol update workspace` moves CI that was generated against the old shared
-repositories. Two cases are handled differently.
+repositories. Two cases are handled differently. It also offers to remove the
+[paths filter Golem generated](../../cli-reference/update/#the-paths-filter-of-an-older-ciyaml)
+from a thin file of schema 2 or 3.
 
 **A thin `ci.yaml` of schema 2**, and a generated `documentation.yaml` or
 ejected `ci.yaml`, is edited **line by line**, so your triggers and inputs

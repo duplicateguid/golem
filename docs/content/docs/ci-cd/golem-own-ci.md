@@ -19,7 +19,7 @@ them. The release branch is `main`.
 
 | Workflow | Runs on | What it does |
 |----------|---------|--------------|
-| `ci.yaml` | push to `main`, pull requests, manual dispatch (not for docs-only changes) | The pipeline. A `gate` job decides whether this run publishes (push or dispatch on `main` only); `assert_main_pr_is_ga_shaped` refuses a pull request to `main` whose `version.yaml` carries a prerelease `name:`. Then the jobs below. |
+| `ci.yaml` | push to `main`, pull requests, manual dispatch | The pipeline. A [docs-only change](#docs-only-changes-and-the-required-check) skips the build and publish jobs. A `gate` job decides whether this run publishes (push or dispatch on `main` only); `assert_main_pr_is_ga_shaped` refuses a pull request to `main` whose `version.yaml` carries a prerelease `name:`. Then the jobs below. |
 | `build_golem.yml` | called by `ci.yaml` | Builds `gol` from source, computes the version with `golem-version`, and uploads the `golem` artifact. |
 | `integration_tests.yml` | called by `ci.yaml` | Integration and golden tests against that build (`setup-golem` in artifact mode). |
 | `build_plugin.yaml` | called by `ci.yaml`, once per core-track plugin | Builds a plugin archive with the `gol` from this run. |
@@ -33,11 +33,21 @@ them. The release branch is `main`.
 | `pr-conventions.yml` | every pull request | The `version.yaml` bump check and the conventional title check. |
 | `security-scanning.yml` | every pull request | Semgrep and Trivy. |
 | `zizmor.yml` | every pull request | Zizmor on the workflows and actions. |
-| `docs-link-check.yml` | pull requests that change `docs/` or a root `*.md` file | Builds the site, checks every internal link and anchor, and runs the docs-agreement tests (`tests/integration/docsagreement`). |
+| `docs-link-check.yml` | called by `ci.yaml` on every pull request | Builds the site, checks every internal link and anchor, and runs the docs-agreement tests (`tests/integration/docsagreement`). |
 
-`ci.yaml` ignores changes under `docs/` and to root `*.md` files. Because a
-skipped workflow posts no checks, none of its check names can be a required
-status check; the comment at the top of `ci.yaml` explains this.
+### Docs-only changes and the required check
+
+`ci.yaml` has no paths filter, so it reports on every pull request. Its `gate`
+job classifies the change with the same
+[rule as `golem-ci.yaml`](../single-entry-ci/#documentation-only-changes) and
+plans the jobs. On a docs-only run the build, test, image, chart, release and
+stats jobs are skipped; the docs link check still runs on a pull request.
+
+The last job, **`CI result`**, passes only when `gate` succeeded and every
+planned job succeeded. It is the check of `ci.yaml` to require in the ruleset on
+`main`. Require it only once `ci.yaml` without the paths filter is on `main`.
+Never require the checks of `consumer-smoke.yml` or `consumer-smoke-docs.yml`:
+both have a paths filter, so most pull requests never report them.
 
 ## The `GOLEM_TOKEN` secret
 
@@ -93,7 +103,8 @@ Both checks block the pull request:
 
 - **`version.yaml` bump.** The head `version.yaml` must be newer than the base
   branch's under SemVer precedence. The check is skipped when every changed path
-  is under `docs/` or a root `*.md` file (the same set `ci.yaml` ignores); any
+  is under `docs/` or a root `*.md` file (the same set for which `ci.yaml` skips
+  its build); any
   doubt runs it. The shell is in `.github/scripts/version-yaml-*.sh` and needs no
   `gol`.
 - **Conventional title.** The pull request title must be a conventional commit
