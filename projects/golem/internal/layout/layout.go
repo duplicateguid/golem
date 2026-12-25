@@ -7,6 +7,13 @@
 //	  images: docker
 //	  helm-charts: deploy/charts
 //
+// The same file lists the paths a security scan of the repository skips, in
+// addition to the ones golem always skips (internal/scanpaths):
+//
+//	scan:
+//	  exclude:
+//	    - testdata/vulnerable-app
+//
 // The file is not called .golem because that is the directory holding a
 // workspace's plugin declaration and lock (internal/plugin/workspace).
 package layout
@@ -22,6 +29,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"unicode"
 
 	"gopkg.in/yaml.v3"
 )
@@ -48,6 +56,10 @@ var reservedDirs = []string{".git", ".github", ".golem", "artifacts"}
 // and no segment may start with a hyphen, which would read as a flag.
 var dirRe = regexp.MustCompile(`^[A-Za-z0-9_.][A-Za-z0-9_.-]*(/[A-Za-z0-9_.][A-Za-z0-9_.-]*)*$`)
 
+// driveRe matches a Windows drive prefix, which is absolute there and must be
+// refused on every platform.
+var driveRe = regexp.MustCompile(`^[A-Za-z]:`)
+
 // ErrInvalid is a layout file that cannot be used.
 var ErrInvalid = errors.New("invalid repository layout")
 
@@ -62,6 +74,12 @@ type Dirs struct {
 // file is the content of FileName.
 type file struct {
 	Dirs Dirs `yaml:"dirs"`
+	Scan scan `yaml:"scan"`
+}
+
+// scan is the part of the file that concerns security scans.
+type scan struct {
+	Exclude []string `yaml:"exclude"`
 }
 
 // Default returns the conventional directories.
@@ -84,23 +102,37 @@ func (d Dirs) named() []namedDir {
 // with those its layout file sets replaced. A missing file is not an error. An
 // unknown key is, so that a misspelled one cannot be ignored.
 func Load(root string) (Dirs, error) {
+	f, err := loadFile(root)
+	return f.Dirs, err
+}
+
+// ScanExcludes returns the scan.exclude entries of the repository at root:
+// slash-separated paths relative to it, with no trailing slash. They are names,
+// not patterns, and need not exist. A repository without a layout file has none.
+func ScanExcludes(root string) ([]string, error) {
+	f, err := loadFile(root)
+	return f.Scan.Exclude, err
+}
+
+// loadFile reads and validates the layout file of the repository at root.
+func loadFile(root string) (file, error) {
 	for _, name := range misnamedFiles {
 		if info, err := os.Lstat(filepath.Join(root, name)); err == nil && !info.IsDir() {
-			return Dirs{}, fmt.Errorf("%w: found a file named %s; the layout file is %s", ErrInvalid, name, FileName)
+			return file{}, fmt.Errorf("%w: found a file named %s; the layout file is %s", ErrInvalid, name, FileName)
 		}
 	}
 	data, err := os.ReadFile(filepath.Join(root, FileName))
 	if errors.Is(err, fs.ErrNotExist) {
-		return Default(), nil
+		return file{Dirs: Default()}, nil
 	}
 	if err != nil {
-		return Dirs{}, fmt.Errorf("%w: reading %s: %w", ErrInvalid, FileName, err)
+		return file{}, fmt.Errorf("%w: reading %s: %w", ErrInvalid, FileName, err)
 	}
-	d, err := parse(data)
+	f, err := parse(data)
 	if err != nil {
-		return Dirs{}, fmt.Errorf("%w: %s: %w", ErrInvalid, FileName, err)
+		return file{}, fmt.Errorf("%w: %s: %w", ErrInvalid, FileName, err)
 	}
-	return d, nil
+	return f, nil
 }
 
 // Check loads the layout of the repository at root and also requires each
@@ -135,14 +167,14 @@ func For(root string) Dirs {
 	return d
 }
 
-func parse(data []byte) (Dirs, error) {
+func parse(data []byte) (file, error) {
 	var f file
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	if err := dec.Decode(&f); err != nil && !errors.Is(err, io.EOF) {
-		return Dirs{}, err
+		return file{}, err
 	}
-	d := f.Dirs
+	d := &f.Dirs
 	for _, p := range []struct {
 		dir *string
 		def string
@@ -152,7 +184,39 @@ func parse(data []byte) (Dirs, error) {
 			*p.dir = p.def
 		}
 	}
-	return d, d.validate()
+	if err := d.validate(); err != nil {
+		return file{}, err
+	}
+	if err := f.Scan.normalize(); err != nil {
+		return file{}, err
+	}
+	return f, nil
+}
+
+// normalize strips stray slashes from the entries and validates them.
+func (s scan) normalize() error {
+	for i, entry := range s.Exclude {
+		entry = strings.TrimSuffix(strings.TrimPrefix(entry, "./"), "/")
+		if err := validateScanExclude(entry); err != nil {
+			return fmt.Errorf("scan.exclude[%d]: %w", i, err)
+		}
+		s.Exclude[i] = entry
+	}
+	return nil
+}
+
+// validateScanExclude accepts a path strictly below the repository root. Unlike
+// a source directory it may hold any name a file can have, so only text that
+// would be read as something other than one path is refused: a wildcard, a
+// Windows separator or drive, and control characters.
+func validateScanExclude(entry string) error {
+	if !filepath.IsLocal(entry) || path.Clean(entry) != entry || entry == "." || driveRe.MatchString(entry) {
+		return fmt.Errorf("%q must be a path inside the repository, relative to its root", entry)
+	}
+	if strings.ContainsAny(entry, `*?\`) || strings.ContainsFunc(entry, unicode.IsControl) {
+		return fmt.Errorf("%q must be a plain path with '/' separators; patterns are not supported", entry)
+	}
+	return nil
 }
 
 func (d Dirs) validate() error {

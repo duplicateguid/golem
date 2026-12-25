@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -133,5 +134,62 @@ func TestCheckRequiresOverriddenDirectories(t *testing.T) {
 	writeRepoFile(t, root, FileName, "dirs: 1\n")
 	if _, err := Check(root); !errors.Is(err, ErrInvalid) {
 		t.Errorf("Check() error = %v, want ErrInvalid", err)
+	}
+}
+
+func TestScanExcludes(t *testing.T) {
+	tests := []struct {
+		name, content string
+		want          []string
+	}{
+		{"empty file", "", nil},
+		{"directories only", "dirs:\n  images: docker\n", nil},
+		{"empty list", "scan:\n  exclude: []\n", nil},
+		{"paths with stray slashes", "scan:\n  exclude: [./testdata/old/, legacy.lock]\n", []string{"testdata/old", "legacy.lock"}},
+		{"names a pattern would misread", "scan:\n  exclude: ['app/[id]', 'a {b}, c', ..cache]\n", []string{"app/[id]", "a {b}, c", "..cache"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeRepoFile(t, root, FileName, tt.content)
+			got, err := ScanExcludes(root)
+			if err != nil || !slices.Equal(got, tt.want) {
+				t.Errorf("ScanExcludes() = %q, %v, want %q", got, err, tt.want)
+			}
+		})
+	}
+	if got, err := ScanExcludes(t.TempDir()); err != nil || got != nil {
+		t.Errorf("ScanExcludes() without a file = %q, %v, want none", got, err)
+	}
+}
+
+func TestScanExcludesRejects(t *testing.T) {
+	tests := []struct{ name, entry string }{
+		{"empty", `""`},
+		{"root", `.`},
+		{"root with slash", `./`},
+		{"absolute", `/srv/repo`},
+		{"parent", `..`},
+		{"below parent", `../other`},
+		{"parent inside", `a/../../b`},
+		{"not clean", `a//b`},
+		{"windows drive", `"C:/repo"`},
+		{"windows separator", `'a\b'`},
+		{"wildcard", `"vendor/*"`},
+		{"single character wildcard", `"v?"`},
+		{"newline", `"a\nb"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeRepoFile(t, root, FileName, "scan:\n  exclude:\n    - ok\n    - "+tt.entry+"\n")
+			got, err := ScanExcludes(root)
+			if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "scan.exclude[1]") || got != nil {
+				t.Errorf("ScanExcludes() = %q, %v, want ErrInvalid naming scan.exclude[1]", got, err)
+			}
+			if _, err := Load(root); !errors.Is(err, ErrInvalid) {
+				t.Errorf("Load() error = %v, want ErrInvalid", err)
+			}
+		})
 	}
 }
