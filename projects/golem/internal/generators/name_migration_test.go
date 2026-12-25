@@ -161,10 +161,7 @@ func TestUpdateWorkspaceAfterNameMigration(t *testing.T) {
 		t.Fatal("no file was migrated")
 	}
 	assertUnreconciled(t, res.Review.Unreconciled, nil)
-	thin, err := RenderThinCIWorkflowFor(root)
-	if err != nil {
-		t.Fatalf("RenderThinCIWorkflowFor: %v", err)
-	}
+	thin := movedThin(t, root)
 	docs, err := renderHugoWorkflowFor(root)
 	if err != nil {
 		t.Fatalf("renderHugoWorkflowFor: %v", err)

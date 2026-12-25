@@ -295,7 +295,7 @@ func TestCIOrchestratorGeneratorGenerateCreatesFiles(t *testing.T) {
 
 	// build_docker produces the sbom-images artifact publish_release attaches,
 	// so the release must gate on it wherever it is emitted.
-	if got, want := parseCIJobs(t, ciContent)["publish_release"], []string{"build_projects", "build_docker"}; !reflect.DeepEqual(got, want) {
+	if got, want := parseCIJobs(t, ciContent)["publish_release"], []string{"set_version", "build_projects", "build_docker"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("publish_release needs = %v, want %v", got, want)
 	}
 }

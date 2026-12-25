@@ -370,17 +370,25 @@ func (m *ciMover) stampSchema() {
 	}
 }
 
-// thinWithBlock starts the inputs block the oldest thin CI renders lacked.
-const thinWithBlock = "    with:\n"
+// thinWithBlock starts the inputs block the oldest thin CI renders lacked, and
+// thinJobsKey the part of a thin workflow below its triggers.
+const (
+	thinWithBlock = "    with:\n"
+	thinJobsKey   = "\n" + jobsKey + ":\n"
+)
 
-// completeThin returns the current thin workflow when moved is exactly that
-// without its inputs block, which the oldest renders did not have; else moved.
+// completeThin adds the inputs block of the current thin workflow to moved when
+// its jobs are exactly the current ones without that block, which the oldest
+// renders did not have; else it returns moved. Only the jobs are compared, so
+// the triggers the file has stay as they are.
 func (r *nameRewriter) completeThin(moved string) string {
-	without, _, _ := strings.Cut(r.thin, thinWithBlock)
-	if withLineEnding(moved, lineEndingLF) != without {
+	head, inputs, found := strings.Cut(r.thin, thinWithBlock)
+	_, want, _ := strings.Cut(head, thinJobsKey)
+	_, got, _ := strings.Cut(withLineEnding(moved, lineEndingLF), thinJobsKey)
+	if !found || got != want {
 		return moved
 	}
-	return withLineEnding(r.thin, dominantLineEnding([]byte(moved)))
+	return moved + withLineEnding(thinWithBlock+inputs, dominantLineEnding([]byte(moved)))
 }
 
 // versionComment returns the comment lines above golem-version in thin, without

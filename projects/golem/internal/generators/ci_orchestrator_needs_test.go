@@ -94,7 +94,7 @@ func TestFatCIPublishReleaseNeedsBuildDocker(t *testing.T) {
 	}{
 		{
 			shape: ciShape{name: "projects and containers", projects: []string{"api"}, containers: []string{"runner"}},
-			want:  []string{"build_projects", "build_docker"},
+			want:  []string{"set_version", "build_projects", "build_docker"},
 		},
 		{
 			shape: ciShape{name: "containers only", containers: []string{"runner"}, charts: []string{"my-chart"}},
@@ -102,7 +102,7 @@ func TestFatCIPublishReleaseNeedsBuildDocker(t *testing.T) {
 		},
 		{
 			shape: ciShape{name: "projects only", projects: []string{"api"}, charts: []string{"my-chart"}},
-			want:  []string{"build_projects"},
+			want:  []string{"set_version", "build_projects"},
 		},
 		{
 			shape: ciShape{name: "charts only", charts: []string{"my-chart"}},

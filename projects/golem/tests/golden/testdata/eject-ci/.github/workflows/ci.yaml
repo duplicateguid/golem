@@ -1,25 +1,36 @@
 # golem:keep ci-schema=1 ci-ejected — you own this file; golem will not overwrite or migrate it
 name: ci (golem)
+# A pull request into the default branch, or a push on top of one this workflow
+# passed, that changes only documentation skips the build and publish jobs. The
+# last job, "CI result", is the one check to require in a ruleset: it reports on
+# every run and passes only when each job the plan step asked for succeeded. A
+# job of your own must be listed in its needs and RESULTS, or its failure does
+# not count. Do not add a paths filter below: a run that never starts never
+# reports the required check.
 on:
   push:
     branches:
       - main
-    paths-ignore:
-      - 'docs/**'
-      - '*.md'
   pull_request:
-    paths-ignore:
-      - 'docs/**'
-      - '*.md'
 
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   set_version:
     runs-on: ubuntu-latest
+    permissions:
+      # The docs-only step asks which commits this workflow already passed.
+      actions: read
+      contents: read
     outputs:
       is_release: ${{ steps.version.outputs.is_release }}
+      run_build: ${{ steps.plan.outputs.run_build }}
+      run_publish: ${{ steps.plan.outputs.run_publish }}
 
     steps:
       - name: Checkout code
@@ -38,8 +49,126 @@ jobs:
         id: version
         uses: duplicateguid/golem/.github/actions/golem-version@vVERSION
 
+      - name: Classify docs-only change
+        id: docs-only
+        continue-on-error: true
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          PUSH_AFTER_SHA: ${{ github.event.after }}
+          PUSH_FORCED: ${{ github.event.forced }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          docs_only=false
+          reason=""
+          # Succeeds when this workflow has a successful push run for the commit
+          # on this branch.
+          passed_before() {
+            local file count
+            file="${GITHUB_WORKFLOW_REF:-}"
+            file="${file%%@*}"
+            file="${file##*/}"
+            if ! [[ "$file" =~ ^[^?#]+\.ya?ml$ ]]; then return 1; fi
+            count=$(gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/${file}/runs" \
+              -f head_sha="$1" -f event=push -f branch="$GITHUB_REF_NAME" -f status=success \
+              --jq .total_count) || return 1
+            [[ "$count" =~ ^[1-9][0-9]*$ ]]
+          }
+          classify() {
+            local base head from
+            case "$EVENT_NAME" in
+              pull_request)
+                if [ -z "$DEFAULT_BRANCH" ] || [ "$PR_BASE_REF" != "$DEFAULT_BRANCH" ]; then
+                  reason="the pull request does not target the default branch"
+                  return
+                fi
+                base="$PR_BASE_SHA"; head="$PR_HEAD_SHA" ;;
+              push)
+                if [ "$PUSH_FORCED" != false ]; then
+                  reason="the push is forced"
+                  return
+                fi
+                base="$PUSH_BEFORE_SHA"; head="$PUSH_AFTER_SHA" ;;
+              *) reason="event ${EVENT_NAME} is never docs-only"; return ;;
+            esac
+            if [ "$(git rev-parse --is-shallow-repository)" != false ]; then
+              reason="the clone is shallow"
+              return
+            fi
+            local sha
+            for sha in "$base" "$head"; do
+              if ! [[ "$sha" =~ ^[0-9a-f]{40,64}$ ]] || ! git cat-file -e "${sha}^{commit}"; then
+                reason="commit '${sha}' is not available"
+                return
+              fi
+            done
+            # Several merge bases print several lines, which the test rejects.
+            if ! from=$(git merge-base --all "$base" "$head") || ! [[ "$from" =~ ^[0-9a-f]+$ ]]; then
+              reason="there is no single merge base"
+              return
+            fi
+            if [ "$EVENT_NAME" = push ] && [ "$from" != "$base" ]; then
+              reason="the push does not extend the previous commit"
+              return
+            fi
+            local paths="${RUNNER_TEMP}/changed-paths"
+            if ! git diff-tree -r -z --name-only --no-renames --ignore-submodules=none "$from" "$head" > "$paths"; then
+              reason="could not list the changed files"
+              return
+            fi
+            local count=0 path
+            while IFS= read -r -d '' path; do
+              count=$((count + 1))
+              case "$path" in
+                docs/?*) ;;
+                */*) reason="a changed path is not documentation"; return ;;
+                *.md) ;;
+                *) reason="a changed path is not documentation"; return ;;
+              esac
+            done < "$paths"
+            if [ "$count" -eq 0 ]; then
+              reason="no changed files were found"
+              return
+            fi
+            if [ "$EVENT_NAME" = push ] && ! passed_before "$base"; then
+              reason="no successful run of this workflow is known for '${base}'"
+              return
+            fi
+            docs_only=true
+            reason="all ${count} changed files match docs/** or a root-level *.md"
+          }
+          classify
+          echo "docs_only=${docs_only}" >> "$GITHUB_OUTPUT"
+          if [ "$docs_only" = true ]; then
+            echo "::notice title=Build skipped::Docs-only change: ${reason}."
+          else
+            echo "Not a docs-only change: ${reason}."
+          fi
+
+      # The one place that decides which jobs this run needs. The jobs below
+      # start from it and "CI result" holds them to it.
+      - name: Plan jobs
+        id: plan
+        env:
+          DOCS_ONLY: ${{ steps.docs-only.outputs.docs_only }}
+          DEFAULT_BRANCH_PUSH: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.event_name == 'push' }}
+        run: |
+          set -euo pipefail
+          build=true
+          if [ "$DOCS_ONLY" = true ]; then build=false; fi
+          publish=false
+          if [ "$build" = true ] && [ "$DEFAULT_BRANCH_PUSH" = true ]; then publish=true; fi
+          echo "run_build=${build}" >> "$GITHUB_OUTPUT"
+          echo "run_publish=${publish}" >> "$GITHUB_OUTPUT"
+
   build_projects:
     needs: set_version
+    if: needs.set_version.outputs.run_build == 'true'
     uses: duplicateguid/golem/.github/workflows/golem-build-projects.yaml@vVERSION
     secrets:
       GOLEM_TOKEN: ${{ secrets.GOLEM_TOKEN }}
@@ -50,7 +179,8 @@ jobs:
       golem-version: 1-latest
 
   build_docker:
-    needs: set_version
+    needs: [set_version]
+    if: needs.set_version.outputs.run_build == 'true'
     uses: duplicateguid/golem/.github/workflows/golem-build-docker.yaml@vVERSION
     secrets:
       GOLEM_TOKEN: ${{ secrets.GOLEM_TOKEN }}
@@ -65,6 +195,7 @@ jobs:
 
   build_helm:
     needs: [set_version, build_projects]
+    if: needs.set_version.outputs.run_build == 'true'
     uses: duplicateguid/golem/.github/workflows/golem-build-helm.yaml@vVERSION
     secrets:
       GOLEM_TOKEN: ${{ secrets.GOLEM_TOKEN }}
@@ -77,8 +208,8 @@ jobs:
       expect-chart-inputs: ${{ needs.build_projects.result == 'success' }}
 
   publish_helm:
-    needs: build_helm
-    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.event_name == 'push'
+    needs: [set_version, build_helm]
+    if: needs.set_version.outputs.run_publish == 'true'
     uses: duplicateguid/golem/.github/workflows/golem-publish-helm.yaml@vVERSION
     permissions:
       actions: read
@@ -92,8 +223,8 @@ jobs:
     # sole producer of the `sbom-images` artifact this job downloads to attach
     # to the release. Without it the two jobs start together and the download
     # can only race the upload.
-    needs: [build_projects, build_docker]
-    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.event_name == 'push'
+    needs: [set_version, build_projects, build_docker]
+    if: needs.set_version.outputs.run_publish == 'true'
     uses: duplicateguid/golem/.github/workflows/golem-publish-release.yaml@vVERSION
     permissions:
       actions: read
@@ -102,3 +233,50 @@ jobs:
       golem-version: 1-latest
       has-projects: true
       expect-project-artifacts: true
+
+  # The check to require. GitHub counts a skipped required check as passed, so
+  # this job uses always(), not !cancelled(): a cancelled run must report a
+  # failure.
+  ci_result:
+    name: CI result
+    needs:
+      - set_version
+      - build_projects
+      - build_docker
+      - build_helm
+      - publish_helm
+      - publish_release
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 5
+    steps:
+      - name: Check that every planned job succeeded
+        if: ${{ always() }}
+        env:
+          SET_VERSION_RESULT: ${{ needs.set_version.result }}
+          # <job> <planned> <result>
+          RESULTS: |
+            build_projects ${{ needs.set_version.outputs.run_build }} ${{ needs.build_projects.result }}
+            build_docker ${{ needs.set_version.outputs.run_build }} ${{ needs.build_docker.result }}
+            build_helm ${{ needs.set_version.outputs.run_build }} ${{ needs.build_helm.result }}
+            publish_helm ${{ needs.set_version.outputs.run_publish }} ${{ needs.publish_helm.result }}
+            publish_release ${{ needs.set_version.outputs.run_publish }} ${{ needs.publish_release.result }}
+        run: |
+          set -euo pipefail
+          if [ "$SET_VERSION_RESULT" != success ]; then
+            echo "::error::set_version: ${SET_VERSION_RESULT}"
+            exit 1
+          fi
+          failed=false
+          while read -r job planned result; do
+            if [ -z "$job" ]; then continue; fi
+            case "${planned}:${result}" in
+              true:success) echo "${job}: success" ;;
+              false:skipped) echo "${job}: not needed" ;;
+              *)
+                echo "::error::${job}: planned '${planned}', result '${result}'"
+                failed=true ;;
+            esac
+          done <<< "$RESULTS"
+          if [ "$failed" = true ]; then exit 1; fi
