@@ -4,7 +4,7 @@ aliases = ["/docs/ci-cd/reusable-workflows/"]
 description = "The reusable workflows a consuming repository calls from duplicateguid/golem: inputs, permissions, artifacts and the @v1 tag policy."
 icon = "account_tree"
 date = "2026-12-16T00:00:00+00:00"
-lastmod = "2026-12-23T00:00:00+00:00"
+lastmod = "2026-12-25T00:00:00+00:00"
 draft = false
 toc = true
 weight = 410
@@ -88,7 +88,7 @@ the run's own `GITHUB_TOKEN` with `packages: write`; no registry secret is read.
 
 | Workflow | Inputs beyond the common ones | What it does |
 |----------|-------------------------------|--------------|
-| `golem-ci.yaml` | `publish` (`true`), `chart-drift-check` (`warn`), `post-build-images-task`, `image-registry`, `chart-registry`, `publish-images-ref`, `release-files`, `mise` (`false`), `docs` (`true`), `docs-path` (`docs`) | The single entry: detects the repository shape and runs the stages below. See [Single-Entry CI](../../ci-cd/single-entry-ci/). |
+| `golem-ci.yaml` | `publish` (`true`), `chart-drift-check` (`warn`), `post-build-images-task`, `image-registry`, `chart-registry`, `publish-images-ref`, `release-files`, `mise` (`false`), `docs` (`true`), `docs-path` (`docs`) | The single entry: detects the repository shape and runs the stages below, skips the build for a [docs-only change](../../ci-cd/single-entry-ci/#documentation-only-changes) and reports one [`CI result`](../../ci-cd/single-entry-ci/#requiring-one-check) check. See [Single-Entry CI](../../ci-cd/single-entry-ci/). |
 | `golem-build-projects.yaml` | `mise` (`false`) | Runs `gol build projects` and uploads the `build-projects` artifact. `mise: true` first installs the tools of your `mise.toml`, for builds that run on the runner instead of in a container. |
 | `golem-build-docker.yaml` | `has-projects` (`true`), `post-build-images-task`, `image-registry`, `publish-images-ref`, `publish` (`false`) | Builds the images and, when allowed, publishes them with `gol publish images`. |
 | `golem-build-helm.yaml` | `has-projects` (`true`), `expect-chart-inputs` (`false`), `chart-drift-check` (`warn`) | Lints and packages the charts and uploads the `charts` artifact. |
@@ -119,7 +119,10 @@ the runner's `PATH`; it is on GitHub's hosted Ubuntu runners.
 ### Docs sites
 
 `golem-ci.yaml` builds the site in `docs-path` in pull requests and deploys it from the
-default branch. For anything beyond the defaults, turn that off with `docs: false` and
+default branch. With `docs: false` its `CI result` check does not cover the docs
+build, and the check of the workflow below must not be required, because its `paths`
+filter keeps it from reporting on other pull requests. See
+[Requiring one check](../../ci-cd/single-entry-ci/#requiring-one-check). For anything beyond the defaults, turn that off with `docs: false` and
 call `golem-docs.yaml` from a workflow of your own:
 
 ```yaml
@@ -224,6 +227,7 @@ needs:
 | Job | Permissions |
 |-----|-------------|
 | detect (in `golem-ci.yaml`) | `contents: read`, `actions: write` |
+| `CI result` (in `golem-ci.yaml`) | none |
 | build projects, build helm | `contents: read`, `actions: write` |
 | build docker | `contents: read`, `actions: write`, `packages: write` |
 | publish helm | `contents: read`, `actions: read`, `packages: write` |
@@ -279,6 +283,6 @@ jobs:
 ```
 
 `gol eject ci` writes this layout for every stage (its `set_version` job
-inherits the workflow-level `contents: read` instead of declaring its own
-block); see
+declares `actions: read` and `contents: read`, and ends with a `CI result` job);
+see
 [Single-Entry CI](../../ci-cd/single-entry-ci/#gol-eject-ci).

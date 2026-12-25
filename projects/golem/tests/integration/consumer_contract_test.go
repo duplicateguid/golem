@@ -18,7 +18,7 @@ import (
 
 // Consumer contract guard.
 //
-// The generated CI and consumer-smoke.yml call the golem-*.yaml reusable
+// The generated CI and the consumer-smoke workflows call the golem-*.yaml reusable
 // workflows by name. GitHub rejects a run that passes an undeclared input,
 // omits a required one or grants less than a called job asks for, and nothing
 // in this repo would notice until a consumer's CI failed to start. These tests
@@ -28,6 +28,7 @@ const (
 	contractWorkflowsDir  = ".github/workflows"
 	contractWorkflowGlob  = "golem-*.yaml"
 	contractSmokeWorkflow = "consumer-smoke.yml"
+	contractDocsWorkflow  = "consumer-smoke-docs.yml"
 	contractRepoPrefix    = "duplicateguid/golem/.github/"
 	contractOwnerPrefix   = "duplicateguid/"
 	contractTemplatesDir  = "projects/golem/internal/generators/templates"
@@ -233,7 +234,9 @@ func TestConsumerContractCallsMatchReusableWorkflows(t *testing.T) {
 		assertContractCaller(t, name, readRepoText(t, root, path.Join(contractWorkflowsDir, name)), callees)
 	}
 	callers := contractRenderedCallers(t)
-	callers[contractSmokeWorkflow] = readRepoText(t, root, path.Join(contractWorkflowsDir, contractSmokeWorkflow))
+	for _, smoke := range []string{contractSmokeWorkflow, contractDocsWorkflow} {
+		callers[smoke] = readRepoText(t, root, path.Join(contractWorkflowsDir, smoke))
+	}
 
 	for caller, content := range callers {
 		if assertContractCaller(t, caller, content, callees) == 0 {

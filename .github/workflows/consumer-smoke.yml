@@ -4,6 +4,12 @@
 #
 # golem-ci.yaml refers to the actions as $/, which resolves to this commit, so a
 # change to an action is exercised here before it is released.
+#
+# `assert_stages` holds the run to what this repository must get: every build
+# stage and `CI result` succeed, and the publishing stages are skipped. A failed
+# or cancelled stage cannot be staged here without turning this run red;
+# TestCIResultVerdict runs the script of `CI result` for those.
+# consumer-smoke-docs.yml covers a docs-only change.
 name: Consumer smoke
 
 on:
@@ -12,6 +18,7 @@ on:
       - ".github/workflows/golem-*.yaml"
       - ".github/actions/**"
       - ".github/workflows/consumer-smoke.yml"
+      - ".github/scripts/assert-job-conclusions.sh"
   push:
     branches:
       - main
@@ -19,6 +26,7 @@ on:
       - ".github/workflows/golem-*.yaml"
       - ".github/actions/**"
       - ".github/workflows/consumer-smoke.yml"
+      - ".github/scripts/assert-job-conclusions.sh"
 
 concurrency:
   group: consumer-smoke-${{ github.event.pull_request.number || github.ref }}
@@ -54,3 +62,31 @@ jobs:
     with:
       golem-source: artifact
       publish: false
+
+  assert_stages:
+    needs: golem_ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Assert the conclusion of each stage
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DOCS_VALIDATE: ${{ github.event_name == 'pull_request' && 'success' || 'skipped' }}
+        run: >-
+          .github/scripts/assert-job-conclusions.sh
+          'golem_ci / detect=success'
+          'golem_ci / build-projects=success'
+          'golem_ci / build-docker=success'
+          'golem_ci / build-helm=success'
+          'golem_ci / publish-helm=skipped'
+          'golem_ci / publish-release=skipped'
+          'golem_ci / docs=skipped'
+          "golem_ci / docs-validate=${DOCS_VALIDATE}"
+          'golem_ci / CI result=success'

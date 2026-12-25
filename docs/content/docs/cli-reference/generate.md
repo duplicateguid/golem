@@ -3,7 +3,7 @@ title = "gol generate"
 description = "Generate project files — interactively via the bare-command wizard, or non-interactively with `all`/per-generator subcommands, with an --update flag to upgrade existing files."
 icon = "build"
 date = "2026-02-26T00:00:00+00:00"
-lastmod = "2026-02-26T00:00:00+00:00"
+lastmod = "2026-12-25T00:00:00+00:00"
 draft = false
 toc = true
 weight = 232
@@ -90,7 +90,14 @@ gol generate all --update
 
 ### Why the build generators aren't exposed
 
-The interactive `gol generate` wizard also registers **Build Projects**, **Build Containers**, and **Build Helm Charts** generators. These are *metadata markers* — their `Generate` step writes nothing. The build wiring itself lives in Golem's single-entry reusable workflow: `gol generate ci` emits a **thin** `ci.yaml` that owns only the repo's `on:` triggers and a single job which `uses: duplicateguid/golem/.github/workflows/golem-ci.yaml@v1` with the `GOLEM_TOKEN` secret, a union `permissions:` block and the `golem-version` release line every job installs. All detection, sequencing and per-job permissions live in that workflow, and the floating `v1` tag delivers CI improvements with no `gol generate` re-run. So **`gol generate ci` already covers projects, containers and charts** — there is no separate `generate build-*` subcommand. To expand the thin wrapper into the full inline six-job orchestration and own it yourself, run [`gol eject ci`](../eject/).
+The interactive `gol generate` wizard also registers **Build Projects**, **Build Containers**, and **Build Helm Charts** generators. These are *metadata markers* — their `Generate` step writes nothing. The build wiring itself lives in Golem's single-entry reusable workflow: `gol generate ci` emits a **thin** `ci.yaml` that owns only the repo's `on:` triggers and a single job which `uses: duplicateguid/golem/.github/workflows/golem-ci.yaml@v1` with the `GOLEM_TOKEN` secret, a union `permissions:` block and the `golem-version` release line every job installs. All detection, sequencing and per-job permissions live in that workflow, and the floating `v1` tag delivers CI improvements with no `gol generate` re-run. So **`gol generate ci` already covers projects, containers and charts** — there is no separate `generate build-*` subcommand. To expand the thin wrapper into the full inline orchestration and own it yourself, run [`gol eject ci`](../eject/).
+
+The generated triggers have no paths filter: every pull request starts CI, a
+[docs-only change](../../ci-cd/single-entry-ci/#documentation-only-changes) skips the
+build inside the run, and `ci / CI result` is the one check to
+[require in a ruleset](../../ci-cd/single-entry-ci/#requiring-one-check). Changing an
+older `ci.yaml` is the job of
+[`gol update workspace`](../update/#the-paths-filter-of-an-older-ciyaml).
 
 ## Flags
 

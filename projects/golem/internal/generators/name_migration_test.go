@@ -161,6 +161,8 @@ func TestUpdateWorkspaceAfterNameMigration(t *testing.T) {
 		t.Fatal("no file was migrated")
 	}
 	assertUnreconciled(t, res.Review.Unreconciled, nil)
+	// The move keeps the old triggers, and the suggested change that follows
+	// drops their paths filter, which leaves the current render.
 	thin, err := RenderThinCIWorkflowFor(root)
 	if err != nil {
 		t.Fatalf("RenderThinCIWorkflowFor: %v", err)

@@ -3,7 +3,7 @@ title = "gol update"
 description = "Check for and install CLI updates on demand."
 icon = "system_update"
 date = "2026-03-05T00:00:00+00:00"
-lastmod = "2026-12-16T00:00:00+00:00"
+lastmod = "2026-12-25T00:00:00+00:00"
 draft = false
 toc = true
 weight = 260
@@ -292,7 +292,7 @@ Golem's reusable `golem-ci.yaml` workflow (see
 orchestration, stamped `ci-schema=1`) is `golem:keep`-marked, so ordinary drift
 detection leaves it alone. `update workspace` recognises it by that stamp and
 offers a **migration**. It is never offered for a thin file (`ci-schema=2` or
-`3`; a schema 2 file is moved in place, see
+a later schema; a schema 2 file is moved in place, see
 [Moving older CI](../../ci-cd/single-entry-ci/#moving-older-ci)), for an
 unstamped file (that one is yours), or for a file written by
 [`gol eject ci`](../eject/#eject-ci--expand-the-thin-wrapper-into-the-full-inline-orchestration),
@@ -302,9 +302,8 @@ When such a file is found, `migrate to single-entry CI` is surfaced as a
 **suggested** change in the same accept/decline diff view as everything else:
 
 - **Accepting** replaces the fat `ci.yaml` with the freshly rendered thin
-  template (stamped `# golem:keep ci-schema=3`). This is the one sanctioned
-  path that rewrites a `golem:keep`-marked CI file, and only ever on your
-  explicit, opt-in acceptance.
+  template (stamped `# golem:keep ci-schema=4`). It rewrites a
+  `golem:keep`-marked CI file, only ever on your explicit, opt-in acceptance.
 - **Declining** leaves the file untouched. Nothing is recorded, so the
   migration is re-offered on the next run until you adopt it.
 
@@ -329,6 +328,39 @@ after `gol eject task build-projects`. In CI that task runs on the hosted
 runner with the toolchain `setup-golem` installs; run a step that needs a
 language runtime (a Python test, say) in a container, as Golem's own language
 builds do.
+
+#### The paths filter of an older `ci.yaml`
+
+Golem up to 1.14 generated a thin `ci.yaml` whose `push` and `pull_request`
+triggers ignore `docs/**` and `*.md`. A run that a filter skips never reports
+`ci / CI result`. Before you
+[require that check](../../ci-cd/single-entry-ci/#requiring-one-check), the filter
+must go.
+
+For a `golem:keep` thin file of schema 2 or 3, `update workspace` offers a
+**suggested** change that deletes both filters, adds the comment the current
+template has and stamps `ci-schema=4`. It is offered only when the whole `on:`
+block is exactly what Golem generated (the branch name may differ) and the only
+job of the file calls `golem-ci.yaml@v1`. Accept it in the diff view, or with
+`--yes`. With a job of your own beside that call, such as a deploy that
+`needs: ci`, the edit is left to you: once the filter is gone, those jobs also
+run on docs-only changes unless you give them a condition of their own.
+
+Otherwise, for a thin file with a `paths` or `paths-ignore` under either trigger,
+nothing is changed and the filters are named:
+
+```
+⚠  .github/workflows/ci.yaml: not changed: golem only drops the paths filter it generated, from a file whose only job calls duplicateguid/golem/.github/workflows/golem-ci.yaml@v1. A run the filter skips never reports "ci / CI result". Before you require that check, delete by hand: `on.pull_request.paths-ignore`
+```
+
+Delete them yourself. For an ejected `ci.yaml` that has a filter or no
+`ci_result` job, the manual edit is listed instead (see
+[The required check of an ejected file](../eject/#the-required-check-of-an-ejected-file)).
+A file without a `ci-schema` stamp is yours and is not looked at.
+
+Without the filter a docs-only change starts CI, and `golem-ci.yaml`
+[skips the build](../../ci-cd/single-entry-ci/#documentation-only-changes) inside
+the run.
 
 #### Customised docs layouts
 

@@ -1,16 +1,12 @@
-# golem:keep ci-schema=3 — golem will not overwrite this file
+# golem:keep ci-schema=4 — golem will not overwrite this file
 name: ci (golem)
+# No paths filter: a run that never starts never reports the "ci / CI result"
+# check. The workflow below skips the build for documentation-only changes.
 on:
   push:
     branches:
       - {{.DefaultBranch}}
-    paths-ignore:
-      - 'docs/**'
-      - '*.md'
   pull_request:
-    paths-ignore:
-      - 'docs/**'
-      - '*.md'
 
 jobs:
   ci:

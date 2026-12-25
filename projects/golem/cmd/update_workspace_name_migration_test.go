@@ -147,7 +147,8 @@ func TestUpdateWorkspaceHelpDescribesTheNameMigration(t *testing.T) {
 	if !strings.Contains(updateWorkspaceCmd.Long, "gains the current\n     `with:` block") {
 		t.Errorf("help does not describe completing an old render:\n%s", updateWorkspaceCmd.Long)
 	}
-	if !strings.Contains(updateWorkspaceCmd.Long, "Only the previous-name migration (step 0) changes one") {
+	if !strings.Contains(updateWorkspaceCmd.Long, "apart from the two ci.yaml changes step 3 may offer") ||
+		!strings.Contains(updateWorkspaceCmd.Long, "The previous-name migration (step 0) changes") {
 		t.Errorf("help claims keep-marked files are never changed:\n%s", updateWorkspaceCmd.Long)
 	}
 }

@@ -4,8 +4,8 @@
 # bump and the conventional PR title. Both block.
 # The version.yaml check is skipped (outcome `skipped`, which neither
 # `Fail if any check failed` nor the summary treats as failure) when every
-# changed path matches `docs/**` or a root-level `*.md`, the same set ci.yaml's
-# `paths-ignore` uses. It fails closed: any doubt runs the check. See the
+# changed path matches `docs/**` or a root-level `*.md`, the same set for which
+# ci.yaml skips its build. It fails closed: any doubt runs the check. See the
 # `docs-only` step. No other check is exempted.
 #
 # The shell behind the steps lives in .github/scripts and is covered by
@@ -55,9 +55,9 @@ jobs:
       # DOCS-ONLY EXEMPTION for the version.yaml check (and only that check).
       # A PR is docs-only when it changes at least one file and EVERY path —
       # each `filename` and, for renames, each `previous_filename` — matches
-      # `docs/**` or a ROOT-LEVEL `*.md`. This mirrors the `paths-ignore` of
-      # Golem's ci.yaml exactly; keep the two in sync. Like GitHub's path
-      # filters, `*.md` does not cross `/`: projects/foo/README.md is NOT docs.
+      # `docs/**` or a ROOT-LEVEL `*.md`. ci.yaml and golem-ci.yaml classify by
+      # the same rule, and a test compares them. Like GitHub's path filters,
+      # `*.md` does not cross `/`: projects/foo/README.md is NOT docs.
       # Including `previous_filename` means moving src/x to docs/x still runs
       # the check.
       #

@@ -3,7 +3,7 @@ title = "gol eject"
 description = "Take ownership of Golem-managed files (taskfile steps, GitHub Actions workflows) by ejecting them into user-owned, overridable copies."
 icon = "eject"
 date = "2026-08-14T00:00:00+00:00"
-lastmod = "2026-08-14T14:44:00+00:00"
+lastmod = "2026-12-25T00:00:00+00:00"
 draft = false
 toc = true
 weight = 233
@@ -176,11 +176,12 @@ Golem's reusable `golem-ci.yaml` workflow
 `v1` tag, with no regeneration.
 
 `gol eject ci` is the escape hatch. It replaces that wrapper with the **full
-inline six-job orchestration** — `set_version` (checkout, `setup-golem`,
-`golem-version` on the runner), then `build_projects`, `build_docker`,
-`build_helm`, `publish_helm` and `publish_release`, each calling its
-`golem-<stage>.yaml@v1` workflow with its own `permissions:` — which your
-repository then owns outright. The fat file
+inline orchestration** — `set_version` (checkout, `setup-golem`,
+`golem-version` on the runner and the docs-only classification), then
+`build_projects`, `build_docker`, `build_helm`, `publish_helm` and
+`publish_release` for the stages your repository has, each calling its
+`golem-<stage>.yaml@v1` workflow with its own `permissions:`, and `ci_result` —
+which your repository then owns outright. The fat file
 starts with its own ejected keep marker:
 
 ```yaml
@@ -190,6 +191,22 @@ starts with its own ejected keep marker:
 so `generate` and `update` stop managing it, it is excluded from drift, and the
 `update workspace` [fat → thin CI migration](../update/#fat--thin-ci-migration)
 never offers to rewrite it back to the thin wrapper.
+
+### The required check of an ejected file
+
+Require **`CI result`**, after the file is on your default branch (see
+[Set it up, in this order](../../ci-cd/single-entry-ci/#set-it-up-in-this-order)).
+A job you add must be listed in the `needs` and `RESULTS` of `ci_result`. The
+file has no docs job, so a docs-only pull request passes `CI result` without the
+docs being checked.
+
+A file ejected by an earlier release is never changed. `gol update workspace`
+lists what it lacks. To edit it by hand:
+
+1. Delete any `paths` or `paths-ignore` under `on.push` and `on.pull_request`.
+2. Add the docs-only classification, the job plan and the `ci_result` job. The
+   simplest way is to commit, run `gol eject ci` again, which replaces the whole
+   file after a confirmation, and copy your own changes back from `git`.
 
 
 ## Relationship to `generate` and `update`

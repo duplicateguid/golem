@@ -217,5 +217,5 @@ func TestMovedCIMatchesTheEjectTemplate(t *testing.T) {
 	}
 	assertContains(t, eject, indented(setupGolemStep(), "      "))
 	assertContains(t, eject, indented(versionOutputs("    "), ""))
-	assertContains(t, eject, "if: "+defaultRefTest+pushTest)
+	assertContains(t, eject, "DEFAULT_BRANCH_PUSH: ${{ "+defaultRefTest+pushTest+" }}")
 }

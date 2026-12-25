@@ -51,6 +51,38 @@ jobs:
 
 const oldThinCI = oldThinCall + thinTail
 
+// movedThinHead is the old thin ci.yaml above its jobs, moved: the name moves and
+// the triggers it was generated with stay.
+const movedThinHead = `# golem:keep ci-schema=3 — golem will not overwrite this file
+name: ci (golem)
+on:
+  push:
+    branches:
+      - master
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+  pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+`
+
+// movedThin is what the move makes of an unedited old thin ci.yaml: the current
+// render under the triggers the file had.
+func movedThin(t *testing.T, root string) string {
+	t.Helper()
+	current, err := RenderThinCIWorkflowFor(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, jobs, ok := strings.Cut(current, thinJobsKey)
+	if !ok {
+		t.Fatalf("the thin render has no jobs:\n%s", current)
+	}
+	return movedThinHead + thinJobsKey + jobs
+}
+
 // masterRepo returns a repository whose default branch is master.
 func masterRepo(t *testing.T) string {
 	t.Helper()
@@ -75,7 +107,7 @@ func planCI(t *testing.T, root, rel, content string) (NameMigrationFile, string)
 	return file, string(file.content)
 }
 
-func TestMoveThinCIToTheCurrentRender(t *testing.T) {
+func TestMoveThinCIToTheCurrentJobs(t *testing.T) {
 	for _, tc := range []struct{ name, content string }{
 		{"with the runner image tag", previous(oldThinCI)},
 		{"without inputs", previous(oldThinCall)},
@@ -86,14 +118,11 @@ func TestMoveThinCIToTheCurrentRender(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := masterRepo(t)
-			current, err := RenderThinCIWorkflowFor(root)
-			if err != nil {
-				t.Fatal(err)
-			}
+			moved := movedThin(t, root)
 
 			file, got := planCI(t, root, CIWorkflowPath, tc.content)
 
-			want := withLineEnding(current, dominantLineEnding([]byte(tc.content)))
+			want := withLineEnding(moved, dominantLineEnding([]byte(tc.content)))
 			if got != want {
 				t.Errorf("moved:\n%s", changedLines(got, want))
 			}
@@ -531,4 +560,38 @@ func readWorkflow(t *testing.T, kind string) string {
 		t.Fatalf("reading the %s workflow: %v", kind, err)
 	}
 	return string(content)
+}
+
+// completeThin looks at the jobs alone, so the triggers, which are the user's,
+// do not decide whether the oldest render gains its inputs block.
+func TestCompleteThin(t *testing.T) {
+	current, err := RenderThinCIWorkflow()
+	if err != nil {
+		t.Fatal(err)
+	}
+	head, inputs, ok := strings.Cut(current, thinWithBlock)
+	if !ok {
+		t.Fatalf("the thin render has no inputs:\n%s", current)
+	}
+	_, jobs, _ := strings.Cut(head, thinJobsKey)
+	oldest := movedThinHead + thinJobsKey + jobs
+	completed := oldest + thinWithBlock + inputs
+	rewriter := &nameRewriter{thin: current}
+
+	for _, tc := range []struct{ name, moved, want string }{
+		{"unedited jobs", oldest, completed},
+		{
+			"on a CRLF checkout",
+			withLineEnding(oldest, lineEndingCRLF), withLineEnding(completed, lineEndingCRLF),
+		},
+		{"edited jobs", oldest + "      packages: read\n", oldest + "      packages: read\n"},
+		{"already has inputs", current, current},
+		{"no jobs", movedThinHead, movedThinHead},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := rewriter.completeThin(tc.moved); got != tc.want {
+				t.Errorf("completeThin:\n%s", changedLines(got, tc.want))
+			}
+		})
+	}
 }

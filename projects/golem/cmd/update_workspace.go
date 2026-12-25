@@ -93,12 +93,19 @@ updates the files golem manages in your repo:
      about any local edits they overwrote — review them with git.
   3. Present the remaining SUGGESTED changes for accept/decline. Declined
      changes are never recorded, so they re-appear next time until adopted.
+     Among them, a thin ci.yaml whose triggers are exactly as golem generated
+     them, with a paths-ignore, is offered without it, so that the
+     "ci / CI result" check reports on every pull request. Any other paths
+     filter in a thin ci.yaml, and an ejected ci.yaml that lacks what that
+     check needs, is listed for you to edit and not changed.
 
 WHAT IT WILL NOT TOUCH:
 
-  • Files carrying the ` + "`# golem:keep`" + ` marker — steps 1 to 3 skip them
-    entirely. Only the previous-name migration (step 0) changes one the tool
-    marked under that name: its name, references and generated commands.
+  • Files carrying the ` + "`# golem:keep`" + ` marker — steps 1 to 3 skip them,
+    apart from the two ci.yaml changes step 3 may offer (the older full
+    ci.yaml and the paths filter). The previous-name migration (step 0) changes
+    one the tool marked under that name: its name, references and generated
+    commands.
   • Scaffold files golem seeds once and never rewrites (create mode), such as
     the getting-started docs. Your content in them is the intended end state,
     not drift.
@@ -124,8 +131,8 @@ COMPARED WITH ` + "`gol generate all --update`" + `: that command refreshes whol
 overwrite-guarded templates (workflows, managed docs) from the current CLI. This
 one reconciles managed content in place, section by section, with review. They
 differ in SCOPE, not in how much of your own content they are willing to
-discard — apart from that migration, neither rewrites a keep-marked or
-user-owned file.
+discard — apart from that migration and the two ci.yaml changes of step 3,
+neither rewrites a keep-marked or user-owned file.
 
 In CI the command is REPORT-ONLY: it reports drift but writes nothing and never
 prompts. With no interactive terminal it lists the suggested changes and writes
@@ -165,7 +172,8 @@ func printUpdateWorkspaceSummary(out io.Writer, res generators.UpdateWorkspaceRe
 	switch {
 	case res.ReportOnly:
 		printReportOnlySummary(out, res)
-	case !res.HasDrift:
+	// The ci.yaml changes are suggested without any drift.
+	case !res.HasDrift && nothingHappened(res):
 		printUpToDate(out, res)
 	default:
 		printAppliedSummary(out, res)
@@ -230,9 +238,9 @@ func printManualLines(out io.Writer, lines []generators.NameMigrationManual) {
 }
 
 // printUpToDate says the workspace needs no changes, unless the previous-name
-// migration has just reported some.
+// migration has just reported some or ci.yaml is left for the user to edit.
 func printUpToDate(out io.Writer, res generators.UpdateWorkspaceResult) {
-	if res.NameMigration.Empty() {
+	if res.NameMigration.Empty() && !res.CIByHand {
 		_, _ = fmt.Fprintln(out, "Workspace is up to date — no changes needed.")
 	}
 }

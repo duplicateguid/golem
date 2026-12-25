@@ -3,7 +3,7 @@ title = "Generation Internals"
 description = "The read-only RenderPlan API and IsOwned ownership predicate — the in-process contract that generate, eject, and update share."
 icon = "schema"
 date = "2026-08-14T00:00:00+00:00"
-lastmod = "2026-08-14T00:00:00+00:00"
+lastmod = "2026-12-25T00:00:00+00:00"
 draft = false
 toc = true
 weight = 515
@@ -395,21 +395,23 @@ its `golem:keep` marker so `update workspace` can recognise when an on-disk
 `ci.yaml` is an older shape and offer a migration:
 
 ```
-# golem:keep ci-schema=3 — golem will not overwrite this file
+# golem:keep ci-schema=4 — golem will not overwrite this file
 ```
 
 The schema is decoupled from the CLI version and the reusable workflow ref — it
 only tracks the *shape* of the generated file (`1` = fat six-job orchestrator,
 `2` = the first thin file, which called the old shared workflows with
 `runner-image-tag`, `3` = the thin file that calls Golem's `golem-ci.yaml` with
-`golem-version`). The mapping and helpers live in `ci_schema.go`:
+`golem-version` and ignores documentation paths, `4` = the same without the paths
+filter). The mapping and helpers live in `ci_schema.go`:
 
 ```go
 const (
     CISchemaLegacy          = 0 // keep-marked file with no (or malformed) ci-schema stamp
     CISchemaFat             = 1 // fat six-job orchestrator
     CISchemaThinRunnerImage = 2 // first thin file: old shared workflows, runner-image-tag
-    CISchemaThin            = 3 // thin file calling golem-ci.yaml with golem-version
+    CISchemaThinPathsIgnore = 3 // thin file calling golem-ci.yaml, with paths-ignore
+    CISchemaThin            = 4 // thin file calling golem-ci.yaml, no paths filter
     CurrentCISchema         = CISchemaThin
 )
 
@@ -424,7 +426,8 @@ both stamped and unstamped keep files. `IsLegacyCIWorkflow` offers the fat→thi
 replacement only for a `CISchemaFat` stamp: an unstamped file is the user's, and
 so is one carrying the `ci-ejected` token (`IsEjectedCIWorkflow`). A
 `CISchemaThinRunnerImage` file is never replaced; the name migration moves its
-calls in place (`name_migration_ci.go`).
+calls in place (`name_migration_ci.go`). The paths filter of a schema 2 or 3
+file is offered for removal by `ci_triggers.go`.
 
 ## Downstream consumers
 

@@ -51,9 +51,10 @@ import (
 // no usable .git, so untracked files in a local checkout are scanned too.
 //
 // It lives in the docsagreement package, not the integration package, so that
-// docs-link-check.yml runs it on docs-only and root *.md pull requests, which
-// ci.yaml ignores. In the integration package it never ran on the edits most
-// likely to reintroduce a removed command: a docs page or the README.
+// docs-link-check.yml runs it on docs-only and root *.md pull requests, for
+// which ci.yaml skips the integration tests. In the integration package it never
+// ran on the edits most likely to reintroduce a removed command: a docs page or
+// the README.
 
 const (
 	removedVocabAllowFile = "removed-vocabulary:allow-file"

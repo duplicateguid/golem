@@ -26,12 +26,17 @@ const (
 	// CISchemaThinRunnerImage is the schema of the first thin template, which
 	// called the old shared workflows and passed them runner-image-tag.
 	CISchemaThinRunnerImage = 2
-	// CISchemaThin is the schema of the thin single-entry template that calls
-	// Golem's own reusable workflow and passes it golem-version.
-	CISchemaThin = 3
+	// CISchemaThinPathsIgnore is the schema of the thin single-entry template
+	// that calls Golem's own reusable workflow and passes it golem-version,
+	// its triggers ignoring documentation paths.
+	CISchemaThinPathsIgnore = 3
+	// CISchemaThin is the schema of the current thin template, which starts on
+	// every change and leaves skipping the build to golem-ci.yaml.
+	CISchemaThin = 4
 	// CurrentCISchema is the schema the current default `gol generate ci`
-	// output carries. `update workspace` offers to replace a fat file, and
-	// moves a CISchemaThinRunnerImage file in place.
+	// output carries. `update workspace` offers to replace a fat file, moves
+	// the calls of a CISchemaThinRunnerImage file in place and offers to drop
+	// the paths filter golem generated in an older thin file.
 	CurrentCISchema = CISchemaThin
 )
 

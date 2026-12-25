@@ -15,7 +15,7 @@ import (
 // This file wires `gol eject ci` (F7 / decisions D1a-D1b, T4). It is a
 // distinct subcommand from `eject workflow <name>`: rather than stamping a
 // generated workflow with the golem:keep marker in place, it EXPANDS the thin
-// single-entry ci.yaml wrapper into the full inline six-job orchestration (the
+// single-entry ci.yaml wrapper into the full inline orchestration (the
 // fat template) that the repo then owns outright. The fat render is produced by
 // the CI orchestrator generator's RenderEject; the write/overwrite policy lives
 // in the internal/eject.EjectCI engine.
@@ -25,14 +25,15 @@ func newCIEjectCmd(d Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "ci",
 		Short: "Expand the thin ci.yaml into the full inline orchestration you own",
-		Long: `Expand the thin ci.yaml wrapper into the full inline six-job orchestration.
+		Long: `Expand the thin ci.yaml wrapper into the full inline orchestration.
 
 By default ` + "`gol generate ci`" + ` emits a THIN ci.yaml that calls the
 Golem CI reusable workflow at Golem's floating major tag, so CI improvements
 arrive with Golem releases with no regeneration. ` + "`gol eject ci`" + ` is the escape
-hatch: it replaces that wrapper with the full inline set_version / build /
-publish / release jobs, which your repository then owns outright — ` + "`generate`" + `
-and ` + "`update`" + ` stop managing it and it is excluded from drift.
+hatch: it replaces that wrapper with the full inline set_version, build and
+publish jobs for the stages your repository has, and a ci_result job whose
+` + "`CI result`" + ` check you can require. Your repository then owns the file outright:
+` + "`generate`" + ` and ` + "`update`" + ` stop managing it and it is excluded from drift.
 
 Because the thin default is already golem:keep-marked, this is a deliberate
 in-place replacement. When ci.yaml exists and differs from the fat output the

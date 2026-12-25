@@ -145,7 +145,7 @@ func TestCIOrchestratorGeneratorCIContainsDockerDeps(t *testing.T) {
 	// not the thin default, so exercise it through RenderEject.
 	content := renderFatCI(t, ctx)
 	assertContains(t, content, "build_docker:")
-	assertContains(t, content, "needs: [build_projects]")
+	assertContains(t, content, "needs: [set_version, build_projects]")
 	assertContains(t, content, "build_projects:")
 	assertContains(t, content, "uses: "+reusableWorkflow("build-docker"))
 	// With no release or prerelease remote configured, the generated ci.yaml
@@ -302,9 +302,12 @@ func TestCIRendersFollowDefaultBranch(t *testing.T) {
 		assertContains(t, content, "      - trunk\n")
 		assertNotContains(t, content, "refs/heads/master")
 	}
-	const gate = "if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.event_name == 'push'"
+	// The plan step holds the one default-branch test, which both publish jobs
+	// start from.
+	assertContains(t, string(fat[0].Content), "DEFAULT_BRANCH_PUSH: ${{ "+defaultRefTest+pushTest+" }}")
+	const gate = "if: needs.set_version.outputs.run_publish == 'true'"
 	if got := strings.Count(string(fat[0].Content), gate); got != 2 {
-		t.Errorf("default-branch gates = %d, want 2 (publish_helm, publish_release)", got)
+		t.Errorf("publish gates = %d, want 2 (publish_helm, publish_release)", got)
 	}
 }
 
@@ -328,7 +331,7 @@ func TestCIOrchestratorGeneratorPublishReleaseContentInCI(t *testing.T) {
 	if _, ok := jobs["build_docker"]; ok {
 		t.Fatal("build_docker must not be emitted for a container-less repo")
 	}
-	if got, want := jobs["publish_release"], []string{"build_projects"}; !reflect.DeepEqual(got, want) {
+	if got, want := jobs["publish_release"], []string{"set_version", "build_projects"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("publish_release needs = %v, want %v", got, want)
 	}
 }
@@ -404,27 +407,6 @@ func TestCIOrchestratorGenerateNotConfirmed(t *testing.T) {
 	if err := gen.Generate(t.TempDir()); err != nil {
 		t.Fatalf("expected nil when not confirmed, got %v", err)
 	}
-}
-
-func TestCIOrchestratorGeneratorCIPathsIgnore(t *testing.T) {
-	tempDir := t.TempDir()
-	ctx := &WizardContext{
-		Root:         tempDir,
-		Projects:     []string{"api"},
-		Mapping:      make(ArtifactMapping),
-		MajorVersion: "4",
-	}
-	gen := NewCIOrchestratorGenerator(ctx)
-	gen.confirmed = true
-
-	if err := gen.Generate(tempDir); err != nil {
-		t.Fatalf("Generate failed: %v", err)
-	}
-
-	content := readFileStr(t, filepath.Join(tempDir, ".github", "workflows", "ci.yaml"))
-	assertContains(t, content, "paths-ignore:")
-	assertContains(t, content, "'docs/**'")
-	assertContains(t, content, "'*.md'")
 }
 
 // renderFatCI renders the fat orchestrator ci.yaml (the `gol eject ci`
@@ -531,7 +513,7 @@ func TestCIOrchestratorRenderEjectFatShape(t *testing.T) {
 	// build_docker is emitted here, so publish_release must gate on it: it is
 	// the sole producer of the sbom-images artifact the release attaches.
 	jobs := parseCIJobs(t, content)
-	if got, want := jobs["publish_release"], []string{"build_projects", "build_docker"}; !reflect.DeepEqual(got, want) {
+	if got, want := jobs["publish_release"], []string{"set_version", "build_projects", "build_docker"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("publish_release needs = %v, want %v", got, want)
 	}
 }
