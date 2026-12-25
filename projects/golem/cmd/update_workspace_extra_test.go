@@ -32,15 +32,36 @@ func TestPrintUpdateWorkspaceSummary(t *testing.T) {
 			},
 			want: "No changes applied.",
 		},
+		{
+			name: "a ci.yaml change applied without drift",
+			res: generators.UpdateWorkspaceResult{
+				Review: generators.ReviewResult{Applied: []string{generators.CIWorkflowPath}},
+			},
+			want: "Applied 1 suggested change(s):",
+		},
+		{
+			name: "a ci.yaml change left without drift",
+			res: generators.UpdateWorkspaceResult{
+				Review: generators.ReviewResult{Declined: []string{generators.CIWorkflowPath}},
+			},
+			want: "1 suggested change(s) left as-is",
+		},
+		{name: "ci.yaml left to edit by hand", res: generators.UpdateWorkspaceResult{CIByHand: true}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			var buf bytes.Buffer
 			printUpdateWorkspaceSummary(&buf, tc.res)
-			if !strings.Contains(buf.String(), tc.want) {
-				t.Errorf("summary = %q, want substring %q", buf.String(), tc.want)
-			}
+			assertSummary(t, buf.String(), tc.want)
 		})
+	}
+}
+
+// assertSummary requires want in summary, or an empty summary when want is "".
+func assertSummary(t *testing.T, summary, want string) {
+	t.Helper()
+	if (want == "" && summary != "") || !strings.Contains(summary, want) {
+		t.Errorf("summary = %q, want %q", summary, want)
 	}
 }
 

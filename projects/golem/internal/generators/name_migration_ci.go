@@ -361,11 +361,18 @@ func (m *ciMover) jobAt(i int) string {
 	return name
 }
 
-// stampSchema moves the thin ci.yaml stamp to the current schema.
+// stampSchema moves the stamp of the first thin ci.yaml to that of the thin
+// file that calls golem-ci.yaml. The move keeps the triggers, so a paths filter
+// is still there and the file is not yet current (see ci_triggers.go).
 func (m *ciMover) stampSchema() {
-	for i := 0; i < keepMarkerScanLines && i < len(m.file.lines); i++ {
-		if schema, ok := ParseCISchema(m.file.body(i)); ok && schema == CISchemaThinRunnerImage {
-			m.file.replaceIn(i, ciSchemaStamp(CISchemaThinRunnerImage), ciSchemaStamp(CISchemaThin))
+	restampCI(m.file, CISchemaThinRunnerImage, CISchemaThinPathsIgnore)
+}
+
+// restampCI replaces a `ci-schema` stamp of from in the keep marker with to.
+func restampCI(f *lineFile, from, to int) {
+	for i := 0; i < keepMarkerScanLines && i < len(f.lines); i++ {
+		if schema, ok := ParseCISchema(f.body(i)); ok && schema == from {
+			f.replaceIn(i, ciSchemaStamp(from), ciSchemaStamp(to))
 		}
 	}
 }
@@ -394,11 +401,17 @@ func (r *nameRewriter) completeThin(moved string) string {
 // versionComment returns the comment lines above golem-version in thin, without
 // their indentation.
 func versionComment(thin string) []string {
+	return commentAbove(thin, golemVersionInput+":")
+}
+
+// commentAbove returns the comment lines above the first line of content that
+// starts with key, without their indentation.
+func commentAbove(content, key string) []string {
 	var comment []string
-	for _, line := range strings.Split(thin, lineEndingLF) {
+	for _, line := range strings.Split(content, lineEndingLF) {
 		trimmed := strings.TrimSpace(line)
 		switch {
-		case strings.HasPrefix(trimmed, golemVersionInput+":"):
+		case strings.HasPrefix(trimmed, key):
 			return comment
 		case strings.HasPrefix(trimmed, "#"):
 			comment = append(comment, trimmed)

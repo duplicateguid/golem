@@ -4,8 +4,9 @@
 // be migrated to the single-entry thin template?" — and, when so, produces the
 // SUGGESTED change that rewrites the fat entry workflow with the freshly
 // rendered thin one (stamped with the current schema). A thin file of an
-// older schema is never replaced: its triggers and inputs are the user's, and
-// the name migration moves its calls in place (name_migration_ci.go).
+// older schema is never replaced: its triggers and inputs are the user's. The
+// name migration moves its calls in place (name_migration_ci.go), and only the
+// paths filter golem generated is offered for removal (ci_triggers.go).
 //
 // The recognizer is deliberately separate from ordinary drift detection
 // (drift.go): a fat ci.yaml is `golem:keep`-marked, so DetectDrift

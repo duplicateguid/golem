@@ -101,6 +101,9 @@ type UpdateWorkspaceResult struct {
 	// Review is the outcome of the suggested-change review (zero value in
 	// report-only mode or when nothing was suggested).
 	Review ReviewResult
+	// CIByHand reports that ci.yaml has something left for the user to edit,
+	// which the run has already written out. Always false in report-only mode.
+	CIByHand bool
 }
 
 // UpdateWorkspace orchestrates the full local update flow for the repository
@@ -229,6 +232,10 @@ func suggestedPhase(
 	}
 	changes := CollectSuggested(report, classify)
 	changes, err = appendCIMigration(root, changes, opts.Out)
+	if err != nil {
+		return res, err
+	}
+	changes, res.CIByHand, err = appendCITriggerChange(root, changes, opts.Out)
 	if err != nil {
 		return res, err
 	}

@@ -21,10 +21,11 @@ func TestParseCISchema(t *testing.T) {
 		wantSchema int
 		wantOK     bool
 	}{
-		{"thin stamp with other prose", otherProseStampLine, CISchemaThin, true},
+		{"thin stamp with other prose", otherProseStampLine, CISchemaThinPathsIgnore, true},
 		{"current thin stamp with suffix", CISchemaMarkerLine(CISchemaThin), CISchemaThin, true},
 		{"fat stamp bare", "# golem:keep ci-schema=1", 1, true},
-		{"thin stamp bare", "# golem:keep ci-schema=3", 3, true},
+		{"filtered thin stamp bare", "# golem:keep ci-schema=3", 3, true},
+		{"thin stamp bare", "# golem:keep ci-schema=4", 4, true},
 		{"runner-image thin stamp", "# golem:keep ci-schema=2", CISchemaThinRunnerImage, true},
 		{"leading whitespace", "   # golem:keep ci-schema=2", 2, true},
 		{"double digit schema", "# golem:keep ci-schema=42", 42, true},
@@ -88,7 +89,7 @@ func TestExtractCISchema(t *testing.T) {
 		{
 			name:    "marker within first five lines",
 			content: "# a\n# b\n# golem:keep ci-schema=3\nname: ci\n",
-			want:    CISchemaThin,
+			want:    CISchemaThinPathsIgnore,
 		},
 		{
 			name:    "marker beyond first five lines is ignored",
@@ -138,7 +139,8 @@ func TestCurrentCISchemaIsThin(t *testing.T) {
 	if CurrentCISchema != CISchemaThin {
 		t.Errorf("CurrentCISchema = %d, want %d (thin)", CurrentCISchema, CISchemaThin)
 	}
-	if !(CISchemaLegacy < CISchemaFat && CISchemaFat < CISchemaThinRunnerImage && CISchemaThinRunnerImage < CISchemaThin) {
+	if !(CISchemaLegacy < CISchemaFat && CISchemaFat < CISchemaThinRunnerImage &&
+		CISchemaThinRunnerImage < CISchemaThinPathsIgnore && CISchemaThinPathsIgnore < CISchemaThin) {
 		t.Errorf("schema ordering broken: legacy=%d fat=%d runner-image thin=%d thin=%d",
 			CISchemaLegacy, CISchemaFat, CISchemaThinRunnerImage, CISchemaThin)
 	}
