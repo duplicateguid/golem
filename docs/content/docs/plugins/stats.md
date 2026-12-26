@@ -187,12 +187,12 @@ stats:
 | `detail` | Kept in `scans.jsonl` for each scan |
 |----------|-------------------------------------|
 | `full` (default) | For each target: its name, kind and how it was scanned, the number of packages, the findings by severity, how many have a fix, and every finding with its id, severity, package, versions and package type |
-| `summary` | The same without the list of findings, which makes a smaller file |
+| `summary` | The same without the list of findings, which makes a smaller file. It also removes findings from records saved earlier |
 
 | `card` | What `stats.svg` draws |
 |--------|------------------------|
-| `summary` (default) | The builds of the last 30 days, the latest 40 runs and the jobs that are slowest or fail most. With scans, also a security row and every achievement as its badge |
-| `full` | The same with longer job lists, the reliability and time stats and, with scans, every security stat and each achievement with its goal and progress. It makes a longer picture than `summary` |
+| `summary` (default) | The builds of the last 30 days, the latest 40 runs, the jobs that are slowest or fail most, and every achievement as its badge. With scans, also a security row and the security achievements. |
+| `full` | The same with longer job lists, the reliability and time stats, and each achievement with its goal and progress. With scans, also every security stat. It makes a longer picture than `summary`. |
 
 The security stats that need the list of findings are left out with `detail: summary`.
 [Scan Files](../../configuration/scan-files/) describes the records.

@@ -159,7 +159,7 @@ from `plugin-manager`, which comes from `duplicateguid/golem`:
 | [Cluster](cluster/) | `gol cluster` | Add, switch and check the clusters in `config.yaml` |
 | [Report](report/) | `gol report` | File bug reports, feature requests, and questions with auto-collected diagnostics |
 | [Tools](tools/) | `gol tools` | Opt-in installer (wizard, install, list, doctor) for the tools Golem uses |
-| [Stats](stats/) | `gol stats` | Show how long builds take and how often they pass |
+| [Stats](stats/) | `gol stats` | Show how long builds take, how often they pass and what security scans found |
 | [Plugin Manager](plugin-manager/) | `gol plugin-manager` | Interactive TUI for managing plugins |
 | semver | used by `gol` | Version resolution; [required](repos/#required-plugins) |
 
