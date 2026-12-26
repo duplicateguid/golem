@@ -15,6 +15,12 @@
 //	  exclude:
 //	    - testdata/vulnerable-app
 //
+// It also says how much of the build stats the CI variant keeps and shows:
+//
+//	stats:
+//	  ci:
+//	    detail: full
+//
 // The file is not called .golem because that is the directory holding a
 // workspace's plugin declaration and lock (internal/plugin/workspace).
 package layout
@@ -76,15 +82,37 @@ type Dirs struct {
 	HelmCharts string `yaml:"helm-charts"`
 }
 
+// StatsDetail is how much of the build stats the CI variant keeps and shows.
+type StatsDetail string
+
+// The values of stats.ci.detail.
+const (
+	// StatsDetailSummary is the default: counts only.
+	StatsDetailSummary StatsDetail = "summary"
+	// StatsDetailFull also keeps the ids and packages of findings.
+	StatsDetailFull StatsDetail = "full"
+)
+
 // file is the content of FileName.
 type file struct {
-	Dirs Dirs `yaml:"dirs"`
-	Scan scan `yaml:"scan"`
+	Dirs  Dirs        `yaml:"dirs"`
+	Scan  scan        `yaml:"scan"`
+	Stats statsConfig `yaml:"stats"`
 }
 
 // scan is the part of the file that concerns security scans.
 type scan struct {
 	Exclude []string `yaml:"exclude"`
+}
+
+// statsConfig is the part of the file that concerns build stats.
+type statsConfig struct {
+	CI statsCI `yaml:"ci"`
+}
+
+// statsCI is what statsConfig says about the CI variant.
+type statsCI struct {
+	Detail StatsDetail `yaml:"detail"`
 }
 
 // Default returns the conventional directories.
@@ -117,6 +145,20 @@ func Load(root string) (Dirs, error) {
 func ScanExcludes(root string) ([]string, error) {
 	f, err := loadFile(root)
 	return f.Scan.Exclude, err
+}
+
+// StatsCIDetail returns stats.ci.detail of the repository at root. A repository
+// without a layout file, or whose file leaves the key unset, has
+// StatsDetailSummary.
+func StatsCIDetail(root string) (StatsDetail, error) {
+	f, err := loadFile(root)
+	if err != nil {
+		return "", err
+	}
+	if f.Stats.CI.Detail == "" {
+		return StatsDetailSummary, nil
+	}
+	return f.Stats.CI.Detail, nil
 }
 
 // loadFile reads and validates the layout file of the repository at root.
@@ -195,7 +237,19 @@ func parse(data []byte) (file, error) {
 	if err := f.Scan.normalize(); err != nil {
 		return file{}, err
 	}
+	if err := f.Stats.CI.validate(); err != nil {
+		return file{}, err
+	}
 	return f, nil
+}
+
+// validate accepts an unset detail level and the known ones.
+func (c statsCI) validate() error {
+	switch c.Detail {
+	case "", StatsDetailSummary, StatsDetailFull:
+		return nil
+	}
+	return fmt.Errorf("stats.ci.detail: %q is not a detail level; use %q or %q", c.Detail, StatsDetailSummary, StatsDetailFull)
 }
 
 // normalize strips stray slashes from the entries and validates them.
