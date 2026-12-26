@@ -8,6 +8,9 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/log"
+	"github.com/spf13/viper"
+
+	"udit.ca/golem/internal/layout"
 	"udit.ca/golem/internal/scanpaths"
 )
 
@@ -126,5 +129,51 @@ func TestExclusionsFor_LogsEachSkippedPath(t *testing.T) {
 		if !strings.Contains(logs(), want) {
 			t.Errorf("log misses %q:\n%s", want, logs())
 		}
+	}
+}
+
+func TestScanSecurity_CountsUserAddedExclusions(t *testing.T) {
+	tests := []struct {
+		name, root string
+		// repository is the content of the layout file.
+		repository string
+		want       scanExclusions
+		wantLog    bool
+	}{
+		{"added entry", "repo", "", scanExclusions{Applied: true, Count: 3, UserAdded: 1}, true},
+		{"entry the repository lists too", "repo", "scan:\n  exclude: [vendor]\n", scanExclusions{Applied: true, Count: 3}, false},
+		{"exclusions grype ignores", "re[p]o", "", scanExclusions{}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			installScanRecorder(t)
+			logs := captureLogs(t)
+			viper.Set(layout.ScanExcludeKey, []string{".git", "artifacts/sarif", "vendor", "absent"})
+			t.Cleanup(viper.Reset)
+			root := filepath.Join(t.TempDir(), tt.root)
+			for _, d := range []string{".git", "vendor"} {
+				if err := os.MkdirAll(filepath.Join(root, d), 0755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.WriteFile(filepath.Join(root, layout.FileName), []byte(tt.repository), 0644); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := ScanFilesystem(root); err != nil {
+				t.Fatalf("ScanFilesystem() error = %v", err)
+			}
+
+			prov := readProvenance(t, filepath.Join(sarifDirFor(root), "filesystem.sarif"))
+			if len(prov) != 1 || prov[0].Exclusions == nil {
+				t.Fatalf("provenance = %+v, want one record with exclusions", prov)
+			}
+			if got := *prov[0].Exclusions; got != tt.want {
+				t.Errorf("recorded exclusions = %+v, want %+v", got, tt.want)
+			}
+			if got := strings.Contains(logs(), "path=vendor"); got != tt.wantLog {
+				t.Errorf("logged = %t, want %t; log:\n%s", got, tt.wantLog, logs())
+			}
+		})
 	}
 }

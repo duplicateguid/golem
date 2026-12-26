@@ -23,6 +23,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"udit.ca/golem/internal/artifactmanifest"
+	"udit.ca/golem/internal/config"
 	"udit.ca/golem/internal/layout"
 )
 
@@ -43,6 +44,8 @@ const (
 	globalLinksDir = "links"
 
 	gitCommand = "git"
+	// pathKey is the key a path is logged under.
+	pathKey = "path"
 	// worktreeWord is git's worktree subcommand and the key worktrees are
 	// logged under.
 	worktreeWord = "worktree"
@@ -59,10 +62,6 @@ const UnescapableInRoot = `[{\`
 
 var errNoWorkTree = errors.New("not inside a git work tree")
 
-// reportDirs are the directories under artifacts/ that hold reports about the
-// code, never the code itself.
-var reportDirs = []string{artifactsDir + "/sboms", artifactsDir + "/sarif", artifactsDir + "/logs"}
-
 // globEscaper escapes the characters that syft and grype (doublestar) treat as
 // pattern syntax.
 var globEscaper = strings.NewReplacer(
@@ -75,6 +74,9 @@ type Path struct {
 	Rel string
 	// IsDir is true when everything below the path is skipped too.
 	IsDir bool
+	// UserAdded is true when the path is skipped only because the user added it
+	// to scan.exclude in their own config, so other machines still scan it.
+	UserAdded bool
 }
 
 // Glob returns the path as an --exclude value of syft and grype for a directory
@@ -91,9 +93,10 @@ func (p Path) Glob() string {
 // Resolve returns the existing paths a scan of the repository at repoRoot must
 // skip, sorted, with none inside another:
 //
-//   - .git;
+//   - the scan.exclude entries of the user config, which starts out with .git
+//     and the sboms, sarif and logs directories of artifacts/;
 //   - linked worktrees below the root, when the root is inside a work tree;
-//   - reports in artifacts/ (sboms, sarif, logs and every test-results);
+//   - every test-results directory in artifacts/;
 //   - entries of artifacts/projects/<project>/ that its manifest does not list
 //     and that are older than it;
 //   - the pnpm store of a project folder whose node_modules records that the
@@ -101,6 +104,8 @@ func (p Path) Glob() string {
 //     store, unless the store has a global virtual store or something in the
 //     folder links into a store;
 //   - the scan.exclude entries of the repository's .golem.yaml.
+//
+// The lists add up: neither can put back a path that another source skips.
 //
 // It never fails: what cannot be determined is logged at debug level and stays
 // in the scan.
@@ -110,14 +115,37 @@ func Resolve(repoRoot string) []Path {
 		log.Debug("scan exclusions: cannot resolve the repository root", "root", repoRoot, "err", err)
 		return nil
 	}
-	candidates := []string{gitEntry}
+	candidates, added := userConfigured()
 	candidates = append(candidates, linkedWorktrees(root)...)
-	candidates = append(candidates, reportDirs...)
 	candidates = append(candidates, testResults(root)...)
 	candidates = append(candidates, staleArtifacts(root)...)
 	candidates = append(candidates, pnpmStores(root)...)
 	candidates = append(candidates, configured(root)...)
-	return outermost(existing(root, candidates))
+	// The added ones go last: one that another source skips too is not UserAdded.
+	paths := existing(root, candidates)
+	for _, p := range existing(root, added) {
+		p.UserAdded = true
+		paths = append(paths, p)
+	}
+	return outermost(paths)
+}
+
+// LogSkipped logs each path under message. One the user added is logged at info
+// level with its source, as it hides findings on this machine only; the others
+// at debug level.
+func LogSkipped(message string, paths []Path) {
+	for _, p := range paths {
+		if p.UserAdded {
+			log.Info(message, pathKey, p.Rel, "source", UserSource())
+			continue
+		}
+		log.Debug(message, pathKey, p.Rel)
+	}
+}
+
+// UserSource names where the paths with UserAdded set come from.
+func UserSource() string {
+	return layout.ScanExcludeKey + " in " + config.ConfigFilePath()
 }
 
 // ExclusionsUnreliable reports whether the scanners may silently ignore the
@@ -151,7 +179,7 @@ func existing(root string, candidates []string) []Path {
 	for _, rel := range candidates {
 		info, err := os.Lstat(filepath.Join(root, filepath.FromSlash(rel)))
 		if err != nil {
-			log.Debug("scan exclusions: path not skipped", "path", rel, "err", err)
+			log.Debug("scan exclusions: path not skipped", pathKey, rel, "err", err)
 			continue
 		}
 		paths = append(paths, Path{Rel: rel, IsDir: info.IsDir()})
@@ -159,7 +187,8 @@ func existing(root string, candidates []string) []Path {
 	return paths
 }
 
-// outermost sorts paths and drops duplicates and those inside another one.
+// outermost sorts paths and drops those inside another one and all but the
+// first of duplicates.
 func outermost(paths []Path) []Path {
 	dirs := make(map[string]bool, len(paths))
 	for _, p := range paths {
@@ -175,15 +204,28 @@ func outermost(paths []Path) []Path {
 		}
 		return false
 	})
-	slices.SortFunc(paths, func(a, b Path) int { return strings.Compare(a.Rel, b.Rel) })
-	return slices.Compact(paths)
+	slices.SortStableFunc(paths, func(a, b Path) int { return strings.Compare(a.Rel, b.Rel) })
+	return slices.CompactFunc(paths, func(a, b Path) bool { return a.Rel == b.Rel })
+}
+
+// userConfigured returns the scan.exclude entries of the user config: those it
+// was seeded with, and those the user added.
+func userConfigured() (seeded, added []string) {
+	for _, entry := range config.ScanExcludes() {
+		if entry.Seeded {
+			seeded = append(seeded, entry.Path)
+			continue
+		}
+		added = append(added, entry.Path)
+	}
+	return seeded, added
 }
 
 // configured returns the scan.exclude entries of the repository.
 func configured(root string) []string {
 	entries, err := layout.ScanExcludes(root)
 	if err != nil {
-		log.Debug("scan exclusions: scan.exclude ignored", "err", err)
+		log.Debug("scan exclusions: "+layout.ScanExcludeKey+" ignored", "err", err)
 		return nil
 	}
 	return entries
@@ -261,7 +303,7 @@ func linkedWorktreeBelow(root, adminDir, name string) (string, bool) {
 		return "", false
 	}
 	if !isLinkedWorktree(resolved, adminDir) {
-		log.Debug("scan exclusions: not a linked worktree", "path", name)
+		log.Debug("scan exclusions: not a linked worktree", pathKey, name)
 		return "", false
 	}
 	return filepath.ToSlash(rel), true
@@ -520,7 +562,7 @@ func unlisted(root, rel string, listed []string) []string {
 func olderThan(root, rel string, built time.Time) bool {
 	newest, err := newestModTime(root, rel)
 	if err != nil {
-		log.Debug("scan exclusions: kept, modification time unknown", "path", rel, "err", err)
+		log.Debug("scan exclusions: kept, modification time unknown", pathKey, rel, "err", err)
 		return false
 	}
 	return newest.Before(built)
@@ -564,7 +606,7 @@ func holdsManifest(root, rel string) bool {
 func walkArtifacts(root, start string, visit func(rel string, entry fs.DirEntry) error) {
 	_ = fs.WalkDir(os.DirFS(root), start, func(rel string, entry fs.DirEntry, err error) error {
 		if err != nil {
-			log.Debug("scan exclusions: cannot read build output", "path", rel, "err", err)
+			log.Debug("scan exclusions: cannot read build output", pathKey, rel, "err", err)
 			return nil
 		}
 		return visit(rel, entry)
@@ -575,7 +617,7 @@ func walkArtifacts(root, start string, visit func(rel string, entry fs.DirEntry)
 func readDir(root, rel string) []os.DirEntry {
 	entries, err := os.ReadDir(filepath.Join(root, filepath.FromSlash(rel)))
 	if err != nil {
-		log.Debug("scan exclusions: cannot read directory", "path", rel, "err", err)
+		log.Debug("scan exclusions: cannot read directory", pathKey, rel, "err", err)
 		return nil
 	}
 	return entries

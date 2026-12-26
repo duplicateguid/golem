@@ -12,8 +12,10 @@ import (
 	"time"
 
 	"github.com/charmbracelet/log"
+	"github.com/spf13/viper"
 
 	"udit.ca/golem/internal/artifactmanifest"
+	"udit.ca/golem/internal/layout"
 )
 
 const (
@@ -167,6 +169,65 @@ func TestGenerateRepoSBOM_WarnsWhenExclusionsUnreliable(t *testing.T) {
 
 			if got := strings.Contains(logged.String(), warning); got != tt.want {
 				t.Errorf("warned = %v, want %v:\n%s", got, tt.want, logged)
+			}
+		})
+	}
+}
+
+func TestGenerateRepoSBOM_UserConfigExclusions(t *testing.T) {
+	const (
+		added    = "vendor"
+		seededIn = "artifacts/sboms"
+		perPath  = "Skipped in the repository SBOM: "
+		addedRow = perPath + added + " (" + layout.ScanExcludeKey + " in "
+	)
+	tests := []struct {
+		name string
+		dir  string
+		// exclude is the value of scan.exclude in the user config.
+		exclude any
+		printed []string
+		logged  []string
+		// unprinted are texts stdout must not hold.
+		unprinted []string
+	}{
+		{"added path beside a seeded one", testSBOMRepo, []string{seededIn, added},
+			[]string{addedRow}, nil, []string{perPath + seededIn}},
+		{"invalid entry", testSBOMRepo, []string{"../other", added},
+			[]string{addedRow}, []string{"invalid entry", "../other"}, nil},
+		{"value is not a list", testSBOMRepo, added,
+			nil, []string{"is not a list"}, []string{perPath}},
+		{"exclusions unreliable", "re[po]", []string{added},
+			nil, []string{"syft ignores exclusions"}, []string{perPath}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := filepath.Join(t.TempDir(), tt.dir)
+			writeSBOMTestFile(t, root, added+"/"+testGoMod, "module example.com/old\n")
+			writeSBOMTestFile(t, root, seededIn+"/old"+SPDXFileSuffix, "")
+			viper.Set(layout.ScanExcludeKey, tt.exclude)
+			t.Cleanup(viper.Reset)
+			// The level `gol build` sets without --verbose.
+			logged := captureSBOMLog(t, log.ErrorLevel)
+
+			printed := captureSBOMStdout(t, func() {
+				excludesOf(t, root, filepath.Join(root, SBOMOutputDir))
+			})
+
+			for _, want := range tt.printed {
+				if !strings.Contains(printed, want) {
+					t.Errorf("stdout misses %q:\n%s", want, printed)
+				}
+			}
+			for _, unwanted := range tt.unprinted {
+				if strings.Contains(printed, unwanted) {
+					t.Errorf("stdout holds %q:\n%s", unwanted, printed)
+				}
+			}
+			for _, want := range tt.logged {
+				if !strings.Contains(logged.String(), want) {
+					t.Errorf("log misses %q:\n%s", want, logged)
+				}
 			}
 		})
 	}

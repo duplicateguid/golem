@@ -49,10 +49,11 @@ binary and Docker image builds happen in separate jobs.
 Each SBOM comes with a syft-json file of the same run in scan/ beside it,
 which gol validate security reads.
 
-The repository SBOM leaves out .git, linked worktrees, report folders, stale
-build output, a project's pnpm store when it only caches what is installed
-elsewhere in the repository, and the paths listed under scan.exclude in
-.golem.yaml.
+The repository SBOM leaves out linked worktrees, test results, stale build
+output, a project's pnpm store when it only caches what is installed elsewhere
+in the repository, and the paths listed under scan.exclude in .golem.yaml and in
+your own config.yaml. The list in config.yaml starts out with .git and the
+report folders in artifacts/.
 
 Examples:
   gol build sbom                          # generate repo + image SBOMs

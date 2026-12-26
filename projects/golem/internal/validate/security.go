@@ -288,10 +288,14 @@ func exclusionsFor(absRoot string, excluded []scanpaths.Path) scanExclusions {
 		return scanExclusions{}
 	}
 	log.Infof("Filesystem scan skips %d path(s)", len(excluded))
+	scanpaths.LogSkipped("Skipped in the filesystem scan", excluded)
+	applied := scanExclusions{Applied: true, Count: len(excluded)}
 	for _, p := range excluded {
-		log.Debug("Skipped in the filesystem scan", "path", p.Rel)
+		if p.UserAdded {
+			applied.UserAdded++
+		}
 	}
-	return scanExclusions{Applied: true, Count: len(excluded)}
+	return applied
 }
 
 // scanResult is the outcome of scanning one SBOM.

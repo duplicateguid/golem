@@ -116,6 +116,11 @@ type scanExclusions struct {
 	// Count is the number of excluded files and directories; everything below
 	// an excluded directory is part of that one entry.
 	Count int `json:"count"`
+	// UserAdded is how many of Count are excluded only because the user added
+	// them to scan.exclude in their own config, so that a scan on another
+	// machine may report findings in them. It is additive, so SchemaVersion is
+	// unchanged.
+	UserAdded int `json:"userAdded"`
 }
 
 // syftRequirementFn returns the syft requirement this Golem supports. It is a
