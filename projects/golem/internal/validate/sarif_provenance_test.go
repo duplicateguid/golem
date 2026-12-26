@@ -184,8 +184,8 @@ func TestScanSecurity_StampsProvenanceIntoEverySARIF(t *testing.T) {
 				}
 			}
 
-			if err := ScanSecurity(repoRoot, "artifacts/sboms"); err != nil {
-				t.Fatalf("ScanSecurity() error = %v", err)
+			if err := ScanAndRecord(repoRoot, "artifacts/sboms", nil); err != nil {
+				t.Fatalf("ScanAndRecord() error = %v", err)
 			}
 
 			got := readProvenance(t, filepath.Join(sarifDirFor(repoRoot), tt.report))
@@ -239,8 +239,8 @@ func TestScanSecurity_StampsEachSBOMsOwnProvenance(t *testing.T) {
 		}
 	}
 
-	if err := ScanSecurity(repoRoot, "artifacts/sboms"); err != nil {
-		t.Fatalf("ScanSecurity() error = %v", err)
+	if err := ScanAndRecord(repoRoot, "artifacts/sboms", nil); err != nil {
+		t.Fatalf("ScanAndRecord() error = %v", err)
 	}
 
 	for report, w := range want {
@@ -308,12 +308,12 @@ func TestScanSecurity_UnattributableReportFailsTheScan(t *testing.T) {
 				}
 			}
 
-			err := ScanSecurity(repoRoot, "artifacts/sboms")
+			err := ScanAndRecord(repoRoot, "artifacts/sboms", nil)
 			if err == nil {
-				t.Fatal("ScanSecurity() error = nil, want a failure")
+				t.Fatal("ScanAndRecord() error = nil, want a failure")
 			}
 			if !errors.Is(err, ErrSARIFUnattributed) {
-				t.Errorf("ScanSecurity() error = %v, want %v", err, ErrSARIFUnattributed)
+				t.Errorf("ScanAndRecord() error = %v, want %v", err, ErrSARIFUnattributed)
 			}
 			if got := *scans > 0; got != tt.wantScan {
 				t.Errorf("grype ran = %v, want %v", got, tt.wantScan)

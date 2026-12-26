@@ -4,14 +4,41 @@ import (
 	"fmt"
 	"os"
 
+	"udit.ca/golem/internal/builder"
 	"udit.ca/golem/internal/cmdlog"
+	"udit.ca/golem/internal/config"
 	"udit.ca/golem/internal/ejectcli"
+	"udit.ca/golem/internal/preflight"
+	"udit.ca/golem/internal/scans"
 	internalvalidate "udit.ca/golem/internal/validate"
 
 	"github.com/spf13/cobra"
 )
 
-var scanSecurityFn = internalvalidate.ScanSecurity
+var scanSecurityFn = internalvalidate.ScanAndRecord
+
+// recordDirFlag names the flag that says where the record of a scan is saved.
+const recordDirFlag = "record-dir"
+
+// recordDir is the value of recordDirFlag.
+var recordDir string
+
+// scanRecorder returns what saves the record of a scan of workDir, or nil when it
+// is not saved. A dir the user named is always used. Otherwise the record goes to
+// the config directory, unless the user turned saving off or this is CI, whose
+// machines are thrown away.
+func scanRecorder(workDir, dir string) *scans.Recorder {
+	ci := preflight.IsCI()
+	if dir != "" {
+		return scans.NewRecorder(dir, workDir, cmdlog.Version, ci)
+	}
+	if ci || !config.SaveStats() {
+		return nil
+	}
+	rec := scans.NewRecorder(scans.Dir(), workDir, cmdlog.Version, ci)
+	rec.Prepare = config.EnsureConfigDir
+	return rec
+}
 
 var securityEjectFlags ejectcli.Flags
 
@@ -49,6 +76,11 @@ the cataloguer and, for SBOM scans, the syft version that produced the SBOM
 and the file grype read (scannedSbom).
 If that record cannot be written, the scan fails.
 
+What the scan found is also saved, one line per scan, in the scans folder of
+the config directory, unless save-stats is false in config.yaml or this is CI.
+--record-dir saves it in another directory, in CI too. Saving never changes the
+result of the scan.
+
 Use --plan to show whether this step (validate-security) currently runs a
 built-in default or an overriding user-owned Taskfile task, without executing.
 To override the step, define a validate-security task in taskfile.yml or a
@@ -65,7 +97,7 @@ flattened include (it is not a 'gol eject task' target).`,
 
 			cmdlog.Println("Running security scan...")
 
-			if err := scanSecurityFn(workDir, "artifacts/sboms"); err != nil {
+			if err := scanSecurityFn(workDir, builder.SBOMOutputDir, scanRecorder(workDir, recordDir)); err != nil {
 				return fmt.Errorf("security scan failed: %w", err)
 			}
 			return nil
@@ -73,6 +105,8 @@ flattened include (it is not a 'gol eject task' target).`,
 	}
 
 	securityEjectFlags.Register(cmd)
+	cmd.Flags().StringVar(&recordDir, recordDirFlag, "",
+		"Directory to save the record of the scan in, also in CI (default: scans in the config directory, not in CI)")
 
 	return cmd
 }

@@ -3,7 +3,7 @@ title = "Configuration"
 description = "Golem configuration files and options."
 icon = "settings"
 date = "2026-02-26T00:00:00+00:00"
-lastmod = "2026-12-23T00:00:00+00:00"
+lastmod = "2026-12-26T00:00:00+00:00"
 draft = false
 toc = true
 weight = 300
@@ -28,4 +28,5 @@ your own with `gol config remote add` and `gol cluster add` (after
 - [.golem.yaml Reference](golem-yaml/) — Directory names and scan exclusions of a repository
 - [config.yaml Reference](config-yaml/) — CLI configuration settings
 - [Stats Files](stats-files/) — the saved times of builds, for programs that read them
+- [Scan Files](scan-files/) — the saved findings of security scans, for programs that read them
 - [Cluster Configuration](cluster-config/) — Configure target clusters for deploy and publish

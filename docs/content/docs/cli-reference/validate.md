@@ -3,7 +3,7 @@ title = "gol validate"
 description = "Validate Helm charts and run security scans."
 icon = "verified"
 date = "2026-02-26T00:00:00+00:00"
-lastmod = "2026-12-25T00:00:00+00:00"
+lastmod = "2026-12-26T00:00:00+00:00"
 draft = false
 toc = true
 weight = 265
@@ -107,9 +107,34 @@ Both outcomes log the mode that ran — and, when falling back, the reason.
 
 ```bash
 gol validate security
+gol validate security --record-dir ./scan-records
 ```
 
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--record-dir` | string | *(`scans` in the config directory)* | Directory to save the [record of the scan](#the-saved-record) in, also in CI |
+
 Output location: `artifacts/sarif/security/`
+
+#### The saved record
+
+What the scan found is also saved, as one line per scan in a file for the repository, which
+[Scan Files](../../configuration/scan-files/) describes. The scan in `gol validate` is saved too.
+
+| | Saved in |
+|---|---|
+| On your machine | `scans` in the config directory, unless [`save-stats`](../../configuration/config-yaml/#fields) is `false` |
+| In CI | Nowhere |
+| With `--record-dir <dir>` | `<dir>`, in CI and with `save-stats: false` too |
+
+For this, Grype also writes its JSON report, which is deleted after it was read. The table, the
+SARIF reports and the exit code stay the same. The JSON reports take disk space, so when a scan
+does not finish while it is being saved, `gol` deletes them and runs that scan again without one.
+The result of the second run counts, and that target is not saved. This happens to a scan that
+fails for any other reason than its findings too, and a filesystem scan then prints its output
+twice. A scan that fails because of `fail-on-severity` in `.grype.yaml` is saved too. When the
+record cannot be saved, the scan goes on, and `--verbose` shows why.
+A scan that you stop, with Ctrl+C for example, is neither run again nor saved.
 
 #### Which file grype reads
 

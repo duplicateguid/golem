@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"udit.ca/golem/internal/scanpaths"
+	"udit.ca/golem/internal/scans"
 )
 
 // The fixture binary is built from vendored stand-ins that carry the real module
@@ -34,6 +35,9 @@ const (
 	symbolInstalled = symbolProject + "/node_modules/.pnpm/tool@1.0.0/node_modules/tool/lib/tool"
 	symbolStored    = symbolProject + "/" + scanpaths.PnpmStoreDir + "/v11/files/27/6de1-exec"
 )
+
+// symbolRecords is where, below the fixture, the record of a scan is saved.
+const symbolRecords = "records"
 
 var symbolSources = map[string]string{
 	"go.mod": fmt.Sprintf("module example.com/tool\n\ngo 1.25\n\nrequire (\n\t%s %s\n\t%s %s\n)\n",
@@ -194,7 +198,7 @@ func sbomScan(t *testing.T, root string) (string, []sarifFinding, string) {
 		t.Fatalf("build sbom: exit %d\n%s", exit, out)
 	}
 	spdx := onlyFile(t, filepath.Join(root, "artifacts", "sboms", "*.spdx.json"), out)
-	out, exit = runGolemEnv(t, root, env, "validate", "security")
+	out, exit = runGolemEnv(t, root, env, "validate", "security", "--record-dir", filepath.Join(root, symbolRecords))
 	if exit != 0 {
 		t.Fatalf("validate security: exit %d\n%s", exit, out)
 	}
@@ -203,6 +207,38 @@ func sbomScan(t *testing.T, root string) (string, []sarifFinding, string) {
 		t.Fatal(err)
 	}
 	return spdx, sarifFindings(t, report), out
+}
+
+// assertRecorded checks that the record of the scan, which is made from grype's
+// JSON report, agrees with the findings of its SARIF report.
+func assertRecorded(t *testing.T, root string, rules []string) {
+	t.Helper()
+	data, err := os.ReadFile(onlyFile(t, filepath.Join(root, symbolRecords, "*.jsonl"), "no scan record"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var scan scans.Scan
+	if err := json.Unmarshal(data, &scan); err != nil {
+		t.Fatalf("want one record: %v\n%s", err, data)
+	}
+	if scan.Grype == "" || scan.DB.IsZero() || len(scan.Targets) != 1 {
+		t.Fatalf("incomplete record: %s", data)
+	}
+	target := scan.Targets[0]
+	if target.Kind != scans.KindRepo || !target.Symbols || target.Packages == nil || *target.Packages == 0 {
+		t.Errorf("target is not described: %s", data)
+	}
+	recorded := make([]string, 0, len(target.Findings))
+	for _, f := range target.Findings {
+		if f.Severity == "" || f.Version == "" || f.Type == "" {
+			t.Errorf("incomplete finding: %+v", f)
+		}
+		recorded = append(recorded, f.ID+"-"+f.Package)
+	}
+	slices.Sort(recorded)
+	if !slices.Equal(recorded, rules) {
+		t.Errorf("the record holds %v, the SARIF report %v", recorded, rules)
+	}
 }
 
 // assertEachOnceInInstalled checks that every finding is in the installed binary
@@ -259,4 +295,5 @@ func TestSBOMScanMatchesFolderScanForGoBinaries(t *testing.T) {
 	}
 
 	assertEachOnceInInstalled(t, scanned)
+	assertRecorded(t, root, rules)
 }

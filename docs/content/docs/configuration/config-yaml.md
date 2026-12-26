@@ -3,7 +3,7 @@ title = "config.yaml Reference"
 description = "Full reference for the Golem CLI configuration file."
 icon = "settings"
 date = "2026-03-05T00:00:00+00:00"
-lastmod = "2026-12-16T00:00:00+00:00"
+lastmod = "2026-12-26T00:00:00+00:00"
 draft = false
 toc = true
 weight = 320
@@ -111,7 +111,7 @@ remotes:
 | `auto-update` | bool | `true` | Enable automatic CLI self-update checks before every command. Golem checks for a newer release once every 24 hours and installs it, but never crosses a major version boundary on its own — see [Auto-Update Behavior](#auto-update-behavior). Set to `false` to check only when you run `gol update`. |
 | `show-task-output` | bool | `false` | Show subprocess output after successful task completion. Output is always shown on failure regardless. |
 | `always-show-timeline` | bool | `false` | Always print the [timeline chart](../../cli-reference/build/#timeline-chart) at the end of `build` and `deploy`, without needing to pass `--timeline`. Has no effect when the terminal is not a TTY. |
-| `save-stats` | bool | `true` | Save how long each `build`, `deploy` and `test` took and how it ended. See [Saved Times](#saved-times). |
+| `save-stats` | bool | `true` | Save how long each `build`, `deploy` and `test` took and how it ended, and what each security scan found. See [Saved Times](#saved-times) and [Saved Scans](#saved-scans). |
 | `docker-network-host` | bool | `true` | Pass `--network=host` to `docker build` so that `RUN` steps share the host network stack. This fixes package-restore timeouts in WSL2 environments where Docker's default bridge network cannot reach internal registries (e.g. Artifactory for NuGet/Maven). Set to `false` if host networking causes issues on your network. |
 | `use-sudo` | bool | `true` | Allow Golem to invoke `sudo` for local privileged operations such as installing registry CA certificates or updating files under system directories. In non-interactive runs, Golem uses `sudo -n` and fails fast instead of waiting for a password prompt. Set to `false` or pass `--no-sudo` to run commands without sudo and manage privileges yourself. |
 | `ai-model` | string | `claude-sonnet-4.6` | AI model used by [`gol explain`](../../cli-reference/explain/). Any model supported by the GitHub Copilot CLI can be specified. |
@@ -139,6 +139,17 @@ The [`stats` plugin](../../plugins/stats/) shows what was saved.
 
 Set `save-stats: false` to turn this off. To delete the saved times, run `gol stats --clear`
 or delete the files.
+
+## Saved Scans
+
+`gol validate` and `gol validate security` save what each security scan found: the advisories,
+their severity, and the packages they are in. Each repository has one file in the `scans` folder
+of the config directory, named as in the `stats` folder, and each scan adds one line to it.
+[Scan Files](../scan-files/) describes the format.
+
+Nothing leaves your machine, and scans in CI are not saved, unless
+[`--record-dir`](../../cli-reference/validate/#the-saved-record) names a directory.
+`save-stats: false` turns this off too. To delete the saved scans, delete the files.
 
 ## Example Configuration
 

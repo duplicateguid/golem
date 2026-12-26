@@ -24,7 +24,8 @@ import (
 // The scan matches the two by package id and package URL, and an id depends on
 // the captured symbols, so both files must come from one run.
 const (
-	sbomStemSuffix = "-sbom"
+	// SBOMStemSuffix ends the file stem of every SBOM that gol writes.
+	SBOMStemSuffix = "-sbom"
 	// SPDXFileSuffix ends the name of a published SBOM.
 	SPDXFileSuffix = ".spdx.json"
 	// ScanSBOMDir is the subdirectory holding the scan files.
@@ -112,7 +113,7 @@ func prepareSBOMOutput(outputDir, name, version string) (sbomOutput, error) {
 		return sbomOutput{}, fmt.Errorf("creating SBOM output directory: %w", err)
 	}
 
-	stem := fmt.Sprintf("%s-%s%s", name, version, sbomStemSuffix)
+	stem := fmt.Sprintf("%s-%s%s", name, version, SBOMStemSuffix)
 	return sbomOutput{
 		spdx: filepath.Join(absDir, stem+SPDXFileSuffix),
 		scan: filepath.Join(scanDir, stem+ScanFileSuffix),
