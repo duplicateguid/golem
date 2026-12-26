@@ -129,23 +129,43 @@ func (o sbomOutput) args() []string {
 }
 
 // repoExcludeArgs returns the --exclude arguments of a repository scan and says
-// what they skip. `gol build` logs errors only, so the warning is one and the
-// count goes to stdout.
+// what they skip. `gol build` logs errors only, so the warning is one and what
+// is skipped goes to stdout.
 func repoExcludeArgs(absRoot string) []string {
-	if scanpaths.ExclusionsUnreliable(absRoot) {
+	unreliable := scanpaths.ExclusionsUnreliable(absRoot)
+	if unreliable {
 		log.Error("syft ignores exclusions for this repository, so the SBOM may list stale build output and worktrees; "+
 			"the repository path, or the path it links to, contains one of "+scanpaths.UnescapableInRoot, "root", absRoot)
 	}
 
 	paths := scanpaths.Resolve(absRoot)
 	cmdlog.Printf("Skipping %d path(s) in the repository SBOM\n", len(paths))
+	// Nothing is skipped where syft ignores the exclusions.
+	if !unreliable {
+		reportSkipped(paths)
+	}
 
 	args := make([]string, 0, 2*len(paths))
 	for _, p := range paths {
-		log.Debug("Skipped in the repository SBOM", "path", p.Rel)
 		args = append(args, "--exclude", p.Glob())
 	}
 	return args
+}
+
+// reportSkipped names the paths a repository SBOM skips. One the user added goes
+// to stdout with its source, as it hides packages on this machine only; the
+// others are logged at debug level.
+func reportSkipped(paths []scanpaths.Path) {
+	const message = "Skipped in the repository SBOM"
+	var others []scanpaths.Path
+	for _, p := range paths {
+		if p.UserAdded {
+			cmdlog.Printf("%s: %s (%s)\n", message, p.Rel, scanpaths.UserSource())
+			continue
+		}
+		others = append(others, p)
+	}
+	scanpaths.LogSkipped(message, others)
 }
 
 // runSyft executes a syft CLI command, with Go symbol capture on, inside the

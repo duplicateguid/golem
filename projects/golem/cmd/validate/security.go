@@ -30,10 +30,11 @@ advisories for code that is not linked in. Otherwise grype reads the SPDX file
 and the scan warns that Go findings may include unreachable code.
 
 If that directory is empty or absent, the
-repository filesystem is scanned instead. That scan skips .git, linked git
-worktrees, reports and stale build output in artifacts/, a project's pnpm store
-when it only caches what is installed elsewhere in the repository, and the
-scan.exclude paths of .golem.yaml.
+repository filesystem is scanned instead. That scan skips linked git worktrees,
+test results and stale build output in artifacts/, a project's pnpm store when it
+only caches what is installed elsewhere in the repository, and the scan.exclude
+paths of .golem.yaml and of your own config.yaml. The list in config.yaml starts
+out with .git and the report folders in artifacts/.
 
 If the directory exists but cannot be listed - a permission error, or
 something other than a directory in its place - the scan fails rather than

@@ -8,7 +8,8 @@
 //	  helm-charts: deploy/charts
 //
 // The same file lists the paths a security scan of the repository skips, in
-// addition to the ones golem always skips (internal/scanpaths):
+// addition to those of the user config and the ones golem works out itself
+// (internal/scanpaths):
 //
 //	scan:
 //	  exclude:
@@ -36,6 +37,10 @@ import (
 
 // FileName is the layout file at the root of a repository.
 const FileName = ".golem.yaml"
+
+// ScanExcludeKey is the key of the paths a security scan skips, in the layout
+// file and in the user config alike.
+const ScanExcludeKey = "scan.exclude"
 
 // The directories a repository without a layout file uses.
 const (
@@ -196,13 +201,23 @@ func parse(data []byte) (file, error) {
 // normalize strips stray slashes from the entries and validates them.
 func (s scan) normalize() error {
 	for i, entry := range s.Exclude {
-		entry = strings.TrimSuffix(strings.TrimPrefix(entry, "./"), "/")
-		if err := validateScanExclude(entry); err != nil {
-			return fmt.Errorf("scan.exclude[%d]: %w", i, err)
+		normalized, err := NormalizeScanExclude(entry)
+		if err != nil {
+			return fmt.Errorf("%s[%d]: %w", ScanExcludeKey, i, err)
 		}
-		s.Exclude[i] = entry
+		s.Exclude[i] = normalized
 	}
 	return nil
+}
+
+// NormalizeScanExclude strips stray slashes from one entry of ScanExcludeKey and
+// validates it.
+func NormalizeScanExclude(entry string) (string, error) {
+	entry = strings.TrimSuffix(strings.TrimPrefix(entry, "./"), "/")
+	if err := validateScanExclude(entry); err != nil {
+		return "", err
+	}
+	return entry, nil
 }
 
 // validateScanExclude accepts a path strictly below the repository root. Unlike

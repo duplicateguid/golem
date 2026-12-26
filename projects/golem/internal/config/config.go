@@ -14,6 +14,8 @@ import (
 
 	"github.com/charmbracelet/log"
 	"github.com/spf13/viper"
+
+	"udit.ca/golem/internal/layout"
 )
 
 // configDir is the resolved path to the Golem config directory.
@@ -888,6 +890,7 @@ func registerDefaults() {
 	viper.SetDefault("use-sudo", true)
 	viper.SetDefault(keyFloatingTagPattern, DefaultFloatingTagPattern)
 	viper.SetDefault(keyActiveCluster, "")
+	viper.SetDefault(layout.ScanExcludeKey, DefaultScanExcludes())
 }
 
 // UnreadableConfigError reports a config file that exists but could not be
