@@ -10,12 +10,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
 	"github.com/charmbracelet/log"
 	"udit.ca/golem/internal/builder"
 	"udit.ca/golem/internal/scanpaths"
+	"udit.ca/golem/internal/scans"
 	"udit.ca/golem/internal/taskrunner"
 )
 
@@ -95,6 +97,9 @@ func (r fallbackReason) String() string {
 // tree the caller named. Use sarifDirFor to anchor it to a repository root.
 const SarifOutputDir = "artifacts/sarif/security"
 
+// sarifExt ends the name of a SARIF report.
+const sarifExt = ".sarif"
+
 // A repository or image SBOM is a pair of files written by one syft run. The
 // SPDX document is the published one and the one discovery finds. SPDX cannot
 // carry the Go function symbols grype uses to drop advisories for code that is
@@ -167,7 +172,7 @@ func removeDirBeneathRoot(root, dir string) error {
 	return os.RemoveAll(dir)
 }
 
-// ScanSecurity scans the repository for known vulnerabilities.
+// ScanAndRecord scans the repository for known vulnerabilities.
 //
 // It resolves sbomDir against repoRoot and asks it which SBOMs exist. If the
 // directory reports SBOMs, each is scanned individually with the locally
@@ -176,7 +181,7 @@ func removeDirBeneathRoot(root, dir string) error {
 // SBOMs — because it is empty, or because it does not exist — the scan falls
 // back to cataloguing the filesystem.
 //
-// If the directory can neither be read nor shown to be absent, ScanSecurity
+// If the directory can neither be read nor shown to be absent, ScanAndRecord
 // returns an error wrapping ErrSBOMDirUnreadable and scans nothing. It does
 // not fall back. A filesystem scan uses grype's own embedded syft rather than
 // the pinned one, so silently reaching it on an unreadable directory would
@@ -190,7 +195,11 @@ func removeDirBeneathRoot(root, dir string) error {
 // carries a provenance record in runs[].properties (see ProvenancePropertyKey)
 // naming the scan mode and the cataloguer that produced its findings; a report
 // that cannot be stamped fails the scan with ErrSARIFUnattributed.
-func ScanSecurity(repoRoot, sbomDir string) error {
+//
+// recorder, unless nil, saves what was found, also when the scan fails because of
+// it. For that grype writes a third report. Recording never changes the outcome
+// of the scan: what did not finish while recording runs again without it.
+func ScanAndRecord(repoRoot, sbomDir string, recorder *scans.Recorder) error {
 	absRoot, err := filepath.Abs(repoRoot)
 	if err != nil {
 		return fmt.Errorf("resolving repo root: %w", err)
@@ -214,14 +223,17 @@ func ScanSecurity(repoRoot, sbomDir string) error {
 		return err
 	}
 
+	rec := startRecording(recorder, sarifDir)
+	defer rec.finish()
+
 	switch mode {
 	case scanModeSBOM:
 		log.Infof("Security scan mode: %s — %d SBOM(s) from %s", mode, len(sboms), absSBOMDir)
-		return scanSBOMs(absRoot, sboms, sarifDir)
+		return scanSBOMs(absRoot, sboms, sarifDir, rec)
 	case scanModeFilesystem:
 		log.Infof("Security scan mode: %s — falling back because SBOM directory %s: %s", mode, absSBOMDir, reason)
 		log.Infof("Filesystem scan catalogues %s with grype's own embedded syft, not the pinned syft that produces SBOMs", absRoot)
-		return scanFilesystem(absRoot, sarifDir, reason)
+		return scanFilesystem(absRoot, sarifDir, reason, rec)
 	}
 	return fmt.Errorf("internal error: unknown scan mode %s for SBOM directory %q", mode, absSBOMDir)
 }
@@ -252,26 +264,38 @@ func resolveScanMode(absSBOMDir string) ([]string, scanMode, fallbackReason, err
 
 // ScanFilesystem scans the repository using the default SBOM directory,
 // artifacts/sboms. Despite the name it does not force a filesystem scan: it
-// delegates to ScanSecurity, so it scans SBOMs when that directory holds any
+// delegates to ScanAndRecord, so it scans SBOMs when that directory holds any
 // and only falls back to the filesystem when the directory reports none.
 func ScanFilesystem(repoRoot string) error {
-	return ScanSecurity(repoRoot, "artifacts/sboms")
+	return ScanAndRecord(repoRoot, "artifacts/sboms", nil)
 }
 
 // scanFilesystem runs the filesystem scan and stamps its SARIF report with a
 // record naming grype's embedded syft as the cataloguer, the reason the scan
 // fell back to it, and whether stale paths were excluded.
-func scanFilesystem(absRoot, sarifDir string, reason fallbackReason) error {
+func scanFilesystem(absRoot, sarifDir string, reason fallbackReason, rec *recording) error {
 	excluded := scanpaths.Resolve(absRoot)
 	prov, err := filesystemProvenance(reason, exclusionsFor(absRoot, excluded))
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrSARIFUnattributed, err)
 	}
-	sarifFile := filepath.Join(sarifDir, "filesystem.sarif")
-	if err := runGrypeFilesystem(absRoot, sarifFile, excluded); err != nil {
+	sarifFile := filepath.Join(sarifDir, filesystemTarget+sarifExt)
+	scan := func(jsonFile string) (bool, error) {
+		return scanAndStamp(sarifFile, jsonFile, prov, func() error {
+			return runGrypeFilesystem(absRoot, sarifFile, jsonFile, excluded)
+		})
+	}
+	jsonFile := rec.reportFile(filesystemTarget)
+	finished, err := scan(jsonFile)
+	rec.add(recordedTarget{Target: scans.Target{
+		Name: filesystemTarget, Kind: scans.KindFilesystem, Mode: scanModeFilesystem.String(),
+	}}, jsonFile, finished)
+	if finished || rec == nil || interrupted(err) {
 		return err
 	}
-	return stampSARIFProvenance(sarifFile, prov)
+	rec.prepareRescan(sarifFile)
+	_, err = scan("")
+	return err
 }
 
 // exclusionsFor describes what passing excluded to grype does to a scan of
@@ -300,10 +324,13 @@ func exclusionsFor(absRoot string, excluded []scanpaths.Path) scanExclusions {
 
 // scanResult is the outcome of scanning one SBOM.
 type scanResult struct {
+	sbom   string
 	name   string
 	stdout string
 	stderr string
 	err    error
+	// unfinished is set when grype ran and the scan did not finish.
+	unfinished bool
 }
 
 // selectScanSBOM returns the file grype should read for the discovered SBOM:
@@ -434,32 +461,86 @@ func readJSON(path string, v any) error {
 // produced the SBOM and the file grype read. The report is named after the
 // discovered SBOM either way. The SBOM's provenance is read before grype runs, so
 // a report is never written for an SBOM whose producer cannot be read.
-func scanOneSBOM(absRoot, sbom, sarifDir string) scanResult {
+func scanOneSBOM(absRoot, sbom, sarifDir string, rec *recording) scanResult {
 	reportName := strings.TrimSuffix(filepath.Base(sbom), filepath.Ext(sbom))
-	res := scanResult{name: reportName}
+	res := scanResult{sbom: sbom, name: reportName}
 
 	prov, err := sbomProvenance(absRoot, sbom)
 	if err != nil {
 		res.err = fmt.Errorf("%w: %w", ErrSARIFUnattributed, err)
+		if rec != nil {
+			rec.add(sbomTarget(sbom, sbom, reportName), "", false)
+		}
 		return res
 	}
 
 	scanned := selectScanSBOM(sbom)
 	prov.ScannedSBOM = displayPath(absRoot, scanned)
 
-	sarifFile := filepath.Join(sarifDir, reportName+".sarif")
-	res.stdout, res.stderr, res.err = runGrypeSBOM(scanned, sarifFile)
-	if res.err != nil {
-		return res
+	sarifFile := filepath.Join(sarifDir, reportName+sarifExt)
+	jsonFile := rec.reportFile(reportName)
+	finished, err := scanAndStamp(sarifFile, jsonFile, prov, func() (err error) {
+		res.stdout, res.stderr, err = runGrypeSBOM(scanned, sarifFile, jsonFile)
+		return err
+	})
+	res.err, res.unfinished = err, !finished
+	if rec != nil {
+		rec.add(sbomTarget(sbom, scanned, reportName), jsonFile, finished)
 	}
-	res.err = stampSARIFProvenance(sarifFile, prov)
 	return res
+}
+
+// scanAll scans the SBOMs in parallel and returns the results in the order in
+// which the scans ended.
+func scanAll(sboms []string, scan func(sbom string) scanResult) []scanResult {
+	var wg sync.WaitGroup
+	ended := make(chan scanResult, len(sboms))
+	for _, sbom := range sboms {
+		wg.Go(func() { ended <- scan(sbom) })
+	}
+	wg.Wait()
+	close(ended)
+
+	results := make([]scanResult, 0, len(sboms))
+	for r := range ended {
+		results = append(results, r)
+	}
+	return results
+}
+
+// rescanUnfinished scans again, without recording, what did not finish while
+// being recorded, and returns its results in place of the earlier ones.
+func rescanUnfinished(absRoot, sarifDir string, results []scanResult, rec *recording) []scanResult {
+	if rec == nil {
+		return results
+	}
+	if slices.ContainsFunc(results, func(r scanResult) bool { return interrupted(r.err) }) {
+		rec.drop("the scan was interrupted")
+		return results
+	}
+	var finished []scanResult
+	var sboms, sarifFiles []string
+	for _, r := range results {
+		if !r.unfinished {
+			finished = append(finished, r)
+			continue
+		}
+		sboms = append(sboms, r.sbom)
+		sarifFiles = append(sarifFiles, filepath.Join(sarifDir, r.name+sarifExt))
+	}
+	if len(sboms) == 0 {
+		return results
+	}
+	rec.prepareRescan(sarifFiles...)
+	return append(finished, scanAll(sboms, func(sbom string) scanResult {
+		return scanOneSBOM(absRoot, sbom, sarifDir, nil)
+	})...)
 }
 
 // scanSBOMs scans every discovered SBOM with grype in parallel, printing each
 // scan's output under a header and aggregating any failures. sarifDir must
 // already be resolved against the repository root.
-func scanSBOMs(absRoot string, sboms []string, sarifDir string) error {
+func scanSBOMs(absRoot string, sboms []string, sarifDir string, rec *recording) error {
 	log.Infof("Scanning %d SBOM(s) with grype in parallel", len(sboms))
 
 	// Warm the vulnerability database once, serially, before fanning out.
@@ -470,22 +551,13 @@ func scanSBOMs(absRoot string, sboms []string, sarifDir string) error {
 		log.Warnf("grype DB update failed (continuing): %v", err)
 	}
 
-	var wg sync.WaitGroup
-	results := make(chan scanResult, len(sboms))
-
-	for _, sbom := range sboms {
-		wg.Add(1)
-		go func(sbom string) {
-			defer wg.Done()
-			results <- scanOneSBOM(absRoot, sbom, sarifDir)
-		}(sbom)
-	}
-
-	wg.Wait()
-	close(results)
+	results := scanAll(sboms, func(sbom string) scanResult {
+		return scanOneSBOM(absRoot, sbom, sarifDir, rec)
+	})
+	results = rescanUnfinished(absRoot, sarifDir, results, rec)
 
 	var errs []error
-	for r := range results {
+	for _, r := range results {
 		fmt.Printf("\n=== Grype scan: %s ===\n", r.name)
 		if r.stdout != "" {
 			fmt.Print(r.stdout)
@@ -533,8 +605,9 @@ func discoverSBOMs(dir string) ([]string, error) {
 }
 
 // runGrypeSBOM scans a single SBOM file with the native grype binary.
-// It captures and returns stdout/stderr along with any error.
-func runGrypeSBOM(sbomPath, sarifFile string) (string, string, error) {
+// It captures and returns stdout/stderr along with any error. jsonFile, if not
+// empty, gets grype's JSON report.
+func runGrypeSBOM(sbomPath, sarifFile, jsonFile string) (string, string, error) {
 	absSBOM, err := filepath.Abs(sbomPath)
 	if err != nil {
 		return "", "", fmt.Errorf("resolving SBOM path: %w", err)
@@ -547,19 +620,15 @@ func runGrypeSBOM(sbomPath, sarifFile string) (string, string, error) {
 
 	log.Infof("Scanning SBOM %s", filepath.Base(sbomPath))
 
-	args := []string{
-		"sbom:" + absSBOM,
-		"-o", "table",
-		"-o", "sarif=" + absSarif,
-	}
+	args := append([]string{"sbom:" + absSBOM}, grypeOutputs(absSarif, jsonFile)...)
 
 	return RunGrypeCapture(args...)
 }
 
 // runGrypeFilesystem scans the repository filesystem with the native grype
 // binary, skipping the excluded paths and producing both table output and a
-// SARIF report.
-func runGrypeFilesystem(repoRoot, sarifFile string, excluded []scanpaths.Path) error {
+// SARIF report. jsonFile, if not empty, gets grype's JSON report.
+func runGrypeFilesystem(repoRoot, sarifFile, jsonFile string, excluded []scanpaths.Path) error {
 	absSarif, err := filepath.Abs(sarifFile)
 	if err != nil {
 		return fmt.Errorf("resolving SARIF path: %w", err)
@@ -572,11 +641,7 @@ func runGrypeFilesystem(repoRoot, sarifFile string, excluded []scanpaths.Path) e
 		return fmt.Errorf("creating SARIF directory: %w", err)
 	}
 
-	args := []string{
-		"dir:" + repoRoot,
-		"-o", "table",
-		"-o", "sarif=" + absSarif,
-	}
+	args := append([]string{"dir:" + repoRoot}, grypeOutputs(absSarif, jsonFile)...)
 	for _, p := range excluded {
 		args = append(args, "--exclude", p.Glob())
 	}

@@ -193,3 +193,94 @@ func TestScanExcludesRejects(t *testing.T) {
 		})
 	}
 }
+
+func TestStatsCIOptions(t *testing.T) {
+	defaults := StatsCI{Detail: StatsFull, Card: StatsSummary}
+	ci := func(lines ...string) string {
+		return "stats:\n  ci:\n    " + strings.Join(lines, "\n    ") + "\n"
+	}
+	tests := []struct {
+		name, content string
+		want          StatsCI
+	}{
+		{"empty file", "", defaults},
+		{"other sections only", "dirs:\n  images: docker\n", defaults},
+		{"stats without a value", "stats:\n", defaults},
+		{"ci without a value", "stats:\n  ci:\n", defaults},
+		{"empty ci mapping", "stats:\n  ci: {}\n", defaults},
+		{"keys without a value", ci("detail:", "card:"), defaults},
+		{"empty strings", ci(`detail: ""`, `card: ''`), defaults},
+		{"detail summary", ci("detail: summary"), StatsCI{Detail: StatsSummary, Card: StatsSummary}},
+		{"detail full", ci("detail: full"), defaults},
+		{"card summary", ci("card: summary"), defaults},
+		{"card full", ci("card: full"), StatsCI{Detail: StatsFull, Card: StatsFull}},
+		{"both swapped", ci("detail: summary", "card: full"), StatsCI{Detail: StatsSummary, Card: StatsFull}},
+		{"empty detail beside a card", ci("detail:", "card: full"), StatsCI{Detail: StatsFull, Card: StatsFull}},
+		{"empty card beside a detail", ci("detail: summary", "card:"), StatsCI{Detail: StatsSummary, Card: StatsSummary}},
+		{
+			"beside other sections",
+			"dirs:\n  images: docker\nscan:\n  exclude: [old]\n" + ci("card: full # every section"),
+			StatsCI{Detail: StatsFull, Card: StatsFull},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeRepoFile(t, root, FileName, tt.content)
+			got, err := StatsCIOptions(root)
+			if err != nil || got != tt.want {
+				t.Errorf("StatsCIOptions() = %+v, %v, want %+v", got, err, tt.want)
+			}
+		})
+	}
+	t.Run("no file", func(t *testing.T) {
+		if got, err := StatsCIOptions(t.TempDir()); err != nil || got != defaults {
+			t.Errorf("StatsCIOptions() = %+v, %v, want %+v", got, err, defaults)
+		}
+	})
+}
+
+func TestStatsCIOptionsRejects(t *testing.T) {
+	const detailKey, cardKey = "stats.ci.detail", "stats.ci.card"
+	allowed := func(key string) []string { return []string{key, `"summary"`, `"full"`} }
+	ci := func(lines ...string) string {
+		return "stats:\n  ci:\n    " + strings.Join(lines, "\n    ") + "\n"
+	}
+	notAMapping := []string{"cannot unmarshal"}
+	type rejection struct {
+		name, content string
+		want          []string
+	}
+	tests := []rejection{
+		{"list", ci("detail: [full]"), notAMapping},
+		{"unknown key under stats", "stats:\n  local: {}\n", []string{"local"}},
+		{"unknown key under ci", ci("details: full"), []string{"details"}},
+		{"stats not a mapping", "stats: full\n", notAMapping},
+		{"bad detail beside a good card", ci("detail: all", "card: full"), allowed(detailKey)},
+		{"bad card beside a good detail", ci("detail: full", "card: all"), allowed(cardKey)},
+	}
+	for _, key := range []struct{ name, full string }{{"detail", detailKey}, {"card", cardKey}} {
+		for _, value := range []string{"everything", "Full", `" full"`, "true", "1"} {
+			tests = append(tests, rejection{key.name + " " + value, ci(key.name + ": " + value), allowed(key.full)})
+		}
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeRepoFile(t, root, FileName, tt.content)
+			got, err := StatsCIOptions(root)
+			if !errors.Is(err, ErrInvalid) || got != (StatsCI{}) {
+				t.Fatalf("StatsCIOptions() = %+v, %v, want no options and ErrInvalid", got, err)
+			}
+			for _, want := range append(tt.want, FileName) {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("StatsCIOptions() error = %v, want it to name %s", err, want)
+				}
+			}
+			// A mistake in the file stops every command, not only the reader.
+			if _, err := Check(root); !errors.Is(err, ErrInvalid) {
+				t.Errorf("Check() error = %v, want ErrInvalid", err)
+			}
+		})
+	}
+}

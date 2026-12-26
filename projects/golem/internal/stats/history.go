@@ -45,13 +45,7 @@ type History struct {
 func NewHistory(dir, workDir, command, gol string) *History {
 	h := &History{Dir: dir, Command: command, Gol: gol}
 	h.repo = sync.OnceValue(func() string { return RepoID(workDir) })
-	h.commit = func() string {
-		sha, err := version.NewGitClient(workDir).FullSHA()
-		if err != nil {
-			return ""
-		}
-		return sha[:min(7, len(sha))]
-	}
+	h.commit = func() string { return ShortCommit(workDir) }
 	h.usual = sync.OnceValue(func() map[string]time.Duration {
 		runs, err := readFile(filepath.Join(dir, fileName(h.repo())), recentBytes)
 		if err != nil {
@@ -60,6 +54,16 @@ func NewHistory(dir, workDir, command, gol string) *History {
 		return estimates(runs)
 	})
 	return h
+}
+
+// ShortCommit is the short id of the commit checked out in dir, or "" when there
+// is none.
+func ShortCommit(dir string) string {
+	sha, err := version.NewGitClient(dir).FullSHA()
+	if err != nil {
+		return ""
+	}
+	return sha[:min(7, len(sha))]
 }
 
 // Usual is how long the step took in its last passing runs with these items.

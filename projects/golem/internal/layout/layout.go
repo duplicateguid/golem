@@ -15,12 +15,22 @@
 //	  exclude:
 //	    - testdata/vulnerable-app
 //
+// It also says what the CI variant keeps of the build stats on the stats branch
+// (detail, full by default) and what it draws on its card (card, summary by
+// default):
+//
+//	stats:
+//	  ci:
+//	    detail: full
+//	    card: summary
+//
 // The file is not called .golem because that is the directory holding a
 // workspace's plugin declaration and lock (internal/plugin/workspace).
 package layout
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -76,15 +86,40 @@ type Dirs struct {
 	HelmCharts string `yaml:"helm-charts"`
 }
 
+// StatsLevel is how much of the build stats the CI variant keeps or draws.
+type StatsLevel string
+
+// The values of stats.ci.detail and stats.ci.card.
+const (
+	// StatsSummary keeps counts only, or draws the short card.
+	StatsSummary StatsLevel = "summary"
+	// StatsFull also keeps each finding, or draws every section.
+	StatsFull StatsLevel = "full"
+)
+
+// StatsCI is what the layout file says about the stats of the CI variant.
+type StatsCI struct {
+	// Detail is what the stats branch keeps.
+	Detail StatsLevel `yaml:"detail"`
+	// Card is what stats.svg draws.
+	Card StatsLevel `yaml:"card"`
+}
+
 // file is the content of FileName.
 type file struct {
-	Dirs Dirs `yaml:"dirs"`
-	Scan scan `yaml:"scan"`
+	Dirs  Dirs        `yaml:"dirs"`
+	Scan  scan        `yaml:"scan"`
+	Stats statsConfig `yaml:"stats"`
 }
 
 // scan is the part of the file that concerns security scans.
 type scan struct {
 	Exclude []string `yaml:"exclude"`
+}
+
+// statsConfig is the part of the file that concerns build stats.
+type statsConfig struct {
+	CI StatsCI `yaml:"ci"`
 }
 
 // Default returns the conventional directories.
@@ -117,6 +152,20 @@ func Load(root string) (Dirs, error) {
 func ScanExcludes(root string) ([]string, error) {
 	f, err := loadFile(root)
 	return f.Scan.Exclude, err
+}
+
+// StatsCIOptions returns stats.ci of the repository at root. A repository without
+// a layout file, or whose file leaves a key unset or empty, has that key's
+// default: StatsFull for Detail and StatsSummary for Card.
+func StatsCIOptions(root string) (StatsCI, error) {
+	f, err := loadFile(root)
+	if err != nil {
+		return StatsCI{}, err
+	}
+	return StatsCI{
+		Detail: cmp.Or(f.Stats.CI.Detail, StatsFull),
+		Card:   cmp.Or(f.Stats.CI.Card, StatsSummary),
+	}, nil
 }
 
 // loadFile reads and validates the layout file of the repository at root.
@@ -195,7 +244,25 @@ func parse(data []byte) (file, error) {
 	if err := f.Scan.normalize(); err != nil {
 		return file{}, err
 	}
+	if err := f.Stats.CI.validate(); err != nil {
+		return file{}, err
+	}
 	return f, nil
+}
+
+// validate accepts, for each key on its own, no value and the known ones.
+func (c StatsCI) validate() error {
+	for _, k := range []struct {
+		name  string
+		level StatsLevel
+	}{{"detail", c.Detail}, {"card", c.Card}} {
+		switch k.level {
+		case "", StatsSummary, StatsFull:
+		default:
+			return fmt.Errorf("stats.ci.%s: %q is not a known value; use %q or %q", k.name, k.level, StatsSummary, StatsFull)
+		}
+	}
+	return nil
 }
 
 // normalize strips stray slashes from the entries and validates them.

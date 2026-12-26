@@ -4,6 +4,12 @@ name: Golem stats
 # stats and their SVG. Call it as the last job, with `needs` on the jobs to be
 # timed and `if: ${{ !cancelled() }}`, so that failed runs count too.
 #
+# It also scans the SBOMs of the run. Two keys of .golem.yaml say what becomes of
+# that: `stats.ci.detail` is what the branch keeps, `full` (the default: counts,
+# finding ids and package names) or `summary` (counts), and `stats.ci.card` is
+# what stats.svg draws, `summary` (the default) or `full`. The scan is an extra:
+# when it cannot run, the times are saved without it.
+#
 # It writes only from the default branch. Pull request runs need no write access:
 # the next run on the default branch reads their times from the GitHub API.
 on:
@@ -15,7 +21,7 @@ on:
         required: false
         default: ubuntu-latest
       stats-branch:
-        description: Branch that holds runs.jsonl and stats.svg. It is created when missing.
+        description: Branch that holds runs.jsonl, scans.jsonl and stats.svg. It is created when missing.
         type: string
         required: false
         default: golem-stats
@@ -31,7 +37,7 @@ jobs:
     # A pull request can change its own workflow, so it must not get the write access below.
     if: ${{ github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
     runs-on: ${{ inputs.runs-on }}
-    timeout-minutes: 10
+    timeout-minutes: 20 # the steps before the last one can take 13 of them
     permissions:
       contents: write # pushes the stats branch
       actions: read # reads the times of the jobs
@@ -42,12 +48,150 @@ jobs:
       # Where the image has the stats plugin.
       GOLEM_CONFIG_DIR: /opt/golem-plugins
     steps:
+      # The image can hold a gol or a stats plugin from before the scans. What
+      # they cannot do is left out, and the job then only saves the times.
+      # `golem-file` is set even when there is no such file, which means the
+      # defaults. It is not set when the file could not be read, and the run is
+      # then not scanned.
+      - name: Prepare the security scan
+        id: prepare
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ci_help="$(gol stats ci --help 2>&1 || true)"
+          for flag in --scans --golem-file --detail; do
+            if ! grep -qF -e "$flag" <<< "$ci_help"; then
+              echo "::warning::The stats plugin in this image has no $flag, so security scans are not saved."
+              exit 0
+            fi
+          done
+
+          work="$(mktemp -d "$RUNNER_TEMP/golem-stats.XXXXXX")"
+          # An answer that is an error goes to standard output too, so it must not
+          # end up in the file. No file is not an error; anything else is retried.
+          read=false
+          for attempt in 1 2 3; do
+            if timeout -k 5 20 gh api -H 'Accept: application/vnd.github.raw+json' \
+              "repos/$GITHUB_REPOSITORY/contents/.golem.yaml?ref=$GITHUB_SHA" > "$work/answer" 2> "$work/error"; then
+              mv "$work/answer" "$work/golem.yaml"
+              read=true
+              break
+            elif grep -qF 'HTTP 404' "$work/error"; then
+              read=true
+              break
+            fi
+            if [ "$attempt" -lt 3 ]; then sleep 2; fi
+          done
+          if [ "$read" = false ]; then
+            echo "::warning::Could not read .golem.yaml, so this run is not scanned. The scans saved before are kept, findings included."
+            exit 0
+          fi
+          echo "golem-file=$work/golem.yaml" >> "$GITHUB_OUTPUT"
+
+          scan_help="$(gol validate security --help 2>&1 || true)"
+          if ! grep -qF -e --record-dir <<< "$scan_help"; then
+            echo "::warning::The gol in this image cannot save security scans, so this run is not scanned."
+            exit 0
+          fi
+          mkdir "$work/sboms"
+          echo "sboms=$work/sboms" >> "$GITHUB_OUTPUT"
+
+      # By pattern, because a run without the artifact is no error then. One step
+      # for each, because the action adds a directory only when several match.
+      - name: Download the repository SBOM
+        id: repo
+        if: ${{ steps.prepare.outputs.sboms != '' }}
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: sbom-repo
+          path: ${{ steps.prepare.outputs.sboms }}/repo
+
+      - name: Download the image SBOMs
+        id: images
+        if: ${{ steps.prepare.outputs.sboms != '' }}
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: sbom-images
+          path: ${{ steps.prepare.outputs.sboms }}/images
+
+      # The SBOMs are not trusted, so this step has no token. Its log says nothing
+      # of what the scan printed: that names the vulnerable packages, which
+      # `stats.ci.detail: summary` leaves out, and could hold workflow commands.
+      - name: Scan the SBOMs
+        id: scan
+        if: ${{ steps.prepare.outputs.sboms != '' }}
+        continue-on-error: true
+        timeout-minutes: 7
+        env:
+          SBOMS: ${{ steps.prepare.outputs.sboms }}
+          REPO_OUTCOME: ${{ steps.repo.outcome }}
+          IMAGES_OUTCOME: ${{ steps.images.outcome }}
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d "$RUNNER_TEMP/golem-scan.XXXXXX")"
+          target="$work/repo/artifacts/sboms"
+          mkdir -p "$target/scan"
+
+          # Copies the SBOMs in $1, each with its scan SBOM, and nothing else, such
+          # as links or a configuration of grype. A repository and an image can
+          # have the same name, so the copies begin with $2.
+          copy_sboms() {
+            local file stem pair
+            for file in "$1"/*.spdx.json; do
+              if [ ! -f "$file" ] || [ -L "$file" ]; then continue; fi
+              stem="${file##*/}"
+              stem="${stem%.spdx.json}"
+              cp -- "$file" "$target/$2-$stem.spdx.json"
+              found=true
+              pair="$1/scan/$stem.syft.json"
+              if [ ! -f "$pair" ] || [ -L "$pair" ] || [ -L "$1/scan" ]; then continue; fi
+              cp -- "$pair" "$target/scan/$2-$stem.syft.json"
+            done
+          }
+
+          found=false
+          if [ "$REPO_OUTCOME" = success ]; then copy_sboms "$SBOMS/repo" repo; fi
+          if [ "$IMAGES_OUTCOME" = success ]; then copy_sboms "$SBOMS/images" image; fi
+          if [ "$REPO_OUTCOME" != success ] || [ "$IMAGES_OUTCOME" != success ]; then
+            echo "::warning::Could not download every SBOM of this run, so not everything is scanned."
+          fi
+          if [ "$found" = false ]; then
+            echo "This run has no SBOMs to scan."
+            exit 0
+          fi
+
+          # The preflight of `validate` wants the semver plugin, which this image does
+          # not have and a security scan does not use.
+          code=0
+          cd "$work/repo"
+          timeout -k 10 300 gol validate security --skip-preflight \
+            --record-dir "$work/records" > "$work/log" 2>&1 || code=$?
+          if ! compgen -G "$work/records/*.jsonl" > /dev/null; then
+            echo "::warning::The security scan saved nothing (exit code $code)."
+            exit 0
+          fi
+          if [ "$code" -ne 0 ]; then
+            echo "::warning::The security scan ended with exit code $code, so it may not cover every SBOM."
+          fi
+          echo "records=$work/records" >> "$GITHUB_OUTPUT"
+
       - name: Save the times of this run
         env:
           GH_TOKEN: ${{ github.token }}
           STATS_BRANCH: ${{ inputs.stats-branch }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           REMOTE: ${{ github.server_url }}/${{ github.repository }}
+          # Both are empty when the plugin does not know them, when .golem.yaml
+          # could not be read, or when an earlier step did not get that far.
+          GOLEM_FILE: ${{ steps.prepare.outputs.golem-file }}
+          SCANS: ${{ steps.scan.outputs.records }}
         run: |
           set -euo pipefail
           if [ "$STATS_BRANCH" = "$DEFAULT_BRANCH" ] || ! git check-ref-format --branch "$STATS_BRANCH" > /dev/null; then
@@ -103,6 +247,49 @@ jobs:
             echo ']}'
           done < "$work/runs.tsv" > "$work/new.json"
 
+          # Without the file, its settings are not known. `--detail full` without
+          # --scans then removes no saved finding and adds none. A plugin that does
+          # not have the flag is given no option.
+          settings=()
+          if [ -n "$GOLEM_FILE" ]; then
+            settings=(--golem-file "$GOLEM_FILE")
+          else
+            SCANS=
+            ci_help="$(gol stats ci --help 2>&1 || true)"
+            if grep -qF -e --detail <<< "$ci_help"; then settings=(--detail full); fi
+          fi
+
+          # Adds the runs and the scans to the files in $1. A scan that cannot be
+          # added is left out. The detail level still applies to the older ones.
+          save_stats() {
+            local options=(--dir "$1" "${settings[@]}")
+            if [ -n "$SCANS" ]; then
+              if gol stats ci "${options[@]}" --scans "$SCANS" < "$work/new.json"; then return 0; fi
+              echo "::warning::Could not save the security scan of this run."
+              SCANS=
+            fi
+            gol stats ci "${options[@]}" < "$work/new.json"
+          }
+
+          # GitHub refuses a push with a file over 100 MB, and so would every later
+          # run. Brings $1 down to 50 MB: without the records that are larger
+          # than that on their own, then without the oldest, which come first. It
+          # only warns when it cannot.
+          limit_scans() {
+            local file="$1" max="${SCANS_MAX_BYTES:-50000000}" size
+            if [ ! -f "$file" ]; then return 0; fi
+            if size="$(wc -c < "$file")" && [ "$size" -le "$max" ]; then return 0; fi
+            if : > "$file.next" && LC_ALL=C awk -v max="$max" -v out="$file.next" '
+              { bytes = length($0) + 1 }
+              NR == FNR { if (bytes <= max) total += bytes; next }
+              bytes > max { large++; next }
+              total > max { total -= bytes; old++; next }
+              { print > out }
+              END { printf "::warning::scans.jsonl was over %d bytes: dropped the %d oldest scans, and %d scans that were over it on their own.\n", max, old, large }
+            ' "$file" "$file" && mv -- "$file.next" "$file"; then return 0; fi
+            echo "::warning::Could not bring scans.jsonl down to $max bytes."
+          }
+
           # The branch has one commit, which each run replaces, so that it does not
           # grow. Two runs can end together: the one whose push is refused starts
           # over from what the other one pushed.
@@ -110,9 +297,14 @@ jobs:
             dir="$work/$attempt"
             checkout_stats "$dir"
             old="$(git -C "$dir" rev-parse --quiet --verify HEAD || true)"
-            gol stats ci --dir "$dir" < "$work/new.json"
+            save_stats "$dir"
+            limit_scans "$dir/scans.jsonl"
             git -C "$dir" checkout --quiet --orphan next
-            git -C "$dir" add runs.jsonl stats.svg
+            # Whenever it is there, not only after a scan: the index still has the
+            # old file, with findings that `summary` has just removed from this one.
+            files=(runs.jsonl stats.svg)
+            if [ -e "$dir/scans.jsonl" ]; then files+=(scans.jsonl); fi
+            git -C "$dir" add "${files[@]}"
             git -C "$dir" \
               -c user.name='github-actions[bot]' \
               -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \

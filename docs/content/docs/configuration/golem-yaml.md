@@ -1,6 +1,6 @@
 +++
 title = ".golem.yaml Reference"
-description = "Tell Golem where a repository keeps its projects, images and Helm charts, and which paths security scans skip."
+description = "Tell Golem where a repository keeps its projects, images and Helm charts, which paths security scans skip, and what CI keeps and draws of the build stats."
 icon = "folder_managed"
 date = "2026-12-23T00:00:00+00:00"
 lastmod = "2026-12-26T00:00:00+00:00"
@@ -28,6 +28,8 @@ dirs:
 | `dirs.images` | string | `images` | Directory searched for Dockerfiles |
 | `dirs.helm-charts` | string | `helm-charts` | Directory holding one subdirectory per Helm chart |
 | `scan.exclude` | list of strings | empty | Paths that security scans skip. See [Scan exclusions](#scan-exclusions) |
+| `stats.ci.detail` | string | `full` | What the CI variant keeps of security scans on the stats branch: `full` or `summary`. See [CI stats detail](#ci-stats-detail) |
+| `stats.ci.card` | string | `summary` | What the CI variant draws on its card: `summary` or `full`. See [CI stats detail](#ci-stats-detail) |
 
 Set only the `dirs` that differ. Each is a path relative to the repository root and
 may be nested. It may hold letters, digits, `-`, `_`, `.` and `/`.
@@ -76,6 +78,37 @@ Move any `exclude:` entries of `.syft.yaml` or `.grype.yaml` here: the paths Gol
 those tools replace their lists. Exclusions have no effect when the repository path contains
 `[`, `{` or `\`.
 
+## CI stats detail
+
+```yaml
+stats:
+  ci:
+    detail: full      # what the stats branch keeps: full (default) or summary
+    card: summary     # what stats.svg draws: summary (default) or full
+```
+
+The two keys are independent. A missing file or a missing key means the default.
+A key with an empty value counts as missing. `summary` gives a smaller file for
+`detail`, and a shorter picture for `card`.
+
+| `stats.ci.detail` | `scans.jsonl` on the stats branch |
+|-------------------|-----------------------------------|
+| `full` (default) | Counts by severity, how many findings have a fix, package counts, and each finding with its id and package |
+| `summary` | The counts only. Findings are removed, also from records saved before |
+
+| `stats.ci.card` | `stats.svg` |
+|-----------------|-------------|
+| `summary` (default) | The short card, with the builds and every achievement that CI runs can earn as a badge. With scans, also one security row (open findings by severity, how many have a fix, and the age of the last scan) and the security achievements |
+| `full` | Every section of `gol stats`, `gol stats security` and `gol stats achievements` |
+
+With `card: full` and `detail: summary`, the sections that need findings are left out.
+
+The [`golem-stats.yaml` workflow](../../reusable-workflows/workflows/#security-scans-in-the-stats)
+runs the scans and saves them.
+
+Requires `gol` 1.18.0. An older `gol` stops on the unknown `stats` key, so update every `gol`
+that reads the repository, on developer machines and in CI, before you add it.
+
 ## What follows the file
 
 - Every `gol` command that reads the repository: `build`, `validate`, `test`,
@@ -101,6 +134,7 @@ still pass. That covers:
 - a `scan.exclude` entry that is empty, absolute (a drive letter included), the repository root,
   outside the repository, or not in its shortest form (`a//b`, `a/../b`);
 - a `scan.exclude` entry that holds `*`, `?`, `\` or a control character;
+- a `stats.ci.detail` or `stats.ci.card` other than `summary` or `full`;
 - a directory that is set but does not exist;
 - a path outside the repository, or in `artifacts/`, `.git/`, `.github/` or `.golem/`;
 - two directories that are the same, or one inside the other;

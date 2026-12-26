@@ -276,6 +276,9 @@ func stampSARIFProvenance(sarifPath string, p scanProvenance) error {
 	return nil
 }
 
+// replaceSARIF writes the stamped report. Tests replace it to make the write fail.
+var replaceSARIF = writeFileAtomic
+
 func stampSARIF(sarifPath string, p scanProvenance) error {
 	info, err := os.Stat(sarifPath)
 	if err != nil {
@@ -308,7 +311,7 @@ func stampSARIF(sarifPath string, p scanProvenance) error {
 		return fmt.Errorf("encoding SARIF: %w", err)
 	}
 
-	return writeFileAtomic(sarifPath, out.Bytes(), info.Mode().Perm())
+	return replaceSARIF(sarifPath, out.Bytes(), info.Mode().Perm())
 }
 
 // addProvenanceToRuns sets p under ProvenancePropertyKey in each run's
