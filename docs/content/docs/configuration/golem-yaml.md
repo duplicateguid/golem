@@ -1,9 +1,9 @@
 +++
 title = ".golem.yaml Reference"
-description = "Tell Golem where a repository keeps its projects, images and Helm charts, and which paths security scans skip."
+description = "Tell Golem where a repository keeps its projects, images and Helm charts, which paths security scans skip, and how much of the build stats CI publishes."
 icon = "folder_managed"
 date = "2026-12-23T00:00:00+00:00"
-lastmod = "2026-12-25T00:00:00+00:00"
+lastmod = "2026-12-26T00:00:00+00:00"
 draft = false
 toc = true
 weight = 325
@@ -28,6 +28,7 @@ dirs:
 | `dirs.images` | string | `images` | Directory searched for Dockerfiles |
 | `dirs.helm-charts` | string | `helm-charts` | Directory holding one subdirectory per Helm chart |
 | `scan.exclude` | list of strings | empty | Paths that security scans skip. See [Scan exclusions](#scan-exclusions) |
+| `stats.ci.detail` | string | `summary` | How much of the build stats the CI variant keeps and shows: `summary` or `full`. See [CI stats detail](#ci-stats-detail) |
 
 Set only the `dirs` that differ. Each is a path relative to the repository root and
 may be nested. It may hold letters, digits, `-`, `_`, `.` and `/`.
@@ -67,6 +68,28 @@ Move any `exclude:` entries of `.syft.yaml` or `.grype.yaml` here: the paths Gol
 those tools replace their lists. Exclusions have no effect when the repository path contains
 `[`, `{` or `\`.
 
+## CI stats detail
+
+```yaml
+stats:
+  ci:
+    detail: full
+```
+
+The key says how much of the build stats the CI variant keeps on the stats branch and draws
+on its card:
+
+| Value | Kept on the stats branch | Drawn on the card |
+|-------|--------------------------|-------------------|
+| `summary` (default) | Counts of security findings, how many have a fix, and package counts | The short card, with one security row |
+| `full` | The same, plus the ids of the findings and the packages they are in | Every section of `gol stats`, `gol stats security` and `gol stats achievements` |
+
+With `full`, the names of vulnerable packages are published to the stats branch, which anyone
+who can read the repository can read.
+
+Requires `gol` 1.17.0. An older `gol` stops on the unknown `stats` key, so update every `gol`
+that reads the repository, on developer machines and in CI, before you add it.
+
 ## What follows the file
 
 - Every `gol` command that reads the repository: `build`, `validate`, `test`,
@@ -92,6 +115,7 @@ still pass. That covers:
 - a `scan.exclude` entry that is empty, absolute (a drive letter included), the repository root,
   outside the repository, or not in its shortest form (`a//b`, `a/../b`);
 - a `scan.exclude` entry that holds `*`, `?`, `\` or a control character;
+- a `stats.ci.detail` other than `summary` or `full`;
 - a directory that is set but does not exist;
 - a path outside the repository, or in `artifacts/`, `.git/`, `.github/` or `.golem/`;
 - two directories that are the same, or one inside the other;
