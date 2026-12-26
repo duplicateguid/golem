@@ -7,7 +7,11 @@
 # Checking the rendered HTML validates each `#fragment` against the `id` Hugo
 # actually emitted, so the check and the site can never disagree.
 #
-# Build the site first (`hugo --gc --minify`), then run `htmltest` from `docs/`.
+# Build the site first, then run `htmltest` from `docs/`:
+#   hugo --gc --minify --baseURL "/golem/" --destination public/golem
+# The site is built one level below DirectoryPath because Pages serves it under
+# /golem/: a link that leaves that base path then has no file and fails. The
+# base URL has no host, since htmltest skips absolute URLs as external.
 
 DirectoryPath: "public"
 

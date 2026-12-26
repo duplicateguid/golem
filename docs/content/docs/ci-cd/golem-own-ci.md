@@ -33,7 +33,7 @@ them. The release branch is `main`.
 | `pr-conventions.yml` | every pull request | The `version.yaml` bump check and the conventional title check. |
 | `security-scanning.yml` | every pull request | Semgrep and Trivy. |
 | `zizmor.yml` | every pull request | Zizmor on the workflows and actions. |
-| `docs-link-check.yml` | called by `ci.yaml` on every pull request and manual dispatch | Builds the site, checks every internal link and anchor, and runs the docs-agreement tests (`tests/integration/docsagreement`). |
+| `docs-link-check.yml` | called by `ci.yaml` on every pull request and manual dispatch | Builds the site under `/golem/`, checks every internal link and anchor and that every home page feature box has a link, and runs the docs-agreement tests (`tests/integration/docsagreement`). |
 
 ### Docs-only changes and the required check
 

@@ -84,14 +84,17 @@ To contribute to the documentation:
 
 Docs PRs are gated by `.github/workflows/docs-link-check.yml`, which builds the site and
 validates every internal link **including anchor fragments**. A renamed heading that
-invalidates a `../page/#anchor` link elsewhere fails this check. To run the same thing
-locally:
+invalidates a `../page/#anchor` link elsewhere fails this check. It builds the site under
+`/golem/`, as GitHub Pages serves it, so a link that leaves that base path (such as one
+starting with `/`) fails too. It also fails if a feature box on the home page has no link;
+that step is only in the workflow. To run the link check locally:
 
 ```bash
 go install github.com/wjdp/htmltest@v0.17.0
 
 cd docs
-hugo --gc --minify --baseURL "/"
+rm -rf public               # files from an earlier build could hide a broken link
+hugo --gc --minify --baseURL "/golem/" --destination public/golem
 htmltest                     # reads docs/.htmltest.yml, exits non-zero on a broken link
 ```
 
@@ -128,7 +131,7 @@ succeeds.
 Workaround: put a distro git first on `PATH` for the build.
 
 ```bash
-PATH=/usr/bin:$PATH hugo --gc --minify --baseURL "/"
+PATH=/usr/bin:$PATH hugo --gc --minify --baseURL "/golem/" --destination public/golem
 ```
 
 The mechanism was not pinned down — only that the failure is reproducible with the wrapper
