@@ -4,7 +4,7 @@ aliases = ["/docs/ci-cd/reusable-workflows/"]
 description = "The reusable workflows a consuming repository calls from duplicateguid/golem: inputs, permissions, artifacts and the @v1 tag policy."
 icon = "account_tree"
 date = "2026-12-16T00:00:00+00:00"
-lastmod = "2026-12-25T00:00:00+00:00"
+lastmod = "2026-12-26T00:00:00+00:00"
 draft = false
 toc = true
 weight = 410
@@ -95,7 +95,7 @@ the run's own `GITHUB_TOKEN` with `packages: write`; no registry secret is read.
 | `golem-publish-helm.yaml` | `chart-registry` | Pushes the packaged charts with `helm push` to an OCI registry. |
 | `golem-publish-release.yaml` | `has-projects` (`true`), `expect-project-artifacts` (`false`), `release-files` | Creates the GitHub release with [`golem-release`](../actions/#golem-release). Outputs `skipped` and `release_url`. |
 | `golem-docs.yaml` | `deploy` (`true`), `docs-path` (`docs`), `hugo-version`, `pagefind-version`, `fail-on-warnings` (`false`) | Builds the Hugo site and deploys it to GitHub Pages. See [Docs sites](#docs-sites). Needs no `gol` and takes neither `golem-version` nor `GOLEM_TOKEN`. |
-| `golem-stats.yaml` | `stats-branch` (`golem-stats`) | Saves how long the runs of your workflow took in a branch, with an SVG for the README. See [Build stats in the README](#build-stats-in-the-readme). |
+| `golem-stats.yaml` | `stats-branch` (`golem-stats`) | Saves how long the runs of your workflow took, and what a security scan of their SBOMs counted, in a branch, with an SVG for the README. See [Build stats in the README](#build-stats-in-the-readme). |
 | `golem-pr-check.yaml` | `version` (`true`), `commits` (`true`) | Checks the title, the commits and the version of a pull request. Needs no `gol`. See [Pull request checks](#pull-request-checks). |
 
 Artifact names are part of the contract: `version-info`, `build-projects`,
@@ -214,10 +214,49 @@ Then show the picture in your README:
 - Runs on the default branch and in pull requests count. The job runs only on the default branch, so a pull request gets no write access. Its runs are added the next time the default branch builds.
 - Runs from forks are left out, because a fork can choose the job names that the picture shows.
 - The first run also adds the latest 100 earlier ones that GitHub still has.
-- The branch is created by the first run. It holds only these two files, in one commit that each run replaces, and no workflow runs for it unless yours run for every branch.
-- **Whoever can read the repository can read the stats.** They hold job names, times, results, run ids and commits, and no logs.
+- The branch is created by the first run. It holds only `runs.jsonl`, `stats.svg` and, after the first [security scan](#security-scans-in-the-stats), `scans.jsonl`, in one commit that each run replaces, and no workflow runs for it unless yours run for every branch.
+- **Whoever can read the repository can read the stats.** They hold job names, times, results, run ids and commits, what the [security scans](#security-scans-in-the-stats) counted, and no logs.
 - The job runs in the [`golem-runner` image](../../ci-cd/ci-runner-image/), which has `gol` and the `stats` plugin. The image is public, so the job needs no login for it.
 - The time of a run is the time at least one job was running, so the wait before a rerun does not count.
+
+#### Security scans in the stats
+
+The job also scans the SBOMs of the run, from its `sbom-repo` and `sbom-images` artifacts,
+with [`gol validate security`](../../cli-reference/validate/#gol-validate-security), and adds
+the result to `scans.jsonl` in the same branch. You change nothing in your workflow, and the
+job needs no other permission. A run without these artifacts is not scanned.
+
+Two keys in your [`.golem.yaml`](../../configuration/golem-yaml/#ci-stats-detail) say what
+becomes of the scans:
+
+```yaml
+stats:
+  ci:
+    detail: full      # what the stats branch keeps: full (default) or summary
+    card: summary     # what stats.svg draws: summary (default) or full
+```
+
+| `detail` | In `scans.jsonl`, for the repository and each image |
+|----------|------------------------------------------------------|
+| `full` (default) | Its name, how many packages it has, how many findings by severity, how many have a fix, and each finding: the advisory id (such as a CVE id), its severity, the package name and version, and the version with the fix |
+| `summary` | Its name, how many packages it has, how many findings by severity, and how many have a fix |
+
+| `card` | `stats.svg` |
+|--------|-------------|
+| `summary` (default) | The builds, and one security row: open findings by severity, how many have a fix, and the age of the last scan |
+| `full` | Every section of `gol stats`, `gol stats security` and `gol stats achievements` |
+
+With `card: full` and `detail: summary`, the sections that need findings are left out.
+
+- A missing file or a missing key means the default. A repository that sets nothing therefore has finding ids and package names in `scans.jsonl`, and not in the picture.
+- The file is read at the commit of the run. Re-running an old run applies the settings of that commit to the whole of `scans.jsonl`.
+- `scans.jsonl` is kept to the latest 500 scans and 50 MB, because GitHub refuses files over 100 MB: the oldest scans are dropped first, as is a scan that is over 50 MB on its own, and the job shows a warning when it drops for size.
+- CI scans in an empty directory without a checkout, so the ignore rules of your repository's `.grype.yaml` are not applied: CI counts can include findings that [`gol validate security`](../../cli-reference/validate/#gol-validate-security) leaves out on a developer's machine.
+- With `detail: summary`, a save removes the findings from every record, also from those saved before. Clones, and commits that GitHub still has, can keep them.
+- When `.golem.yaml` cannot be read, also after retries, the job shows a warning and does not scan. It saves the times with the default card and leaves the findings saved before in `scans.jsonl`.
+- The log of the job does not show what the scan found.
+- The scan never fails the job. When it cannot run, the job shows a warning and saves the times.
+- It needs a `golem-runner` image with `gol` 1.18.0 and version 1.3.0 of the `stats` plugin. With an older image the job saves only the times, with a warning. An older `gol` elsewhere in your CI or on a developer's machine [stops on the `stats` key](../../configuration/golem-yaml/#ci-stats-detail).
 
 ## Permissions
 
