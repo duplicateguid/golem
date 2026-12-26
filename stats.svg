@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="376" viewBox="0 0 720 376" role="img" aria-label="Builds of duplicateguid/golem in the last 30 days: 82 builds, 81% passed, typically 15m 38s on main">
+<style>text{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;font-size:13px}.v{font-size:22px;font-weight:700}.b{font-weight:700}.s{font-size:11.5px}.bg{fill:#FFFFFF}.brand{fill:#5A46E0}.accent{fill:#B5207A}.text{fill:#1B1C26}.sub{fill:#3F4352}.muted{fill:#5C6070}.ok{fill:#0D7034}.info{fill:#056896}.bad{fill:#C21E3A}.track{fill:#EBE9FB}.stone{fill:#6B7084}.shade{fill:#4A4E61}.cold{fill:#0284BE}.glow{fill:#D9730D}.edge{stroke:#EBE9FB}@media(prefers-color-scheme:dark){.bg{fill:#1A1B26}.brand{fill:#9D90FF}.accent{fill:#FF6AC1}.text{fill:#E4E6F0}.sub{fill:#B8BCCC}.muted{fill:#9EA3B6}.ok{fill:#5EEA8F}.info{fill:#4FC3F7}.bad{fill:#FF7089}.track{fill:#32304D}.stone{fill:#C3C7D6}.shade{fill:#8A90A6}.cold{fill:#4FC3F7}.glow{fill:#FF9F43}.edge{stroke:#32304D}}</style>
+<rect class="bg edge" x=".5" y=".5" width="719" height="375" rx="8"/>
+<g transform="translate(665.79 12) scale(0.5625)">
+<path class="stone" d="M24 2L40 2L38.5 21L32 28L25.5 21Z"/>
+<path class="stone" d="M21 3L13.5 9L10.5 23L22 20.5L23 17Z"/>
+<path class="stone" d="M10.3 25.5L22.5 22.8L30.8 30.5L30.8 35L24 31.5L10.5 30Z"/>
+<path class="stone" d="M30.6 37L33.4 37L36.5 46L32 48.3L27.5 46Z"/>
+<path class="stone" d="M10.5 33L13 36L20 41.3L27.3 40.3L24.5 46.5L20.5 49L19 54L11.2 45.5Z"/>
+<path class="shade" d="M43 3L50.5 9L53.5 23L42 20.5L41 17Z"/>
+<path class="shade" d="M53.7 25.5L41.5 22.8L33.2 30.5L33.2 35L40 31.5L53.5 30Z"/>
+<path class="shade" d="M53.5 33L51 36L44 41.3L36.7 40.3L39.5 46.5L43.5 49L45 54L52.8 45.5Z"/>
+<path class="shade" d="M20.8 55.5L22.6 50.6L41.4 50.6L43.2 55.5L40 62L24 62Z"/>
+<path class="cold" d="M14.5 33L23.5 34L28 37.5L20 38.5Z"/>
+<path class="glow" d="M49.5 33L40.5 34L36 37.5L44 38.5Z"/>
+<path class="glow" d="M32 7L35.2 13L32 19L28.8 13Z"/>
+</g>
+<text class="b ok" x="24.0" y="34.0">❯</text>
+<text class="b text" x="39.8" y="34.0">gol stats</text>
+<text class="b brand" x="24.0" y="64.0">duplicateguid/golem</text>
+<text class="muted" x="696.0" y="64.0" text-anchor="end">last 30 days</text>
+<text class="v text" x="24.0" y="102.0">82</text>
+<text class="v ok" x="192.0" y="102.0">81%</text>
+<text class="v info" x="360.0" y="102.0">15m 38s</text>
+<text class="v accent" x="528.0" y="102.0">18h 53m</text>
+<text class="s muted" x="24.0" y="122.0">builds</text>
+<text class="s muted" x="192.0" y="122.0">passed</text>
+<text class="s muted" x="360.0" y="122.0">typical on main</text>
+<text class="s muted" x="528.0" y="122.0">spent building</text>
+<text class="b text" x="24.0" y="158.0">Build time</text>
+<text class="muted" x="110.9" y="158.0">latest 40</text>
+<rect class="info" x="24.0" y="172.0" width="12.9" height="56.0" rx="1.5"/>
+<rect class="brand" x="40.9" y="186.5" width="12.9" height="41.5" rx="1.5"/>
+<rect class="info" x="57.8" y="177.6" width="12.9" height="50.4" rx="1.5"/>
+<rect class="brand" x="74.7" y="202.3" width="12.9" height="25.7" rx="1.5"/>
+<rect class="brand" x="91.6" y="203.0" width="12.9" height="25.0" rx="1.5"/>
+<rect class="info" x="108.5" y="194.0" width="12.9" height="34.0" rx="1.5"/>
+<rect class="brand" x="125.4" y="205.9" width="12.9" height="22.1" rx="1.5"/>
+<rect class="info" x="142.3" y="197.2" width="12.9" height="30.8" rx="1.5"/>
+<rect class="brand" x="159.2" y="201.8" width="12.9" height="26.2" rx="1.5"/>
+<rect class="info" x="176.1" y="191.9" width="12.9" height="36.1" rx="1.5"/>
+<rect class="brand" x="193.0" y="200.1" width="12.9" height="27.9" rx="1.5"/>
+<rect class="info" x="209.9" y="189.5" width="12.9" height="38.5" rx="1.5"/>
+<rect class="brand" x="226.8" y="204.3" width="12.9" height="23.7" rx="1.5"/>
+<circle class="bad" cx="250.1" cy="235.0" r="2"/>
+<rect class="bad" x="243.7" y="222.8" width="12.9" height="5.2" rx="1.5"/>
+<rect class="brand" x="260.6" y="204.6" width="12.9" height="23.4" rx="1.5"/>
+<rect class="info" x="277.5" y="195.9" width="12.9" height="32.1" rx="1.5"/>
+<rect class="brand" x="294.4" y="199.5" width="12.9" height="28.5" rx="1.5"/>
+<rect class="info" x="311.3" y="195.8" width="12.9" height="32.2" rx="1.5"/>
+<rect class="brand" x="328.2" y="200.8" width="12.9" height="27.2" rx="1.5"/>
+<rect class="info" x="345.1" y="196.1" width="12.9" height="31.9" rx="1.5"/>
+<rect class="brand" x="362.0" y="202.2" width="12.9" height="25.8" rx="1.5"/>
+<rect class="info" x="378.9" y="191.9" width="12.9" height="36.1" rx="1.5"/>
+<rect class="brand" x="395.8" y="202.1" width="12.9" height="25.9" rx="1.5"/>
+<rect class="info" x="412.7" y="196.4" width="12.9" height="31.6" rx="1.5"/>
+<rect class="brand" x="429.6" y="202.0" width="12.9" height="26.0" rx="1.5"/>
+<rect class="brand" x="446.5" y="200.1" width="12.9" height="27.9" rx="1.5"/>
+<rect class="brand" x="463.4" y="203.6" width="12.9" height="24.4" rx="1.5"/>
+<rect class="info" x="480.3" y="191.2" width="12.9" height="36.8" rx="1.5"/>
+<rect class="info" x="497.2" y="190.6" width="12.9" height="37.4" rx="1.5"/>
+<rect class="brand" x="514.1" y="199.0" width="12.9" height="29.0" rx="1.5"/>
+<rect class="info" x="531.0" y="194.9" width="12.9" height="33.1" rx="1.5"/>
+<rect class="brand" x="547.9" y="204.6" width="12.9" height="23.4" rx="1.5"/>
+<circle class="bad" cx="571.2" cy="235.0" r="2"/>
+<rect class="bad" x="564.8" y="219.6" width="12.9" height="8.4" rx="1.5"/>
+<rect class="brand" x="581.7" y="205.5" width="12.9" height="22.5" rx="1.5"/>
+<circle class="bad" cx="605.0" cy="235.0" r="2"/>
+<rect class="bad" x="598.6" y="194.4" width="12.9" height="33.6" rx="1.5"/>
+<rect class="brand" x="615.5" y="200.7" width="12.9" height="27.3" rx="1.5"/>
+<rect class="info" x="632.4" y="196.2" width="12.9" height="31.8" rx="1.5"/>
+<circle class="bad" cx="655.8" cy="235.0" r="2"/>
+<rect class="bad" x="649.3" y="202.8" width="12.9" height="25.2" rx="1.5"/>
+<rect class="brand" x="666.2" y="203.6" width="12.9" height="24.4" rx="1.5"/>
+<rect class="info" x="683.1" y="192.4" width="12.9" height="35.6" rx="1.5"/>
+<rect class="info" x="24.0" y="248.0" width="8.0" height="8.0" rx="1.5"/>
+<text class="s muted" x="38.0" y="256.0">main</text>
+<rect class="brand" x="87.8" y="248.0" width="8.0" height="8.0" rx="1.5"/>
+<text class="s muted" x="101.8" y="256.0">pull request</text>
+<rect class="bad" x="208.4" y="248.0" width="8.0" height="8.0" rx="1.5"/>
+<text class="s muted" x="222.4" y="256.0">failed</text>
+<text class="b text" x="24.0" y="290.0">Slowest</text>
+<text class="b text" x="376.0" y="290.0">Fails most</text>
+<text class="sub" x="24.0" y="312.0">build_docker</text>
+<rect class="track" x="196.0" y="305.0" width="84.0" height="5.0" rx="1.5"/>
+<rect class="accent" x="196.0" y="305.0" width="84.0" height="5.0" rx="1.5"/>
+<text class="muted" x="344.0" y="312.0" text-anchor="end">8m 01s</text>
+<text class="sub" x="24.0" y="334.0">validate_docker</text>
+<rect class="track" x="196.0" y="327.0" width="84.0" height="5.0" rx="1.5"/>
+<rect class="accent" x="196.0" y="327.0" width="44.4" height="5.0" rx="1.5"/>
+<text class="muted" x="344.0" y="334.0" text-anchor="end">4m 15s</text>
+<text class="sub" x="24.0" y="356.0">build_golem</text>
+<rect class="track" x="196.0" y="349.0" width="84.0" height="5.0" rx="1.5"/>
+<rect class="accent" x="196.0" y="349.0" width="44.2" height="5.0" rx="1.5"/>
+<text class="muted" x="344.0" y="356.0" text-anchor="end">4m 13s</text>
+<text class="sub" x="376.0" y="312.0">build_golem</text>
+<rect class="track" x="548.0" y="305.0" width="84.0" height="5.0" rx="1.5"/>
+<rect class="bad" x="548.0" y="305.0" width="84.0" height="5.0" rx="1.5"/>
+<text class="muted" x="696.0" y="312.0" text-anchor="end">6×</text>
+<text class="sub" x="376.0" y="334.0">publish_release</text>
+<rect class="track" x="548.0" y="327.0" width="84.0" height="5.0" rx="1.5"/>
+<rect class="bad" x="548.0" y="327.0" width="42.0" height="5.0" rx="1.5"/>
+<text class="muted" x="696.0" y="334.0" text-anchor="end">3×</text>
+<text class="sub" x="376.0" y="356.0">CI result</text>
+<rect class="track" x="548.0" y="349.0" width="84.0" height="5.0" rx="1.5"/>
+<rect class="bad" x="548.0" y="349.0" width="28.0" height="5.0" rx="1.5"/>
+<text class="muted" x="696.0" y="356.0" text-anchor="end">2×</text>
+</svg>
