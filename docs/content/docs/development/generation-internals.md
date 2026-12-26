@@ -399,7 +399,7 @@ its `golem:keep` marker so `update workspace` can recognise when an on-disk
 ```
 
 The schema is decoupled from the CLI version and the reusable workflow ref — it
-only tracks the *shape* of the generated file (`1` = fat six-job orchestrator,
+only tracks the *shape* of the generated file (`1` = fat ejected orchestrator,
 `2` = the first thin file, which called the old shared workflows with
 `runner-image-tag`, `3` = the thin file that calls Golem's `golem-ci.yaml` with
 `golem-version` and ignores documentation paths, `4` = the same without the paths
