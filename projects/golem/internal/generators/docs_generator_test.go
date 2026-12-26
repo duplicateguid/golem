@@ -560,3 +560,29 @@ func TestUpdateHugoModulesNonFatalOnRunError(t *testing.T) {
 		t.Errorf("hugo mod failure must be non-fatal, got: %v", err)
 	}
 }
+
+// A generated site may be published under a sub-path, so no scaffolded link
+// may be anchored at the host root.
+func TestDocsGeneratorScaffoldHasNoRootRelativeLinks(t *testing.T) {
+	root := t.TempDir()
+	gen := NewDocsGenerator()
+	gen.confirmed = true
+	if err := gen.Generate(root); err != nil {
+		t.Fatalf("Generate failed: %v", err)
+	}
+
+	cases := []struct {
+		name, file, forbidden string
+	}{
+		{name: "logo link falls back to the base URL", file: "hugo.toml", forbidden: "logoLinkURL"},
+		{name: "home redirect stays under the base URL", file: filepath.Join("layouts", "index.html"), forbidden: "url=/"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := readFileStr(t, filepath.Join(root, docsDirName, tc.file))
+			if strings.Contains(got, tc.forbidden) {
+				t.Errorf("%s contains %q:\n%s", tc.file, tc.forbidden, got)
+			}
+		})
+	}
+}

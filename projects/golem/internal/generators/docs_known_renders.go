@@ -20,6 +20,9 @@ import (
 // repos still carrying the old, unedited render keep receiving upgrades
 // instead of being treated as customised.
 var priorDocsRenders = map[string][]string{
+	"layouts/index.html": {
+		"77bd1eb5f214b43b134e86b52cd50a79359889f981d36f78a740fe25fa0e004f",
+	},
 	"layouts/partials/docs/sidebar.html": {
 		"ab4b26e5094d4db29aeb63a99acb68626b49cdd81924085c8204cd8707f9225d",
 	},
