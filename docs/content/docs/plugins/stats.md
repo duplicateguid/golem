@@ -82,7 +82,7 @@ SBOM packages
   web image                             300, first 420
 Last scan         2d ago, database 1d old at that scan, 3 scans in the period
 Scan coverage     1 of 2 images built have a scan (50%), missing api
-With symbols      1 of 1 targets (100%)
+With symbols      1 of 1 target (100%)
 
 Reliability and time
 Flaky             failed, then passed on the same commit: 4 times
@@ -191,7 +191,7 @@ stats:
 
 | `card` | What `stats.svg` draws |
 |--------|------------------------|
-| `summary` (default) | The builds of the last 30 days, the latest 40 runs, the jobs that are slowest or fail most, and every achievement as its badge. With scans, also a security row and the security achievements. |
+| `summary` (default) | The builds of the last 30 days, the latest 40 runs, the jobs that are slowest or fail most, and every achievement that CI runs can earn as its badge. With scans, also a security row and the security achievements. |
 | `full` | The same with longer job lists, the reliability and time stats, and each achievement with its goal and progress. With scans, also every security stat. It makes a longer picture than `summary`. |
 
 The security stats that need the list of findings are left out with `detail: summary`.
