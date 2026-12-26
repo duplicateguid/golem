@@ -120,8 +120,9 @@ spread out:
 | `findings[].fixed` | The version with the fix, or several separated by `, `. Left out when there is none. |
 
 Counts are per package version: a finding counts once per target and package version, however
-many copies of that version the target has. Findings that `.grype.yaml` ignores are not in the
-record.
+many copies of that version the target has. Findings that the `.grype.yaml` read by the scan
+ignores are not in the record. [CI scans for the stats](../../reusable-workflows/workflows/#security-scans-in-the-stats)
+do not read the repository's `.grype.yaml`.
 
 A target whose scan failed is left out, and a scan of which no target finished is not saved.
 A scan that failed only because of what it found is saved. When the SBOM directory holds SBOMs

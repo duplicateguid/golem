@@ -26,7 +26,7 @@ them. The release branch is `main`.
 | `build_docker.yml` | called by `ci.yaml` | Builds the images and, on a publishing run, pushes them to `ghcr.io/duplicateguid/golem`. |
 | `publish_chart.yml` | called by `ci.yaml` on a publishing run | Publishes `helm-charts/golem-common`. |
 | `publish_release.yml` | called by `ci.yaml` on a publishing run | Creates the GitHub release and moves the `v<major>` tag. |
-| `golem-stats.yaml` | called by `ci.yaml` on a publishing run, also after a failure | Saves the times of the runs on `main` and in pull requests in the `golem-stats` branch, for the picture in the README. |
+| `golem-stats.yaml` | called by `ci.yaml` on a publishing run, also after a failure | Saves the times of the runs on `main` and in pull requests, and the security scans of `main`, in the `golem-stats` branch, for the picture in the README. |
 | `documentation.yaml` | push to `main` under `docs/`, manual dispatch | Builds and deploys this site by calling `golem-docs.yaml`. |
 | `consumer-smoke.yml` | pull requests and pushes to `main` that touch `golem-*.yaml` or an action | Runs `golem-ci.yaml` against this repository the way a consumer would, with `golem-source: artifact` and `publish: false`, and asserts the conclusion of each of its jobs. |
 | `consumer-smoke-docs.yml` | pull requests to `main` that touch `docs/` or a root `*.md` file | On a docs-only one, runs `golem-ci.yaml` with the released `gol` and asserts that the build stages are skipped, the docs are validated and `CI result` passes. |
