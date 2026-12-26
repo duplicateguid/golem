@@ -1,0 +1,279 @@
+{
+  "matches": [
+    {
+      "vulnerability": {
+        "id": "GHSA-xvch-5gv4-984h",
+        "dataSource": "https://github.com/advisories/GHSA-xvch-5gv4-984h",
+        "namespace": "github:language:javascript",
+        "severity": "Critical",
+        "fix": {
+          "versions": [
+            "1.2.6"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "1.2.6",
+              "date": "2022-03-24",
+              "kind": "first-observed"
+            }
+          ]
+        },
+        "advisories": [],
+        "risk": 4.30614
+      },
+      "artifact": {
+        "id": "6f35cbaaf95bf26c",
+        "name": "minimist",
+        "version": "1.2.0",
+        "type": "npm",
+        "locations": [
+          {
+            "path": "/package-lock.json",
+            "accessPath": "/package-lock.json",
+            "annotations": {
+              "evidence": "primary"
+            }
+          }
+        ],
+        "language": "javascript",
+        "licenses": [],
+        "purl": "pkg:npm/minimist@1.2.0",
+        "upstreams": []
+      }
+    },
+    {
+      "vulnerability": {
+        "id": "GHSA-vh95-rmgr-6w4m",
+        "dataSource": "https://github.com/advisories/GHSA-vh95-rmgr-6w4m",
+        "namespace": "github:language:javascript",
+        "severity": "Medium",
+        "fix": {
+          "versions": [
+            "1.2.3"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "1.2.3",
+              "date": "2020-07-28",
+              "kind": "first-observed"
+            }
+          ]
+        },
+        "advisories": [],
+        "risk": 1.0234300000000003
+      },
+      "artifact": {
+        "id": "6f35cbaaf95bf26c",
+        "name": "minimist",
+        "version": "1.2.0",
+        "type": "npm",
+        "locations": [
+          {
+            "path": "/package-lock.json",
+            "accessPath": "/package-lock.json",
+            "annotations": {
+              "evidence": "primary"
+            }
+          }
+        ],
+        "language": "javascript",
+        "licenses": [],
+        "purl": "pkg:npm/minimist@1.2.0",
+        "upstreams": []
+      }
+    },
+    {
+      "vulnerability": {
+        "id": "GHSA-p8p7-x288-28g6",
+        "dataSource": "https://github.com/advisories/GHSA-p8p7-x288-28g6",
+        "namespace": "github:language:javascript",
+        "severity": "Medium",
+        "fix": {
+          "versions": [],
+          "state": "not-fixed"
+        },
+        "advisories": [],
+        "risk": 0.403485
+      },
+      "artifact": {
+        "id": "d51d4a4941428e24",
+        "name": "request",
+        "version": "2.88.0",
+        "type": "npm",
+        "locations": [
+          {
+            "path": "/package-lock.json",
+            "accessPath": "/package-lock.json",
+            "annotations": {
+              "evidence": "primary"
+            }
+          }
+        ],
+        "language": "javascript",
+        "licenses": [],
+        "purl": "pkg:npm/request@2.88.0",
+        "upstreams": []
+      }
+    },
+    {
+      "vulnerability": {
+        "id": "GO-2026-5970",
+        "dataSource": "https://go.dev/issue/80142",
+        "namespace": "govulndb:language:go",
+        "severity": "High",
+        "fix": {
+          "versions": [
+            "0.39.0"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "0.39.0",
+              "date": "2026-06-30",
+              "kind": "release"
+            }
+          ]
+        },
+        "advisories": [],
+        "risk": 0.35624999999999996
+      },
+      "artifact": {
+        "id": "03d0366eb31daa15",
+        "name": "golang.org/x/text",
+        "version": "v0.3.0",
+        "type": "go-module",
+        "locations": [
+          {
+            "path": "/go.mod",
+            "accessPath": "/go.mod",
+            "annotations": {
+              "evidence": "primary"
+            }
+          }
+        ],
+        "language": "go",
+        "licenses": [],
+        "purl": "pkg:golang/golang.org/x/text@v0.3.0",
+        "upstreams": [],
+        "metadataType": "GolangModMetadata",
+        "metadata": {}
+      }
+    },
+    {
+      "vulnerability": {
+        "id": "GHSA-xvch-5gv4-984h",
+        "dataSource": "https://github.com/advisories/GHSA-xvch-5gv4-984h",
+        "namespace": "github:language:javascript",
+        "severity": "Critical",
+        "fix": {
+          "versions": [
+            "1.2.6"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "1.2.6",
+              "date": "2022-03-24",
+              "kind": "first-observed"
+            }
+          ]
+        },
+        "advisories": [],
+        "risk": 4.30614
+      },
+      "artifact": {
+        "id": "6f35cbaaf95bf26c",
+        "name": "minimist",
+        "version": "1.2.0",
+        "type": "npm",
+        "locations": [
+          {
+            "path": "/package-lock.json",
+            "accessPath": "/package-lock.json",
+            "annotations": {
+              "evidence": "primary"
+            }
+          }
+        ],
+        "language": "javascript",
+        "licenses": [],
+        "purl": "pkg:npm/minimist@1.2.0",
+        "upstreams": []
+      }
+    }
+  ],
+  "ignoredMatches": [
+    {
+      "vulnerability": {
+        "id": "GHSA-29mw-wpgm-hmr9",
+        "dataSource": "https://github.com/advisories/GHSA-29mw-wpgm-hmr9",
+        "namespace": "github:language:javascript",
+        "severity": "Medium",
+        "fix": {
+          "versions": [
+            "4.17.21"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "4.17.21",
+              "date": "2022-01-07",
+              "kind": "first-observed"
+            }
+          ]
+        },
+        "advisories": [],
+        "risk": 3.82336
+      },
+      "artifact": {
+        "id": "fdfa1dde54d5d6aa",
+        "name": "lodash",
+        "version": "4.17.15",
+        "type": "npm",
+        "locations": [
+          {
+            "path": "/package-lock.json",
+            "accessPath": "/package-lock.json",
+            "annotations": {
+              "evidence": "primary"
+            }
+          }
+        ],
+        "language": "javascript",
+        "licenses": [],
+        "purl": "pkg:npm/lodash@4.17.15",
+        "upstreams": []
+      },
+      "appliedIgnoreRules": [
+        {
+          "vulnerability": "GHSA-29mw-wpgm-hmr9",
+          "namespace": ""
+        }
+      ]
+    }
+  ],
+  "source": {
+    "type": "directory",
+    "target": "proj"
+  },
+  "distro": {
+    "name": "",
+    "version": "",
+    "idLike": null
+  },
+  "descriptor": {
+    "name": "grype",
+    "version": "0.121.0",
+    "db": {
+      "status": {
+        "schemaVersion": "v6.1.11",
+        "from": "https://grype.anchore.io/databases/v6/vulnerability-db_v6.1.11_2026-12-23T00:18:54Z_1798265924.tar.zst?checksum=sha256%3A55aae19139e6bdd08776f0807ac9e1bfa42e316e2e54791e0ad03601f3b992fb",
+        "built": "2026-12-26T06:18:44Z",
+        "valid": true
+      }
+    },
+    "timestamp": "2026-12-26T12:08:39.340157656-05:00"
+  }
+}
