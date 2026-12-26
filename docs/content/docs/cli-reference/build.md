@@ -3,7 +3,7 @@ title = "gol build"
 description = "Build projects, container images, and Helm charts."
 icon = "build"
 date = "2026-02-26T00:00:00+00:00"
-lastmod = "2026-12-25T00:00:00+00:00"
+lastmod = "2026-12-26T00:00:00+00:00"
 draft = false
 toc = true
 weight = 210
@@ -473,21 +473,31 @@ instead.
 #### What a repository scan skips
 
 The repository SBOM, and the folder scan that [`gol validate security`](../validate/#gol-validate-security)
-falls back to, report on the checked-out source and the current build output. Both skip:
+falls back to, report on the checked-out source and the current build output.
+
+The `scan.exclude` list of your [`config.yaml`](../../configuration/config-yaml/#scan-exclusions)
+starts out with these, and editing it changes them:
 
 - `.git/`;
+- the reports in `artifacts/sboms/`, `artifacts/sarif/` and `artifacts/logs/`.
+
+Golem always works these out and skips them:
+
 - linked git worktrees inside the repository, such as `.claude/worktrees/<name>/`;
-- the reports in `artifacts/sboms/`, `artifacts/sarif/`, `artifacts/logs/` and every
-  `test-results/` folder below `artifacts/`;
+- every `test-results/` folder below `artifacts/`;
 - in `artifacts/projects/<project>/`, a file or folder that the build manifest
   (`.golem-artifacts.json`) does not list **and** that is older than the manifest. A folder is
   as old as the newest thing in it;
 - the pnpm store `<project>/.pnpm-store` of a project folder, when
-  [it only caches what is installed elsewhere](#the-pnpm-store);
-- the paths in [`scan.exclude`](../../configuration/golem-yaml/#scan-exclusions).
+  [it only caches what is installed elsewhere](#the-pnpm-store).
+
+Both also skip the paths in the repository's
+[`scan.exclude`](../../configuration/golem-yaml/#scan-exclusions) and any you added to your own
+list.
 
 Everything else is scanned, including the binaries of the current build. `gol build sbom` prints
-how many paths it skipped, and `--verbose` lists them.
+how many paths it skipped. Without `--verbose` it also names each path skipped only because you
+added it to your own list; `--verbose` lists the others.
 
 The age rule has limits:
 
@@ -504,7 +514,7 @@ Two cases change what is skipped:
 - **Repository path containing `[`, `{` or `\`** (the path itself, or what it links to): syft
   and grype ignore the exclusions, so stale paths are scanned. Golem logs this.
 - **`exclude:` in `.syft.yaml` or `.grype.yaml`**: the paths Golem passes replace that list,
-  so its entries no longer apply. Move them to `scan.exclude`.
+  so its entries no longer apply. Move them to `scan.exclude` in `.golem.yaml`.
 {{< /alert >}}
 
 ##### The pnpm store
