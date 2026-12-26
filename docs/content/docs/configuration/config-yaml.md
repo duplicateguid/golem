@@ -145,8 +145,9 @@ adds one line to it. [Stats Files](../stats-files/) describes the format.
 
 The [`stats` plugin](../../plugins/stats/) shows what was saved.
 
-Set `save-stats: false` to turn this off. To delete the saved times, run `gol stats --clear`
-or delete the files.
+Set `save-stats: false` to turn this off. `gol stats --clear` deletes the saved times and the
+[saved scans](#saved-scans) of the repository. To delete the saved times alone, delete the
+files in `stats`.
 
 ## Scan Exclusions
 
@@ -206,7 +207,8 @@ of the config directory, named as in the `stats` folder, and each scan adds one 
 
 Nothing leaves your machine, and scans in CI are not saved, unless
 [`--record-dir`](../../cli-reference/validate/#the-saved-record) names a directory.
-`save-stats: false` turns this off too. To delete the saved scans, delete the files.
+`save-stats: false` turns this off too. To delete the saved scans, run `gol stats --clear`,
+which also deletes the saved times, or delete the files.
 
 ## Example Configuration
 
