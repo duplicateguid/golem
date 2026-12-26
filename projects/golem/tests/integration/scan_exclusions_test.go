@@ -151,11 +151,10 @@ func requireGrypeDB(t *testing.T) {
 	}
 }
 
-// A scan of a repository reads the source and the current build output, not
-// what an earlier build or another worktree left in it. Both ways of scanning
-// run against the real tools: the SBOM, and grype's own folder scan when there
-// is no SBOM.
-func TestScansSkipStalePaths(t *testing.T) {
+// scanEnv skips the test unless syft and grype can scan, and returns the
+// environment golem needs to run them.
+func scanEnv(t *testing.T) []string {
+	t.Helper()
 	for _, tool := range []string{"syft", "grype"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skipf("%s is not installed: %v", tool, err)
@@ -164,27 +163,23 @@ func TestScansSkipStalePaths(t *testing.T) {
 	requireGrypeDB(t)
 	// The tools, their version managers and grype's database live under the
 	// caller's HOME. GOLEM_CONFIG_DIR stays in the fixture.
-	env := append([]string{"HOME=" + os.Getenv("HOME")}, offlineGrypeDB...)
-	current := []string{scanVersionSource, scanVersionListed, scanVersionNewer}
-	slices.Sort(current)
+	return append([]string{"HOME=" + os.Getenv("HOME")}, offlineGrypeDB...)
+}
 
-	root := staleScanFixture(t)
-
-	// Control: without exclusions syft reads the stale go.mod files too, so
-	// their absence below is what Golem skipped.
-	control := exec.Command("syft", "scan", "dir:"+root, "--quiet", "--output", "spdx-json")
-	raw, err := control.Output()
+// unfilteredModuleVersions returns what syft lists in root without exclusions.
+func unfilteredModuleVersions(t *testing.T, root string) []string {
+	t.Helper()
+	raw, err := exec.Command("syft", "scan", "dir:"+root, "--quiet", "--output", "spdx-json").Output()
 	if err != nil {
 		t.Fatalf("syft: %v", err)
 	}
-	all := sbomModuleVersions(t, raw)
-	for _, stale := range []string{scanVersionStale, scanVersionWorktree} {
-		if !slices.Contains(all, stale) {
-			t.Fatalf("an unfiltered scan lists %v, without the stale %s: the fixture proves nothing", all, stale)
-		}
-	}
+	return sbomModuleVersions(t, raw)
+}
 
-	// No SBOM exists yet, so this is the folder scan.
+// folderScan runs validate security on a repository without an SBOM and
+// returns its report and output.
+func folderScan(t *testing.T, root string, env []string) ([]byte, string) {
+	t.Helper()
 	out, exit := runGolemEnv(t, root, env, "validate", "security")
 	if exit != 0 {
 		t.Fatalf("validate security: exit %d\n%s", exit, out)
@@ -193,15 +188,18 @@ func TestScansSkipStalePaths(t *testing.T) {
 	if err != nil {
 		t.Fatalf("no folder scan report: %v\n%s", err, out)
 	}
-	if got := sarifModuleVersions(report); !slices.Equal(got, current) {
-		t.Errorf("folder scan reports %s %v, want %v\n%s", scanModule, got, current, out)
-	}
+	return report, out
+}
 
-	sbomDir := filepath.Join(root, "artifacts", "sboms")
-	out, exit = runGolemEnv(t, root, env, "build", "sbom", "--repo")
+// repoSBOM builds the repository SBOM, with any further args, and returns it and
+// the output.
+func repoSBOM(t *testing.T, root string, env []string, args ...string) ([]byte, string) {
+	t.Helper()
+	out, exit := runGolemEnv(t, root, env, append([]string{"build", "sbom", "--repo"}, args...)...)
 	if exit != 0 {
 		t.Fatalf("build sbom: exit %d\n%s", exit, out)
 	}
+	sbomDir := filepath.Join(root, "artifacts", "sboms")
 	sboms, err := filepath.Glob(filepath.Join(sbomDir, "*.spdx.json"))
 	if err != nil || len(sboms) != 1 {
 		t.Fatalf("want one SBOM in %s, got %v (%v)\n%s", sbomDir, sboms, err, out)
@@ -210,6 +208,36 @@ func TestScansSkipStalePaths(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return data, out
+}
+
+// A scan of a repository reads the source and the current build output, not
+// what an earlier build or another worktree left in it. Both ways of scanning
+// run against the real tools: the SBOM, and grype's own folder scan when there
+// is no SBOM.
+func TestScansSkipStalePaths(t *testing.T) {
+	env := scanEnv(t)
+	current := []string{scanVersionSource, scanVersionListed, scanVersionNewer}
+	slices.Sort(current)
+
+	root := staleScanFixture(t)
+
+	// Control: without exclusions syft reads the stale go.mod files too, so
+	// their absence below is what Golem skipped.
+	all := unfilteredModuleVersions(t, root)
+	for _, stale := range []string{scanVersionStale, scanVersionWorktree} {
+		if !slices.Contains(all, stale) {
+			t.Fatalf("an unfiltered scan lists %v, without the stale %s: the fixture proves nothing", all, stale)
+		}
+	}
+
+	// No SBOM exists yet, so this is the folder scan.
+	report, out := folderScan(t, root, env)
+	if got := sarifModuleVersions(report); !slices.Equal(got, current) {
+		t.Errorf("folder scan reports %s %v, want %v\n%s", scanModule, got, current, out)
+	}
+
+	data, out := repoSBOM(t, root, env)
 	if got := sbomModuleVersions(t, data); !slices.Equal(got, current) {
 		t.Errorf("SBOM lists %s %v, want %v\n%s", scanModule, got, current, out)
 	}
