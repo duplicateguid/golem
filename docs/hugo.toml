@@ -49,7 +49,6 @@ lastModRelative = true
 editPage = true
 repoURL = "https://github.com/duplicateguid/golem"
 repoBranch = "main"
-logoLinkURL = "/"
 
 [params.flexsearch]
 enabled = true
