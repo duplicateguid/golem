@@ -193,3 +193,72 @@ func TestScanExcludesRejects(t *testing.T) {
 		})
 	}
 }
+
+func TestStatsCIDetail(t *testing.T) {
+	tests := []struct {
+		name, content string
+		want          StatsDetail
+	}{
+		{"empty file", "", StatsDetailSummary},
+		{"other sections only", "dirs:\n  images: docker\n", StatsDetailSummary},
+		{"stats without a value", "stats:\n", StatsDetailSummary},
+		{"ci without a value", "stats:\n  ci:\n", StatsDetailSummary},
+		{"empty ci mapping", "stats:\n  ci: {}\n", StatsDetailSummary},
+		{"detail without a value", "stats:\n  ci:\n    detail:\n", StatsDetailSummary},
+		{"summary", "stats:\n  ci:\n    detail: summary\n", StatsDetailSummary},
+		{"full", "stats:\n  ci:\n    detail: full\n", StatsDetailFull},
+		{"full beside other sections", "dirs:\n  images: docker\nscan:\n  exclude: [old]\nstats:\n  ci:\n    detail: full # publishes package names\n", StatsDetailFull},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeRepoFile(t, root, FileName, tt.content)
+			got, err := StatsCIDetail(root)
+			if err != nil || got != tt.want {
+				t.Errorf("StatsCIDetail() = %q, %v, want %q", got, err, tt.want)
+			}
+		})
+	}
+	if got, err := StatsCIDetail(t.TempDir()); err != nil || got != StatsDetailSummary {
+		t.Errorf("StatsCIDetail() without a file = %q, %v, want %q", got, err, StatsDetailSummary)
+	}
+}
+
+func TestStatsCIDetailRejects(t *testing.T) {
+	const key = "stats.ci.detail"
+	allowed := []string{key, `"summary"`, `"full"`}
+	detail := func(value string) string { return "stats:\n  ci:\n    detail: " + value + "\n" }
+	tests := []struct {
+		name, content string
+		want          []string
+	}{
+		{"unknown value", detail("everything"), allowed},
+		{"other case", detail("Full"), allowed},
+		{"padded", detail(`" full"`), allowed},
+		{"boolean", detail("true"), allowed},
+		{"number", detail("1"), allowed},
+		{"list", detail("[full]"), []string{"cannot unmarshal"}},
+		{"unknown key under stats", "stats:\n  local: {}\n", []string{"local"}},
+		{"unknown key under ci", "stats:\n  ci:\n    details: full\n", []string{"details"}},
+		{"stats not a mapping", "stats: full\n", []string{"cannot unmarshal"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeRepoFile(t, root, FileName, tt.content)
+			got, err := StatsCIDetail(root)
+			if !errors.Is(err, ErrInvalid) || got != "" {
+				t.Fatalf("StatsCIDetail() = %q, %v, want no level and ErrInvalid", got, err)
+			}
+			for _, want := range append(tt.want, FileName) {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("StatsCIDetail() error = %v, want it to name %s", err, want)
+				}
+			}
+			// A mistake in the file stops every command, not only the reader.
+			if _, err := Check(root); !errors.Is(err, ErrInvalid) {
+				t.Errorf("Check() error = %v, want ErrInvalid", err)
+			}
+		})
+	}
+}
