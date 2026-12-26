@@ -3,6 +3,7 @@ package scans
 import (
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/charmbracelet/log"
@@ -14,7 +15,13 @@ import (
 const (
 	envRunID      = "GITHUB_RUN_ID"
 	envRunAttempt = "GITHUB_RUN_ATTEMPT"
+	// envSHA is the commit the run is for.
+	envSHA = "GITHUB_SHA"
+	// shortCommit is the length of a short commit id.
+	shortCommit = 7
 )
+
+const hexDigits = "0123456789abcdef"
 
 // Recorder saves the scans of one repository.
 type Recorder struct {
@@ -58,10 +65,25 @@ func (r *Recorder) Save(started time.Time, grype string, db time.Time, targets [
 		scan.Source = SourceCI
 		scan.ID = os.Getenv(envRunID)
 		scan.Attempt, _ = strconv.Atoi(os.Getenv(envRunAttempt))
+		if scan.Commit == "" {
+			scan.Commit = runCommit()
+		}
 	}
 	if err := r.append(scan); err != nil {
 		log.Debug("scan not saved", "err", err)
 	}
+}
+
+// runCommit is the short id of the commit a CI run is for, or "" when the run
+// does not tell it. A scan in CI can be of a directory that is not a checkout.
+func runCommit() string {
+	sha := os.Getenv(envSHA)
+	for _, c := range sha {
+		if !strings.ContainsRune(hexDigits, c) {
+			return ""
+		}
+	}
+	return sha[:min(shortCommit, len(sha))]
 }
 
 func (r *Recorder) append(scan Scan) error {

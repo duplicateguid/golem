@@ -181,3 +181,43 @@ func TestNewRecorderNamesTheRepositoryAndCommit(t *testing.T) {
 		t.Errorf("saved %+v", s)
 	}
 }
+
+// A scan in CI of a directory without a checkout names the commit of the run.
+func TestSaveTakesTheCommitOfTheRun(t *testing.T) {
+	const fromGit, sha = "5078047", "0123456789abcdef0123456789abcdef01234567"
+	tests := []struct {
+		name   string
+		ci     bool
+		commit string
+		sha    string
+		want   string
+	}{
+		{name: "the checkout comes first", ci: true, commit: fromGit, sha: sha, want: fromGit},
+		{name: "no checkout", ci: true, sha: sha, want: "0123456"},
+		{name: "a short one", ci: true, sha: "abc", want: "abc"},
+		{name: "not a commit id", ci: true, sha: "main; rm"},
+		{name: "not told", ci: true},
+		{name: "not in CI", sha: sha},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv(envSHA, tt.sha)
+			dir := t.TempDir()
+			r := shopRecorder(dir, tt.ci)
+			r.commit = func() string { return tt.commit }
+			r.Save(time.Now(), "", time.Time{}, []Target{{Name: "web"}})
+
+			data, err := os.ReadFile(filepath.Join(dir, shopFile))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var saved Scan
+			if err := json.Unmarshal(data, &saved); err != nil {
+				t.Fatal(err)
+			}
+			if saved.Commit != tt.want {
+				t.Errorf("commit = %q, want %q", saved.Commit, tt.want)
+			}
+		})
+	}
+}

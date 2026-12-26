@@ -101,7 +101,7 @@ spread out:
 | `id`, `attempt` | The GitHub Actions run and its attempt. Only there for a scan in one. |
 | `at` | When the scan started, in UTC. |
 | `gol` | Version of `gol`. |
-| `commit` | Short commit id of `HEAD`. Left out when there is no commit. |
+| `commit` | Short commit id of `HEAD`. In CI, a scan outside a checkout takes the commit of the run from `GITHUB_SHA`. Left out when there is no commit. |
 | `grype` | Version of Grype. |
 | `db` | When the vulnerability database was built. Left out when unknown. |
 | `targets` | What was scanned, sorted by name. |
