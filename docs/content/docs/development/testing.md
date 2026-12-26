@@ -179,6 +179,13 @@ every pull request and manual dispatch, runs, and it runs that package without a
 there must not need `GOLEM_BIN`: no `TestMain`, nothing that execs the CLI.
 Resolve the repository root with `harness.RepoRoot`.
 
+### Docs link check
+
+A local link check must use the Hugo version that CI pins: `HUGO_VERSION` in
+`.github/workflows/docs-link-check.yml`. A newer Hugo resolves some root-relative
+links itself, so a link that CI reports as broken can pass locally and hide the
+failure.
+
 ### Test Structure
 
 Follow the table-driven pattern with parallel subtests:

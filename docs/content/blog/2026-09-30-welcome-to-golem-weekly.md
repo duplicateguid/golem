@@ -23,4 +23,4 @@ Every Monday a scheduled workflow opens a pull request with a draft post. The te
 
 ## Catching up
 
-New to Golem? Start with [Getting Started](/docs/getting-started/).
+New to Golem? Start with [Getting Started]({{< relref "/docs/getting-started" >}}).

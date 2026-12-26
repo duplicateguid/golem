@@ -98,6 +98,10 @@ hugo --gc --minify --baseURL "/golem/" --destination public/golem
 htmltest                     # reads docs/.htmltest.yml, exits non-zero on a broken link
 ```
 
+Use the Hugo version that CI pins, `HUGO_VERSION` in `.github/workflows/docs-link-check.yml`,
+for this check. Newer Hugo releases resolve some root-relative links themselves, so a link that
+CI reports as broken can pass locally on a newer Hugo.
+
 `hugo --gc` rewrites `go.mod`/`go.sum` and prunes `resources/_gen`, and the build writes
 `docs/public/`. None of that belongs in a docs PR — check `git status` and revert those
 before committing.
@@ -112,6 +116,11 @@ navigation and published at `/blog/`.
   ```bash
   hugo new content --source docs blog/YYYY-MM-DD-my-post.md
   ```
+
+- **Linking to docs pages.** A post is outside the docs section, so the link render hook that
+  resolves Markdown links such as `[Getting Started](/docs/getting-started/)` does not apply to
+  it. Link to a docs page from a post with the `relref` shortcode, for example
+  `[Getting Started]({{< relref "/docs/getting-started" >}})`, so the link keeps the site's base path.
 
 - **Publishing.** Fill in each section, set `author` and `description`, change
   `draft = true` to `draft = false` in the front matter, and merge the pull request. Drafts
