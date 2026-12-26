@@ -74,15 +74,20 @@ type Item struct {
 func Dir() string { return filepath.Join(config.ConfigDir(), dirName) }
 
 // Append adds a run to the file of its repository in dir.
-func Append(dir string, run Run) error {
-	line, err := json.Marshal(run)
+func Append(dir string, run Run) error { return AppendLine(dir, run.Repo, run) }
+
+// AppendLine adds record as one JSON line to the file of repo in dir. Other
+// records kept per repository, such as security scans, use it too, so they get
+// the same file names, permissions and handling of a line that was cut short.
+func AppendLine(dir, repo string, record any) error {
+	line, err := json.Marshal(record)
 	if err != nil {
 		return fmt.Errorf("failed to encode stats: %w", err)
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("failed to create stats directory: %w", err)
 	}
-	f, err := os.OpenFile(filepath.Join(dir, fileName(run.Repo)), os.O_CREATE|os.O_RDWR|os.O_APPEND, 0o600)
+	f, err := os.OpenFile(filepath.Join(dir, fileName(repo)), os.O_CREATE|os.O_RDWR|os.O_APPEND, 0o600)
 	if err != nil {
 		return fmt.Errorf("failed to open stats file: %w", err)
 	}
