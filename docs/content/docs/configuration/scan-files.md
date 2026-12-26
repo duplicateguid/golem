@@ -20,8 +20,7 @@ files, so the format is a contract.
 [stats file](../stats-files/#where-they-are), and only you can read it. `--record-dir <dir>`
 saves in `<dir>/<repository>.jsonl` instead.
 
-A file names the vulnerable packages of a repository and its images. Keep that in mind before
-you publish one.
+A file names the vulnerable packages of a repository and its images.
 
 ## Format
 
