@@ -15,11 +15,14 @@
 //	  exclude:
 //	    - testdata/vulnerable-app
 //
-// It also says how much of the build stats the CI variant keeps and shows:
+// It also says what the CI variant keeps of the build stats on the stats branch
+// (detail, full by default) and what it draws on its card (card, summary by
+// default):
 //
 //	stats:
 //	  ci:
 //	    detail: full
+//	    card: summary
 //
 // The file is not called .golem because that is the directory holding a
 // workspace's plugin declaration and lock (internal/plugin/workspace).
@@ -27,6 +30,7 @@ package layout
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -82,16 +86,24 @@ type Dirs struct {
 	HelmCharts string `yaml:"helm-charts"`
 }
 
-// StatsDetail is how much of the build stats the CI variant keeps and shows.
-type StatsDetail string
+// StatsLevel is how much of the build stats the CI variant keeps or draws.
+type StatsLevel string
 
-// The values of stats.ci.detail.
+// The values of stats.ci.detail and stats.ci.card.
 const (
-	// StatsDetailSummary is the default: counts only.
-	StatsDetailSummary StatsDetail = "summary"
-	// StatsDetailFull also keeps the ids and packages of findings.
-	StatsDetailFull StatsDetail = "full"
+	// StatsSummary keeps counts only, or draws the short card.
+	StatsSummary StatsLevel = "summary"
+	// StatsFull also keeps each finding, or draws every section.
+	StatsFull StatsLevel = "full"
 )
+
+// StatsCI is what the layout file says about the stats of the CI variant.
+type StatsCI struct {
+	// Detail is what the stats branch keeps.
+	Detail StatsLevel `yaml:"detail"`
+	// Card is what stats.svg draws.
+	Card StatsLevel `yaml:"card"`
+}
 
 // file is the content of FileName.
 type file struct {
@@ -107,12 +119,7 @@ type scan struct {
 
 // statsConfig is the part of the file that concerns build stats.
 type statsConfig struct {
-	CI statsCI `yaml:"ci"`
-}
-
-// statsCI is what statsConfig says about the CI variant.
-type statsCI struct {
-	Detail StatsDetail `yaml:"detail"`
+	CI StatsCI `yaml:"ci"`
 }
 
 // Default returns the conventional directories.
@@ -147,18 +154,18 @@ func ScanExcludes(root string) ([]string, error) {
 	return f.Scan.Exclude, err
 }
 
-// StatsCIDetail returns stats.ci.detail of the repository at root. A repository
-// without a layout file, or whose file leaves the key unset, has
-// StatsDetailSummary.
-func StatsCIDetail(root string) (StatsDetail, error) {
+// StatsCIOptions returns stats.ci of the repository at root. A repository without
+// a layout file, or whose file leaves a key unset or empty, has that key's
+// default: StatsFull for Detail and StatsSummary for Card.
+func StatsCIOptions(root string) (StatsCI, error) {
 	f, err := loadFile(root)
 	if err != nil {
-		return "", err
+		return StatsCI{}, err
 	}
-	if f.Stats.CI.Detail == "" {
-		return StatsDetailSummary, nil
-	}
-	return f.Stats.CI.Detail, nil
+	return StatsCI{
+		Detail: cmp.Or(f.Stats.CI.Detail, StatsFull),
+		Card:   cmp.Or(f.Stats.CI.Card, StatsSummary),
+	}, nil
 }
 
 // loadFile reads and validates the layout file of the repository at root.
@@ -243,13 +250,19 @@ func parse(data []byte) (file, error) {
 	return f, nil
 }
 
-// validate accepts an unset detail level and the known ones.
-func (c statsCI) validate() error {
-	switch c.Detail {
-	case "", StatsDetailSummary, StatsDetailFull:
-		return nil
+// validate accepts, for each key on its own, no value and the known ones.
+func (c StatsCI) validate() error {
+	for _, k := range []struct {
+		name  string
+		level StatsLevel
+	}{{"detail", c.Detail}, {"card", c.Card}} {
+		switch k.level {
+		case "", StatsSummary, StatsFull:
+		default:
+			return fmt.Errorf("stats.ci.%s: %q is not a known value; use %q or %q", k.name, k.level, StatsSummary, StatsFull)
+		}
 	}
-	return fmt.Errorf("stats.ci.detail: %q is not a detail level; use %q or %q", c.Detail, StatsDetailSummary, StatsDetailFull)
+	return nil
 }
 
 // normalize strips stray slashes from the entries and validates them.

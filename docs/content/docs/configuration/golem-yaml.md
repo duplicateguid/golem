@@ -1,6 +1,6 @@
 +++
 title = ".golem.yaml Reference"
-description = "Tell Golem where a repository keeps its projects, images and Helm charts, which paths security scans skip, and how much of the build stats CI publishes."
+description = "Tell Golem where a repository keeps its projects, images and Helm charts, which paths security scans skip, and what CI keeps and draws of the build stats."
 icon = "folder_managed"
 date = "2026-12-23T00:00:00+00:00"
 lastmod = "2026-12-26T00:00:00+00:00"
@@ -28,7 +28,8 @@ dirs:
 | `dirs.images` | string | `images` | Directory searched for Dockerfiles |
 | `dirs.helm-charts` | string | `helm-charts` | Directory holding one subdirectory per Helm chart |
 | `scan.exclude` | list of strings | empty | Paths that security scans skip. See [Scan exclusions](#scan-exclusions) |
-| `stats.ci.detail` | string | `summary` | How much of the build stats the CI variant keeps and shows: `summary` or `full`. See [CI stats detail](#ci-stats-detail) |
+| `stats.ci.detail` | string | `full` | What the CI variant keeps of security scans on the stats branch: `full` or `summary`. See [CI stats detail](#ci-stats-detail) |
+| `stats.ci.card` | string | `summary` | What the CI variant draws on its card: `summary` or `full`. See [CI stats detail](#ci-stats-detail) |
 
 Set only the `dirs` that differ. Each is a path relative to the repository root and
 may be nested. It may hold letters, digits, `-`, `_`, `.` and `/`.
@@ -82,21 +83,27 @@ those tools replace their lists. Exclusions have no effect when the repository p
 ```yaml
 stats:
   ci:
-    detail: full
+    detail: full      # what the stats branch keeps: full (default) or summary
+    card: summary     # what stats.svg draws: summary (default) or full
 ```
 
-The key says how much of the build stats the CI variant keeps on the stats branch and draws
-on its card:
+The two keys are independent. A missing file or a missing key means the default.
+A key with an empty value counts as missing. `summary` gives a smaller file for
+`detail`, and a shorter picture for `card`.
 
-| Value | Kept on the stats branch | Drawn on the card |
-|-------|--------------------------|-------------------|
-| `summary` (default) | Counts of security findings, how many have a fix, and package counts | The short card, with one security row |
-| `full` | The same, plus the ids of the findings and the packages they are in | Every section of `gol stats`, `gol stats security` and `gol stats achievements` |
+| `stats.ci.detail` | `scans.jsonl` on the stats branch |
+|-------------------|-----------------------------------|
+| `full` (default) | Counts by severity, how many findings have a fix, package counts, and each finding with its id and package |
+| `summary` | The counts only. Findings are removed, also from records saved before |
 
-With `full`, the names of vulnerable packages are published to the stats branch, which anyone
-who can read the repository can read.
+| `stats.ci.card` | `stats.svg` |
+|-----------------|-------------|
+| `summary` (default) | The short card, with one security row: open findings by severity, how many have a fix, and the age of the last scan |
+| `full` | Every section of `gol stats`, `gol stats security` and `gol stats achievements` |
 
-Requires `gol` 1.17.0. An older `gol` stops on the unknown `stats` key, so update every `gol`
+With `card: full` and `detail: summary`, the sections that need findings are left out.
+
+Requires `gol` 1.18.0. An older `gol` stops on the unknown `stats` key, so update every `gol`
 that reads the repository, on developer machines and in CI, before you add it.
 
 ## What follows the file
@@ -124,7 +131,7 @@ still pass. That covers:
 - a `scan.exclude` entry that is empty, absolute (a drive letter included), the repository root,
   outside the repository, or not in its shortest form (`a//b`, `a/../b`);
 - a `scan.exclude` entry that holds `*`, `?`, `\` or a control character;
-- a `stats.ci.detail` other than `summary` or `full`;
+- a `stats.ci.detail` or `stats.ci.card` other than `summary` or `full`;
 - a directory that is set but does not exist;
 - a path outside the repository, or in `artifacts/`, `.git/`, `.github/` or `.golem/`;
 - two directories that are the same, or one inside the other;
