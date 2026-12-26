@@ -189,8 +189,8 @@ func TestScanSecurity_ScansThePairedSyftJSON(t *testing.T) {
 				writeRepoFile(t, root, rel, content)
 			}
 
-			if err := ScanSecurity(root, "artifacts/sboms"); err != nil {
-				t.Fatalf("ScanSecurity() error = %v", err)
+			if err := ScanAndRecord(root, "artifacts/sboms", nil); err != nil {
+				t.Fatalf("ScanAndRecord() error = %v", err)
 			}
 
 			assertScanned(t, rec, root, tt.wantScan)

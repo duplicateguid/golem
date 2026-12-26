@@ -187,11 +187,11 @@ func TestDiscoverSBOMs_SkipsSubdirWithJSON(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// ScanSecurity tests
+// ScanAndRecord tests
 // ---------------------------------------------------------------------------
 
 func TestScanSecurity_NonExistentRepoRoot(t *testing.T) {
-	err := ScanSecurity("/nonexistent/repo/root", "sboms")
+	err := ScanAndRecord("/nonexistent/repo/root", "sboms", nil)
 	if err == nil {
 		t.Error("expected error for non-existent repo root, got nil")
 	}
@@ -221,7 +221,7 @@ func TestScanSecurity_NoSBOMs_FallbackFilesystemScan(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = ScanSecurity(tmp, sbomDir)
+	err = ScanAndRecord(tmp, sbomDir, nil)
 	if err != nil {
 		t.Fatalf("expected nil error with fake runner, got %v", err)
 	}
@@ -255,7 +255,7 @@ func TestScanSecurity_WithSBOMs_FailsOnGrypeError(t *testing.T) {
 		}
 	}
 
-	err = ScanSecurity(tmp, sbomDir)
+	err = ScanAndRecord(tmp, sbomDir, nil)
 	if err == nil {
 		t.Fatal("expected error from fake grype capture, got nil")
 	}
@@ -290,7 +290,7 @@ func TestScanSecurity_WithSBOMs_Succeeds(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = ScanSecurity(tmp, sbomDir)
+	err = ScanAndRecord(tmp, sbomDir, nil)
 	if err != nil {
 		t.Fatalf("expected nil error, got %v", err)
 	}
@@ -314,7 +314,7 @@ func TestScanSecurity_MissingSBOMDir_FallsBack(t *testing.T) {
 	defer func() { _ = os.Chdir(oldWd) }()
 
 	// Non-existent SBOM dir — discoverSBOMs returns error, len(sboms) == 0
-	err = ScanSecurity(tmp, "/nonexistent/sbom/dir")
+	err = ScanAndRecord(tmp, "/nonexistent/sbom/dir", nil)
 	if err != nil {
 		t.Fatalf("expected nil error with fake runner fallback, got %v", err)
 	}
@@ -351,8 +351,8 @@ func TestScanSecurity_CleansSarifDir(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Run ScanSecurity — it should clean the SARIF dir first
-	_ = ScanSecurity(tmp, sbomDir)
+	// Run ScanAndRecord — it should clean the SARIF dir first
+	_ = ScanAndRecord(tmp, sbomDir, nil)
 
 	// The stale file should have been removed
 	if _, err := os.Stat(stale); !os.IsNotExist(err) {
@@ -385,7 +385,7 @@ func TestScanSecurity_CreatesSarifDir(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_ = ScanSecurity(tmp, sbomDir)
+	_ = ScanAndRecord(tmp, sbomDir, nil)
 
 	if _, err := os.Stat(SarifOutputDir); os.IsNotExist(err) {
 		t.Errorf("expected SARIF output directory %q to be created", SarifOutputDir)
@@ -405,7 +405,7 @@ func TestScanFilesystem_NonExistentRoot(t *testing.T) {
 	}
 }
 
-func TestScanFilesystem_DelegatesToScanSecurity(t *testing.T) {
+func TestScanFilesystem_DelegatesToScanAndRecord(t *testing.T) {
 	_, cleanup := installFakeRunner(nil)
 	defer cleanup()
 
@@ -420,7 +420,7 @@ func TestScanFilesystem_DelegatesToScanSecurity(t *testing.T) {
 	}
 	defer func() { _ = os.Chdir(oldWd) }()
 
-	// ScanFilesystem delegates to ScanSecurity with "artifacts/sboms" as SBOM dir.
+	// ScanFilesystem delegates to ScanAndRecord with "artifacts/sboms" as SBOM dir.
 	err = ScanFilesystem(tmp)
 	if err != nil {
 		t.Fatalf("expected nil error with fake runner, got %v", err)
@@ -471,7 +471,7 @@ func TestScanSecurity_MultipleSBOMs_ParallelSuccess(t *testing.T) {
 		}
 	}
 
-	err = ScanSecurity(tmp, sbomDir)
+	err = ScanAndRecord(tmp, sbomDir, nil)
 	if err != nil {
 		t.Fatalf("expected nil error, got %v", err)
 	}
@@ -533,7 +533,7 @@ func TestScanSBOMs_WarmsDBOnceBeforeFanOut(t *testing.T) {
 		}
 	}
 
-	if err := ScanSecurity(tmp, sbomDir); err != nil {
+	if err := ScanAndRecord(tmp, sbomDir, nil); err != nil {
 		t.Fatalf("expected nil error, got %v", err)
 	}
 
@@ -585,7 +585,7 @@ func TestScanSecurity_PartialFailure_ReportsAllErrors(t *testing.T) {
 		}
 	}
 
-	err = ScanSecurity(tmp, sbomDir)
+	err = ScanAndRecord(tmp, sbomDir, nil)
 	if err == nil {
 		t.Fatal("expected error when some scans fail, got nil")
 	}
@@ -622,7 +622,7 @@ func TestScanSecurity_SarifDirCreatedForSBOMScan(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = ScanSecurity(tmp, sbomDir)
+	err = ScanAndRecord(tmp, sbomDir, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -688,7 +688,7 @@ func TestScanSecurity_FilesystemFallback_RunnerError(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = ScanSecurity(tmp, sbomDir)
+	err = ScanAndRecord(tmp, sbomDir, nil)
 	if err == nil {
 		t.Error("expected error when runner fails, got nil")
 	}
@@ -729,7 +729,7 @@ func TestRunGrypeSBOM_NativeArgs(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := ScanSecurity(tmp, sbomDir); err != nil {
+	if err := ScanAndRecord(tmp, sbomDir, nil); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
@@ -771,7 +771,7 @@ func TestRunGrypeFilesystem_NativeArgs(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := ScanSecurity(tmp, sbomDir); err != nil {
+	if err := ScanAndRecord(tmp, sbomDir, nil); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
@@ -875,7 +875,7 @@ func TestDefaultGrypeDBUpdate(t *testing.T) {
 }
 
 // TestScanSBOMs_WarmupErrorIsNonFatal verifies a failing DB warm-up does not
-// abort the scan: ScanSecurity still proceeds and succeeds.
+// abort the scan: ScanAndRecord still proceeds and succeeds.
 func TestScanSBOMs_WarmupErrorIsNonFatal(t *testing.T) {
 	origUpdate := grypeDBUpdate
 	grypeDBUpdate = func() error { return errors.New("db locked") }
@@ -902,7 +902,7 @@ func TestScanSBOMs_WarmupErrorIsNonFatal(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := ScanSecurity(tmp, sbomDir); err != nil {
+	if err := ScanAndRecord(tmp, sbomDir, nil); err != nil {
 		t.Fatalf("expected scan to succeed despite warm-up error, got %v", err)
 	}
 

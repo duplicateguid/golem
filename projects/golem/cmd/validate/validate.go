@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"udit.ca/golem/internal/builder"
 	"udit.ca/golem/internal/cmdlog"
 	"udit.ca/golem/internal/cmdrunner"
 	"udit.ca/golem/internal/cmdutil"
@@ -142,7 +143,7 @@ func builtinValidateCharts(workDir, semver string) error {
 // builtinValidateSecurity runs the built-in security scan.
 func builtinValidateSecurity(workDir string) error {
 	cmdlog.Println("  Running security scan...")
-	if err := scanSecurityFn(workDir, "artifacts/sboms"); err != nil {
+	if err := scanSecurityFn(workDir, builder.SBOMOutputDir, scanRecorder(workDir, "")); err != nil {
 		return fmt.Errorf("security scan failed: %w", err)
 	}
 	cmdlog.Println("  Security scan passed")
