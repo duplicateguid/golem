@@ -187,6 +187,8 @@ func TestResolvePnpmStore(t *testing.T) {
 		// outside and inStore are records as pnpm writes them.
 		outside = `{"layoutVersion":5,"virtualStoreDir":".pnpm"}`
 		inStore = `{"layoutVersion":5,"virtualStoreDir":"../.pnpm-store/v11/links"}`
+		// exclude starts a layout file with one scan.exclude entry.
+		exclude = "scan:\n  exclude: ["
 	)
 	tests := []struct {
 		name  string
@@ -262,6 +264,20 @@ func TestResolvePnpmStore(t *testing.T) {
 			links: map[string]string{web + "/packages/a/node_modules/ms": "../../../" + linked}},
 		{name: "link made in a container", files: []string{blob, record, installed},
 			links: map[string]string{modules + "/ms": "/app/" + linked}},
+		{name: "node_modules excluded by the layout", files: []string{blob, record, installed},
+			config: exclude + modules + "]\n", want: []Path{dir(modules)}},
+		{name: "virtual store excluded by the layout", files: []string{blob, record, installed},
+			config: exclude + modules + "/.pnpm]\n", want: []Path{dir(modules + "/.pnpm")}},
+		{name: "virtual store elsewhere below an excluded path", files: []string{blob, record, "vs/a/b"},
+			record: `{"virtualStoreDir":"../../../vs/a"}`, config: exclude + "vs]\n", want: []Path{dir("vs")}},
+		{name: "virtual store linked into an excluded path", files: []string{blob, record, "vs/a"},
+			links: map[string]string{modules + "/.pnpm": "../../../vs"}, config: exclude + "vs]\n",
+			want: []Path{dir("vs")}},
+		{name: "path below the virtual store excluded", files: []string{blob, record, installed},
+			config: exclude + modules + "/.pnpm/ms@1.0.0]\n",
+			want:   []Path{dir(store), dir(modules + "/.pnpm/ms@1.0.0")}},
+		{name: "excluded path that only starts like the virtual store", files: []string{blob, record, installed, modules + "/.pn/a"},
+			config: exclude + modules + "/.pn]\n", want: []Path{dir(store), dir(modules + "/.pn")}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
