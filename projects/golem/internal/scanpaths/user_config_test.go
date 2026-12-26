@@ -93,6 +93,18 @@ func TestResolveUserConfig(t *testing.T) {
 	}
 }
 
+func TestResolveUserConfigKeepsPnpmStore(t *testing.T) {
+	const modules = "projects/a/" + nodeModulesDir
+	files := map[string]string{
+		"projects/a/" + PnpmStoreDir + "/v11/files/00/a": "",
+		modules + "/" + modulesFile:                      `{"virtualStoreDir":".pnpm"}`,
+		modules + "/.pnpm/a":                             "",
+	}
+	t.Setenv("GIT_CEILING_DIRECTORIES", os.TempDir())
+	loadUserConfig(t, "scan:\n  exclude: ["+modules+"]\n")
+	assertPaths(t, Resolve(repo(t, files)), added(modules))
+}
+
 func TestLogSkipped(t *testing.T) {
 	loadUserConfig(t, "")
 	var out bytes.Buffer

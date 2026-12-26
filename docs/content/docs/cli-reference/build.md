@@ -530,6 +530,9 @@ older downloads. It is skipped only when all of these hold:
 - that `virtualStoreDir`, taken relative to `node_modules` and with links resolved, is an
   existing directory inside the repository. One outside it, such as a container's `/tmp/vs`,
   is not scanned;
+- neither your own `scan.exclude` list nor the one in `.golem.yaml` names that `virtualStoreDir`
+  or a folder above it. Excluding a project's `node_modules` keeps its store in the scan; exclude
+  the store too to skip both;
 - the store holds no `<store>/*/links` folder. pnpm keeps a global virtual store there, and a
   sibling project that uses this store with `--store-dir` has its packages only in it;
 - no link in the project folder, outside the store itself, leads into a `.pnpm-store`.

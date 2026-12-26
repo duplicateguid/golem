@@ -100,9 +100,9 @@ func (p Path) Glob() string {
 //   - entries of artifacts/projects/<project>/ that its manifest does not list
 //     and that are older than it;
 //   - the pnpm store of a project folder whose node_modules records that the
-//     installed packages are in a directory inside the root and outside any
-//     store, unless the store has a global virtual store or something in the
-//     folder links into a store;
+//     installed packages are in a directory inside the root, outside any store
+//     and not at or below a scan.exclude entry of either list, unless the store
+//     has a global virtual store or something in the folder links into a store;
 //   - the scan.exclude entries of the repository's .golem.yaml.
 //
 // The lists add up: neither can put back a path that another source skips.
@@ -116,11 +116,13 @@ func Resolve(repoRoot string) []Path {
 		return nil
 	}
 	candidates, added := userConfigured()
+	repository := configured(root)
+	listed := slices.Concat(candidates, added, repository)
 	candidates = append(candidates, linkedWorktrees(root)...)
 	candidates = append(candidates, testResults(root)...)
 	candidates = append(candidates, staleArtifacts(root)...)
-	candidates = append(candidates, pnpmStores(root)...)
-	candidates = append(candidates, configured(root)...)
+	candidates = append(candidates, pnpmStores(root, listed)...)
+	candidates = append(candidates, repository...)
 	// The added ones go last: one that another source skips too is not UserAdded.
 	paths := existing(root, candidates)
 	for _, p := range existing(root, added) {
@@ -333,8 +335,9 @@ func isLinkedWorktree(dir, adminDir string) bool {
 // pnpmStores returns the pnpm store of each project folder that is known to hold
 // what was installed from it in a scanned directory outside the store, and that
 // holds no installed packages of another project. The store is then a cache of
-// that and of older downloads.
-func pnpmStores(root string) []string {
+// that and of older downloads. listed holds the scan.exclude entries of both
+// lists: what is at or below one is not scanned.
+func pnpmStores(root string, listed []string) []string {
 	dirs, err := layout.Load(root)
 	if err != nil {
 		log.Debug("scan exclusions: pnpm stores not skipped, no usable layout", "err", err)
@@ -350,8 +353,8 @@ func pnpmStores(root string) []string {
 		if !isDir(root, store) || !isDir(root, path.Join(rel, nodeModulesDir)) {
 			continue
 		}
-		if !installedOutsideStore(root, rel) || hasGlobalVirtualStore(root, store) || linksIntoStore(root, rel, store) {
-			log.Debug("scan exclusions: pnpm store kept, installed packages may be in it", "dir", store)
+		if !installedOutsideStore(root, rel, listed) || hasGlobalVirtualStore(root, store) || linksIntoStore(root, rel, store) {
+			log.Debug("scan exclusions: pnpm store kept, installed packages may not be scanned elsewhere", "dir", store)
 			continue
 		}
 		stores = append(stores, store)
@@ -372,7 +375,7 @@ func isDir(root, rel string) bool {
 // or a workspace that includes folders beside it. It is false without a record
 // that says where they are, as a node_modules directory may hold nothing but the
 // caches of tools.
-func installedOutsideStore(root, project string) bool {
+func installedOutsideStore(root, project string, listed []string) bool {
 	dir, err := virtualStoreDir(root, project)
 	if err != nil {
 		log.Debug("scan exclusions: no usable record of a pnpm install", "dir", project, "err", err)
@@ -382,24 +385,36 @@ func installedOutsideStore(root, project string) bool {
 		return false
 	}
 	modules := filepath.Join(root, filepath.FromSlash(project), nodeModulesDir)
-	return isScannedDir(root, absoluteFrom(modules, dir))
+	return isScannedDir(root, absoluteFrom(modules, dir), listed)
 }
 
 // isScannedDir reports whether name is an existing directory that, with links
-// resolved, is inside root and outside any pnpm store. A directory elsewhere,
-// such as one in a build container, is not part of the scan.
-func isScannedDir(root, name string) bool {
+// resolved, is inside root, outside any pnpm store and not excluded by listed. A
+// directory elsewhere, such as one in a build container, is not part of the
+// scan.
+func isScannedDir(root, name string, listed []string) bool {
 	resolved, err := resolvedPath(name)
 	if err != nil {
 		log.Debug("scan exclusions: installed packages not found", "dir", name, "err", err)
 		return false
 	}
 	rel, err := filepath.Rel(root, resolved)
-	if err != nil || !filepath.IsLocal(rel) || inPnpmStore(filepath.ToSlash(rel)) {
+	if err != nil || !filepath.IsLocal(rel) {
+		return false
+	}
+	if slashed := filepath.ToSlash(rel); inPnpmStore(slashed) || atOrBelow(slashed, listed) {
 		return false
 	}
 	info, err := os.Stat(resolved)
 	return err == nil && info.IsDir()
+}
+
+// atOrBelow reports whether the slash-separated rel is one of paths or inside
+// one of them.
+func atOrBelow(rel string, paths []string) bool {
+	return slices.ContainsFunc(paths, func(listed string) bool {
+		return rel == listed || strings.HasPrefix(rel, listed+"/")
+	})
 }
 
 // hasGlobalVirtualStore reports whether packages may be installed in store
