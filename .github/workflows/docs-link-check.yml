@@ -80,7 +80,11 @@ jobs:
         run: |
           set -euo pipefail
           cd docs
-          hugo --gc --minify --baseURL "/"
+          # Pages serves the site under /golem/, so build it there, one level
+          # below htmltest's public/: a link that leaves the base path then has
+          # no file and fails. The base URL has no scheme or host on purpose,
+          # as htmltest treats an absolute URL as external and skips it.
+          hugo --gc --minify --baseURL "/golem/" --destination public/golem
 
       - name: Check internal links and anchors
         run: |
@@ -89,6 +93,23 @@ jobs:
           # Reads docs/.htmltest.yml; exits non-zero on any broken internal link
           # or anchor, failing the job.
           "$(go env GOPATH)/bin/htmltest"
+
+      # htmltest cannot report a link that is not there.
+      - name: Check every home page feature box has a link
+        run: |
+          set -euo pipefail
+          # One line per box: its markup up to the next box or the section end.
+          boxes="$(tr '\n' ' ' < docs/public/golem/index.html |
+            grep -oP 'features feature-primary(?:(?!features feature-primary|</section>).)*' || true)"
+          if [[ -z "${boxes}" ]]; then
+            echo "::error::no feature boxes found on the built home page"
+            exit 1
+          fi
+          if unlinked="$(grep -vP '<a [^>]*href=' <<< "${boxes}")"; then
+            echo "::error::feature box without a link; set ctaLink in docs/data/landing.yaml"
+            echo "${unlinked}"
+            exit 1
+          fi
 
   doc-agreement:
     runs-on: ubuntu-latest
