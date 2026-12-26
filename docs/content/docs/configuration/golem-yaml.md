@@ -3,7 +3,7 @@ title = ".golem.yaml Reference"
 description = "Tell Golem where a repository keeps its projects, images and Helm charts, and which paths security scans skip."
 icon = "folder_managed"
 date = "2026-12-23T00:00:00+00:00"
-lastmod = "2026-12-25T00:00:00+00:00"
+lastmod = "2026-12-26T00:00:00+00:00"
 draft = false
 toc = true
 weight = 325
@@ -42,8 +42,17 @@ scan:
 ```
 
 The repository SBOM and the folder scan of `gol validate security` skip these paths, in
-addition to [what they always skip](../../cli-reference/build/#what-a-repository-scan-skips).
+addition to [what they skip anyway](../../cli-reference/build/#what-a-repository-scan-skips).
 Requires `gol` 1.13.0; an older `gol` rejects the `scan` key.
+
+The user [`config.yaml`](../config-yaml/#scan-exclusions) has a `scan.exclude` list too
+(`gol` 1.16.0). The two lists add up: neither can put back a path that the other, or Golem
+itself, skips. They differ in reach:
+
+| List | Applies to |
+|------|------------|
+| `.golem.yaml` | This repository, for everyone who scans it, CI included |
+| `config.yaml` | Every repository scanned where that file is used. An entry you add does not apply in CI or on other machines |
 
 The pnpm store `<project>/.pnpm-store` needs no entry when
 [Golem can tell it only caches the installed packages](../../cli-reference/build/#the-pnpm-store).

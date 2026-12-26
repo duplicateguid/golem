@@ -3,7 +3,7 @@ title = "config.yaml Reference"
 description = "Full reference for the Golem CLI configuration file."
 icon = "settings"
 date = "2026-03-05T00:00:00+00:00"
-lastmod = "2026-12-16T00:00:00+00:00"
+lastmod = "2026-12-26T00:00:00+00:00"
 draft = false
 toc = true
 weight = 320
@@ -84,6 +84,13 @@ preflight:
   cacheTTL: 24h
   failOnDrift: false
 
+scan:
+  exclude:
+    - .git
+    - artifacts/sboms
+    - artifacts/sarif
+    - artifacts/logs
+
 clusters:
   <cluster-name>:
     registries:
@@ -119,6 +126,7 @@ remotes:
 | `last-update-check` | string | _(empty)_ | RFC 3339 timestamp of the last update check. Managed automatically by the CLI — do not edit manually. |
 | `preflight.cacheTTL` | duration | `24h` | How long a successful preflight result is cached before the checks run again. A cached result is reused only for a command whose required tools that run actually verified, under a policy at least as strict — see [Caching](../../ci-cd/mandatory-tool-preflight/#caching). Accepts a Go duration string (e.g. `1h`, `30m`, `24h`). Invalid or non-positive values fall back to `24h`. |
 | `preflight.failOnDrift` | bool | `false` | Whether a drifted workspace (Golem-managed files that differ from what the current CLI version would generate) fails the command with a non-zero exit. By default the drift check is report-only: it nags on local runs and prints a non-fatal warning in CI. Set to `true` (or pass `--fail-on-drift`) to turn drift into a hard gate. Reconcile with `gol update workspace`. |
+| `scan.exclude` | list of strings | `.git`, `artifacts/sboms`, `artifacts/sarif`, `artifacts/logs` | Paths that security scans skip in every repository scanned on this machine. Requires `gol` 1.16.0. See [Scan Exclusions](#scan-exclusions). |
 | `clusters` | map | _(see below)_ | Map of cluster names to their configuration. See [Cluster Configuration](../cluster-config/) for details. |
 | `registries` | map | _(none)_ | Docker registry hosts used by `build` and `publish`. See [Build & Publish Registries](#build--publish-registries) below. |
 | `remotes` | map | _(none)_ | Map of remote Helm repositories and Docker registries, organized by type. See [Remote Registries](#remote-registries) below. |
@@ -139,6 +147,55 @@ The [`stats` plugin](../../plugins/stats/) shows what was saved.
 
 Set `save-stats: false` to turn this off. To delete the saved times, run `gol stats --clear`
 or delete the files.
+
+## Scan Exclusions
+
+`scan.exclude` names paths that the repository SBOM and the folder scan of
+`gol validate security` skip. It starts out with git's data and the reports Golem writes about
+the code:
+
+```yaml
+scan:
+  exclude:
+    - .git
+    - artifacts/sboms
+    - artifacts/sarif
+    - artifacts/logs
+```
+
+Until the key is in the file, on a new installation or with an existing `config.yaml` that
+lacks it, the default applies anyway. Golem adds the key with this
+default when it next saves `config.yaml`, for example when [`gol config edit`](#editing-the-config-file)
+creates the file, when you add or remove a [remote](#remote-registries), or when it records an
+[update check](#auto-update-behavior).
+
+**Your list replaces the default.** Keep the four entries above and add yours to them:
+
+```yaml
+scan:
+  exclude:
+    - .git
+    - artifacts/sboms
+    - artifacts/sarif
+    - artifacts/logs
+    - third_party/samples
+```
+
+- Removing one of the four puts that path back in the scan.
+- `exclude: []` leaves only [what Golem always computes](../../cli-reference/build/#what-a-repository-scan-skips)
+  and the repository's own list.
+- A key with no value, or a value that is not a list, is reported as an error and the default
+  applies.
+- An entry follows the rules of [the list in `.golem.yaml`](../golem-yaml/#scan-exclusions): one
+  literal path relative to the root of whichever repository is scanned. An invalid entry,
+  including one that YAML does not read as text (quote a name such as `"2024"`), is reported as
+  an error and left out. Neither mistake fails the scan.
+
+An entry you add hides findings only where this `config.yaml` is used, not on other machines
+or in CI. To skip a path everywhere, put it in the repository's
+[`.golem.yaml`](../golem-yaml/#scan-exclusions). Scans therefore tell you when your list is
+why something was skipped: `gol build sbom` and the folder scan name each such path, and the
+folder scan's [SARIF report counts them](../../cli-reference/validate/#scan-provenance-in-every-sarif-report).
 
 ## Example Configuration
 
