@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"udit.ca/golem/internal/scans"
 	"udit.ca/golem/internal/version"
 
 	"github.com/spf13/cobra"
@@ -51,7 +52,7 @@ func mockValidateCharts(t *testing.T, fn func(string, string, string, string) er
 func mockScanSecurity(t *testing.T, fn func(string, string) error) {
 	t.Helper()
 	orig := scanSecurityFn
-	scanSecurityFn = fn
+	scanSecurityFn = func(root, sbomDir string, _ *scans.Recorder) error { return fn(root, sbomDir) }
 	t.Cleanup(func() { scanSecurityFn = orig })
 }
 

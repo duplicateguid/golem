@@ -18,7 +18,7 @@ import (
 // ---------------------------------------------------------------------------
 // Regression coverage for scan-mode resolution.
 //
-// ScanSecurity discarded the error from discoverSBOMs, so a missing,
+// ScanAndRecord discarded the error from discoverSBOMs, so a missing,
 // unreadable, or otherwise non-listable SBOM directory produced len(sboms)==0
 // and fell through to a filesystem scan — the one thing the SBOM interop
 // contract forbids, because grype's `dir:` mode catalogues with its own
@@ -29,7 +29,7 @@ import (
 // ---------------------------------------------------------------------------
 
 // scanRecorder records which of the two cataloguers grype was actually driven
-// with. Asserting merely that ScanSecurity returned an error cannot tell a
+// with. Asserting merely that ScanAndRecord returned an error cannot tell a
 // propagated ReadDir failure from any other fault, and asserting that it
 // returned nil cannot tell an SBOM scan from the forbidden fallback.
 type scanRecorder struct {
@@ -263,7 +263,7 @@ func TestScanSecurity_SelectsCataloguerAndSaysWhy(t *testing.T) {
 			sbomDir := filepath.Join(repoRoot, "artifacts", "sboms")
 			setupSBOMDir(t, sbomDir, tt.state)
 
-			err := ScanSecurity(repoRoot, "artifacts/sboms")
+			err := ScanAndRecord(repoRoot, "artifacts/sboms", nil)
 
 			assertErrorCauses(t, err, tt.wantErrIs, tt.wantErrIsNot)
 
@@ -287,13 +287,13 @@ func assertErrorCauses(t *testing.T, err error, is, isNot []error) {
 
 	if len(is) == 0 {
 		if err != nil {
-			t.Fatalf("ScanSecurity() error = %v, want nil", err)
+			t.Fatalf("ScanAndRecord() error = %v, want nil", err)
 		}
 		return
 	}
 
 	if err == nil {
-		t.Fatalf("ScanSecurity() error = nil, want %v", is[0])
+		t.Fatalf("ScanAndRecord() error = nil, want %v", is[0])
 	}
 	for _, target := range is {
 		if !errors.Is(err, target) {

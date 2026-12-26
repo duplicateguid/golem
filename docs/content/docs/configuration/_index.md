@@ -28,4 +28,5 @@ your own with `gol config remote add` and `gol cluster add` (after
 - [.golem.yaml Reference](golem-yaml/) — Directory names, scan exclusions and CI stats detail of a repository
 - [config.yaml Reference](config-yaml/) — CLI configuration settings
 - [Stats Files](stats-files/) — the saved times of builds, for programs that read them
+- [Scan Files](scan-files/) — the saved findings of security scans, for programs that read them
 - [Cluster Configuration](cluster-config/) — Configure target clusters for deploy and publish

@@ -36,7 +36,7 @@ func writeSBOM(t *testing.T, dir, name string) {
 
 // TestScanSecurity_OutputIsAnchoredToRepoRoot is the regression test for output anchoring.
 //
-// ScanSecurity used SarifOutputDir - a *relative* constant - directly in
+// ScanAndRecord used SarifOutputDir - a *relative* constant - directly in
 // os.RemoveAll and os.MkdirAll, so both resolved against the process working
 // directory instead of the repoRoot it was handed. Running the scan from any
 // directory other than the repository therefore recursively deleted
@@ -58,12 +58,12 @@ func TestScanSecurity_OutputIsAnchoredToRepoRoot(t *testing.T) {
 
 	t.Chdir(elsewhere)
 
-	if err := ScanSecurity(repoRoot, filepath.Join(repoRoot, "sboms")); err != nil {
-		t.Fatalf("ScanSecurity() error = %v", err)
+	if err := ScanAndRecord(repoRoot, filepath.Join(repoRoot, "sboms"), nil); err != nil {
+		t.Fatalf("ScanAndRecord() error = %v", err)
 	}
 
 	if _, err := os.Stat(decoy); err != nil {
-		t.Errorf("ScanSecurity deleted output outside repoRoot: %v", err)
+		t.Errorf("ScanAndRecord deleted output outside repoRoot: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(repoRoot, SarifOutputDir)); err != nil {
 		t.Errorf("SARIF directory was not created under repoRoot: %v", err)
@@ -87,8 +87,8 @@ func TestScanSecurity_CleansOnlyTheRepoRootCopy(t *testing.T) {
 
 	t.Chdir(elsewhere)
 
-	if err := ScanSecurity(repoRoot, filepath.Join(repoRoot, "sboms")); err != nil {
-		t.Fatalf("ScanSecurity() error = %v", err)
+	if err := ScanAndRecord(repoRoot, filepath.Join(repoRoot, "sboms"), nil); err != nil {
+		t.Fatalf("ScanAndRecord() error = %v", err)
 	}
 
 	if _, err := os.Stat(stale); !os.IsNotExist(err) {
@@ -115,8 +115,8 @@ func TestScanSecurity_SBOMDiscoveryIsAnchoredToRepoRoot(t *testing.T) {
 
 	t.Chdir(elsewhere)
 
-	if err := ScanSecurity(repoRoot, "artifacts/sboms"); err != nil {
-		t.Fatalf("ScanSecurity() error = %v", err)
+	if err := ScanAndRecord(repoRoot, "artifacts/sboms", nil); err != nil {
+		t.Fatalf("ScanAndRecord() error = %v", err)
 	}
 
 	// discoverSBOMs returns the paths it read, and each scan is named after
@@ -259,7 +259,7 @@ func TestScanSecurity_MissingRepoRootAbortsBeforeTouchingDisk(t *testing.T) {
 
 	t.Chdir(repoRoot)
 
-	err := ScanSecurity(filepath.Join(repoRoot, "no-such-repo"), "artifacts/sboms")
+	err := ScanAndRecord(filepath.Join(repoRoot, "no-such-repo"), "artifacts/sboms", nil)
 	if err == nil {
 		t.Fatal("expected a missing repository root to be reported")
 	}
@@ -293,7 +293,7 @@ func TestScanSecurity_SarifDirCreationFailure(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(artifacts, 0755) })
 
-	err := ScanSecurity(repoRoot, "artifacts/sboms")
+	err := ScanAndRecord(repoRoot, "artifacts/sboms", nil)
 	if err == nil {
 		t.Fatal("expected the SARIF directory creation failure to be reported")
 	}
@@ -317,7 +317,7 @@ func TestScanSecurity_SarifDirCleanFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err := ScanSecurity(repoRoot, "artifacts/sboms")
+	err := ScanAndRecord(repoRoot, "artifacts/sboms", nil)
 	if err == nil {
 		t.Fatal("expected the failed clean to be reported")
 	}
