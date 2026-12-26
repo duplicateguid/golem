@@ -218,17 +218,21 @@ func grypeOutputs(sarifFile, jsonFile string) []string {
 	return args
 }
 
-// scanAndStamp runs scan, which writes sarifFile, and stamps the report of a
-// scan that passed with prov. It reports whether the scan of the target finished:
-// grype got to the end, the SARIF report is complete and the stamp, if due,
-// worked.
-func scanAndStamp(sarifFile string, prov scanProvenance, scan func() error) (bool, error) {
+// scanAndStamp runs scan, which writes sarifFile and, unless it is empty,
+// jsonFile, and stamps the report of a scan that passed with prov. It reports
+// whether the scan of the target finished: grype got to the end, its reports are
+// complete and the stamp, if due, worked. The exit code for findings alone does
+// not tell: grype can end with it for another reason, such as a report for the
+// record that it could not write, and a scan that would pass must not fail for
+// that.
+func scanAndStamp(sarifFile, jsonFile string, prov scanProvenance, scan func() error) (bool, error) {
 	err := scan()
 	if err == nil {
 		err = stampSARIFProvenance(sarifFile, prov)
 		return err == nil, err
 	}
-	return scanFinished(err) && holdsJSON(sarifFile), err
+	complete := holdsJSON(sarifFile) && (jsonFile == "" || holdsJSON(jsonFile))
+	return scanFinished(err) && complete, err
 }
 
 // holdsJSON reports whether the file at path is one complete JSON document.

@@ -281,7 +281,7 @@ func scanFilesystem(absRoot, sarifDir string, reason fallbackReason, rec *record
 	}
 	sarifFile := filepath.Join(sarifDir, filesystemTarget+sarifExt)
 	scan := func(jsonFile string) (bool, error) {
-		return scanAndStamp(sarifFile, prov, func() error {
+		return scanAndStamp(sarifFile, jsonFile, prov, func() error {
 			return runGrypeFilesystem(absRoot, sarifFile, jsonFile, excluded)
 		})
 	}
@@ -479,7 +479,7 @@ func scanOneSBOM(absRoot, sbom, sarifDir string, rec *recording) scanResult {
 
 	sarifFile := filepath.Join(sarifDir, reportName+sarifExt)
 	jsonFile := rec.reportFile(reportName)
-	finished, err := scanAndStamp(sarifFile, prov, func() (err error) {
+	finished, err := scanAndStamp(sarifFile, jsonFile, prov, func() (err error) {
 		res.stdout, res.stderr, err = runGrypeSBOM(scanned, sarifFile, jsonFile)
 		return err
 	})
