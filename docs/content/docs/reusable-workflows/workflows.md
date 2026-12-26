@@ -187,8 +187,10 @@ jobs:
 `golem-stats.yaml` adds one line per run to `runs.jsonl` in a branch of your
 repository, and draws `stats.svg` from it, in the look of [`gol stats`](../../plugins/stats/):
 the builds of the last 30 days, how many passed, how long they typically take, the
-latest 40 as bars, the jobs that are slowest or fail most, and every achievement as a
-badge. Only the security row and the security achievements need
+latest 40 as bars, the jobs that are slowest or fail most, and every achievement that CI
+runs can earn as a badge. A CI run is saved as one command and names neither its `gol`
+nor its images, so Full house, Up to date and Fully covered are only in `gol stats` on a
+machine. Only the security row and the security achievements need
 [security scans](#security-scans-in-the-stats). Add it as the last job, after the jobs to be
 timed:
 
@@ -245,7 +247,7 @@ stats:
 
 | `card` | `stats.svg` |
 |--------|-------------|
-| `summary` (default) | The builds and every achievement as a badge. With scans, also one security row (open findings by severity, how many have a fix, and the age of the last scan) and the security achievements |
+| `summary` (default) | The builds and every achievement that CI runs can earn as a badge. With scans, also one security row (open findings by severity, how many have a fix, and the age of the last scan) and the security achievements |
 | `full` | Every section of `gol stats`, `gol stats security` and `gol stats achievements` |
 
 With `card: full` and `detail: summary`, the sections that need findings are left out.
@@ -254,7 +256,7 @@ With `card: full` and `detail: summary`, the sections that need findings are lef
 - The file is read at the commit of the run. Re-running an old run applies the settings of that commit to the whole of `scans.jsonl`.
 - `scans.jsonl` is kept to the latest 500 scans and 50 MB, because GitHub refuses files over 100 MB: the oldest scans are dropped first, as is a scan that is over 50 MB on its own, and the job shows a warning when it drops for size.
 - CI scans in an empty directory without a checkout, so the ignore rules of your repository's `.grype.yaml` are not applied: CI counts can include findings that [`gol validate security`](../../cli-reference/validate/#gol-validate-security) leaves out on a developer's machine.
-- With `detail: summary`, a save removes the findings from every record, also from those saved before. Clones, and commits that GitHub still has, can keep them.
+- With `detail: summary`, a save removes the findings from every record in the file, also from those saved before.
 - When `.golem.yaml` cannot be read, also after retries, the job shows a warning and does not scan. It saves the times with the default card and leaves the findings saved before in `scans.jsonl`.
 - The log of the job does not show what the scan found.
 - The scan never fails the job. When it cannot run, the job shows a warning and saves the times.

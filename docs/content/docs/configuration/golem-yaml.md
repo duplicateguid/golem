@@ -98,7 +98,7 @@ A key with an empty value counts as missing. `summary` gives a smaller file for
 
 | `stats.ci.card` | `stats.svg` |
 |-----------------|-------------|
-| `summary` (default) | The short card, with the builds and every achievement as a badge. With scans, also one security row (open findings by severity, how many have a fix, and the age of the last scan) and the security achievements |
+| `summary` (default) | The short card, with the builds and every achievement that CI runs can earn as a badge. With scans, also one security row (open findings by severity, how many have a fix, and the age of the last scan) and the security achievements |
 | `full` | Every section of `gol stats`, `gol stats security` and `gol stats achievements` |
 
 With `card: full` and `detail: summary`, the sections that need findings are left out.
