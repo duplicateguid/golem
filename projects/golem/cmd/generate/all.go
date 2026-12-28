@@ -28,8 +28,9 @@ true, and writes each rendered file according to its write mode:
 
 Files carrying the "# golem:keep" marker are never overwritten, and neither are
 create-mode scaffolds you have written into — golem seeds those once and leaves
-them alone. Pass --update to refresh existing overwrite-guarded files (workflows,
-managed docs) from the current templates.
+them alone. Pass --update to refresh existing overwrite-guarded files (workflows)
+from the current templates. A new docs site also gets a mise.toml; when the
+repository already configures mise, the lines to add are printed.
 
 To reconcile golem-managed SECTIONS inside files you also own — with review,
 section by section — use ` + "`gol update workspace`" + ` instead. The two differ in
@@ -66,12 +67,18 @@ func runAll(d Deps, update bool) error {
 		return fmt.Errorf("rendering generators: %w", err)
 	}
 
+	// Asked before writing, while a new docs site does not yet exist.
+	miseNote := generators.NewDocsSiteMiseNote(root)
+
 	res, err := generators.WritePlan(root, plan, update)
 	if err != nil {
 		return err
 	}
 
 	reportAll(res)
+	if miseNote != "" {
+		generators.PrintInfo(miseNote)
+	}
 	return nil
 }
 

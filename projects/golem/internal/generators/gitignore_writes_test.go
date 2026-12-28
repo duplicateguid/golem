@@ -25,6 +25,7 @@ func TestGitignoreGeneratorCreatesNew(t *testing.T) {
 	assertContains(t, content, "docs/public/")
 	assertContains(t, content, "docs/resources/_gen/")
 	assertContains(t, content, "docs/.hugo_build.lock")
+	assertContains(t, content, "docs/go.sum")
 }
 
 func TestGitignoreGeneratorAppendsToExisting(t *testing.T) {
@@ -50,11 +51,12 @@ func TestGitignoreGeneratorAppendsToExisting(t *testing.T) {
 	assertContains(t, content, "docs/public/")
 	assertContains(t, content, "docs/resources/_gen/")
 	assertContains(t, content, "docs/.hugo_build.lock")
+	assertContains(t, content, "docs/go.sum")
 }
 
 func TestGitignoreGeneratorSkipsDuplicates(t *testing.T) {
 	tempDir := t.TempDir()
-	existing := "artifacts/\nlogs/\ndocs/public/\ndocs/resources/_gen/\ndocs/.hugo_build.lock\n"
+	existing := "artifacts/\nlogs/\ndocs/public/\ndocs/resources/_gen/\ndocs/.hugo_build.lock\ndocs/go.sum\n"
 	if err := os.WriteFile(filepath.Join(tempDir, ".gitignore"), []byte(existing), 0644); err != nil {
 		t.Fatal(err)
 	}

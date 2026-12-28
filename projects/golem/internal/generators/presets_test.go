@@ -421,7 +421,7 @@ func TestWizardContextDetectsExistingDocsDir(t *testing.T) {
 
 func TestWizardContextDetectsExistingGitignore(t *testing.T) {
 	tempDir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(tempDir, ".gitignore"), []byte("node_modules/\nartifacts/\nlogs/\ndocs/public/\ndocs/resources/_gen/\ndocs/.hugo_build.lock\n"), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(tempDir, ".gitignore"), []byte("node_modules/\nartifacts/\nlogs/\ndocs/public/\ndocs/resources/_gen/\ndocs/.hugo_build.lock\ndocs/go.sum\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
 

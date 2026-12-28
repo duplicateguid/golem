@@ -139,9 +139,9 @@ func TestGenerateOverwriteGuard(t *testing.T) {
 	}
 }
 
-// TestGenerateDocsUpdateRunsHugoMod verifies that `generate docs --update` on an
-// existing docs tree refreshes managed layouts and invokes the stubbed hugo
-// binary with `mod get -u` / `mod tidy`.
+// TestGenerateDocsUpdateRunsHugoMod verifies that `generate docs --update` on a
+// docs site of another theme leaves its layouts alone, says how to convert it
+// and invokes the stubbed hugo binary with `mod get -u` / `mod tidy`.
 func TestGenerateDocsUpdateRunsHugoMod(t *testing.T) {
 	t.Parallel()
 	logPath := filepath.Join(t.TempDir(), "hugo-calls.log")
@@ -177,14 +177,20 @@ func TestGenerateDocsUpdateRunsHugoMod(t *testing.T) {
 	// refuses to raise the directive above the locally installed toolchain.
 	goStubDir := stubGoVersion(t, "go1.99.0")
 
-	_, code := runGolemWithStubs(t, dir, []string{hugoStubDir, goStubDir}, "generate", "docs", "--update")
+	out, code := runGolemWithStubs(t, dir, []string{hugoStubDir, goStubDir}, "generate", "docs", "--update")
 	if code != 0 {
 		t.Fatalf("generate docs --update exited %d", code)
 	}
 
-	// Managed layout files were refreshed from the templates.
-	if _, err := os.Stat(filepath.Join(dir, "docs", "layouts", "_default", "baseof.html")); err != nil {
-		t.Errorf("managed layout not refreshed: %v", err)
+	// golem writes no layout; the site's own stay as they are.
+	if _, err := os.Stat(filepath.Join(dir, "docs", "layouts", "_default", "baseof.html")); !os.IsNotExist(err) {
+		t.Errorf("a layout was written into an existing site (err %v)", err)
+	}
+	if got := string(readFileBytes(t, filepath.Join(dir, "docs", "layouts", "_default", "old.html"))); got != "stale\n" {
+		t.Errorf("a layout was changed: %q", got)
+	}
+	if !strings.Contains(out, "moving-an-existing-docs-site-to-arcane-docs") {
+		t.Errorf("the output does not say how to convert the site:\n%s", out)
 	}
 	// User content and hugo.toml are untouched.
 	if got := string(readFileBytes(t, filepath.Join(dir, "docs", "hugo.toml"))); got != "# user hugo config\n" {
@@ -207,6 +213,52 @@ func TestGenerateDocsUpdateRunsHugoMod(t *testing.T) {
 	if got := goDirective(goMod); got != target {
 		t.Errorf("docs/go.mod Go version = %q, want the target toolchain %q; full file:\n%s",
 			got, target, goMod)
+	}
+}
+
+// TestGenerateDocsUpdateOfArcaneSite verifies that `generate docs --update` on
+// a site that imports arcane-docs raises the go directive, runs no Hugo module
+// command and lists the unedited golem files that override the theme.
+func TestGenerateDocsUpdateOfArcaneSite(t *testing.T) {
+	t.Parallel()
+	logPath := filepath.Join(t.TempDir(), "hugo-calls.log")
+	hugoStubDir := stubHugoRecorder(t, logPath)
+	const layout = "docs/layouts/index.html"
+	previous := previousNameFiles(t)[layout]
+	const config = "[[module.imports]]\npath = \"udit.ca/arcane-docs\"\n"
+
+	fixture := repoFixture{
+		versionYAML: "major: 1\nminor: 0\npatch: 0\n",
+		files: map[string]string{
+			"docs/hugo.toml": config,
+			"docs/go.mod":    "module docs\n\ngo 1.21\n",
+			layout:           previous,
+		},
+	}
+	dir := fixture.scaffold(t)
+
+	out, code := runGolemWithStubs(t, dir, []string{hugoStubDir, stubGoVersion(t, "go1.99.0")},
+		"generate", "docs", "--update")
+	if code != 0 {
+		t.Fatalf("generate docs --update exited %d:\n%s", code, out)
+	}
+	if !strings.Contains(out, layout+" is an unedited golem file") {
+		t.Errorf("the leftover layout is not listed:\n%s", out)
+	}
+	if calls, err := os.ReadFile(logPath); err == nil && strings.Contains(string(calls), "mod ") {
+		t.Errorf("hugo mod ran on an arcane site:\n%s", calls)
+	}
+	if got := string(readFileBytes(t, filepath.Join(dir, layout))); got != previous {
+		t.Errorf("the leftover layout was changed:\n%s", got)
+	}
+	if got := string(readFileBytes(t, filepath.Join(dir, "docs", "hugo.toml"))); got != config {
+		t.Errorf("hugo.toml was rewritten: %q", got)
+	}
+	if got := goDirective(string(readFileBytes(t, filepath.Join(dir, "docs", "go.mod")))); got == "1.21" {
+		t.Error("the go directive of docs/go.mod was not raised")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "docs", "go.sum")); !os.IsNotExist(err) {
+		t.Errorf("go.sum was written (err %v)", err)
 	}
 }
 
@@ -275,4 +327,38 @@ func stubHugoRecorder(t *testing.T, logPath string) string {
 		t.Fatalf("write hugo stub: %v", err)
 	}
 	return dir
+}
+
+// TestGenerateDocsKeepsAnExistingMiseToml verifies that a new docs site leaves a
+// repository's own mise.toml alone and prints the lines to add to it, both from
+// `generate docs` and from `generate all`.
+func TestGenerateDocsKeepsAnExistingMiseToml(t *testing.T) {
+	t.Parallel()
+	const own = "[tools]\nnode = \"24\"\n"
+	for _, args := range [][]string{{"generate", "docs"}, {"generate", "all"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			t.Parallel()
+			fixture := repoFixture{
+				versionYAML: "major: 1\nminor: 0\npatch: 0\n",
+				files:       map[string]string{"mise.toml": own},
+			}
+			dir := fixture.scaffold(t)
+
+			out, code := runGolemWithStubs(t, dir, nil, args...)
+			if code != 0 {
+				t.Fatalf("%v exited %d:\n%s", args, code, out)
+			}
+			if got := string(readFileBytes(t, filepath.Join(dir, "mise.toml"))); got != own {
+				t.Errorf("mise.toml was changed: %q", got)
+			}
+			for _, want := range []string{"mise.toml already exists", `hugo = "`, `"github:sass/dart-sass" = "`} {
+				if !strings.Contains(out, want) {
+					t.Errorf("output lacks %q:\n%s", want, out)
+				}
+			}
+			if _, err := os.Stat(filepath.Join(dir, "docs", "hugo.toml")); err != nil {
+				t.Errorf("the site was not scaffolded: %v", err)
+			}
+		})
+	}
 }

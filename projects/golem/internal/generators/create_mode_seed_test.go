@@ -40,9 +40,9 @@ const seedSentinel = "SENTINEL_USER_CONTENT_MARKER"
 // a fact to be met; a generator that adds or drops a create-mode seed must
 // update this list deliberately. The starter content pages (getting-started,
 // configuration, contributing) are absent: once a docs site exists they are
-// never planned again (DocsGenerator.Render).
+// never planned again (DocsGenerator.Render), and neither is the mise.toml of a
+// new site.
 var createModeBlastRadius = []string{
-	"docs/assets/css/custom.css",
 	"docs/content/_index.md",
 	"docs/content/docs/_index.md",
 	"docs/content/docs/adrs/_index.md",
@@ -360,20 +360,16 @@ func TestClassifyFileByWriteMode(t *testing.T) {
 // TestClassifyGuardedArtifactStillDrifts is the end-to-end counterpart: a real
 // overwrite-guarded artifact left at an earlier release's render must still be
 // reported as drift, or the fix would freeze the workspace it exists to
-// reconcile. A guarded docs file whose content golem never rendered is the
-// repo's customisation and is owned instead (isCustomisedDocsFile).
+// reconcile.
 func TestClassifyGuardedArtifactStillDrifts(t *testing.T) {
-	const guarded = "docs/layouts/partials/docs/sidebar.html"
-	const customised = "docs/archetypes/default.md"
+	const guarded = CIWorkflowPath
 
 	root, ctx := buildDetectedRepo(t)
 	generateRepo(t, root, ctx)
 	writeRepoFile(t, root, guarded, previousNameFiles(t)[guarded])
-	appendRepoFile(t, root, customised, "\n"+seedSentinel+"\n")
 
 	assertRenderedMode(t, ctx, guarded, WriteModeOverwriteGuarded)
 	assertDriftState(t, ctx, guarded, DriftModified, true)
-	assertDriftState(t, ctx, customised, DriftOwned, false)
 }
 
 // assertDriftState runs drift detection and asserts the verdict for one path.

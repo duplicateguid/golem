@@ -21,7 +21,7 @@ func TestDetectExistingAllPresent(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "taskfile.yml"), []byte("version: 3"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte("artifacts/\nlogs/\ndocs/public/\ndocs/resources/_gen/\ndocs/.hugo_build.lock\n"), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte("artifacts/\nlogs/\ndocs/public/\ndocs/resources/_gen/\ndocs/.hugo_build.lock\ndocs/go.sum\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
 

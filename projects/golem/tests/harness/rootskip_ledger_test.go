@@ -61,7 +61,6 @@ var rootSkipLedger = map[string]int{
 	"internal/generators/gitignore_writes_test.go:TestGitignoreWriteError":                                  1,
 	"internal/generators/go_version_test.go:TestRewriteGoDirectiveWriteError":                               1,
 	"internal/generators/side_effect_failure_test.go:TestDocsGenerateSurfacesWriteFailures":                 1,
-	"internal/generators/side_effect_failure_test.go:TestEnsureADRCSSSurfacesAnUnreadableStylesheet":        1,
 	"internal/generators/side_effect_failure_test.go:TestSeedChartOverridesSurfacesWriteFailures":           1,
 	"internal/generators/update_failure_test.go:TestDetectCIMigrationSurfacesAnUnreadableWorkflow":          1,
 	"internal/generators/write_failure_test.go:TestAddKeepMarkerReportsFailures":                            1,
