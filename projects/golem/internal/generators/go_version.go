@@ -48,11 +48,13 @@ func localGoVersion() (string, error) {
 // require ( ... ) block.
 var goDirectiveRe = regexp.MustCompile(`(?m)^go [^\n]*$`)
 
-// bumpDocsGoVersion rewrites the `go` directive in docs/go.mod to golem's
-// target Go version, but only when the user's locally installed Go is at least
-// that version. Every failure mode here is a non-fatal warning: the managed
-// template refresh has already succeeded by the time this runs, so a missing,
-// older, or unreadable Go toolchain must never fail `generate docs --update`.
+// bumpDocsGoVersion raises the `go` directive in docs/go.mod to golem's target
+// Go version, but only when the user's locally installed Go is at least that
+// version. It never lowers the directive: a site at or above the target is left
+// alone without a warning, and one with an invalid version is left alone with a
+// warning. Every failure mode here is a non-fatal warning: the managed template
+// refresh has already succeeded by the time this runs, so a missing, older, or
+// unreadable Go toolchain must never fail `generate docs --update`.
 func bumpDocsGoVersion(docsDir string) {
 	goModPath := filepath.Join(docsDir, "go.mod")
 	exists, err := PathExists(goModPath)
@@ -65,25 +67,7 @@ func bumpDocsGoVersion(docsDir string) {
 	}
 
 	target := targetGoVersionFn()
-	local, err := localGoVersionFn()
-	if err != nil {
-		if errors.Is(err, exec.ErrNotFound) {
-			PrintWarn("go not found on PATH — skipping docs/go.mod Go version bump")
-			return
-		}
-		PrintWarn(fmt.Sprintf("could not determine local Go version: %v — skipping docs/go.mod Go version bump", err))
-		return
-	}
-	if !version.IsValid(local) || !version.IsValid(target) {
-		PrintWarn(fmt.Sprintf(
-			"could not determine Go version (local=%q target=%q) — skipping docs/go.mod bump",
-			local, target))
-		return
-	}
-	if version.Compare(local, target) < 0 {
-		PrintWarn(fmt.Sprintf(
-			"local Go %s is older than golem's target %s — update Go to refresh docs/go.mod; skipping bump",
-			local, target))
+	if keepSiteGoDirective(goModPath, target) || !localGoCanBump(target) {
 		return
 	}
 
@@ -95,6 +79,60 @@ func bumpDocsGoVersion(docsDir string) {
 	if changed {
 		PrintStatus("Bumped docs/go.mod to " + target)
 	}
+}
+
+// keepSiteGoDirective reports whether the `go` directive of the go.mod at path
+// must be left as it is: because it is already at or above target, or because
+// it cannot be read or is not a valid Go version (both of which warn). A
+// missing directive is left for rewriteGoDirective to report.
+func keepSiteGoDirective(path, target string) bool {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		PrintWarn(fmt.Sprintf("failed to read docs/go.mod: %v — skipping Go version bump", err))
+		return true
+	}
+	line := goDirectiveRe.Find(data)
+	if line == nil {
+		return false
+	}
+	directive, _, _ := strings.Cut(string(line), "//")
+	site := "go" + strings.TrimSpace(strings.TrimPrefix(directive, "go "))
+	if !version.IsValid(site) {
+		PrintWarn(fmt.Sprintf(
+			"docs/go.mod has an invalid go directive %q — skipping Go version bump",
+			strings.TrimSpace(string(line))))
+		return true
+	}
+	// An invalid target sorts below every valid version, so leave it to
+	// localGoCanBump to report.
+	return version.IsValid(target) && version.Compare(site, target) >= 0
+}
+
+// localGoCanBump reports whether the locally installed Go is at least target,
+// warning with the reason when it is not.
+func localGoCanBump(target string) bool {
+	local, err := localGoVersionFn()
+	if err != nil {
+		if errors.Is(err, exec.ErrNotFound) {
+			PrintWarn("go not found on PATH — skipping docs/go.mod Go version bump")
+			return false
+		}
+		PrintWarn(fmt.Sprintf("could not determine local Go version: %v — skipping docs/go.mod Go version bump", err))
+		return false
+	}
+	if !version.IsValid(local) || !version.IsValid(target) {
+		PrintWarn(fmt.Sprintf(
+			"could not determine Go version (local=%q target=%q) — skipping docs/go.mod bump",
+			local, target))
+		return false
+	}
+	if version.Compare(local, target) < 0 {
+		PrintWarn(fmt.Sprintf(
+			"local Go %s is older than golem's target %s — update Go to refresh docs/go.mod; skipping bump",
+			local, target))
+		return false
+	}
+	return true
 }
 
 // rewriteGoDirective replaces the `go` directive in the go.mod at path with
