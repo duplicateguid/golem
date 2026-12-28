@@ -29,16 +29,40 @@ This assessment must happen for every significant code change, even if the concl
 
 ---
 
-## Hugo Documentation with Lotus Docs Theme
+## Hugo Documentation with the arcane-docs Theme
 
-When creating or updating documentation sites that use the [Lotus Docs](https://github.com/colinwilson/lotusdocs) Hugo theme, follow these rules:
+When creating or updating a documentation site that uses the [arcane-docs](https://github.com/duplicateguid/arcane-docs) Hugo theme, follow these rules. The theme is a layer over [Lotus Docs](https://github.com/colinwilson/lotusdocs) and brings it in, so a site imports only arcane-docs.
+
+### Starting a Site
+
+In a repository without a `docs/` directory, run `gol generate docs`. It writes the Hugo configuration, a `go.mod`, starter pages and, if the repository has no mise configuration, a `mise.toml` with the tools the build needs.
+
+To move an existing site to the theme, follow [Moving an existing docs site to arcane-docs](https://duplicateguid.github.io/golem/docs/cli-reference/generate/#moving-an-existing-docs-site-to-arcane-docs).
+
+### Theme Import
+
+The layouts, styles and archetypes come from the theme. **Never copy layouts from the theme, from Lotus Docs or from another site into `docs/layouts/`**: a copy overrides the theme and stops receiving its fixes. `docs/hugo.toml` imports the theme:
+
+```toml
+# Take the theme's settings for anything this file leaves out.
+_merge = "deep"
+
+[module]
+# Hugo fetches modules without Go's public proxy unless told to use it.
+proxy = "https://proxy.golang.org,direct"
+[[module.imports]]
+path = "udit.ca/arcane-docs"
+```
+
+- Keep both the `_merge` and the `proxy` line.
+- `docs/go.mod` holds only its `module` and `go` lines. A build adds a `require` line for the theme. Do not commit it, unless the site is meant to stay on one theme version.
+- Do not commit `docs/go.sum`.
 
 ### Content Structure
 
 - Documentation pages live under `docs/content/docs/`.
-- Each **section** is a directory containing an `_index.md` file. The `_index.md` serves as the section header in the sidebar — keep it short (title, description, one-liner intro). **Do NOT put full page content here.**
-- Actual navigable pages must be **separate `.md` leaf files** inside the section directory. These are what users click on in the sidebar.
-- A section with only `_index.md` and no child `.md` files will appear in the sidebar but have **nothing to expand into** — the nav will look broken.
+- Each **section** is a directory containing an `_index.md` file. Its sidebar header links to the section's page, which shows the text of `_index.md` above cards for the child pages. Keep that text to a short introduction.
+- Put the actual content in **separate `.md` leaf files** inside the section directory. The sidebar lists them under the section.
 
 ```
 docs/content/docs/
@@ -74,34 +98,16 @@ weight = 110                         # Controls sidebar ordering
 ### Hugo Config (`hugo.toml`)
 
 - Set `title` to the project name.
-- The `[params.docs]` section controls sidebar behaviour (icons, TOC, breadcrumbs, etc.).
+- The `[params.docs]` section sets the site name in the sidebar, the logo and the edit links. It also controls icons, TOC, breadcrumbs, etc., which have defaults in the theme: set one only to change it.
 - The `[[menu.primary]]` entry defines the top nav bar link to the docs section.
-- The site root `content/_index.md` is the homepage; use `docs/layouts/index.html` to redirect `/` → `/docs` if the site is docs-only.
+- The theme redirects `/` to `/docs/`. A site that wants its own home page adds `docs/layouts/index.html`.
 
 ### Adding a New Section
 
 1. Create the directory: `docs/content/docs/my-section/`
 2. Add `_index.md` with a short intro and the section weight.
 3. Add one or more child `.md` files with the actual content.
-4. Never create a section with only `_index.md` — it won't be navigable.
 
 ### Reference
 
-Use the `~/Git/golem/docs/` repository as a working reference implementation of this pattern.
-
-### Required Layout Overrides
-
-The default Lotus Docs theme renders section headers as expand-only toggles — clicking them expands the section but does NOT navigate to the page. To fix this, copy the layout overrides from `~/Git/golem/docs/layouts/` into the new repo's `docs/layouts/` directory:
-
-```
-docs/layouts/
-├── _default/baseof.html
-├── docs/list.html                    # Renders _index.md content above child cards
-├── partials/docs/sidebar.html        # Makes section headers clickable <a> links
-├── partials/docs/head.html
-├── partials/docs/top-header.html
-├── partials/head.html
-└── partials/header.html
-```
-
-Update `sidebar.html` to change the branding (logo path, alt text, brand text) for the new project. Without these overrides, sidebar navigation will appear broken.
+Golem's own site is a working example: [`docs/`](https://github.com/duplicateguid/golem/tree/main/docs) in its repository. The theme's [README](https://github.com/duplicateguid/arcane-docs#readme) lists the settings and shortcodes.
