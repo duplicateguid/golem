@@ -45,7 +45,7 @@ vars:
   # The one pin for every Go container this repo builds or tests in: the go:*
   # tasks and the integration:* tiers (build-cli builds with --local, on the
   # host). It is read from
-  # .github/go-build-image/Dockerfile, where Renovate tracks it, rather than
+  # .github/go-build-image/Dockerfile rather than
   # restated here. Override with `task <name> GO_BUILD_IMAGE=<ref>`.
   # A locally built copy (localhost/build-go:<tag>, from
   # `gol build images build-go`) is used in place of the pin when present,

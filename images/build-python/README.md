@@ -4,7 +4,7 @@ The Python build image `gol build python` runs in
 (`builder.DefaultPythonBuildImage`, `build-python:<MAJOR>-latest`).
 
 Multi-stage on `cgr.dev/chainguard/python:latest-dev`, pinned by digest (the
-free tier has no version tags; Renovate moves the digest). The base supplies
+free tier has no version tags; the digest is moved by hand). The base supplies
 Python, `uv` and `pip`. The image adds `ldd` (for PyInstaller), Poetry in its
 own venv (`/opt/poetry`), and these tools in the system site-packages:
 `pytest`, `pytest-cov`, `ruff`, `pylint`, `black`, `build` and `pyinstaller`.

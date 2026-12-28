@@ -26,7 +26,7 @@
 # virtualenv that the final stage copies. The final stage installs the same
 # Python minor version (PYTHON_VERSION), so the venv's interpreter link resolves.
 FROM cgr.dev/chainguard/python:latest-dev@sha256:8aa291043c782ef184f3a7a1a68ce5c61f39d9e5b6d260d5dcb811a67c45e4b4 AS semgrep
-# semgrep and its dependencies are pinned with hashes in semgrep.lock. No renovate manager covers it: bump it by hand,
+# semgrep and its dependencies are pinned with hashes in semgrep.lock. Bump it by hand,
 # regenerating the lock in this stage's image (pip install uv) with the new version:
 #   echo 'semgrep==<version>' | uv pip compile - --universal --python-version 3.15 --generate-hashes --no-annotate -o semgrep.lock
 USER root
@@ -129,8 +129,8 @@ ENV AQUA_ROOT_DIR=/opt/aqua \
 # Pinning aqua's version is not cosmetic: unpinned, aqua-installer resolves
 # "latest" via an unauthenticated GitHub API call that 403s on shared-IP CI
 # runners.
-ARG AQUA_INSTALLER_VERSION=v3.1.2 # renovate: depName=aquaproj/aqua-installer
-ARG AQUA_VERSION=v2.66.1          # renovate: depName=aquaproj/aqua
+ARG AQUA_INSTALLER_VERSION=v3.1.2
+ARG AQUA_VERSION=v2.66.1
 
 # Install aqua itself into ${AQUA_ROOT_DIR}/bin. Download the installer to a
 # file (rather than curl | bash) so failures are diagnosable and pipefail is a

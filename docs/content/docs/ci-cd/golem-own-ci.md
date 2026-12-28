@@ -204,10 +204,10 @@ the smoke run exercises a changed action too.
 
 - `task -d helm-charts/golem-common test`, the chart's own tests, is not run by any
   workflow.
-- Renovate does not track the Semgrep image digest or the Trivy version and
-  sha256 in `security-scanning.yml`, or the zizmor pair in `zizmor.yml`. Raise
-  them by hand, each version with its sha256.
+- Nothing proposes version bumps. Every pin is raised by hand, including the
+  Semgrep image digest and the Trivy version and sha256 in
+  `security-scanning.yml`, and the zizmor pair in `zizmor.yml`, each version
+  with its sha256.
 - The aqua version `setup-golem` installs is a literal in its `action.yml`. A
-  guard test holds it equal to `toolchain/aqua-version.txt`,
-  which Renovate does track, so a Renovate bump of that file needs the action
-  raised by hand in the same pull request.
+  guard test holds it equal to `toolchain/aqua-version.txt`, so a bump of that
+  file needs the action raised in the same pull request.

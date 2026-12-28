@@ -73,11 +73,10 @@ otherwise fail its own preflight.
 
 ## Changing a pin
 
-Renovate proposes most bumps: every public package here, the standard registry
-ref, `aqua-version.txt` and the runner image's annotated Dockerfile `ARG`s (see
-`.github/renovate.json` and
-[How pins get bumped](../docs/content/docs/ci-cd/aqua-manifest.md#how-pins-get-bumped)).
-`golem` registry packages are bumped by hand. Either way:
+Every pin is raised by hand: the packages here, the standard registry ref,
+`aqua-version.txt` and the runner image's Dockerfile `ARG`s (see
+[How pins get bumped](../docs/content/docs/ci-cd/aqua-manifest.md#how-pins-get-bumped)
+for the ones that must move together):
 
 1. Edit the version in `aqua.yaml` (and `registry.yaml` for a `golem` package).
    Keep the coupled syft/grype pair moving together.

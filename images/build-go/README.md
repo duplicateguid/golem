@@ -5,7 +5,7 @@ The Go build image `gol build go` runs in by default
 and the image this repository's own Go tasks use (`.github/go-build-image/Dockerfile`).
 
 Multi-stage on `cgr.dev/chainguard/go:latest-dev`, pinned by digest (the free
-tier has no version tags; Renovate moves the digest). `gotestsum` is built in a
+tier has no version tags; the digest is moved by hand). `gotestsum` is built in a
 builder stage.
 
 ## Build

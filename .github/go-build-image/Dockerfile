@@ -1,8 +1,8 @@
 # The Go build image for THIS repository's own builds and test tiers.
 #
 # This file is never built. It is the single place the image is pinned, and it
-# is a Dockerfile only so Renovate's dockerfile manager tracks the FROM line and
-# proposes bumps as reviewable PRs. Everything else reads it through
+# is a Dockerfile so the pin is written the way image pins usually are, as a
+# FROM line. Raise it by hand. Everything else reads it through
 # .github/scripts/go-build-image.sh: taskfile.yml (the go:* tasks and
 # integration:*; build-cli passes it too but compiles with --local, which
 # ignores it), .github/scripts/run-helm-equivalence.sh, build_golem.yml and

@@ -59,8 +59,8 @@ task integration:run
 
 This runs both tiers in the same hardened Go image used by CI, with the project
 mounted at `/app/`. That image, which the CI build also compiles in, is
-pinned once in `.github/go-build-image/Dockerfile` (an immutable tag that
-Renovate bumps). Override it for one run with
+pinned once in `.github/go-build-image/Dockerfile` (an immutable tag,
+raised by hand). Override it for one run with
 `task integration:run GO_BUILD_IMAGE=<ref>`. It is not exact CI parity: local
 runs use the worktree's artifact and resolved local Task binary; CI uses its
 coverage artifact and manifest-pinned Task setup.

@@ -13,7 +13,7 @@
 # taskfile's stage-artifacts-build-dotnet task (run by `gol build images`).
 #
 # Bases are pinned by digest: the free Chainguard tier publishes no version
-# tags, so Renovate moves the digests.
+# tags. Move the digests by hand.
 ARG DOTNET_IMAGE=cgr.dev/chainguard/dotnet-sdk:latest-dev@sha256:6c3995e6b75cd0dea612d52529e939011746524cd6319775fce5117fd52ac9c6
 ARG GO_IMAGE=cgr.dev/chainguard/go:latest-dev@sha256:8c6110ee798e99781e25bc6e4b2267d5532aa9b605a2950f4d425fbe44f77a76
 
