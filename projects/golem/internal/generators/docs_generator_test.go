@@ -13,7 +13,6 @@ import (
 // newSiteFiles are the files golem writes for a new docs site, besides the
 // root mise.toml.
 var newSiteFiles = []string{
-	"docs/content/_index.md",
 	"docs/content/docs/_index.md",
 	"docs/content/docs/adrs/_index.md",
 	"docs/content/docs/configuration/_index.md",
@@ -322,7 +321,6 @@ func renderedDocsPaths(t *testing.T, root string) []string {
 func TestDocsRenderPlan(t *testing.T) {
 	// established is the plan of a site that exists: no starter pages, no mise.toml.
 	established := []string{
-		"docs/content/_index.md",
 		"docs/content/docs/_index.md",
 		"docs/content/docs/adrs/_index.md",
 		"docs/go.mod",
@@ -417,5 +415,43 @@ func TestDocsGeneratorScaffoldHasNoLayoutsArchetypesOrStylesheet(t *testing.T) {
 		if FileExists(filepath.Join(root, docsDirName, filepath.FromSlash(rel))) {
 			t.Errorf("golem wrote %s, which the theme provides", rel)
 		}
+	}
+}
+
+// homePageRel is the content file of the site's home page. The theme redirects
+// / to /docs/, so golem no longer writes it, and an existing site keeps its own.
+const homePageRel = "docs/content/_index.md"
+
+// TestDocsGeneratorLeavesExistingHomePageAlone checks that generating docs on an
+// existing site neither plans nor rewrites docs/content/_index.md, in both the
+// plain and the update mode.
+func TestDocsGeneratorLeavesExistingHomePageAlone(t *testing.T) {
+	const homePage = "---\ntitle: mine\n---\n\nedited by the repository\n"
+	fixtures := []struct {
+		name  string
+		files map[string]string
+	}{
+		{name: "existing content tree", files: map[string]string{"docs/content/a.md": "a\n"}},
+		{name: "existing hugo.toml", files: map[string]string{"docs/hugo.toml": "x = 1\n"}},
+	}
+	for _, fx := range fixtures {
+		t.Run(fx.name, func(t *testing.T) {
+			for _, update := range []bool{false, true} {
+				root := t.TempDir()
+				stubHugo(t)
+				for rel, content := range fx.files {
+					writeRepoFile(t, root, rel, content)
+				}
+				writeRepoFile(t, root, homePageRel, homePage)
+
+				if got := renderedDocsPaths(t, root); slices.Contains(got, homePageRel) {
+					t.Errorf("update=%v: plan includes %s: %v", update, homePageRel, got)
+				}
+				generateDocs(t, root, update)
+				if got := readRepoFile(t, root, homePageRel); got != homePage {
+					t.Errorf("update=%v: %s changed to %q", update, homePageRel, got)
+				}
+			}
+		})
 	}
 }
