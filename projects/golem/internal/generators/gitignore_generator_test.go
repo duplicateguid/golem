@@ -71,6 +71,7 @@ func TestGitignoreGeneratorCreatesNewFile(t *testing.T) {
 	assertContains(t, content, "docs/public/")
 	assertContains(t, content, "docs/resources/_gen/")
 	assertContains(t, content, "docs/.hugo_build.lock")
+	assertContains(t, content, "docs/go.sum")
 	assertContains(t, content, "# golem:generated "+gitignoreSectionName)
 	assertContains(t, content, "# golem:generated-end "+gitignoreSectionName)
 }
@@ -96,11 +97,12 @@ func TestGitignoreGeneratorAppendsToExistingFile(t *testing.T) {
 	assertContains(t, content, "docs/public/")
 	assertContains(t, content, "docs/resources/_gen/")
 	assertContains(t, content, "docs/.hugo_build.lock")
+	assertContains(t, content, "docs/go.sum")
 }
 
 func TestGitignoreGeneratorNoChangesWhenAllEntriesExist(t *testing.T) {
 	tempDir := t.TempDir()
-	existing := "artifacts/\nlogs/\ndocs/public/\ndocs/resources/_gen/\ndocs/.hugo_build.lock\n"
+	existing := "artifacts/\nlogs/\ndocs/public/\ndocs/resources/_gen/\ndocs/.hugo_build.lock\ndocs/go.sum\n"
 	if err := os.WriteFile(filepath.Join(tempDir, ".gitignore"), []byte(existing), 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -138,6 +140,7 @@ func TestGitignoreGeneratorHandlesNoTrailingNewline(t *testing.T) {
 	assertContains(t, content, "docs/public/")
 	assertContains(t, content, "docs/resources/_gen/")
 	assertContains(t, content, "docs/.hugo_build.lock")
+	assertContains(t, content, "docs/go.sum")
 	// Should not have run-on lines
 	if strings.Contains(content, "node_modules/\n\n# Golem") {
 		// good — has proper separation
@@ -185,6 +188,7 @@ func TestGitignoreGeneratorAddsOnlyMissingEntries(t *testing.T) {
 	assertContains(t, content, "docs/public/")
 	assertContains(t, content, "docs/resources/_gen/")
 	assertContains(t, content, "docs/.hugo_build.lock")
+	assertContains(t, content, "docs/go.sum")
 	// Verify that pre-existing entries are not duplicated
 	for _, entry := range []string{"artifacts/", "logs/"} {
 		if strings.Count(content, entry) != 1 {

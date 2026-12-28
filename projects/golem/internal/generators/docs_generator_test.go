@@ -5,41 +5,84 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
 
-func TestDocsGeneratorName(t *testing.T) {
+// newSiteFiles are the files golem writes for a new docs site, besides the
+// root mise.toml.
+var newSiteFiles = []string{
+	"docs/content/_index.md",
+	"docs/content/docs/_index.md",
+	"docs/content/docs/adrs/_index.md",
+	"docs/content/docs/configuration/_index.md",
+	"docs/content/docs/contributing/_index.md",
+	"docs/content/docs/getting-started/_index.md",
+	"docs/go.mod",
+	"docs/hugo.toml",
+}
+
+// oldIndexLayout is the redirect golem wrote to docs/layouts/index.html before
+// it moved to the arcane-docs theme.
+const oldIndexLayout = "<!-- Remove this file to use a landing page instead. -->\n" +
+	"<!DOCTYPE html>\n<html>\n<head>\n" +
+	"    <meta http-equiv=\"refresh\" content=\"0; url={{ \"docs/\" | relLangURL }}\" />\n" +
+	"</head>\n<body>\n</body>\n</html>\n"
+
+// arcaneSiteConfig is the smallest hugo.toml of a site on the arcane-docs theme.
+const arcaneSiteConfig = "title = 'x'\n[module]\n[[module.imports]]\npath = \"udit.ca/arcane-docs\"\n"
+
+// generateDocs runs the docs generator against root, confirmed, in update mode
+// when update is set, and returns what it printed.
+func generateDocs(t *testing.T, root string, update bool) string {
+	t.Helper()
+	gen := NewDocsGenerator()
+	gen.SetConfirmed(true)
+	gen.SetUpdate(update)
+	return captureOutput(t, func() {
+		if err := gen.Generate(root); err != nil {
+			t.Fatalf("Generate: %v", err)
+		}
+	})
+}
+
+// stubHugo makes hugo look installed and counts the module updates run.
+func stubHugo(t *testing.T) *int {
+	t.Helper()
+	origLook, origRun := execLookPathFn, hugoModUpdateFn
+	calls := 0
+	execLookPathFn = func(string) (string, error) { return "/usr/bin/hugo", nil }
+	hugoModUpdateFn = func(string) error { calls++; return nil }
+	t.Cleanup(func() { execLookPathFn, hugoModUpdateFn = origLook, origRun })
+	return &calls
+}
+
+// regularFiles returns the sorted slash-separated paths of the files under root.
+func regularFiles(t *testing.T, root string) []string {
+	t.Helper()
+	var files []string
+	for rel, content := range snapshotTree(t, root) {
+		if content != dirMarker {
+			files = append(files, filepath.ToSlash(rel))
+		}
+	}
+	slices.Sort(files)
+	return files
+}
+
+func TestDocsGeneratorMetadata(t *testing.T) {
 	gen := NewDocsGenerator()
 	if gen.Name() != "Documentation" {
-		t.Errorf("expected %q, got %q", "Documentation", gen.Name())
+		t.Errorf("Name() = %q", gen.Name())
 	}
-}
-
-func TestDocsGeneratorDescription(t *testing.T) {
-	gen := NewDocsGenerator()
-	desc := gen.Description()
-	if !strings.Contains(desc, "docs") {
-		t.Error("Description should mention docs")
+	assertContains(t, gen.Description(), "arcane-docs")
+	if gen.Requires() != nil {
+		t.Errorf("Requires() = %v, want nil", gen.Requires())
 	}
-}
-
-func TestDocsGeneratorRequiresNil(t *testing.T) {
-	gen := NewDocsGenerator()
-	if reqs := gen.Requires(); reqs != nil {
-		t.Errorf("expected nil, got %v", reqs)
-	}
-}
-
-func TestDocsGeneratorDetectAlwaysTrue(t *testing.T) {
-	gen := NewDocsGenerator()
 	if !gen.Detect(t.TempDir()) {
 		t.Error("Detect should always return true")
 	}
-}
-
-func TestDocsGeneratorSetConfirmed(t *testing.T) {
-	gen := NewDocsGenerator()
 	gen.SetConfirmed(true)
 	if !gen.confirmed {
 		t.Error("SetConfirmed(true) should set confirmed")
@@ -47,163 +90,194 @@ func TestDocsGeneratorSetConfirmed(t *testing.T) {
 }
 
 func TestDocsGeneratorSkipsWhenNotConfirmed(t *testing.T) {
-	tempDir := t.TempDir()
-	gen := NewDocsGenerator()
-
-	if err := gen.Generate(tempDir); err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	root := t.TempDir()
+	if err := NewDocsGenerator().Generate(root); err != nil {
+		t.Fatalf("Generate: %v", err)
 	}
-	if DirExists(filepath.Join(tempDir, "docs")) {
-		t.Error("should not create docs/ when not confirmed")
+	if got := regularFiles(t, root); len(got) != 0 {
+		t.Errorf("unconfirmed generate wrote %v", got)
 	}
 }
 
-func TestDocsGeneratorScaffoldFiles(t *testing.T) {
-	tempDir := t.TempDir()
-	gen := NewDocsGenerator()
-	gen.confirmed = true
+func TestDocsGeneratorScaffoldsTheSmallestSite(t *testing.T) {
+	root := t.TempDir()
+	generateDocs(t, root, false)
 
-	if err := gen.Generate(tempDir); err != nil {
-		t.Fatalf("Generate failed: %v", err)
-	}
-
-	expectedFiles := []string{
-		filepath.Join(tempDir, "docs", "hugo.toml"),
-		filepath.Join(tempDir, "docs", "go.mod"),
-		filepath.Join(tempDir, "docs", "content", "_index.md"),
-		filepath.Join(tempDir, "docs", "content", "docs", "_index.md"),
-		filepath.Join(tempDir, "docs", "content", "docs", "getting-started", "_index.md"),
-		filepath.Join(tempDir, "docs", "content", "docs", "configuration", "_index.md"),
-		filepath.Join(tempDir, "docs", "content", "docs", "contributing", "_index.md"),
-		filepath.Join(tempDir, "docs", "layouts", "index.html"),
-		filepath.Join(tempDir, "docs", "layouts", "partials", "docs", "sidebar.html"),
-		filepath.Join(tempDir, "docs", "assets", "css", "custom.css"),
-		// Layout overrides for Lotus Docs theme
-		filepath.Join(tempDir, "docs", "layouts", "_default", "baseof.html"),
-		filepath.Join(tempDir, "docs", "layouts", "docs", "baseof.html"),
-		filepath.Join(tempDir, "docs", "layouts", "docs", "list.html"),
-		filepath.Join(tempDir, "docs", "layouts", "partials", "head.html"),
-		filepath.Join(tempDir, "docs", "layouts", "partials", "header.html"),
-		filepath.Join(tempDir, "docs", "layouts", "partials", "docs", "head.html"),
-		filepath.Join(tempDir, "docs", "layouts", "partials", "docs", "top-header.html"),
-		// ADR support
-		filepath.Join(tempDir, "docs", "layouts", "docs", "adr-list.html"),
-		filepath.Join(tempDir, "docs", "archetypes", "adr.md"),
-		filepath.Join(tempDir, "docs", "archetypes", "default.md"),
-		filepath.Join(tempDir, "docs", "content", "docs", "adrs", "_index.md"),
-	}
-	for _, f := range expectedFiles {
-		assertFileExists(t, f)
+	want := append(slices.Clone(newSiteFiles), miseTomlFile)
+	slices.Sort(want)
+	if got := regularFiles(t, root); !slices.Equal(got, want) {
+		t.Errorf("scaffolded %v, want %v", got, want)
 	}
 }
 
-func TestDocsGeneratorScaffoldContainsHugoTheme(t *testing.T) {
-	tempDir := t.TempDir()
-	gen := NewDocsGenerator()
-	gen.confirmed = true
+func TestDocsGeneratorScaffoldImportsArcaneDocs(t *testing.T) {
+	root := t.TempDir()
+	generateDocs(t, root, false)
 
-	if err := gen.Generate(tempDir); err != nil {
-		t.Fatalf("Generate failed: %v", err)
+	if !importsArcaneDocs(filepath.Join(root, docsDirName)) {
+		t.Error("the scaffolded site does not import arcane-docs")
 	}
-
-	hugoToml := readFileStr(t, filepath.Join(tempDir, "docs", "hugo.toml"))
-	assertContains(t, hugoToml, "lotusdocs")
-
-	goMod := readFileStr(t, filepath.Join(tempDir, "docs", "go.mod"))
-	assertContains(t, goMod, "lotusdocs")
-}
-
-func TestDocsGeneratorUpdatesLayoutsWhenDocsExists(t *testing.T) {
-	tempDir := t.TempDir()
-	mkdirs(t, filepath.Join(tempDir, "docs"))
-	if err := os.WriteFile(filepath.Join(tempDir, "docs", "existing.txt"), []byte("keep"), 0644); err != nil {
-		t.Fatal(err)
+	config := readRepoFile(t, root, "docs/hugo.toml")
+	assertContains(t, config, `_merge = "deep"`)
+	assertContains(t, config, `proxy = "https://proxy.golang.org,direct"`)
+	for _, commented := range []string{"# github = ", "# editPage = true", "# repoURL = ", "# repoBranch = "} {
+		assertContains(t, config, commented)
 	}
-
-	origAO := AutoOverwrite
-	AutoOverwrite = true
-	defer func() { AutoOverwrite = origAO }()
-
-	gen := NewDocsGenerator()
-	gen.confirmed = true
-
-	if err := gen.Generate(tempDir); err != nil {
-		t.Fatalf("Generate failed: %v", err)
-	}
-
-	// Existing files should remain untouched
-	content := readFileStr(t, filepath.Join(tempDir, "docs", "existing.txt"))
-	if content != "keep" {
-		t.Error("existing file should be preserved")
-	}
-
-	// Hugo config should NOT be created since docs/ already existed
-	if FileExists(filepath.Join(tempDir, "docs", "hugo.toml")) {
-		t.Error("should not scaffold hugo.toml when docs/ already exists")
-	}
-
-	// But managed layout files should be created
-	managedFiles := []string{
-		filepath.Join(tempDir, "docs", "layouts", "_default", "baseof.html"),
-		filepath.Join(tempDir, "docs", "layouts", "docs", "baseof.html"),
-		filepath.Join(tempDir, "docs", "layouts", "docs", "list.html"),
-		filepath.Join(tempDir, "docs", "layouts", "partials", "head.html"),
-		filepath.Join(tempDir, "docs", "layouts", "partials", "header.html"),
-		filepath.Join(tempDir, "docs", "layouts", "partials", "docs", "head.html"),
-		filepath.Join(tempDir, "docs", "layouts", "partials", "docs", "top-header.html"),
-		filepath.Join(tempDir, "docs", "layouts", "partials", "docs", "sidebar.html"),
-		filepath.Join(tempDir, "docs", "layouts", "index.html"),
-		filepath.Join(tempDir, "docs", "layouts", "docs", "adr-list.html"),
-		filepath.Join(tempDir, "docs", "archetypes", "adr.md"),
-		filepath.Join(tempDir, "docs", "archetypes", "default.md"),
-	}
-	for _, f := range managedFiles {
-		assertFileExists(t, f)
+	// The theme decides these; a logo or a blog link would lead nowhere.
+	for _, unwanted := range []string{"lotusdocs\"", "errorLevel", "logo", "blog", "Overview"} {
+		assertNotContains(t, config, unwanted)
 	}
 }
 
-func TestDocsGeneratorUpdateSkipsKeepMarkedManagedFile(t *testing.T) {
-	tempDir := t.TempDir()
-	// A managed layout file the user has protected with the keep marker.
-	keepPath := filepath.Join(tempDir, "docs", "layouts", "index.html")
-	mkdirs(t, filepath.Dir(keepPath))
-	const userContent = GolemKeepMarker + "\n<html>user-owned layout</html>\n"
-	if err := os.WriteFile(keepPath, []byte(userContent), 0644); err != nil {
-		t.Fatal(err)
+func TestDocsGeneratorScaffoldGoModRequiresNothing(t *testing.T) {
+	pinGoVersions(t, "go1.27.5", "go1.27.5")
+	root := t.TempDir()
+	generateDocs(t, root, false)
+
+	if got, want := readRepoFile(t, root, "docs/go.mod"), "module docs\n\ngo 1.27.5\n"; got != want {
+		t.Errorf("go.mod = %q, want %q", got, want)
 	}
+}
 
-	// Update mode with AutoOverwrite would otherwise clobber the file.
-	origAO := AutoOverwrite
-	AutoOverwrite = true
-	defer func() { AutoOverwrite = origAO }()
+func TestDocsGeneratorScaffoldWritesMiseToml(t *testing.T) {
+	pinGoVersions(t, "go1.27.5", "go1.27.5")
+	root := t.TempDir()
+	generateDocs(t, root, false)
 
-	gen := NewDocsGenerator()
-	gen.confirmed = true
+	got := readRepoFile(t, root, miseTomlFile)
+	assertContains(t, got, "[tools]\n"+strings.Join(miseTools(), "\n")+"\n")
+	assertContains(t, got, `go = "1.27.5"`)
+	assertContains(t, got, `hugo = "`+docsHugoVersion+`"`)
+	assertContains(t, got, `"github:sass/dart-sass" = "`+docsDartSassVersion+`"`)
+}
 
-	if err := gen.Generate(tempDir); err != nil {
-		t.Fatalf("Generate failed: %v", err)
+func TestDocsGeneratorKeepsAnExistingMiseConfig(t *testing.T) {
+	const own = "[tools]\nnode = \"24\"\n"
+	for _, config := range miseConfigFiles {
+		t.Run(config, func(t *testing.T) {
+			pinGoVersions(t, "go1.27.5", "go1.27.5")
+			root := t.TempDir()
+			writeRepoFile(t, root, config, own)
+
+			out := generateDocs(t, root, false)
+
+			if got := readRepoFile(t, root, config); got != own {
+				t.Errorf("%s was changed to %q", config, got)
+			}
+			if config != miseTomlFile && FileExists(filepath.Join(root, miseTomlFile)) {
+				t.Error("a second mise config was written beside " + config)
+			}
+			if config == toolVersionsFile {
+				assertContains(t, out, "`"+config+"` already sets")
+				assertContains(t, out, "add a "+miseTomlFile+" with:")
+				assertContains(t, out, "[tools]")
+			} else {
+				assertContains(t, out, config+" already exists")
+			}
+			for _, line := range miseTools() {
+				assertContains(t, out, line)
+			}
+			assertFileExists(t, filepath.Join(root, "docs", "hugo.toml"))
+		})
 	}
+}
 
-	// The keep-marked managed file must be left byte-for-byte untouched.
-	if got := readFileStr(t, keepPath); got != userContent {
-		t.Errorf("keep-marked managed file was overwritten:\ngot:\n%s\nwant:\n%s", got, userContent)
+// TestDocsUpdateOfArcaneSite is the row of the update table for a site that
+// imports arcane-docs: the go directive is raised, no module command runs, and
+// the unedited golem files left behind are listed and not deleted.
+func TestDocsUpdateOfArcaneSite(t *testing.T) {
+	pinGoVersions(t, "go1.27.5", "go1.27.5")
+	calls := stubHugo(t)
+	root := t.TempDir()
+	writeRepoFile(t, root, "docs/hugo.toml", arcaneSiteConfig)
+	writeRepoFile(t, root, "docs/go.mod", "module docs\n\ngo 1.20\n")
+	writeRepoFile(t, root, "docs/layouts/index.html", oldIndexLayout)
+	writeRepoFile(t, root, "docs/layouts/partials/docs/sidebar.html", "<nav>mine</nav>\n")
+	before := regularFiles(t, root)
+
+	out := generateDocs(t, root, true)
+
+	assertContains(t, out, "docs/layouts/index.html is an unedited golem file")
+	assertContains(t, out, "can be deleted")
+	assertNotContains(t, out, "sidebar.html")
+	assertNotContains(t, out, convertDocsNote)
+	if *calls != 0 {
+		t.Errorf("hugo mod ran %d times on an arcane site", *calls)
 	}
+	if got := regularFiles(t, root); !slices.Equal(got, before) {
+		t.Errorf("files = %v, want %v", got, before)
+	}
+	assertContains(t, readRepoFile(t, root, "docs/go.mod"), "go 1.27.5")
+	if got := readRepoFile(t, root, "docs/hugo.toml"); got != arcaneSiteConfig {
+		t.Errorf("hugo.toml was rewritten: %q", got)
+	}
+}
 
-	// A non-protected managed file should still be (re)written.
-	assertFileExists(t, filepath.Join(tempDir, "docs", "archetypes", "default.md"))
+func TestDocsUpdateOfArcaneSiteWithoutLeftovers(t *testing.T) {
+	calls := stubHugo(t)
+	root := t.TempDir()
+	writeRepoFile(t, root, "docs/hugo.toml", arcaneSiteConfig)
+
+	out := generateDocs(t, root, true)
+
+	assertNotContains(t, out, "unedited golem file")
+	if *calls != 0 {
+		t.Errorf("hugo mod ran %d times on an arcane site", *calls)
+	}
+}
+
+// TestDocsUpdateOfAnotherThemeSite is the other row: the layouts stay, one line
+// says how to convert, and the go directive and the modules are updated.
+func TestDocsUpdateOfAnotherThemeSite(t *testing.T) {
+	pinGoVersions(t, "go1.27.5", "go1.27.5")
+	calls := stubHugo(t)
+	root := t.TempDir()
+	const config = "title = 'x'\n[[module.imports]]\npath = \"github.com/colinwilson/lotusdocs\"\n"
+	writeRepoFile(t, root, "docs/hugo.toml", config)
+	writeRepoFile(t, root, "docs/go.mod", "module docs\n\ngo 1.20\n")
+	writeRepoFile(t, root, "docs/layouts/index.html", oldIndexLayout)
+	before := regularFiles(t, root)
+
+	out := generateDocs(t, root, true)
+
+	assertContains(t, out, convertDocsNote)
+	if strings.Count(out, "moving-an-existing-docs-site-to-arcane-docs") != 1 {
+		t.Errorf("want one line on converting, got:\n%s", out)
+	}
+	assertNotContains(t, out, "unedited golem file")
+	if *calls != 1 {
+		t.Errorf("hugo mod ran %d times, want 1", *calls)
+	}
+	if got := regularFiles(t, root); !slices.Equal(got, before) {
+		t.Errorf("files = %v, want %v", got, before)
+	}
+	if got := readRepoFile(t, root, "docs/layouts/index.html"); got != oldIndexLayout {
+		t.Error("a layout was changed")
+	}
+	if got := readRepoFile(t, root, "docs/hugo.toml"); got != config {
+		t.Errorf("hugo.toml was rewritten: %q", got)
+	}
+	assertContains(t, readRepoFile(t, root, "docs/go.mod"), "go 1.27.5")
+}
+
+func TestDocsGeneratorWritesNothingToAnExistingSiteWithoutUpdate(t *testing.T) {
+	calls := stubHugo(t)
+	root := t.TempDir()
+	writeRepoFile(t, root, "docs/existing.txt", "keep")
+	before := snapshotTree(t, root)
+
+	generateDocs(t, root, false)
+
+	assertSnapshotsEqual(t, before, snapshotTree(t, root))
+	if *calls != 0 {
+		t.Errorf("hugo mod ran %d times without --update", *calls)
+	}
 }
 
 func TestDocsGeneratorDoesNotCreateWorkflow(t *testing.T) {
-	tempDir := t.TempDir()
-	gen := NewDocsGenerator()
-	gen.confirmed = true
-
-	if err := gen.Generate(tempDir); err != nil {
-		t.Fatalf("Generate failed: %v", err)
-	}
-
-	wfPath := filepath.Join(tempDir, ".github", "workflows", "documentation.yaml")
-	if FileExists(wfPath) {
+	root := t.TempDir()
+	generateDocs(t, root, false)
+	if FileExists(filepath.Join(root, ".github", "workflows", "documentation.yaml")) {
 		t.Error("DocsGenerator should not create workflow files — that's GHPagesWorkflowGenerator's job")
 	}
 }
@@ -223,295 +297,65 @@ func TestDocsGeneratorScaffoldReadOnlyRoot(t *testing.T) {
 
 	gen := NewDocsGenerator()
 	gen.confirmed = true
-
-	origAO := AutoOverwrite
-	AutoOverwrite = true
-	defer func() { AutoOverwrite = origAO }()
-
-	err := gen.Generate(roDir)
-	if err == nil {
+	if err := gen.Generate(roDir); err == nil {
 		t.Fatal("expected error for read-only root directory")
 	}
 }
 
-func TestDocsGeneratorScaffoldADRSupport(t *testing.T) {
-	tempDir := t.TempDir()
-	gen := NewDocsGenerator()
-	gen.confirmed = true
-
-	if err := gen.Generate(tempDir); err != nil {
-		t.Fatalf("Generate failed: %v", err)
+// renderedDocsPaths returns the sorted paths the docs generator plans for root.
+func renderedDocsPaths(t *testing.T, root string) []string {
+	t.Helper()
+	files, err := NewDocsGenerator().Render(root)
+	if err != nil {
+		t.Fatalf("Render: %v", err)
 	}
-
-	// ADR archetype should contain status front matter
-	adrArchetype := readFileStr(t, filepath.Join(tempDir, "docs", "archetypes", "adr.md"))
-	assertContains(t, adrArchetype, "status")
-	assertContains(t, adrArchetype, "deciders")
-	assertContains(t, adrArchetype, "Decision Outcome")
-
-	// ADR index should use adr-list layout
-	adrsIndex := readFileStr(t, filepath.Join(tempDir, "docs", "content", "docs", "adrs", "_index.md"))
-	assertContains(t, adrsIndex, `layout = "adr-list"`)
-
-	// ADR timeline layout should exist
-	adrList := readFileStr(t, filepath.Join(tempDir, "docs", "layouts", "docs", "adr-list.html"))
-	assertContains(t, adrList, "adr-timeline")
-
-	// Custom CSS should contain ADR timeline styles
-	css := readFileStr(t, filepath.Join(tempDir, "docs", "assets", "css", "custom.css"))
-	assertContains(t, css, ".adr-timeline")
-	assertContains(t, css, ".adr-badge-accepted")
+	var paths []string
+	for i := range files {
+		if files[i].Mode != WriteModeCreate || files[i].Kind != KindDocs {
+			t.Errorf("%s: mode %v kind %q, want a create-mode docs file", files[i].Path, files[i].Mode, files[i].Kind)
+		}
+		paths = append(paths, filepath.ToSlash(files[i].Path))
+	}
+	return paths
 }
 
-func TestDocsGeneratorScaffoldLayoutOverrides(t *testing.T) {
-	tempDir := t.TempDir()
-	gen := NewDocsGenerator()
-	gen.confirmed = true
-
-	if err := gen.Generate(tempDir); err != nil {
-		t.Fatalf("Generate failed: %v", err)
+func TestDocsRenderPlan(t *testing.T) {
+	// established is the plan of a site that exists: no starter pages, no mise.toml.
+	established := []string{
+		"docs/content/_index.md",
+		"docs/content/docs/_index.md",
+		"docs/content/docs/adrs/_index.md",
+		"docs/go.mod",
+		"docs/hugo.toml",
 	}
+	withoutHugoToml := slices.DeleteFunc(slices.Clone(established), func(p string) bool { return p == "docs/hugo.toml" })
+	newSite := append(slices.Clone(newSiteFiles), miseTomlFile)
+	slices.Sort(newSite)
 
-	// docs/baseof.html should contain superseded status handling
-	docsBaseof := readFileStr(t, filepath.Join(tempDir, "docs", "layouts", "docs", "baseof.html"))
-	assertContains(t, docsBaseof, "Superseded")
-
-	// sidebar should have clickable section links
-	sidebar := readFileStr(t, filepath.Join(tempDir, "docs", "layouts", "partials", "docs", "sidebar.html"))
-	assertContains(t, sidebar, `href="{{ .Permalink }}"`)
-
-	// list.html should render child pages as cards
-	list := readFileStr(t, filepath.Join(tempDir, "docs", "layouts", "docs", "list.html"))
-	assertContains(t, list, "card")
-}
-
-func TestDocsGeneratorUpdateManagedFiles(t *testing.T) {
-	tempDir := t.TempDir()
-	docsDir := filepath.Join(tempDir, "docs")
-
-	// Simulate existing repo: create docs/ with user content and config
-	mkdirs(t, filepath.Join(docsDir, "content", "docs", "getting-started"))
-	mkdirs(t, filepath.Join(docsDir, "layouts", "docs"))
-	if err := os.WriteFile(filepath.Join(docsDir, "hugo.toml"), []byte("title = 'My Docs'"), 0644); err != nil {
-		t.Fatal(err)
+	cases := []struct {
+		name  string
+		files map[string]string
+		want  []string
+	}{
+		{name: "new site", want: newSite},
+		{name: "new site with its own mise config", files: map[string]string{miseTomlFile: "[tools]\n"}, want: newSiteFiles},
+		{name: "existing hugo.toml", files: map[string]string{"docs/hugo.toml": "x = 1\n"}, want: established},
+		{name: "existing content tree", files: map[string]string{"docs/content/a.md": "a\n"}, want: established},
+		{name: "configured by config.toml", files: map[string]string{"docs/config.toml": "x = 1\n"}, want: withoutHugoToml},
+		{name: "configured by hugo.yaml", files: map[string]string{"docs/hugo.yaml": "x: 1\n"}, want: withoutHugoToml},
+		{name: "configured by a config directory", files: map[string]string{"docs/config/_default/hugo.toml": "x = 1\n"}, want: withoutHugoToml},
 	}
-	if err := os.WriteFile(filepath.Join(docsDir, "content", "docs", "getting-started", "_index.md"), []byte("# Custom Guide"), 0644); err != nil {
-		t.Fatal(err)
-	}
-	// An unedited render from an earlier release must be upgraded; a layout
-	// the repo customised must survive untouched.
-	stale := previousNameFiles(t)[sidebarRel]
-	mkdirs(t, filepath.Join(docsDir, "layouts", "partials", "docs"))
-	if err := os.WriteFile(filepath.Join(docsDir, "layouts", "partials", "docs", "sidebar.html"), []byte(stale), 0644); err != nil {
-		t.Fatal(err)
-	}
-	const customList = "{{ define \"main\" }}repo-specific list{{ end }}\n"
-	if err := os.WriteFile(filepath.Join(docsDir, "layouts", "docs", "list.html"), []byte(customList), 0644); err != nil {
-		t.Fatal(err)
-	}
-
-	origAO := AutoOverwrite
-	AutoOverwrite = true
-	defer func() { AutoOverwrite = origAO }()
-
-	gen := NewDocsGenerator()
-	gen.confirmed = true
-	if err := gen.Generate(tempDir); err != nil {
-		t.Fatalf("Generate failed: %v", err)
-	}
-
-	// User content should be untouched
-	got := readFileStr(t, filepath.Join(docsDir, "content", "docs", "getting-started", "_index.md"))
-	if got != "# Custom Guide" {
-		t.Errorf("user content was modified: %q", got)
-	}
-	// hugo.toml should be untouched
-	got = readFileStr(t, filepath.Join(docsDir, "hugo.toml"))
-	if got != "title = 'My Docs'" {
-		t.Errorf("hugo.toml was modified: %q", got)
-	}
-	// Stale layout should be overwritten with new content
-	baseof := readFileStr(t, filepath.Join(docsDir, "layouts", "docs", "baseof.html"))
-	assertContains(t, baseof, "Superseded")
-	if got := readFileStr(t, filepath.Join(docsDir, "layouts", "partials", "docs", "sidebar.html")); got != sidebarHTMLTmpl {
-		t.Error("the prior release's sidebar was not upgraded to the current template")
-	}
-	if got := readFileStr(t, filepath.Join(docsDir, "layouts", "docs", "list.html")); got != customList {
-		t.Errorf("customised layout was overwritten: %q", got)
-	}
-}
-
-func TestDocsGeneratorEnsureADRCSS(t *testing.T) {
-	t.Run("appends to existing CSS", func(t *testing.T) {
-		tempDir := t.TempDir()
-		cssDir := filepath.Join(tempDir, "docs", "assets", "css")
-		mkdirs(t, cssDir)
-
-		userCSS := ".my-class { color: red; }\n"
-		if err := os.WriteFile(filepath.Join(cssDir, "custom.css"), []byte(userCSS), 0644); err != nil {
-			t.Fatal(err)
-		}
-
-		origAO := AutoOverwrite
-		AutoOverwrite = true
-		defer func() { AutoOverwrite = origAO }()
-
-		gen := NewDocsGenerator()
-		gen.confirmed = true
-		if err := gen.ensureADRCSS(tempDir); err != nil {
-			t.Fatalf("ensureADRCSS failed: %v", err)
-		}
-
-		result := readFileStr(t, filepath.Join(cssDir, "custom.css"))
-		assertContains(t, result, ".my-class")
-		assertContains(t, result, ".adr-timeline")
-	})
-
-	t.Run("idempotent on repeated calls", func(t *testing.T) {
-		tempDir := t.TempDir()
-		cssDir := filepath.Join(tempDir, "docs", "assets", "css")
-		mkdirs(t, cssDir)
-
-		if err := os.WriteFile(filepath.Join(cssDir, "custom.css"), []byte("body{}\n"), 0644); err != nil {
-			t.Fatal(err)
-		}
-
-		origAO := AutoOverwrite
-		AutoOverwrite = true
-		defer func() { AutoOverwrite = origAO }()
-
-		gen := NewDocsGenerator()
-		gen.confirmed = true
-
-		// Run twice
-		if err := gen.ensureADRCSS(tempDir); err != nil {
-			t.Fatalf("first ensureADRCSS: %v", err)
-		}
-		first := readFileStr(t, filepath.Join(cssDir, "custom.css"))
-
-		if err := gen.ensureADRCSS(tempDir); err != nil {
-			t.Fatalf("second ensureADRCSS: %v", err)
-		}
-		second := readFileStr(t, filepath.Join(cssDir, "custom.css"))
-
-		if first != second {
-			t.Error("ensureADRCSS is not idempotent — content changed on second call")
-		}
-	})
-
-	t.Run("creates file when missing", func(t *testing.T) {
-		tempDir := t.TempDir()
-
-		origAO := AutoOverwrite
-		AutoOverwrite = true
-		defer func() { AutoOverwrite = origAO }()
-
-		gen := NewDocsGenerator()
-		gen.confirmed = true
-		if err := gen.ensureADRCSS(tempDir); err != nil {
-			t.Fatalf("ensureADRCSS failed: %v", err)
-		}
-
-		result := readFileStr(t, filepath.Join(tempDir, "docs", "assets", "css", "custom.css"))
-		assertContains(t, result, ".adr-timeline")
-	})
-}
-
-func TestDocsGeneratorUpdateDoesNotCreateContentFiles(t *testing.T) {
-	tempDir := t.TempDir()
-	docsDir := filepath.Join(tempDir, "docs")
-	mkdirs(t, docsDir)
-
-	origAO := AutoOverwrite
-	AutoOverwrite = true
-	defer func() { AutoOverwrite = origAO }()
-
-	gen := NewDocsGenerator()
-	gen.confirmed = true
-	if err := gen.Generate(tempDir); err != nil {
-		t.Fatalf("Generate failed: %v", err)
-	}
-
-	contentFiles := []string{
-		filepath.Join(docsDir, "hugo.toml"),
-		filepath.Join(docsDir, "go.mod"),
-		filepath.Join(docsDir, "content", "_index.md"),
-		filepath.Join(docsDir, "content", "docs", "_index.md"),
-		filepath.Join(docsDir, "content", "docs", "getting-started", "_index.md"),
-		filepath.Join(docsDir, "content", "docs", "configuration", "_index.md"),
-		filepath.Join(docsDir, "content", "docs", "contributing", "_index.md"),
-		filepath.Join(docsDir, "content", "docs", "adrs", "_index.md"),
-	}
-	for _, f := range contentFiles {
-		if FileExists(f) {
-			t.Errorf("scaffold-only file should not be created on update: %s", f)
-		}
-	}
-}
-
-func TestExtractADRCSS(t *testing.T) {
-	block := extractADRCSS(customCSSTmpl)
-	if block == "" {
-		t.Fatal("extractADRCSS returned empty string")
-	}
-	if !strings.Contains(block, ".adr-timeline") {
-		t.Error("extracted block should contain .adr-timeline")
-	}
-	if strings.Contains(block, ".sidebar-section-link") {
-		t.Error("extracted block should not contain sidebar CSS")
-	}
-}
-
-func TestDocsGeneratorUpdateRunsHugoModWhenSet(t *testing.T) {
-	tempDir := t.TempDir()
-	mkdirs(t, filepath.Join(tempDir, "docs"))
-
-	origAO := AutoOverwrite
-	AutoOverwrite = true
-	t.Cleanup(func() { AutoOverwrite = origAO })
-
-	origLook := execLookPathFn
-	execLookPathFn = func(string) (string, error) { return "/usr/bin/hugo", nil }
-	t.Cleanup(func() { execLookPathFn = origLook })
-
-	var gotDir string
-	calls := 0
-	origRun := hugoModUpdateFn
-	hugoModUpdateFn = func(dir string) error { gotDir = dir; calls++; return nil }
-	t.Cleanup(func() { hugoModUpdateFn = origRun })
-
-	gen := NewDocsGenerator()
-	gen.SetConfirmed(true)
-	gen.SetUpdate(true)
-
-	if err := gen.Generate(tempDir); err != nil {
-		t.Fatalf("Generate failed: %v", err)
-	}
-	if calls != 1 {
-		t.Fatalf("hugoModUpdateFn called %d times, want 1", calls)
-	}
-	if gotDir != filepath.Join(tempDir, "docs") {
-		t.Errorf("hugo mod ran in %q, want docs dir", gotDir)
-	}
-}
-
-func TestDocsGeneratorUpdateSkipsHugoModWhenUnset(t *testing.T) {
-	tempDir := t.TempDir()
-	mkdirs(t, filepath.Join(tempDir, "docs"))
-
-	origAO := AutoOverwrite
-	AutoOverwrite = true
-	t.Cleanup(func() { AutoOverwrite = origAO })
-
-	origRun := hugoModUpdateFn
-	hugoModUpdateFn = func(string) error { t.Fatal("hugo mod must not run without SetUpdate(true)"); return nil }
-	t.Cleanup(func() { hugoModUpdateFn = origRun })
-
-	gen := NewDocsGenerator()
-	gen.SetConfirmed(true) // update not set: init re-run path
-
-	if err := gen.Generate(tempDir); err != nil {
-		t.Fatalf("Generate failed: %v", err)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			for rel, content := range tc.files {
+				writeRepoFile(t, root, rel, content)
+			}
+			got := renderedDocsPaths(t, root)
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("planned %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -520,41 +364,28 @@ func TestUpdateHugoModulesSkipsWhenHugoUnavailable(t *testing.T) {
 		name    string
 		lookErr error
 	}{
-		{
-			name:    "not found",
-			lookErr: &exec.Error{Name: "hugo", Err: exec.ErrNotFound},
-		},
-		{
-			name:    "other error",
-			lookErr: errors.New("permission denied"),
-		},
+		{name: "not found", lookErr: &exec.Error{Name: "hugo", Err: exec.ErrNotFound}},
+		{name: "other error", lookErr: errors.New("permission denied")},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			origLook := execLookPathFn
+			calls := stubHugo(t)
 			execLookPathFn = func(string) (string, error) { return "", tc.lookErr }
-			t.Cleanup(func() { execLookPathFn = origLook })
-
-			origRun := hugoModUpdateFn
-			hugoModUpdateFn = func(string) error { t.Fatal("must not run hugo mod when binary unavailable"); return nil }
-			t.Cleanup(func() { hugoModUpdateFn = origRun })
 
 			if err := updateHugoModules(t.TempDir()); err != nil {
 				t.Errorf("expected non-fatal skip, got error: %v", err)
+			}
+			if *calls != 0 {
+				t.Error("must not run hugo mod when the binary is unavailable")
 			}
 		})
 	}
 }
 
 func TestUpdateHugoModulesNonFatalOnRunError(t *testing.T) {
-	origLook := execLookPathFn
-	execLookPathFn = func(string) (string, error) { return "/usr/bin/hugo", nil }
-	t.Cleanup(func() { execLookPathFn = origLook })
-
-	origRun := hugoModUpdateFn
+	stubHugo(t)
 	hugoModUpdateFn = func(string) error { return os.ErrPermission }
-	t.Cleanup(func() { hugoModUpdateFn = origRun })
 
 	if err := updateHugoModules(t.TempDir()); err != nil {
 		t.Errorf("hugo mod failure must be non-fatal, got: %v", err)
@@ -565,24 +396,26 @@ func TestUpdateHugoModulesNonFatalOnRunError(t *testing.T) {
 // may be anchored at the host root.
 func TestDocsGeneratorScaffoldHasNoRootRelativeLinks(t *testing.T) {
 	root := t.TempDir()
-	gen := NewDocsGenerator()
-	gen.confirmed = true
-	if err := gen.Generate(root); err != nil {
-		t.Fatalf("Generate failed: %v", err)
-	}
+	generateDocs(t, root, false)
 
-	cases := []struct {
-		name, file, forbidden string
-	}{
-		{name: "logo link falls back to the base URL", file: "hugo.toml", forbidden: "logoLinkURL"},
-		{name: "home redirect stays under the base URL", file: filepath.Join("layouts", "index.html"), forbidden: "url=/"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got := readFileStr(t, filepath.Join(root, docsDirName, tc.file))
-			if strings.Contains(got, tc.forbidden) {
-				t.Errorf("%s contains %q:\n%s", tc.file, tc.forbidden, got)
+	for _, rel := range newSiteFiles {
+		got := readRepoFile(t, root, rel)
+		for _, forbidden := range []string{"](/", "url = \"/docs", "logoLinkURL"} {
+			if strings.Contains(got, forbidden) {
+				t.Errorf("%s contains %q", rel, forbidden)
 			}
-		})
+		}
+	}
+}
+
+// The files golem no longer writes must stay gone from a new site.
+func TestDocsGeneratorScaffoldHasNoLayoutsArchetypesOrStylesheet(t *testing.T) {
+	root := t.TempDir()
+	generateDocs(t, root, false)
+
+	for rel := range priorDocsRenders {
+		if FileExists(filepath.Join(root, docsDirName, filepath.FromSlash(rel))) {
+			t.Errorf("golem wrote %s, which the theme provides", rel)
+		}
 	}
 }

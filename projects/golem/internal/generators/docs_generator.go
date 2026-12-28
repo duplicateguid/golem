@@ -4,22 +4,35 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"os"
+	"maps"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"charm.land/huh/v2"
 )
 
 const (
-	dirContent = "content"
-	indexFile  = "_index.md"
+	dirContent   = "content"
+	indexFile    = "_index.md"
+	hugoTomlFile = "hugo.toml"
+	goModFile    = "go.mod"
 )
 
-// adrCSSSentinel is the comment string used to detect whether the ADR
-// timeline CSS block has already been added to custom.css.
-const adrCSSSentinel = "ADR Timeline View"
+// The docs site tools golem pins in a new repository's mise.toml. They match the
+// hugo-version default and the Dart Sass version of the golem-docs.yaml
+// reusable workflow, so a local build and CI agree.
+const (
+	docsHugoVersion     = "0.173.2"
+	docsDartSassVersion = "1.83.0"
+)
+
+// convertDocsNote tells the owner of a docs site built on another theme how to
+// move it. golem never converts a site itself.
+const convertDocsNote = "docs/ does not import " + arcaneDocsModule + ". golem does not convert a site; " +
+	"to move it, see https://duplicateguid.github.io/golem/docs/cli-reference/generate/" +
+	"#moving-an-existing-docs-site-to-arcane-docs"
 
 // DocsGenerator scaffolds a Hugo documentation site under docs/.
 type DocsGenerator struct {
@@ -35,7 +48,7 @@ func NewDocsGenerator() *DocsGenerator {
 func (g *DocsGenerator) Name() string { return "Documentation" }
 
 func (g *DocsGenerator) Description() string {
-	return "Scaffolds a docs/ directory with a Hugo site structure."
+	return "Scaffolds a docs/ directory with a Hugo site that uses the arcane-docs theme."
 }
 
 func (g *DocsGenerator) Requires() []string { return nil }
@@ -45,8 +58,8 @@ func (g *DocsGenerator) Detect(_ string) bool { return true }
 func (g *DocsGenerator) SetConfirmed(v bool) { g.confirmed = v }
 
 // SetUpdate enables update mode. In update mode, when docs/ already exists,
-// Generate refreshes the golem-managed Hugo templates/layouts and then
-// upgrades the site's Hugo module dependencies. It implements Updater.
+// Generate raises the go directive of docs/go.mod and, for a site on another
+// theme, upgrades its Hugo module dependencies. It implements Updater.
 func (g *DocsGenerator) SetUpdate(v bool) { g.update = v }
 
 func (g *DocsGenerator) Prompt() error {
@@ -68,47 +81,54 @@ func (g *DocsGenerator) Generate(root string) error {
 		return nil
 	}
 
-	docsDir := filepath.Join(root, "docs")
-	if !DirExists(docsDir) {
+	if !DirExists(filepath.Join(root, docsDirName)) {
 		PrintInfo("Scaffolding docs/ directory")
 		return g.scaffoldDocs(root)
 	}
 
-	PrintInfo("Updating managed docs files")
-	return g.updateManagedDocs(root)
+	return g.updateDocsSite(root)
 }
 
-// Render renders the docs scaffold to memory without writing. It returns both
-// the golem-managed layout/archetype files (overwrite-guarded) and the
-// user-owned scaffold files (create-only), keyed by repo-relative path. The
-// Hugo module upgrade and ADR-CSS reconciliation are write-time side effects of
-// Generate and are intentionally not part of the read-only plan.
+// Render renders the docs scaffold to memory without writing. Every file is
+// create-only, so it is the repository's own once written; golem owns no layout,
+// archetype or stylesheet of a docs site. The Hugo module upgrade and the go.mod
+// bump are write-time side effects of Generate and are not part of the plan.
 //
-// The starter content pages (getting-started, configuration, contributing) are
-// placeholders for a brand-new site; they are omitted when root already has a
-// docs site so an established site never gains generic placeholder pages.
+// A new site also gets a root mise.toml, unless the repository already has a
+// mise configuration. An established site is not given the starter content
+// pages, nor a hugo.toml beside a Hugo configuration of another name, which
+// would convert it.
 func (g *DocsGenerator) Render(root string) ([]RenderedFile, error) {
 	existingSite := docsSiteExists(root)
 	var files []RenderedFile
-	for path, content := range g.managedFiles("docs") {
-		files = append(files, newRenderedFile(path, []byte(content), WriteModeOverwriteGuarded, KindDocs))
-	}
-	for path, content := range g.scaffoldOnlyFiles("docs") {
-		if existingSite && isStarterDocsPage(path) {
+	for path, content := range g.scaffoldFiles(docsDirName) {
+		if existingSite && omittedForExistingSite(root, path) {
 			continue
 		}
 		files = append(files, newRenderedFile(path, []byte(content), WriteModeCreate, KindDocs))
 	}
+	if !existingSite && miseConfig(root) == "" {
+		files = append(files, newRenderedFile(miseTomlFile, []byte(renderMiseToml()), WriteModeCreate, KindDocs))
+	}
 	sortRenderedFiles(files)
 	return files, nil
+}
+
+// omittedForExistingSite reports whether the scaffold file at path is left out
+// of the plan of a repository that already has a docs site.
+func omittedForExistingSite(root, path string) bool {
+	if isStarterDocsPage(path) {
+		return true
+	}
+	return filepath.Base(path) == hugoTomlFile && hasOtherHugoConfig(filepath.Join(root, docsDirName))
 }
 
 // starterDocsSections are the scaffold's placeholder content sections, written
 // only when golem creates a docs site from scratch.
 var starterDocsSections = []string{"getting-started", "configuration", "contributing"}
 
-// isStarterDocsPage reports whether path (as produced by scaffoldOnlyFiles) is
-// one of the scaffold's placeholder content pages.
+// isStarterDocsPage reports whether path (as produced by scaffoldFiles) is one
+// of the scaffold's placeholder content pages.
 func isStarterDocsPage(path string) bool {
 	for _, section := range starterDocsSections {
 		if filepath.Base(filepath.Dir(path)) == section && filepath.Base(path) == indexFile {
@@ -124,77 +144,70 @@ func docsSiteExists(root string) bool {
 	if root == "" {
 		return false
 	}
-	return FileExists(filepath.Join(root, docsDirName, "hugo.toml")) ||
-		DirExists(filepath.Join(root, docsDirName, dirContent))
+	docsDir := filepath.Join(root, docsDirName)
+	return FileExists(filepath.Join(docsDir, hugoTomlFile)) ||
+		hasOtherHugoConfig(docsDir) ||
+		DirExists(filepath.Join(docsDir, dirContent))
 }
 
 // ---------- docs scaffold (loaded from embedded templates) ----------
 
 var hugoTomlTmpl = MustLoadTemplate("templates/docs/hugo.toml.tmpl")
 var goModTmpl = MustLoadTemplate("templates/docs/go.mod.tmpl")
+var miseTomlTmpl = MustLoadTemplate("templates/docs/mise.toml.tmpl")
 var indexMdTmpl = MustLoadTemplate("templates/docs/_index.md.tmpl")
 var docsIndexTmpl = MustLoadTemplate("templates/docs/docs_index.md.tmpl")
 var gettingStartedTmpl = MustLoadTemplate("templates/docs/getting-started.md.tmpl")
 var configurationTmpl = MustLoadTemplate("templates/docs/configuration.md.tmpl")
 var contributingTmpl = MustLoadTemplate("templates/docs/contributing.md.tmpl")
-var indexHTMLTmpl = MustLoadTemplate("templates/docs/index.html.tmpl")
-var sidebarHTMLTmpl = MustLoadTemplate("templates/docs/sidebar.html.tmpl")
-var customCSSTmpl = MustLoadTemplate("templates/docs/custom.css.tmpl")
-
-// Layout overrides for Lotus Docs theme (navbar clickable sections, etc.)
-var baseofHTMLTmpl = MustLoadTemplate("templates/docs/baseof.html.tmpl")
-var docsBaseofHTMLTmpl = MustLoadTemplate("templates/docs/docs-baseof.html.tmpl")
-var listHTMLTmpl = MustLoadTemplate("templates/docs/list.html.tmpl")
-var headHTMLTmpl = MustLoadTemplate("templates/docs/head.html.tmpl")
-var headerHTMLTmpl = MustLoadTemplate("templates/docs/header.html.tmpl")
-var docsHeadHTMLTmpl = MustLoadTemplate("templates/docs/docs-head.html.tmpl")
-var topHeaderHTMLTmpl = MustLoadTemplate("templates/docs/top-header.html.tmpl")
-
-// ADR (Architecture Decision Records) support
-var adrListHTMLTmpl = MustLoadTemplate("templates/docs/adr-list.html.tmpl")
-var adrArchetypeTmpl = MustLoadTemplate("templates/docs/adr-archetype.md.tmpl")
-var defaultArchetypeTmpl = MustLoadTemplate("templates/docs/default-archetype.md.tmpl")
 var adrsIndexTmpl = MustLoadTemplate("templates/docs/adrs_index.md.tmpl")
 
+// scaffoldDocs writes a new docs site and the repository's mise.toml.
 func (g *DocsGenerator) scaffoldDocs(root string) error {
-	docsDir := filepath.Join(root, "docs")
-
-	for path, content := range g.managedFiles(docsDir) {
-		if err := WriteFileWithPrompt(path, content); err != nil {
+	files := g.scaffoldFiles(filepath.Join(root, docsDirName))
+	for _, path := range slices.Sorted(maps.Keys(files)) {
+		if err := WriteFileWithPrompt(path, files[path]); err != nil {
 			return err
 		}
 	}
-	for path, content := range g.scaffoldOnlyFiles(docsDir) {
-		if err := WriteFileWithPrompt(path, content); err != nil {
-			return err
-		}
-	}
-	return nil
+	return writeMiseConfig(root)
 }
 
-// updateManagedDocs writes only managed layout and archetype files,
-// ensures the ADR CSS block is present in custom.css, and — when running in
-// update mode — upgrades the site's Hugo module dependencies.
-func (g *DocsGenerator) updateManagedDocs(root string) error {
-	docsDir := filepath.Join(root, "docs")
+// writeMiseConfig writes the root mise.toml, or prints what to add to the
+// repository's own mise configuration, which golem never edits.
+func writeMiseConfig(root string) error {
+	if note := miseNote(root); note != "" {
+		PrintInfo(note)
+		return nil
+	}
+	return WriteFileWithPrompt(filepath.Join(root, miseTomlFile), renderMiseToml())
+}
 
-	for path, content := range g.managedFiles(docsDir) {
-		if rel, err := filepath.Rel(root, path); err == nil && isCustomisedDocsFile(root, rel) {
-			PrintSkip(fmt.Sprintf("Skipped %s (customised)", rel))
-			continue
-		}
-		if err := WriteFileSkipKept(path, content); err != nil {
-			return err
-		}
+// updateDocsSite brings an existing docs site up to date. golem owns none of its
+// files, so in update mode the only file it edits is docs/go.mod; it deletes
+// nothing and never rewrites hugo.toml.
+func (g *DocsGenerator) updateDocsSite(root string) error {
+	if !g.update {
+		PrintSkip("docs/ already exists — left as it is")
+		return nil
 	}
-	if err := g.ensureADRCSS(root); err != nil {
-		return err
+	docsDir := filepath.Join(root, docsDirName)
+	bumpDocsGoVersion(docsDir)
+	if importsArcaneDocs(docsDir) {
+		// `hugo mod get` or `tidy` would pin the theme and write go.sum.
+		reportOverridingDocsFiles(root)
+		return nil
 	}
-	if g.update {
-		bumpDocsGoVersion(docsDir)
-		return updateHugoModules(docsDir)
+	PrintInfo(convertDocsNote)
+	return updateHugoModules(docsDir)
+}
+
+// reportOverridingDocsFiles lists the files golem wrote for its earlier theme
+// that the repository has not edited: each one overrides the arcane-docs theme.
+func reportOverridingDocsFiles(root string) {
+	for _, rel := range unchangedGolemDocsFiles(root) {
+		PrintWarn(rel + " is an unedited golem file; it overrides the theme and can be deleted")
 	}
-	return nil
 }
 
 // execLookPathFn is a package-level indirection over exec.LookPath so tests
@@ -209,10 +222,9 @@ var hugoModUpdateFn = runHugoModUpdate
 
 // updateHugoModules upgrades the docs site's Hugo module dependencies by
 // running `hugo mod get -u` followed by `hugo mod tidy` in the docs
-// directory. Both failure modes are non-fatal: the managed-file refresh has
-// already succeeded, so a missing hugo binary or a failing mod command only
-// produces a warning. This keeps `generate docs --update` composable (it
-// returns non-zero only for genuine write failures).
+// directory. Both failure modes are non-fatal: a missing hugo binary or a
+// failing mod command only produces a warning. This keeps `generate docs
+// --update` composable (it returns non-zero only for genuine write failures).
 func updateHugoModules(docsDir string) error {
 	if _, err := execLookPathFn("hugo"); err != nil {
 		if errors.Is(err, exec.ErrNotFound) {
@@ -224,7 +236,7 @@ func updateHugoModules(docsDir string) error {
 	}
 	PrintInfo("Updating Hugo modules (hugo mod get -u && hugo mod tidy)")
 	if err := hugoModUpdateFn(docsDir); err != nil {
-		PrintWarn(fmt.Sprintf("Hugo module update failed (managed templates were still refreshed): %v", err))
+		PrintWarn(fmt.Sprintf("Hugo module update failed: %v", err))
 		return nil
 	}
 	PrintStatus("Updated Hugo module dependencies")
@@ -247,95 +259,17 @@ func runHugoModUpdate(dir string) error {
 	return nil
 }
 
-// ensureADRCSS appends the ADR timeline CSS block to custom.css if it is
-// not already present. The function is idempotent.
-func (g *DocsGenerator) ensureADRCSS(root string) error {
-	cssPath := filepath.Join(root, "docs", "assets", "css", "custom.css")
-	adrBlock := extractADRCSS(customCSSTmpl)
-	if adrBlock == "" {
-		return nil
-	}
-
-	exists, err := PathExists(cssPath)
-	if err != nil {
-		return err
-	}
-	if !exists {
-		return WriteFileWithPrompt(cssPath, customCSSTmpl)
-	}
-
-	data, err := os.ReadFile(cssPath)
-	if err != nil {
-		return fmt.Errorf("reading %s: %w", cssPath, err)
-	}
-
-	if strings.Contains(string(data), adrCSSSentinel) {
-		return nil
-	}
-
-	if !ConfirmOverwrite(cssPath) {
-		PrintSkip(fmt.Sprintf("Skipped %s (user chose not to overwrite)", cssPath))
-		return nil
-	}
-
-	// Preserve original file permissions.
-	mode := os.FileMode(0644)
-	if info, statErr := os.Stat(cssPath); statErr == nil {
-		mode = info.Mode()
-	}
-
-	content := strings.TrimRight(string(data), "\n") + "\n\n" + adrBlock
-	if err := os.WriteFile(cssPath, []byte(content), mode); err != nil {
-		return fmt.Errorf("writing %s: %w", cssPath, err)
-	}
-	PrintStatus(fmt.Sprintf("Updated %s with ADR timeline styles", cssPath))
-	return nil
-}
-
-// extractADRCSS returns the ADR timeline CSS portion of the full custom.css
-// template, starting from the sentinel comment block.
-func extractADRCSS(fullCSS string) string {
-	marker := "/* ============================================\n   " + adrCSSSentinel
-	idx := strings.Index(fullCSS, marker)
-	if idx < 0 {
-		return ""
-	}
-	return fullCSS[idx:]
-}
-
-// managedFiles returns the file map for golem-owned layout and archetype
-// files that are always overwritten on re-runs.
-func (g *DocsGenerator) managedFiles(docsDir string) map[string]string {
+// scaffoldFiles returns the content and config files of a new docs site. They
+// are written once and are the repository's own from then on.
+func (g *DocsGenerator) scaffoldFiles(docsDir string) map[string]string {
 	return map[string]string{
-		// Layout overrides for Lotus Docs theme
-		filepath.Join(docsDir, "layouts", "index.html"):                          indexHTMLTmpl,
-		filepath.Join(docsDir, "layouts", "partials", "docs", "sidebar.html"):    sidebarHTMLTmpl,
-		filepath.Join(docsDir, "layouts", "_default", "baseof.html"):             baseofHTMLTmpl,
-		filepath.Join(docsDir, "layouts", "docs", "baseof.html"):                 docsBaseofHTMLTmpl,
-		filepath.Join(docsDir, "layouts", "docs", "list.html"):                   listHTMLTmpl,
-		filepath.Join(docsDir, "layouts", "partials", "head.html"):               headHTMLTmpl,
-		filepath.Join(docsDir, "layouts", "partials", "header.html"):             headerHTMLTmpl,
-		filepath.Join(docsDir, "layouts", "partials", "docs", "head.html"):       docsHeadHTMLTmpl,
-		filepath.Join(docsDir, "layouts", "partials", "docs", "top-header.html"): topHeaderHTMLTmpl,
-		// ADR support
-		filepath.Join(docsDir, "layouts", "docs", "adr-list.html"): adrListHTMLTmpl,
-		filepath.Join(docsDir, "archetypes", "adr.md"):             adrArchetypeTmpl,
-		filepath.Join(docsDir, "archetypes", "default.md"):         defaultArchetypeTmpl,
-	}
-}
-
-// scaffoldOnlyFiles returns the file map for user-owned content and config
-// files that are only written during the initial scaffold.
-func (g *DocsGenerator) scaffoldOnlyFiles(docsDir string) map[string]string {
-	return map[string]string{
-		filepath.Join(docsDir, "hugo.toml"):                                           hugoTomlTmpl,
-		filepath.Join(docsDir, "go.mod"):                                              renderGoMod(),
-		filepath.Join(docsDir, dirContent, indexFile):                                 indexMdTmpl,
-		filepath.Join(docsDir, dirContent, "docs", indexFile):                         docsIndexTmpl,
-		filepath.Join(docsDir, dirContent, "docs", starterDocsSections[0], indexFile): gettingStartedTmpl,
-		filepath.Join(docsDir, dirContent, "docs", starterDocsSections[1], indexFile): configurationTmpl,
-		filepath.Join(docsDir, dirContent, "docs", starterDocsSections[2], indexFile): contributingTmpl,
-		filepath.Join(docsDir, dirContent, "docs", "adrs", indexFile):                 adrsIndexTmpl,
-		filepath.Join(docsDir, "assets", "css", "custom.css"):                         customCSSTmpl,
+		filepath.Join(docsDir, hugoTomlFile):                                               hugoTomlTmpl,
+		filepath.Join(docsDir, goModFile):                                                  renderGoMod(),
+		filepath.Join(docsDir, dirContent, indexFile):                                      indexMdTmpl,
+		filepath.Join(docsDir, dirContent, docsDirName, indexFile):                         docsIndexTmpl,
+		filepath.Join(docsDir, dirContent, docsDirName, starterDocsSections[0], indexFile): gettingStartedTmpl,
+		filepath.Join(docsDir, dirContent, docsDirName, starterDocsSections[1], indexFile): configurationTmpl,
+		filepath.Join(docsDir, dirContent, docsDirName, starterDocsSections[2], indexFile): contributingTmpl,
+		filepath.Join(docsDir, dirContent, docsDirName, "adrs", indexFile):                 adrsIndexTmpl,
 	}
 }

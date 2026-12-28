@@ -24,6 +24,8 @@ var requiredGitignoreEntries = []string{
 	"docs/public/",
 	"docs/resources/_gen/",
 	"docs/.hugo_build.lock",
+	// A committed go.sum would keep a docs site on one theme release.
+	"docs/go.sum",
 }
 
 // gitignoreSectionName is the golem:generated section name wrapping the block

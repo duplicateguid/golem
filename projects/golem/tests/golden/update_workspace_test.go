@@ -14,7 +14,8 @@ import (
 	"udit.ca/golem/tests/harness"
 )
 
-// sidebarLayout is the whole-file docs artifact the layout cases edit.
+// sidebarLayout is a layout golem wrote for its earlier docs theme and no
+// longer owns.
 const sidebarLayout = "docs/layouts/partials/docs/sidebar.html"
 
 // previousNameFiles returns the files of the previous-name fixture, a
@@ -175,37 +176,26 @@ var updateDriftCases = []updateDriftCase{
 		wantIdempotent: true,
 	},
 	{
-		// Contract: a generated file the user deleted is recreated byte-identically.
-		name:    "deleted generated file is recreated",
+		// Contract: golem owns no docs layout, so one it wrote for its earlier
+		// theme is neither upgraded nor removed.
+		name:    "old golem layout is never touched",
 		fixture: goFixture(),
 		mutate: func(t *testing.T, dir string) {
-			removeFile(t, filepath.Join(dir, sidebarLayout))
-		},
-		expectation:    treeRestored,
-		wantIdempotent: true,
-	},
-	{
-		// Contract: a whole-file artifact (no markers) still carrying an
-		// earlier unedited render is upgraded to the current one.
-		name:    "stale whole-file render is upgraded verbatim",
-		fixture: goFixture(),
-		mutate: func(t *testing.T, dir string) {
-			writeFile(t, filepath.Join(dir, sidebarLayout), previousNameFiles(t)[sidebarLayout])
-		},
-		expectation:    treeRestored,
-		wantIdempotent: true,
-	},
-	{
-		// Contract: a docs layout the repo has
-		// customised matches no golem render, so it is the repo's and is
-		// never rewritten — the update used to replace it with the generic
-		// scaffold, dropping the repo's Mermaid loader and nested sidebar.
-		name:    "customised docs layout is never touched",
-		fixture: goFixture(),
-		mutate: func(t *testing.T, dir string) {
-			appendToFile(t, filepath.Join(dir, sidebarLayout), "<!-- hand edit -->\n")
+			if err := harness.WriteRepoFiles(dir, map[string]string{sidebarLayout: previousNameFiles(t)[sidebarLayout]}); err != nil {
+				t.Fatalf("write %s: %v", sidebarLayout, err)
+			}
 		},
 		expectation:    treeUntouched,
+		wantIdempotent: true,
+	},
+	{
+		// Contract: a deleted docs page golem seeds is restored.
+		name:    "deleted docs seed is restored",
+		fixture: goFixture(),
+		mutate: func(t *testing.T, dir string) {
+			removeFile(t, filepath.Join(dir, "docs/content/docs/adrs/_index.md"))
+		},
+		expectation:    treeRestored,
 		wantIdempotent: true,
 	},
 	{

@@ -43,7 +43,8 @@ const (
 	KindWorkflow = "workflow"
 	// KindGitignore tags the .gitignore artifact.
 	KindGitignore = "gitignore"
-	// KindDocs tags a documentation artifact under docs/.
+	// KindDocs tags an artifact of the docs site: a file under docs/, or the
+	// mise.toml a new site is built with.
 	KindDocs = "docs"
 )
 

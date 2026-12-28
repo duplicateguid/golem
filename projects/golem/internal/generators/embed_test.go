@@ -103,7 +103,8 @@ func TestMustLoadTemplateAllDocsTemplates(t *testing.T) {
 		"templates/docs/getting-started.md.tmpl",
 		"templates/docs/configuration.md.tmpl",
 		"templates/docs/contributing.md.tmpl",
-		"templates/docs/index.html.tmpl",
+		"templates/docs/adrs_index.md.tmpl",
+		"templates/docs/mise.toml.tmpl",
 		"templates/docs/documentation.yaml.tmpl",
 	}
 	for _, tmpl := range templates {

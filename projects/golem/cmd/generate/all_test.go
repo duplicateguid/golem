@@ -1,8 +1,10 @@
 package generate
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"udit.ca/golem/internal/generators"
@@ -97,4 +99,23 @@ func readString(t *testing.T, path string) string {
 		t.Fatalf("read %s: %v", path, err)
 	}
 	return string(data)
+}
+
+// TestRunAll_PrintsMiseNoteForANewDocsSite pins that generate all, which writes
+// the render plan without running the docs generator, still says what to add to
+// a repository's own mise.toml.
+func TestRunAll_PrintsMiseNoteForANewDocsSite(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "mise.toml", "[tools]\n")
+	withWorkdir(t, root)
+
+	var buf bytes.Buffer
+	generators.SetOutput(&buf)
+	t.Cleanup(generators.ResetOutput)
+	if err := runAll(testDeps(), false); err != nil {
+		t.Fatalf("runAll: %v", err)
+	}
+	if got := buf.String(); !strings.Contains(got, "mise.toml already exists") {
+		t.Errorf("output = %q, want the mise note", got)
+	}
 }
