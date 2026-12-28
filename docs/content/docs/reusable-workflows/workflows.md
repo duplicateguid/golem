@@ -94,7 +94,7 @@ the run's own `GITHUB_TOKEN` with `packages: write`; no registry secret is read.
 | `golem-build-helm.yaml` | `has-projects` (`true`), `expect-chart-inputs` (`false`), `chart-drift-check` (`warn`) | Lints and packages the charts and uploads the `charts` artifact. |
 | `golem-publish-helm.yaml` | `chart-registry` | Pushes the packaged charts with `helm push` to an OCI registry. |
 | `golem-publish-release.yaml` | `has-projects` (`true`), `expect-project-artifacts` (`false`), `release-files` | Creates the GitHub release with [`golem-release`](../actions/#golem-release). Outputs `skipped` and `release_url`. |
-| `golem-docs.yaml` | `deploy` (`true`), `docs-path` (`docs`), `hugo-version`, `pagefind-version`, `fail-on-warnings` (`false`) | Builds the Hugo site and deploys it to GitHub Pages. See [Docs sites](#docs-sites). Needs no `gol` and takes neither `golem-version` nor `GOLEM_TOKEN`. |
+| `golem-docs.yaml` | `deploy` (`true`), `docs-path` (`docs`), `hugo-version` (`0.173.2`), `pagefind-version`, `fail-on-warnings` (`false`) | Builds the Hugo site and deploys it to GitHub Pages. See [Docs sites](#docs-sites). Needs no `gol` and takes neither `golem-version` nor `GOLEM_TOKEN`. |
 | `golem-stats.yaml` | `stats-branch` (`golem-stats`) | Saves how long the runs of your workflow took, and what a security scan of their SBOMs counted, in a branch, with an SVG for the README. See [Build stats in the README](#build-stats-in-the-readme). |
 | `golem-pr-check.yaml` | `version` (`true`), `commits` (`true`) | Checks the title, the commits and the version of a pull request. Needs no `gol`. See [Pull request checks](#pull-request-checks). |
 
@@ -148,6 +148,12 @@ jobs:
       fail-on-warnings: true
 ```
 
+- `hugo-version` is the Hugo version to install. Without it the workflow installs
+  0.173.2. A site that needs an older Hugo sets `hugo-version` to that version.
+  `golem-ci.yaml` does not pass it on, so its callers set `docs: false` and call this
+  workflow as above. Hugo 0.170.0 removed LibSass: from there SCSS is compiled with Dart
+  Sass 1.83.0, `transpiler: libsass` is an error and CSS may differ. To keep LibSass, set
+  `hugo-version` below 0.170.0.
 - `pagefind-version` indexes the built site with [Pagefind](https://pagefind.app). The
   site's own layouts must load its search box.
 - `fail-on-warnings` turns every Hugo warning into an error.

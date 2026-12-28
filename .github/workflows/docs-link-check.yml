@@ -44,7 +44,11 @@ jobs:
       # deploy does. Nothing enforces the match: when either value changes,
       # re-check the other; if they diverge, pass an explicit hugo-version from
       # documentation.yaml rather than editing only this line.
-      HUGO_VERSION: "0.163.0"
+      # The same holds for DART_SASS_VERSION and DART_SASS_SHA256, which match
+      # the Dart Sass pin in golem-docs.yaml.
+      HUGO_VERSION: "0.173.2"
+      DART_SASS_VERSION: "1.83.0"
+      DART_SASS_SHA256: "407f8271757387d1a1405e6d03d8304381df0d368ce323a3e70b5553ada5785e"
       HTMLTEST_VERSION: "v0.17.0"
     steps:
       - name: Checkout
@@ -67,7 +71,14 @@ jobs:
           sudo dpkg -i "${RUNNER_TEMP}/hugo.deb"
 
       - name: Install Dart Sass
-        run: sudo snap install dart-sass
+        run: |
+          set -euo pipefail
+          cd "${RUNNER_TEMP}"
+          sass="dart-sass-${DART_SASS_VERSION}-linux-x64.tar.gz"
+          curl -fsSLO "https://github.com/sass/dart-sass/releases/download/${DART_SASS_VERSION}/${sass}"
+          echo "${DART_SASS_SHA256}  ${sass}" | sha256sum -c -
+          tar -xzf "$sass"
+          echo "${RUNNER_TEMP}/dart-sass" >> "$GITHUB_PATH"
 
       - name: Install htmltest
         run: go install "github.com/wjdp/htmltest@${HTMLTEST_VERSION}"
