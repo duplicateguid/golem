@@ -3,80 +3,106 @@ package generators
 import (
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"testing"
 )
 
-const (
-	sidebarRel  = "docs/layouts/partials/docs/sidebar.html"
-	docsHeadRel = "docs/layouts/partials/docs/head.html"
-)
+const sidebarRel = "docs/layouts/partials/docs/sidebar.html"
 
-// managedDocsRepoPaths returns every managed docs file as a repo-relative path,
-// sorted.
-func managedDocsRepoPaths() []string {
+// previousNameDocsFiles returns the repo-relative paths of the docs files of the
+// previous-name fixture that golem has ever recorded a render of, sorted.
+func previousNameDocsFiles(t *testing.T) []string {
+	t.Helper()
 	var paths []string
-	for rel := range managedDocsTemplates() {
-		paths = append(paths, docsDirName+"/"+rel)
+	for rel := range previousNameFiles(t) {
+		if inDocs, ok := strings.CutPrefix(rel, docsDirName+"/"); ok && priorDocsRenders[inDocs] != nil {
+			paths = append(paths, rel)
+		}
 	}
-	sort.Strings(paths)
+	slices.Sort(paths)
 	return paths
 }
 
-// TestPriorDocsRendersAreNotCustomised pins priorDocsRenders against renders
-// golem wrote earlier: an unedited one must be recognised as golem's, including
-// a CRLF checkout of it, so it keeps receiving upgrades.
-func TestPriorDocsRendersAreNotCustomised(t *testing.T) {
+// TestUnchangedGolemDocsFiles pins priorDocsRenders against renders golem wrote
+// earlier: an unedited one must be recognised as golem's, including a CRLF
+// checkout of it, and an edited one must not be.
+func TestUnchangedGolemDocsFiles(t *testing.T) {
 	root := previousNameWorkspace(t)
-	for _, rel := range managedDocsRepoPaths() {
-		if isCustomisedDocsFile(root, rel) {
-			t.Errorf("%s is treated as customised; record its hash in priorDocsRenders", rel)
-		}
-		crlf := strings.ReplaceAll(readRepoFile(t, root, rel), "\n", "\r\n")
-		writeRepoFile(t, root, rel, crlf)
-		if isCustomisedDocsFile(root, rel) {
-			t.Errorf("a CRLF checkout of %s is treated as customised", rel)
-		}
+	want := previousNameDocsFiles(t)
+	if len(want) < 10 {
+		t.Fatalf("the fixture holds only %d golem docs files: %v", len(want), want)
+	}
+	if got := unchangedGolemDocsFiles(root); !slices.Equal(got, want) {
+		t.Errorf("recognised %v, want %v", got, want)
+	}
+
+	for _, rel := range want {
+		writeRepoFile(t, root, rel, strings.ReplaceAll(readRepoFile(t, root, rel), "\n", "\r\n"))
+	}
+	if got := unchangedGolemDocsFiles(root); !slices.Equal(got, want) {
+		t.Errorf("recognised of a CRLF checkout %v, want %v", got, want)
+	}
+
+	appendRepoFile(t, root, sidebarRel, "<!-- mine -->\n")
+	if got := unchangedGolemDocsFiles(root); slices.Contains(got, sidebarRel) {
+		t.Errorf("an edited sidebar is recognised as golem's: %v", got)
 	}
 }
 
-func TestIsCustomisedDocsFile(t *testing.T) {
-	cases := []struct {
-		name    string
-		rel     string
-		content string
-		write   bool
-		want    bool
-	}{
-		{name: "missing managed file", rel: sidebarRel, want: false},
-		{name: "current render", rel: sidebarRel, content: sidebarHTMLTmpl, write: true, want: false},
-		{name: "customised layout", rel: sidebarRel, content: "{{ define \"x\" }}{{ end }}\n", write: true, want: true},
-		{name: "customised archetype", rel: "docs/archetypes/adr.md", content: "---\nstatus: Accepted\n---\n", write: true, want: true},
-		{name: "unmanaged docs file", rel: "docs/layouts/partials/custom.html", content: "mine\n", write: true, want: false},
-		{name: "path outside docs", rel: "layouts/partials/docs/sidebar.html", content: "mine\n", write: true, want: false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			root := t.TempDir()
-			if tc.write {
-				writeRepoFile(t, root, tc.rel, tc.content)
-			}
-			if got := isCustomisedDocsFile(root, tc.rel); got != tc.want {
-				t.Errorf("isCustomisedDocsFile(%s) = %v, want %v", tc.rel, got, tc.want)
-			}
-		})
-	}
-}
-
-func TestIsOwnedDerivesCustomisedDocs(t *testing.T) {
+// The render golem wrote last must be recorded too, not only the older ones.
+func TestLastRendersAreRecorded(t *testing.T) {
 	root := t.TempDir()
-	writeRepoFile(t, root, sidebarRel, "customised\n")
-	if !IsOwned(OwnershipTarget{Root: root, Path: sidebarRel, Kind: KindDocs}) {
-		t.Error("a customised docs layout must be owned")
+	writeRepoFile(t, root, "docs/layouts/index.html", oldIndexLayout)
+	want := []string{"docs/layouts/index.html"}
+	if got := unchangedGolemDocsFiles(root); !slices.Equal(got, want) {
+		t.Errorf("recognised %v, want %v", got, want)
 	}
-	if IsOwned(OwnershipTarget{Root: root, Path: sidebarRel, Kind: KindWorkflow}) {
-		t.Error("docs evidence must not apply to another kind")
+}
+
+// TestDocsFilesAreNotManaged holds drift, update workspace and eject to what
+// generate does: golem owns no layout, archetype or stylesheet of a docs site,
+// so none is planned and none is rewritten.
+func TestDocsFilesAreNotManaged(t *testing.T) {
+	root := previousNameWorkspace(t)
+	before := map[string]string{}
+	for _, rel := range previousNameDocsFiles(t) {
+		before[rel] = readRepoFile(t, root, rel)
+	}
+
+	report, err := DetectDrift(root, updateCLIVersion)
+	if err != nil {
+		t.Fatalf("DetectDrift: %v", err)
+	}
+	for rel := range before {
+		if fd, ok := findDrift(report, rel); ok {
+			t.Errorf("%s is reported as %v", rel, fd.State)
+		}
+	}
+
+	if _, err := UpdateWorkspace(root, updateCLIVersion, UpdateWorkspaceOptions{AssumeYes: true, Out: &strings.Builder{}}); err != nil {
+		t.Fatalf("UpdateWorkspace: %v", err)
+	}
+	for rel, content := range before {
+		if got := readRepoFile(t, root, rel); got != content {
+			t.Errorf("%s was rewritten:\n%s", rel, changedLines(got, content))
+		}
+	}
+	for _, section := range starterDocsSections {
+		if err := os.RemoveAll(filepath.Join(root, "docs", "content", "docs", section)); err != nil {
+			t.Fatalf("removing %s: %v", section, err)
+		}
+	}
+	if _, err := UpdateWorkspace(root, updateCLIVersion, UpdateWorkspaceOptions{AssumeYes: true, Out: &strings.Builder{}}); err != nil {
+		t.Fatalf("UpdateWorkspace: %v", err)
+	}
+	for _, section := range starterDocsSections {
+		if _, err := os.Stat(filepath.Join(root, "docs", "content", "docs", section)); !os.IsNotExist(err) {
+			t.Errorf("placeholder page %s was added to the existing site (err %v)", section, err)
+		}
+	}
+	if FileExists(filepath.Join(root, miseTomlFile)) {
+		t.Error("an existing site was given a mise.toml")
 	}
 }
 
@@ -117,66 +143,5 @@ func TestDocsRenderOmitsStarterPagesForExistingSite(t *testing.T) {
 func TestDocsSiteExistsEmptyRoot(t *testing.T) {
 	if docsSiteExists("") {
 		t.Error("an empty root has no docs site")
-	}
-}
-
-// TestDocsTemplatesRenderNestedSectionsAndMermaid pins the generic Lotus Docs
-// needs the ipsec-operator migration lost: the sidebar recurses into sections
-// at any depth, and a section page loads Mermaid when its content has a
-// diagram, as Lotus Docs' own single-page layout does.
-func TestDocsTemplatesRenderNestedSectionsAndMermaid(t *testing.T) {
-	const partial = `partial "inline/sidebar-pages.html"`
-	define := strings.Index(sidebarHTMLTmpl, `{{ define "partials/inline/sidebar-pages.html" }}`)
-	if define < 0 {
-		t.Fatal("sidebar defines no recursive section partial")
-	}
-	if !strings.Contains(sidebarHTMLTmpl[define:], partial) {
-		t.Error("the sidebar section partial does not recurse into nested sections")
-	}
-	if !strings.Contains(sidebarHTMLTmpl[:define], partial) {
-		t.Error("the sidebar does not render top-level sections through the recursive partial")
-	}
-	for _, want := range []string{`.Page.Store.Get "hasMermaid"`, `"js/mermaid.min.js"`, "mermaid.initialize"} {
-		assertContains(t, listHTMLTmpl, want)
-	}
-}
-
-// TestUpdateWorkspacePreservesCustomisedDocs is the end-to-end regression for
-// a reported bug: `update workspace --yes` on a repo whose docs
-// site customises golem's layouts must leave them byte-identical, must not add
-// placeholder pages, and must still upgrade the layouts it rendered unedited.
-func TestUpdateWorkspacePreservesCustomisedDocs(t *testing.T) {
-	root := previousNameWorkspace(t)
-	customised := map[string]string{
-		sidebarRel:                        "{{/* repo sidebar */}}\n<nav>{{ .Title }}</nav>\n",
-		docsHeadRel:                       "{{/* repo head with mermaid */}}\n<script src=\"mermaid.js\"></script>\n",
-		"docs/layouts/index.html":         "{{ define \"main\" }}{{ range site.Data.landing }}{{ end }}{{ end }}\n",
-		"docs/layouts/partials/head.html": "<meta name=\"description\" content=\"repo\">\n",
-	}
-	for rel, content := range customised {
-		writeRepoFile(t, root, rel, content)
-	}
-	for _, section := range starterDocsSections {
-		if err := os.RemoveAll(filepath.Join(root, "docs", "content", "docs", section)); err != nil {
-			t.Fatalf("removing %s: %v", section, err)
-		}
-	}
-
-	if _, err := UpdateWorkspace(root, updateCLIVersion, UpdateWorkspaceOptions{AssumeYes: true, Out: &strings.Builder{}}); err != nil {
-		t.Fatalf("UpdateWorkspace: %v", err)
-	}
-
-	for rel, content := range customised {
-		if got := readRepoFile(t, root, rel); got != content {
-			t.Errorf("%s was overwritten:\n%s", rel, changedLines(got, content))
-		}
-	}
-	for _, section := range starterDocsSections {
-		if _, err := os.Stat(filepath.Join(root, "docs", "content", "docs", section)); !os.IsNotExist(err) {
-			t.Errorf("placeholder page %s was added to the existing site (err %v)", section, err)
-		}
-	}
-	if got := readRepoFile(t, root, "docs/layouts/docs/list.html"); got != listHTMLTmpl {
-		t.Errorf("the unedited list layout was not kept current:\n%s", changedLines(got, listHTMLTmpl))
 	}
 }

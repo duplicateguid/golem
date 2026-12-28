@@ -26,7 +26,9 @@
 package generators
 
 import (
+	"fmt"
 	"io"
+	"path"
 	"slices"
 )
 
@@ -240,17 +242,29 @@ func suggestedPhase(
 		return res, err
 	}
 	HintOldSharedRefs(opts.Out, root, changedPaths(changes))
+	// Asked before the review writes, while a new docs site does not yet exist.
+	miseNote := NewDocsSiteMiseNote(root)
 	review, err := ReviewAndApplySuggested(root, changes, ReviewOptions{
 		AssumeYes:            opts.AssumeYes,
 		IsTTY:                opts.IsTTY,
 		ForceManagedSections: opts.ForceManagedSections,
 		Out:                  opts.Out,
 	})
+	printDocsSiteNote(opts.Out, miseNote, review.Applied)
 	if err != nil {
 		return res, err
 	}
 	res.Review = review
 	return res, nil
+}
+
+// printDocsSiteNote writes note to out when the review created the docs site.
+func printDocsSiteNote(out io.Writer, note string, applied []string) {
+	if note == "" || !slices.Contains(applied, path.Join(docsDirName, hugoTomlFile)) {
+		return
+	}
+	// The note is advice; a failed write must not fail the update.
+	_, _ = fmt.Fprintln(resolveOut(out), note)
 }
 
 // appendCIMigration appends the fat→thin CI migration to the collected suggested

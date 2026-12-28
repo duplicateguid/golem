@@ -1,25 +1,19 @@
 baseURL = '/'
 locale = 'en-us'
 title = 'Project Documentation'
-contentDir = 'content'
-enableEmoji = true
+
+# Take the theme's settings for anything this file leaves out. Its README lists
+# them: https://github.com/duplicateguid/arcane-docs
+_merge = "deep"
 
 [module]
-[module.hugoVersion]
-extended = true
-min = "0.140.0"
+# Hugo fetches modules without Go's public proxy unless told to use it.
+proxy = "https://proxy.golang.org,direct"
 [[module.imports]]
-path = "github.com/colinwilson/lotusdocs"
-disable = false
-[[module.imports]]
-path = "github.com/gohugoio/hugo-mod-bootstrap-scss/v5"
-disable = false
+path = "udit.ca/arcane-docs"
 
 [params]
-google_fonts = [["Inter", "300, 400, 600, 700"], ["Fira Code", "500, 700"]]
-sans_serif_font = "Inter"
-secondary_font = "Inter"
-mono_font = "Fira Code"
+description = "Project documentation"
 
 [params.footer]
 copyright = "© :YEAR: Built with [**Lotus Docs**](https://github.com/colinwilson/lotusdocs)"
@@ -29,41 +23,10 @@ copyright = "© :YEAR: Built with [**Lotus Docs**](https://github.com/colinwilso
 
 [params.docs]
 title = "Docs"
-pathName = "docs"
-themeColor = "cyan"
-darkMode = true
-prism = false
-sidebarIcons = true
-breadcrumbs = true
-backToTop = true
-toc = true
-tocMobile = true
-scrollSpy = true
-descriptions = true
-titleIcon = true
-navDesc = true
-navDescTrunc = 30
-listDescTrunc = 100
-lastMod = false
+# Uncomment to show "Edit this page" on each page.
 # editPage = true
 # repoURL = "https://github.com/your-org/your-repo"
 # repoBranch = "main"
-
-[params.flexsearch]
-enabled = true
-
-[markup]
-[markup.tableOfContents]
-endLevel = 3
-startLevel = 1
-[markup.highlight]
-noClasses = false
-[markup.goldmark]
-[markup.goldmark.renderer]
-unsafe = true
-[markup.goldmark.parser]
-[markup.goldmark.parser.attribute]
-block = true
 
 [menu]
 [[menu.primary]]

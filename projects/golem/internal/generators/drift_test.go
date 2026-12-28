@@ -32,7 +32,7 @@ func findDrift(report *DriftReport, path string) (FileDrift, bool) {
 // `golem:keep` marker, so writing the reference bytes back yields an
 // up-to-date (not owned) verdict.
 func TestDetectDriftFileStates(t *testing.T) {
-	const wf = "docs/layouts/partials/docs/sidebar.html"
+	const wf = "docs/hugo.toml"
 	want := cleanExpectedByPath(t)[wf].Content
 	if len(want) == 0 {
 		t.Fatalf("no expected content for %s", wf)
@@ -57,17 +57,15 @@ func TestDetectDriftFileStates(t *testing.T) {
 			drifted:   false,
 		},
 		{
-			name: "stale prior render drifts",
-			setup: func(t *testing.T, root string) {
-				writeRepoFile(t, root, wf, previousNameFiles(t)[wf])
-			},
+			name:      "blanked seed drifts",
+			setup:     func(t *testing.T, root string) { writeRepoFile(t, root, wf, "\n") },
 			wantState: DriftModified,
 			drifted:   true,
 		},
 		{
-			name:      "customised docs file is owned",
-			setup:     func(t *testing.T, root string) { writeRepoFile(t, root, wf, "tampered content\n") },
-			wantState: DriftOwned,
+			name:      "authored seed is preserved",
+			setup:     func(t *testing.T, root string) { writeRepoFile(t, root, wf, "title = 'mine'\n") },
+			wantState: DriftSeeded,
 			drifted:   false,
 		},
 		{

@@ -317,6 +317,49 @@ func TestUpdateWorkspaceReportsOnlyMissingFilesItWrites(t *testing.T) {
 	}
 }
 
+func TestUpdateWorkspaceNotesMiseConfigOfNewDocsSite(t *testing.T) {
+	cases := []struct {
+		name   string
+		config string
+		yes    bool
+		want   bool
+	}{
+		{name: "site created beside own config", config: ".mise.toml", yes: true, want: true},
+		{name: "site declined", config: ".mise.toml"},
+		{name: "site created with golem's mise.toml", yes: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root, _ := generatedWorkspace(t)
+			for _, rel := range []string{docsDirName, miseTomlFile} {
+				if err := os.RemoveAll(filepath.Join(root, rel)); err != nil {
+					t.Fatalf("remove %s: %v", rel, err)
+				}
+			}
+			if tc.config != "" {
+				writeRepoFile(t, root, tc.config, "[tools]\n")
+			}
+
+			var out bytes.Buffer
+			if _, err := UpdateWorkspace(root, "5.0.0", UpdateWorkspaceOptions{AssumeYes: tc.yes, Out: &out}); err != nil {
+				t.Fatalf("UpdateWorkspace: %v", err)
+			}
+
+			created := fileExists(t, filepath.Join(root, docsDirName, hugoTomlFile))
+			if created != tc.yes {
+				t.Fatalf("docs site created = %v, want %v\n%s", created, tc.yes, out.String())
+			}
+			note := tc.config + " already exists"
+			if got := tc.config != "" && strings.Contains(out.String(), note); got != tc.want {
+				t.Errorf("has mise note = %v, want %v\n%s", got, tc.want, out.String())
+			}
+			if tc.config == "" && strings.Contains(out.String(), "already exists, so golem") {
+				t.Errorf("unexpected mise note:\n%s", out.String())
+			}
+		})
+	}
+}
+
 // TestMissingWorkflowsAreNotSuggested pins what withoutUnwritten relies on: the
 // severity manifest classes workflows as mandatory, so a missing one is neither
 // offered nor written.

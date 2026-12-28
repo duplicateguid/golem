@@ -40,8 +40,8 @@ const (
 	// Without --update an existing file is left untouched; --update overwrites.
 	updateOverwriteGuarded
 	// updateDocsManaged: the docs generator. Without --update an existing
-	// docs/ tree is left untouched; --update refreshes managed templates and
-	// upgrades Hugo modules.
+	// docs/ tree is left untouched; --update raises the go version of
+	// docs/go.mod and, for a site on another theme, upgrades its Hugo modules.
 	updateDocsManaged
 )
 
@@ -96,11 +96,11 @@ func GeneratorSpecs() []GeneratorSpec {
 		},
 		{
 			Sub: "docs", Name: "Documentation",
-			Short:       "Scaffold a Hugo docs site (or refresh managed templates with --update)",
+			Short:       "Scaffold a Hugo docs site (or bring an existing one up to date with --update)",
 			New:         func(_ *generators.WizardContext) generators.Generator { return generators.NewDocsGenerator() },
 			Mode:        updateDocsManaged,
 			guardTarget: func(root string) string { return filepath.Join(root, "docs") },
-			existsHint:  "refresh managed templates and update Hugo modules",
+			existsHint:  "bring the site up to date",
 		},
 		{
 			Sub: "ci", Name: "CI Orchestrator",
@@ -157,9 +157,11 @@ requires an interactive terminal; in a non-interactive context it exits with a
 message pointing at "gol generate all".
 
 By default a generator is non-destructive: merge-style generators add only
-what's missing, and overwrite-style generators (ci, docs-workflow, docs) leave
-an existing file/tree untouched. Pass --update to refresh existing files from
-the latest templates (and, for docs, run "hugo mod get -u && hugo mod tidy").
+what's missing, and overwrite-style generators (ci, docs-workflow) and docs leave
+an existing file/tree untouched. Pass --update to refresh existing workflows from
+the latest templates. For docs, --update raises the go version of docs/go.mod and,
+for a site that does not import arcane-docs, runs "hugo mod get -u && hugo mod
+tidy"; it never converts a site or deletes a file.
 Files carrying the "# golem:keep" marker are never overwritten.
 
 ` + chartprofile.OwnershipHelp,
@@ -174,7 +176,7 @@ Files carrying the "# golem:keep" marker are never overwritten.
 		},
 	}
 	cmd.PersistentFlags().Bool("update", false,
-		"Refresh existing overwrite-guarded files (workflows, managed docs) from the current templates. "+
+		"Refresh existing overwrite-guarded files (workflows) from the current templates; for docs, update the site's versions. "+
 			"Never rewrites `golem:keep` files or create-mode scaffolds you own. "+
 			"To reconcile managed sections in place instead, see `gol update workspace`")
 

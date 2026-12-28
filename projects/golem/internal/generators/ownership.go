@@ -42,7 +42,7 @@ type OwnershipTarget struct {
 	// Path is the repo-relative path of the managed artifact.
 	Path string
 	// Kind is the artifact's routing tag (see the Kind* constants). It selects
-	// the unit-ownership evidence and any whole-file evidence (wholeFileOwners).
+	// the unit-ownership evidence.
 	Kind string
 	// Unit is the name of the managed unit being asked about (e.g. a task
 	// name). Empty asks about the whole artifact.
@@ -63,32 +63,14 @@ func (t OwnershipTarget) abs() string {
 // owned outright — a kept file owns every unit inside it — or when the unit is
 // claimed elsewhere in the repo, which is how an ejected taskfile unit is
 // represented. A non-existent artifact is not owned.
-//
-// Some kinds also derive whole-file ownership from repo state (see
-// wholeFileOwners): a managed docs layout the repo has customised is owned
-// without a marker, because golem cannot rewrite it without destroying the
-// customisation.
 func IsOwned(t OwnershipTarget) bool {
-	if HasKeepMarker(t.abs()) || ownedWholeByEvidence(t) {
+	if HasKeepMarker(t.abs()) {
 		return true
 	}
 	if t.Unit == "" {
 		return false
 	}
 	return OwnedUnits(t.Root, t.Path, t.Kind)[t.Unit]
-}
-
-// wholeFileOwners maps an artifact kind to evidence that the user owns the
-// whole file even without a `golem:keep` marker.
-var wholeFileOwners = map[string]func(root, path string) bool{
-	KindDocs: isCustomisedDocsFile,
-}
-
-// ownedWholeByEvidence reports whether the target's kind derives whole-file
-// ownership from the artifact's on-disk content.
-func ownedWholeByEvidence(t OwnershipTarget) bool {
-	resolve, ok := wholeFileOwners[t.Kind]
-	return ok && resolve(t.Root, t.Path)
 }
 
 // OwnedUnits returns the set of unit names of the artifact at path that the user

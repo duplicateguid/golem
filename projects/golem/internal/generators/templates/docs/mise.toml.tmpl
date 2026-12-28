@@ -1,0 +1,6 @@
+# Tools for this repository, installed with `mise install` (https://mise.jdx.dev).
+# The docs site (docs/) is built with these. Keep Hugo and Dart Sass in step with
+# the versions of golem's golem-docs.yaml workflow, so a local build matches CI.
+[tools]
+{{range .Tools}}{{.}}
+{{end}}

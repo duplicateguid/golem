@@ -130,14 +130,14 @@ func TestRunAll_RenderPlanFailure(t *testing.T) {
 }
 
 // TestRunAll_WritePlanFailure is a regression test. A regular file sits where
-// docs/layouts must be a directory, so nothing the docs generator plans under
-// docs/layouts/ can be stat'ed (ENOTDIR) or ever written. generate all used to report it
+// docs/content must be a directory, so nothing the docs generator plans under
+// docs/content/ can be stat'ed (ENOTDIR) or ever written. generate all used to report it
 // "(preserved)" and exit 0; it must now fail at the WritePlan stage, naming
 // the path and the underlying error.
 func TestRunAll_WritePlanFailure(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, root, filepath.Join("projects", "api", "go.mod"), "module api\n\ngo 1.25.3\n")
-	writeFile(t, root, filepath.Join("docs", "layouts"), "x")
+	writeFile(t, root, filepath.Join("docs", "content"), "x")
 	withWorkdir(t, root)
 
 	err := runAll(testDeps(), false)
@@ -147,7 +147,7 @@ func TestRunAll_WritePlanFailure(t *testing.T) {
 	if strings.Contains(err.Error(), "rendering generators:") {
 		t.Fatalf("error = %q, want the WritePlan stage, not RenderPlan", err)
 	}
-	for _, want := range []string{filepath.Join("docs", "layouts") + string(filepath.Separator), "not a directory"} {
+	for _, want := range []string{filepath.Join("docs", "content") + string(filepath.Separator), "not a directory"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error = %q, want it to contain %q", err, want)
 		}

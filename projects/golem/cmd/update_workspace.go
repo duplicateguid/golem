@@ -128,7 +128,7 @@ the body golem wrote and the version that wrote it (sha256:…@<version>), and
 while the body still matches it there is nothing of yours to keep.
 
 COMPARED WITH ` + "`gol generate all --update`" + `: that command refreshes whole
-overwrite-guarded templates (workflows, managed docs) from the current CLI. This
+overwrite-guarded templates (workflows) from the current CLI. This
 one reconciles managed content in place, section by section, with review. They
 differ in SCOPE, not in how much of your own content they are willing to
 discard — apart from that migration and the two ci.yaml changes of step 3,

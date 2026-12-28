@@ -205,9 +205,9 @@ func TestSectionDocumentRoundTripsEmptyComments(t *testing.T) {
 
 // TestDetectDriftSurvivesEmptyCommentInManagedDoc is the end-to-end half of the
 // regression, and the reason the panic mattered: DocsGenerator.Detect is
-// unconditionally true, so `docs/archetypes/default.md` is in every expected
+// unconditionally true, so `docs/content/docs/_index.md` is in every expected
 // output set, and classifyFile parses the file's ON-DISK bytes. A user typing an
-// empty comment into a golem-managed doc therefore reached classifyLine from
+// empty comment into a golem docs page therefore reached classifyLine from
 // the report-only drift check that runs on every CLI invocation.
 func TestDetectDriftSurvivesEmptyCommentInManagedDoc(t *testing.T) {
 	t.Parallel()
@@ -217,14 +217,14 @@ func TestDetectDriftSurvivesEmptyCommentInManagedDoc(t *testing.T) {
 		content string
 	}{
 		{
-			name:    "empty html comment in a managed markdown archetype",
-			rel:     filepath.Join("docs", "archetypes", "default.md"),
+			name:    "empty html comment in a markdown page",
+			rel:     filepath.Join("docs", "content", "docs", "_index.md"),
 			content: "---\ntitle: x\n---\n\n<!-- -->\n",
 		},
 		{
-			name:    "empty hugo comment in a managed layout",
-			rel:     filepath.Join("docs", "layouts", "index.html"),
-			content: "{{/* */}}\n{{ define \"main\" }}{{ end }}\n",
+			name:    "empty html comment in a home page",
+			rel:     filepath.Join("docs", "content", "_index.md"),
+			content: "<!---->\n",
 		},
 	}
 	for _, tt := range tests {
@@ -249,11 +249,10 @@ func TestDetectDriftSurvivesEmptyCommentInManagedDoc(t *testing.T) {
 			if !ok {
 				t.Fatalf("no drift entry for %s", tt.rel)
 			}
-			// The file exists and matches no golem render, so the repo has
-			// customised it: it is user-owned (isCustomisedDocsFile) and the
-			// drift check must report it without crashing.
-			if fd.State != DriftOwned {
-				t.Errorf("state = %v, want %v", fd.State, DriftOwned)
+			// The page exists and differs from the seed, so it is the user's and
+			// the drift check must report it without crashing.
+			if fd.State != DriftSeeded {
+				t.Errorf("state = %v, want %v", fd.State, DriftSeeded)
 			}
 		})
 	}

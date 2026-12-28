@@ -32,12 +32,6 @@ func TestDocsGenerateSurfacesWriteFailures(t *testing.T) {
 			name:  "scaffolding a fresh repo",
 			setup: func(t *testing.T, root string) {},
 		},
-		{
-			name: "updating an existing docs tree",
-			setup: func(t *testing.T, root string) {
-				writeRepoFile(t, root, filepath.Join("docs", "hugo.toml"), "title = 'docs'\n")
-			},
-		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -52,48 +46,6 @@ func TestDocsGenerateSurfacesWriteFailures(t *testing.T) {
 				t.Fatal("Generate succeeded against a read-only tree")
 			}
 		})
-	}
-}
-
-// TestEnsureADRCSSSurfacesAnUnreadableStylesheet pins that a custom.css golem
-// cannot read aborts rather than being treated as "sentinel absent", which would
-// append the ADR block to a file whose contents are unknown.
-func TestEnsureADRCSSSurfacesAnUnreadableStylesheet(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("running as root: mode 0000 is still readable")
-	}
-	root := t.TempDir()
-	rel := filepath.Join("docs", "assets", "css", "custom.css")
-	writeRepoFile(t, root, rel, "body { color: red; }\n")
-	path := filepath.Join(root, rel)
-	if err := os.Chmod(path, 0o000); err != nil {
-		t.Fatalf("chmod: %v", err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(path, 0o644) })
-
-	err := NewDocsGenerator().ensureADRCSS(root)
-	if err == nil {
-		t.Fatal("ensureADRCSS succeeded on an unreadable stylesheet")
-	}
-	if !strings.Contains(err.Error(), "custom.css") {
-		t.Errorf("error %q does not name the stylesheet", err)
-	}
-}
-
-// TestEnsureADRCSSIsIdempotent pins that a stylesheet already carrying the ADR
-// block is left byte-identical. Appending a second copy would compound on every
-// run and is the kind of drift `update workspace` would then keep re-reporting.
-func TestEnsureADRCSSIsIdempotent(t *testing.T) {
-	root := t.TempDir()
-	rel := filepath.Join("docs", "assets", "css", "custom.css")
-	existing := "body { color: red; }\n/* " + adrCSSSentinel + " */\n"
-	writeRepoFile(t, root, rel, existing)
-
-	if err := NewDocsGenerator().ensureADRCSS(root); err != nil {
-		t.Fatalf("ensureADRCSS: %v", err)
-	}
-	if got := readRepoFile(t, root, rel); got != existing {
-		t.Errorf("stylesheet was rewritten:\n got %q\nwant %q", got, existing)
 	}
 }
 
