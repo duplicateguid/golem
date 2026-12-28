@@ -10,7 +10,7 @@
 # no privilege-dropping entrypoint. See images/build-pnpm/README.md.
 #
 # The base is pinned by digest: the free Chainguard tier publishes no version
-# tags, so Renovate moves the digest. There is no free pnpm image.
+# tags. Move the digest by hand. There is no free pnpm image.
 ARG NODE_IMAGE=cgr.dev/chainguard/node:latest-dev@sha256:cd6411a6487a418a7b43c3d4eb08a392b7ba2a1c7cada742713de01f28c7cfa1
 
 # ── builder: the pinned pnpm, fetched and verified by corepack ──────────────

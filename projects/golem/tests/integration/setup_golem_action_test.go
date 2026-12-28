@@ -34,6 +34,10 @@ const (
 	setupGolemSh   = "setup-golem.sh"
 	errorMarker    = "::error::"
 	tokenHint      = "check that github-token (GOLEM_TOKEN) has read access"
+
+	// toolchainAquaVersionRelPath is the file that holds the aqua version the
+	// toolchain is pinned to.
+	toolchainAquaVersionRelPath = "toolchain/aqua-version.txt"
 )
 
 // fakeGol answers the gol commands the actions run and logs every call.
@@ -554,7 +558,7 @@ func TestSetupGolemExportsAquaConfig(t *testing.T) {
 // repositories, where the manifest is not present to read.
 func TestSetupGolemAquaPinMatchesTheManifest(t *testing.T) {
 	root := repoRootForGuards(t)
-	raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(toolchainRenovateAquaVersion)))
+	raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(toolchainAquaVersionRelPath)))
 	if err != nil {
 		t.Fatal(err)
 	}

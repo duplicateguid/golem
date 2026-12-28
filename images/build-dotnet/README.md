@@ -4,7 +4,7 @@ The .NET build image `gol build dotnet` runs in
 (`builder.DefaultDotnetBuildImage`, `build-dotnet:<MAJOR>-latest`).
 
 Multi-stage on `cgr.dev/chainguard/dotnet-sdk:latest-dev`, pinned by digest
-(the free tier has no version tags; Renovate moves the digest). `yq`, which the
+(the free tier has no version tags; the digest is moved by hand). `yq`, which the
 wrapper reads `build-config.yaml` with, is built in a builder stage.
 
 The image carries only the newest SDK and runtime (.NET 11 at the pinned

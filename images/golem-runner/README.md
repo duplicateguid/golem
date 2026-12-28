@@ -22,7 +22,7 @@ multi-arch index digest:
   `cgr.dev/chainguard/python:latest-dev` stage and copied in; only
   `/opt/semgrep/bin/semgrep` is linked onto `PATH`. `PYTHON_VERSION` must match
   that stage's Python minor version, and the build runs `semgrep --version` and
-  `aws --version` to prove it. No renovate manager covers the lock: bump it by
+  `aws --version` to prove it. Bump the lock by
   hand with the command in the Dockerfile;
 - semgrep's log and settings files go to `/tmp/.semgrep` (the default under
   `/opt/config` is not writable by a non-root user), with metrics and the

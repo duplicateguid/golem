@@ -15,7 +15,7 @@ description = 'The composite actions and reusable workflows that Golem and its c
 Golem generates GitHub Actions workflows for the repositories that use it, and
 runs its own. Both used to call actions and reusable workflows kept in separate
 shared repositories, versioned on their own tag lines, and pinned in Golem by
-constants that Renovate moved. Those repositories are not available to this
+constants. Those repositories are not available to this
 project, so neither Golem's CI nor the CI it generates could run.
 
 The old workflows also ran consumer jobs inside the Golem runner image. A

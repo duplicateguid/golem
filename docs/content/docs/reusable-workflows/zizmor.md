@@ -114,7 +114,7 @@ To list them from the files, add `--no-ignores` to the command above.
 
 ## Upgrade Zizmor
 
-Renovate does not track the pin. To upgrade:
+The pin is raised by hand. To upgrade:
 
 1. Pick a version on [PyPI](https://pypi.org/project/zizmor/#files) and copy the
    SHA-256 of its `manylinux` `x86_64` wheel.

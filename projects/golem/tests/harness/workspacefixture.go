@@ -12,7 +12,7 @@ import (
 // each file as a `-- path --` line followed by its content. A single archive,
 // rather than a tree of files, keeps the files out of reach of tools that act on
 // the paths it contains: a nested .gitignore, .github/workflows or docs/go.mod
-// would otherwise be read by git, GitHub or Renovate as the repository's own.
+// would otherwise be read by git or GitHub as the repository's own.
 
 // PreviousNameFixture is the archive of a repository generated under the tool's
 // previous name, relative to the golem module root.

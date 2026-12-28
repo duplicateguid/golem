@@ -15,7 +15,7 @@
 # taskfile's stage-artifacts-build-python task (run by `gol build images`).
 #
 # The base is pinned by digest: the free Chainguard tier publishes no version
-# tags, so Renovate moves the digest.
+# tags. Move the digest by hand.
 ARG PYTHON_IMAGE=cgr.dev/chainguard/python:latest-dev@sha256:8aa291043c782ef184f3a7a1a68ce5c61f39d9e5b6d260d5dcb811a67c45e4b4
 
 # ── builder: the tools the wrapper runs, from hash-pinned requirements ──────

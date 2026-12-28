@@ -223,7 +223,7 @@ func TestSyftPinsInRefusesEveryIndirection(t *testing.T) {
 //
 // The failure mode it protects against is a one-sided edit — bumping the
 // workflow because a CVE scan demanded a newer syft, or bumping the manifest
-// because Renovate opened a PR, without the other. Both are routine, and both
+// in a routine bump, without the other. Both are routine, and both
 // leave a green build.
 func TestWorkflowSyftPinsMatchTheManifest(t *testing.T) {
 	pinned := manifestPin(t, "anchore/syft")

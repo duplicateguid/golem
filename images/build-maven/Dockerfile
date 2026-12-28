@@ -14,7 +14,7 @@
 # taskfile's stage-artifacts-build-maven task (run by `gol build images`).
 #
 # The base is pinned by digest: the free Chainguard tier publishes no version
-# tags, so Renovate moves the digest.
+# tags. Move the digest by hand.
 ARG MAVEN_IMAGE=cgr.dev/chainguard/maven:latest-dev@sha256:162b49f8655eff39a99f0adaf1553d3d5da2ca8181d02afafe03f4d271945569
 
 FROM ${MAVEN_IMAGE}

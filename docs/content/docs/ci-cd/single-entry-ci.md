@@ -236,8 +236,7 @@ a stage needs makes that stage fail.
 
 ## Keeping the Tag Current
 
-**Golem does not generate Renovate configuration**, and `ci.yaml` is not
-managed after it is written. The `v1` tag floats, so every 1.x release reaches
+`ci.yaml` is not managed after it is written. The `v1` tag floats, so every 1.x release reaches
 the repository without a change. Only a new major (`v2`) needs an edit to
 `ci.yaml`, together with whatever that release's notes say changed.
 

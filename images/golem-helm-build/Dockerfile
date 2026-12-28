@@ -15,7 +15,7 @@ FROM ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72ac
 # task_checksums.txt). Keep TASK_VERSION in step with go-task/task in toolchain/aqua.yaml.
 FROM ${WOLFI_BASE} AS task
 ARG TARGETARCH
-# No renovate manager covers TASK_VERSION: bump it and both checksums by hand.
+# Bump TASK_VERSION and both checksums by hand.
 ARG TASK_VERSION=v3.54.0
 ARG TASK_SHA256_AMD64=680859dbb4d881a9c72d4d9a8f510825450849af8567deacd7302c01124416fb
 ARG TASK_SHA256_ARM64=d7189d439d4a6058e39e1b2acd7c8b27acd4856691b408f23b242e4294e1df5b
@@ -37,7 +37,7 @@ RUN set -eu; \
 # semgrep: there is no free semgrep image, so it is installed with pip into a virtualenv that the final stage copies.
 # The final stage installs the same Python minor version (PYTHON_VERSION), so the venv's interpreter link resolves.
 FROM cgr.dev/chainguard/python:latest-dev@sha256:8aa291043c782ef184f3a7a1a68ce5c61f39d9e5b6d260d5dcb811a67c45e4b4 AS semgrep
-# semgrep and its dependencies are pinned with hashes in semgrep.lock. No renovate manager covers it: bump it by hand,
+# semgrep and its dependencies are pinned with hashes in semgrep.lock. Bump it by hand,
 # regenerating the lock in this stage's image (pip install uv) with the new version:
 #   echo 'semgrep==<version>' | uv pip compile - --universal --python-version 3.15 --generate-hashes --no-annotate -o semgrep.lock
 USER root

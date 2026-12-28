@@ -201,30 +201,22 @@ To bump syft or grype: move **both** entries here, update the `syft-version` /
 `SYFT_VERSION` literals in the workflows, and check that the pinned
 `aqua-registry` ref still resolves the new versions on a clean environment — an
 unverified bump breaks `aqua install` where nobody is watching. The guards will
-tell you if you forget a site, or if the new pin falls below core's minimum. Renovate
-proposes the pair, with the workflow literals, as one pull request (see
-[How pins get bumped](#how-pins-get-bumped)). Its group cannot invent a
-counterpart that does not exist yet, so a syft-only proposal is the cue to
-check the pair, not to merge.
+tell you if you forget a site, or if the new pin falls below core's minimum.
 
 ## How pins get bumped
 
-Renovate proposes the bumps. Custom regex managers in `.github/renovate.json`
-track every pin of the toolchain and of the runner image:
+Every pin of the toolchain and of the runner image is raised by hand, in a pull
+request:
 
-| Site | What is tracked | Pull request |
-| --- | --- | --- |
-| `aqua.yaml` `packages:` | Every public `owner/repo@<version>` package. jq's `jq-` tag prefix is kept. | `toolchain` group (majors separate) |
-| `aqua.yaml` `registries:` | The standard registry `ref:`, annotated `# renovate: depName=aquaproj/aqua-registry` | `toolchain` group (majors separate) |
-| `images/golem-runner/Dockerfile` | Every `ARG NAME=<version> # renovate: depName=<owner/repo>` line | See below |
-| `toolchain/aqua-version.txt` | aqua's version | `toolchain` group; aqua majors with `ARG AQUA_VERSION` |
-| `.github/workflows/*.yml` | The `syft-version:` / `SYFT_VERSION:` literals | `toolchain` group; syft majors with grype |
+| Site | Pin |
+| --- | --- |
+| `aqua.yaml` `packages:` | Every `owner/repo@<version>` package, and the `golem` registry's packages. |
+| `aqua.yaml` `registries:` | The standard registry `ref:`. |
+| `images/golem-runner/Dockerfile` | `ARG AQUA_VERSION` and `ARG AQUA_INSTALLER_VERSION`. |
+| `toolchain/aqua-version.txt` | aqua's version. |
+| `.github/workflows/*.yml` | The `syft-version:` / `SYFT_VERSION:` literals. |
 
-Toolchain pins leave the general "all dependencies" group and share one
-`toolchain` pull request for minor, patch, digest and pin updates. Major
-updates are never part of it: each stays a separate pull request, except that
-three small group rules keep the pins that must move together in step when a
-major lands:
+Three sets of pins must move in the same pull request:
 
 - **syft and grype**, with the workflows' syft literals.
 - **aqua**: `aqua-version.txt` and the Dockerfile's `ARG AQUA_VERSION`, which
@@ -232,30 +224,21 @@ major lands:
 - **aqua-installer**: the Dockerfile's `ARG AQUA_INSTALLER_VERSION` and the
   workflows' `aquaproj/aqua-installer` action.
 
-Renovate does not bump the `go` (or `toolchain`) directive in any `go.mod`: it
-must follow the Go build image in `.github/go-build-image/Dockerfile`, and a
-directive newer than that image breaks CI.
+The `go` (and `toolchain`) directive in a `go.mod` must follow the Go build
+image in `.github/go-build-image/Dockerfile`: a directive newer than that image
+breaks CI.
 
-**The `golem` registry's packages are bumped by hand.** They have no `owner/` prefix, so the managers never
-extract them. hauler's definition is the hand-written
-`registry.yaml` entry, whose asset templates must be re-verified against each
-release, so a package rule disables it.
+hauler's definition is the hand-written `registry.yaml` entry, whose asset
+templates must be re-verified against each release.
 
-Renovate proposes; the guards decide. A proposal that falls below core's minimum
-for a required tool fails `guard_toolchain_manifest_ranges_test` (see
+The guards decide whether a bump is acceptable. A pin that falls below core's
+minimum for a required tool fails `guard_toolchain_manifest_ranges_test` (see
 [Pins and minimums](#pins-and-minimums)). Moving a minimum is a change to what
-Golem supports, so it belongs in a Golem release, not in a Renovate merge. The
-org configuration disables major updates. A bump of the registry `ref:` can change a package's asset templates, so
-for that one the runner image build and its
+Golem supports, so it belongs in a Golem release, not in a routine bump. A bump
+of the registry `ref:` can change a package's asset templates, so for that one
+the runner image build and its
 [smoke test](../ci-runner-image/#smoke-test) are the check. Every merged bump means a
 [runner image rebuild](../ci-runner-image/#rebuild-procedure).
-
-`tests/integration/toolchain_renovate_test.go` applies the managers' own regexes
-to these files the way Renovate does. It fails when a pin is not tracked, is
-tracked twice, or when a `golem`-registry package is left enabled. It also fails when
-coupled pins would land in different pull requests. A regex manager fails
-silently otherwise: a pin it stops matching drops off the Dependency Dashboard
-and ages.
 
 ## Adding a new tool
 

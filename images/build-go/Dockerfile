@@ -11,7 +11,7 @@
 # taskfile's stage-artifacts-build-go task (run by `gol build images`).
 #
 # The base is pinned by digest: the free Chainguard tier publishes no version
-# tags, so Renovate moves the digest.
+# tags. Move the digest by hand.
 ARG GO_IMAGE=cgr.dev/chainguard/go:latest-dev@sha256:8c6110ee798e99781e25bc6e4b2267d5532aa9b605a2950f4d425fbe44f77a76
 
 # ── builder: tools the wrapper needs, built from source ─────────────────────

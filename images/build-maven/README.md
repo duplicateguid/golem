@@ -4,7 +4,7 @@ The Maven build image `gol build java` runs in
 (`builder.DefaultJavaBuildImage`, `build-maven:<MAJOR>-latest`).
 
 Built on `cgr.dev/chainguard/maven:latest-dev`, pinned by digest (the free tier
-has no version tags; Renovate moves the digest). The JDK is therefore the one
+has no version tags; the digest is moved by hand). The JDK is therefore the one
 that tag carries (27 at the pinned digest), not a long-term support release; a
 project picks its language level with `maven.compiler.release`.
 

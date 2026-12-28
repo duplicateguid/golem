@@ -246,13 +246,11 @@ version-bumped), or whenever the pinned aqua version
 (`toolchain/aqua-version.txt` and `ARG AQUA_VERSION` in the
 Dockerfile) changes.
 
-Renovate proposes those bumps: the manifest's packages and registry ref, every
-`ARG … # renovate: depName=…` line in the Dockerfile, and `aqua-version.txt`
-grouped with `ARG AQUA_VERSION`, so the two aqua pins always arrive in one pull
-request. The [toolchain manifest](../aqua-manifest/#how-pins-get-bumped) page lists
-what is tracked and grouped. A Renovate pull request rebuilds and verifies the
-image in CI like any other change (see [CI wiring](#ci-wiring)). A proposal that
-leaves core's range fails the range guard before the image is built.
+Those pins are raised by hand; the
+[toolchain manifest](../aqua-manifest/#how-pins-get-bumped) page lists them and
+which ones must move together. A pull request that raises one rebuilds and
+verifies the image in CI like any other change (see [CI wiring](#ci-wiring)). A
+pin that leaves core's range fails the range guard before the image is built.
 
 To rebuild by hand:
 

@@ -63,10 +63,8 @@
 # these pins; for every required tool on PATH it resolves the binary's
 # actual version and checks it against the MINIMUM core declares in
 # internal/preflight/toolreq (e.g. syft `>=1.46.0`). A too-old or
-# missing tool warns locally and hard-fails in CI. Renovate proposes bumps for
-# every public package and the standard registry ref (.github/renovate.json;
-# `golem` registry packages are bumped by hand). A pin must never fall below core's
-# minimum, or the range guard fails.
+# missing tool warns locally and hard-fails in CI. Pins are bumped by hand. A
+# pin must never fall below core's minimum, or the range guard fails.
 #
 # WHY a runtime check is needed even though aqua installs exactly these pins:
 # correctness is by construction ONLY WHILE AQUA IS THE SOLE INSTALLER. The
@@ -122,7 +120,7 @@
 registries:
   # aqua's public standard registry — resolves the public toolchain below.
   - type: standard
-    ref: v4.583.0 # renovate: depName=aquaproj/aqua-registry
+    ref: v4.583.0
   # Golem custom registry — resolves the packages the standard registry cannot
   # (hauler). It is registry.yaml in this same directory, and
   # every consumer installs the two files side by side (the runner image under
