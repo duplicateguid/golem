@@ -25,6 +25,8 @@ docs/resources/_gen/
 docs/assets/jsconfig.json
 docs/public/
 docs/resources/_gen/images/
+# Hugo rewrites it on each build; leaving it out keeps the newest theme release.
+docs/go.sum
 
 # Output of the go coverage tool, specifically when used with LiteIDE
 *.out
