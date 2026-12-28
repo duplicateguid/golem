@@ -41,7 +41,7 @@ This will start a local server at `http://localhost:1313/` with live reload enab
 
 `docs/go.mod` names no dependency. Each build adds a `require` line for the theme to it, so the
 file shows as modified in your checkout. **Do not commit that change**: without the line, a fresh
-build, CI included, takes the newest theme release. Restore the file with:
+build, CI included, takes the newest theme release. Restore the file, from the repository root, with:
 
 ```bash
 git restore docs/go.mod
