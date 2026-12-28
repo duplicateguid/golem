@@ -23,8 +23,8 @@ kept here so that decision is still available. The options are:
   `.github/copilot-instructions.md` — cognitive complexity, documentation
   updates, parallel sub-agent execution — adding only a string-literal
   duplication rule and an explicit 85% coverage target. Its second half is a
-  general Hugo/Lotus Docs authoring guide that says nothing about golem itself
-  and hard-codes the machine-specific path `~/Git/golem/docs/`, which is wrong
-  for anyone but its author.
+  general guide to writing Hugo docs with the arcane-docs theme. All it says
+  about golem is to start a site with `gol generate docs`, where to find the
+  steps for moving an existing one, and that golem's own docs are an example.
 
 Until one is chosen, nothing consumes this directory.

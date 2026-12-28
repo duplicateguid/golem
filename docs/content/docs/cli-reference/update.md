@@ -362,14 +362,17 @@ Without the filter a docs-only change starts CI, and `golem-ci.yaml`
 [skips the build](../../ci-cd/single-entry-ci/#documentation-only-changes) inside
 the run.
 
-#### Customised docs layouts
+#### Docs sites
 
-The managed docs layouts and archetypes are refreshed only while they still hold
-a template Golem rendered. A layout your repo has customised matches no Golem
-render, so it is treated as yours — reported as owned, never rewritten — just
-like a `golem:keep` file. The scaffold's placeholder pages (`getting-started`,
-`configuration`, `contributing`) are never added to a repo that already has a
-docs site. See [Customised docs layouts](../generate/#customised-docs-layouts).
+Golem writes the files of a docs site once and does not reconcile them afterwards, so
+`update workspace` never changes one that has content. It never touches layouts, archetypes
+or styles, including those an earlier Golem wrote, and it does not move a site to another theme.
+
+It can suggest a file of the scaffold that is missing or empty. The placeholder
+pages (`getting-started`, `configuration`, `contributing`) and the root `mise.toml` are
+suggested only for a repository without a docs site. See
+[The docs site](../generate/#the-docs-site) for the files, and
+[`docs --update`](../generate/#docs---update-updating-an-existing-site) for updating a site's versions.
 
 ### Environment behaviour
 

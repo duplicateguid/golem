@@ -65,7 +65,7 @@ Each managed artifact is returned as a `RenderedFile`:
 | `Path` | Repo-relative path of the artifact. |
 | `Content` | Full expected content, byte-exact to what `generate` writes. |
 | `Mode` | `WriteMode` reconciliation strategy (see below). |
-| `Kind` | Coarse routing tag (`taskfile`, `workflow`, `gitignore`, `docs`, …). Eject routes on it; drift ignores it. |
+| `Kind` | Coarse routing tag (`taskfile`, `workflow`, `gitignore`, `docs`, …). `docs` also tags the `mise.toml` of a new docs site. Eject routes on it; drift ignores it. |
 | `Owned` | Whole-file ownership: the on-disk file carries `# golem:keep`. Populated by `RenderPlan` via `IsOwned`. |
 | `Units` | The artifact's `golem:generated` managed units (nil for whole-file artifacts). Each carries its own `Owned` flag. |
 | `Reference` | The **pristine** body of each managed section, rendered without reading the file on disk. Nil for artifacts whose `Content` is already a template render; **required** for `WriteModeMerge` artifacts that carry sections (see below). |
@@ -96,7 +96,9 @@ would freeze it against the one-time seeding it exists for.
 The contract has to satisfy two requirements that pull in opposite directions:
 
 - **Preserve.** A seed the user has written into is never reverted to the
-  template. The docs scaffold carries the site's own content.
+  template. Every file of the docs scaffold is a seed, `hugo.toml` and the root
+  `mise.toml` included: layouts, styles and archetypes come from the theme, so
+  Golem has no docs file to refresh.
 - **Repair.** A seed that holds *no* content must still be restorable. Deciding
   on mere **existence** is not enough: a file truncated to zero bytes exists, so
   an existence test reports it "preserved" and leaves it broken forever. An

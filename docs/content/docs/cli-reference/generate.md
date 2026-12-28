@@ -3,7 +3,7 @@ title = "gol generate"
 description = "Generate project files — interactively via the bare-command wizard, or non-interactively with `all`/per-generator subcommands, with an --update flag to upgrade existing files."
 icon = "build"
 date = "2026-02-26T00:00:00+00:00"
-lastmod = "2026-12-25T00:00:00+00:00"
+lastmod = "2026-12-28T00:00:00+00:00"
 draft = false
 toc = true
 weight = 232
@@ -29,7 +29,7 @@ Each subcommand maps to exactly one generator:
 |---|---|---|
 | `taskfile` | `taskfile.yml` | Taskfile Generation |
 | `gitignore` | `.gitignore` | .gitignore Updates |
-| `docs` | `docs/` Hugo site | Documentation |
+| `docs` | `docs/` Hugo site on the arcane-docs theme, and a root `mise.toml` if the repository has no mise configuration | Documentation |
 | `ci` | `.github/workflows/ci.yaml` | CI Orchestrator |
 | `docs-workflow` | `.github/workflows/documentation.yaml` | GitHub Pages Workflow |
 
@@ -72,18 +72,18 @@ Internally it is the read-only render plan followed by its write half: Golem ren
 | merge | Written as the full non-destructive merge result (only missing pieces added). |
 | overwrite-guarded | Refreshed from the latest template — but only when the file is missing, or when `--update` is passed. |
 
-Generators run in the canonical `AllGenerators` order, so output is **deterministic**. Files carrying the `# golem:keep` marker are **never** overwritten, in either mode. A managed docs layout or archetype whose content matches no template Golem has ever shipped is treated the same way: the repo has customised it, so it is the repo's and is never refreshed (see [Customised docs layouts](#customised-docs-layouts)). `generate all` exits non-zero if any generator fails to render or write.
+Generators run in the canonical `AllGenerators` order, so output is **deterministic**. Files carrying the `# golem:keep` marker are **never** overwritten, in either mode. `generate all` exits non-zero if any generator fails to render or write.
 
 ```bash
 # Generate every applicable file for the current repo
 gol generate all
 
-# Refresh existing overwrite-guarded files (workflows, managed docs) too
+# Refresh existing overwrite-guarded files (workflows) too
 gol generate all --update
 ```
 
 {{% alert context="info" %}}
-`generate all` applies files straight from the render plan. Write-time side effects of the per-generator `Generate` (Dockerfile `COPY`-path rewrites, `hugo mod` upgrades, ADR-CSS reconciliation) are intentionally **not** part of the plan; run the matching single subcommand (e.g. `gol generate docs --update`) when you need those.
+`generate all` applies files straight from the render plan. Write-time side effects of the per-generator `Generate` (Dockerfile `COPY`-path rewrites, the version updates of `docs --update`) are intentionally **not** part of the plan; run the matching single subcommand (e.g. `gol generate docs --update`) when you need those.
 {{% /alert %}}
 
 ## Per-subcommand reference
@@ -103,7 +103,7 @@ older `ci.yaml` is the job of
 
 | Flag | Description |
 |---|---|
-| `--update` | Refresh existing **overwrite-guarded** files (workflows, managed docs) from the current templates. Never rewrites `golem:keep` files or create-mode scaffolds you own. See [Update semantics](#update-semantics). |
+| `--update` | Refresh existing **overwrite-guarded** files (workflows) from the current templates. For `docs`, [update the site's versions](#docs---update-updating-an-existing-site). Never rewrites `golem:keep` files or create-mode scaffolds you own. See [Update semantics](#update-semantics). |
 
 The **subcommands** deliberately have **no `--yes` flag**. Invoking a subcommand *is* the confirmation — there is no interactive prompt to auto-answer. The interactive flow lives at bare `gol generate` (no subcommand); `generate all` and the per-generator subcommands are already non-interactive.
 
@@ -122,25 +122,40 @@ scaffold you have written into:
 
 | Command | Scope |
 |---|---|
-| `gol generate all --update` | Refreshes whole overwrite-guarded templates (workflows, managed docs) from the current CLI. |
+| `gol generate all --update` | Refreshes whole overwrite-guarded templates (workflows) from the current CLI. |
 | [`gol update workspace`](../update/#gol-update-workspace) | Reconciles Golem-managed **sections** in place, section by section, with accept/decline review. Can also migrate a fat `ci.yaml` to the thin single-entry form. |
 
 The `# golem:keep` marker is **always honored**, in both modes — a file carrying it is never overwritten. (To let `--update` refresh a Golem-generated `ci.yaml`/`documentation.yaml`, remove the `# golem:keep` line first; Golem writes that marker by default so these workflows are protected unless you opt out.)
 
-### Customised docs layouts
+### The docs site
 
-The docs scaffold overrides several Lotus Docs layouts (`docs/layouts/**`) and
-archetypes (`docs/archetypes/adr.md`, `default.md`). Golem refreshes such a
-file only while it still holds a template Golem rendered — the current one or
-any earlier release's, ignoring CRLF line endings. Once a repo edits it (a
-Mermaid loader, a custom landing page, its own sidebar), its content matches no
-Golem render and the file is the repo's: `generate --update`,
-`update workspace` and the drift check all leave it untouched, exactly as if it
-carried `golem:keep`. Delete the file to take the current template again.
+A new docs site uses the [arcane-docs](https://github.com/duplicateguid/arcane-docs)
+theme. Golem writes these files:
 
-The starter content pages (`getting-started`, `configuration`, `contributing`)
-are written only when Golem scaffolds a docs site from scratch; a repo that
-already has `docs/hugo.toml` or `docs/content/` never gains them.
+| File | Content |
+|---|---|
+| `docs/hugo.toml` | The theme import, a placeholder title, and the GitHub settings commented out. |
+| `docs/go.mod` | The `module` and `go` lines, with no dependency. |
+| `docs/content/` | The home page, the docs index, the starter pages (`getting-started`, `configuration`, `contributing`) and the section for decision records. |
+| `mise.toml` in the repository root | Go, Hugo and Dart Sass, at the versions the docs workflow builds with. |
+
+Golem writes each file once. After that it is yours. Layouts, styles and archetypes
+come from the theme, so Golem writes none.
+
+**Theme version.** Each build adds a `require` line for the theme to `docs/go.mod`.
+Leave that line uncommitted and every fresh build, CI included, takes the newest theme
+release. Commit it to stay on one version. `docs/go.sum` is one of the entries that
+`gol generate gitignore` adds to `.gitignore`.
+
+**Existing mise configuration.** Golem never edits one. If the repository already has a
+`mise.toml`, another mise configuration file or a `.tool-versions`, Golem prints the
+lines to add instead. Beside a `.tool-versions`, it asks you to add a `mise.toml` with them.
+
+**Existing docs site.** A repository has a docs site when `docs/` holds a Hugo
+configuration or a `content/` directory. `generate docs` leaves any existing `docs/`
+directory as it is. `generate all` and `update workspace` do not add the starter pages or a
+`mise.toml` to a repository with a docs site, nor a `hugo.toml` beside a Hugo
+configuration of another name. They can add the other files in the table that are missing.
 
 ### Per-generator matrix
 
@@ -148,7 +163,7 @@ already has `docs/hugo.toml` or `docs/content/` never gains them.
 |---|---|---|
 | `taskfile` | Create `taskfile.yml` if missing, else add only the **missing** required tasks; never touch user-edited task bodies, and [keep your layout](../../development/generation-internals/#the-taskfile-merge-keeps-your-lines). | **Same as default** + prints a no-op notice (the merge is already non-destructive). |
 | `gitignore` | Append only missing required entries; existing lines untouched. | **Same as default** + prints a no-op notice. |
-| `docs` | If `docs/` is missing → scaffold the full Hugo site. If it exists → leave the tree as-is (refuse with a message; pass `--update` to refresh). | Refresh golem-**managed** layouts/partials/archetypes still carrying a Golem render from the latest templates (bug fixes) — [customised ones](#customised-docs-layouts) are skipped — bump the `go` directive in `docs/go.mod` to Golem's target Go (gated on your local Go version), then run `hugo mod get -u && hugo mod tidy` in `docs/` to update dependencies. User content and `hugo.toml` are untouched. |
+| `docs` | If `docs/` is missing → create [the docs site](#the-docs-site). If it exists → leave it as it is and point at `--update`. | Set the `go` line of `docs/go.mod` to Golem's Go version. For a site on another theme, also update its Hugo modules. See [updating an existing site](#docs---update-updating-an-existing-site). |
 | `ci` | Write `ci.yaml` if missing. If it exists and is unmarked → **refuse** (exit 0, no write); pass `--update` to refresh. | Overwrite `ci.yaml` with the freshly-rendered template. |
 | `docs-workflow` | Write `documentation.yaml` if missing. If it exists and is unmarked → **refuse** (exit 0, no write); pass `--update` to refresh. | Overwrite `documentation.yaml` with the latest template. |
 
@@ -284,23 +299,97 @@ their jobs are regenerated as a unit, so per-section granularity would add no
 value. Ejecting or protecting a workflow works at file granularity (see
 [`eject workflow`](../eject/#eject-workflow--in-place-golemkeep-marker)).
 
-### `docs --update`: managed refresh + Hugo module update
+### `docs --update`: updating an existing site
 
-On an **existing** `docs/` tree, `gol generate docs --update` does three things:
+What `gol generate docs --update` does to an existing `docs/` directory depends on the theme:
 
-1. **Refreshes managed templates** — rewrites only the Golem-managed Hugo files (layouts, partials, archetypes, the ADR layout) from the embedded templates, pulling in any template bug-fixes. Scaffold-only files (`hugo.toml`, content pages, `custom.css`) are left alone, and any file carrying `# golem:keep` is skipped.
-2. **Bumps the `go` directive in `docs/go.mod`** — raises it to the Go version Golem itself targets (the current latest), so `hugo mod tidy` resolves against an up-to-date toolchain. This is **gated on your local Go**: the bump only runs if `go env GOVERSION` is at least Golem's target. If your local Go is older, the bump is **skipped with a warning** telling you to update Go (e.g. `local Go go1.25.0 is older than golem's target go1.26.4 — update Go to refresh docs/go.mod; skipping bump`). Only the single `go` line changes; the rest of `go.mod` is untouched.
-3. **Updates Hugo modules** — runs `hugo mod get -u && hugo mod tidy` in `docs/` to update `docs/go.mod` and `docs/go.sum` to the latest theme/module versions.
+| | Site imports `udit.ca/arcane-docs` | Any other site |
+|---|---|---|
+| `go` line of `docs/go.mod` | Set to Golem's Go version | Set to Golem's Go version |
+| Hugo modules | Left alone, because updating them would pin the theme and write `docs/go.sum` | Updated with `hugo mod get -u && hugo mod tidy` |
+| Message | Lists files from Golem's earlier theme that override this one | Links to [the steps for moving the site](#moving-an-existing-docs-site-to-arcane-docs) |
 
-{{% alert context="info" %}}
-The `go.mod` bump is non-fatal and order-sensitive: it runs **before** the Hugo module commands so `tidy` sees the new `go` directive. A missing `go` binary, an older local Go, or a write failure only produces a warning — the managed-template refresh has already succeeded.
-{{% /alert %}}
+It never converts a site, deletes a file or changes `hugo.toml`, layouts, styles or content.
+
+- **Which sites count as importing the theme.** Golem reads every Hugo configuration file in
+  `docs/` and `docs/config/_default/`. The theme can be a module import or a value of the
+  top-level `theme` key, either a name or a list.
+- **The `go` line** is set to the Go version Golem was built with, but only if your local Go
+  is at least that version. Otherwise Golem prints a warning and skips it (e.g. `local Go go1.25.0 is older than golem's target go1.26.4 — update Go to refresh docs/go.mod; skipping bump`).
+- **Files from the earlier theme.** Before it used arcane-docs, Golem wrote layouts, archetypes and a
+  `custom.css` into `docs/`. Any that are still exactly as Golem wrote them, line endings aside,
+  are listed. They override the theme and can be deleted. Files you have edited are not listed.
 
 {{% alert context="warning" %}}
-`hugo` is not a default Golem tool. If `hugo` is not on your `PATH` — or the `hugo mod` commands fail — the module-update step is **skipped with a warning** and the managed-template refresh still succeeds. Install Hugo to get dependency updates.
+A missing `go` or `hugo`, or a failing `hugo mod` command, only prints a warning. The command still exits 0.
 {{% /alert %}}
 
-On a **missing** `docs/` tree, `--update` just scaffolds the site. The freshly-generated `go.mod` is already stamped with Golem's target Go version, so no bump or module update runs.
+If `docs/` is **missing**, `--update` creates the site as `gol generate docs` does.
+
+### Moving an existing docs site to arcane-docs
+
+Golem does not convert a site. To move one by hand, for example a site on Lotus Docs that an
+earlier Golem created:
+
+1. **Install the tools.** The theme needs Hugo 0.170.0 or later, Go and Dart Sass. Add `go`, `hugo` and
+   `"github:sass/dart-sass"` to the `[tools]` of your root `mise.toml`, with the versions in
+   [Golem's own `mise.toml`](https://github.com/duplicateguid/golem/blob/main/mise.toml), and run `mise install`. If a workflow
+   of yours passes an older `hugo-version` to `golem-docs.yaml`, raise or remove it.
+2. **Replace `docs/hugo.toml`** with the short form below, using your own values.
+   [Golem's own `hugo.toml`](https://github.com/duplicateguid/golem/blob/main/docs/hugo.toml) is a full example with a logo, edit links
+   and a second menu entry. Leave out settings you did not choose yourself: the theme has defaults for them. One
+   exception: an earlier Golem set `enableEmoji = true`, which the theme does not. Keep it if your pages use emoji
+   codes such as `:tada:`. If the site is configured in another file or in `config/_default/`, move your values and delete the old configuration.
+
+   ```toml
+   baseURL = '/'
+   locale = 'en-us'
+   title = 'Example Documentation'
+
+   # Take the theme's settings for anything this file leaves out.
+   _merge = "deep"
+
+   [module]
+   # Hugo fetches modules without Go's public proxy unless told to use it.
+   proxy = "https://proxy.golang.org,direct"
+   [[module.imports]]
+   path = "udit.ca/arcane-docs"
+
+   [params.docs]
+   title = "Example"
+
+   [menu]
+   [[menu.primary]]
+   name = "Docs"
+   url = "docs/"
+   identifier = "docs"
+   weight = 10
+   ```
+
+   Keep `_merge` and `proxy`. Without the first, some of the theme's settings do not apply. Without
+   the second, Hugo may fail to fetch the theme.
+3. **Reduce `docs/go.mod`** to its `module` and `go` lines, and set the `go` line to the Go version from step 1
+   (1.27.5 or later). `golem-docs.yaml` installs the Go version that line names and does not let Go download a newer
+   one. The theme needs Go 1.27.5, so with an older line the build fails in CI even if it works on your machine.
+   Delete `docs/go.sum`, and run `gol generate gitignore` to ignore it.
+4. **Delete the old layouts.** A file in `docs/layouts/` replaces the theme's file at the same path. Run
+   `gol generate docs --update` to list the ones Golem wrote that you never edited, and delete those. Then go
+   through the rest: keep the layouts of pages the theme does not have, such as your own home page or a
+   blog, and delete changed copies of Lotus Docs layouts.
+5. **Clean up `docs/assets/css/custom.css`.** It loads after the theme's stylesheet. Delete the rules that restyle docs pages and
+   keep those for your own pages. The theme styles only docs pages, so a home page or blog of your own may need
+   new colours. The theme's `--ds-` variables follow dark and light mode.
+6. **Choose your archetypes.** The theme has one for a page and one for a decision record. A file in
+   `docs/archetypes/` takes precedence, so keep yours if you prefer its format, or delete it to use the theme's.
+7. **Build the site** from the repository root, and look at the result in dark and in light mode:
+
+   ```bash
+   mise exec -- hugo --source docs --panicOnWarning
+   ```
+
+   Then delete the `require` lines the build added to `docs/go.mod`, unless you want to
+   [stay on this theme version](#the-docs-site). Do not restore the file with Git before you have committed
+   the move: that brings back the old one.
 
 ## Exit codes
 
@@ -328,7 +417,7 @@ gol generate ci --update
 # Scaffold a Hugo docs site
 gol generate docs
 
-# Refresh managed docs templates and update Hugo modules
+# Bring an existing docs site up to date
 gol generate docs --update
 ```
 
