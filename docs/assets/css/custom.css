@@ -1,222 +1,155 @@
 /* ===================================================================
-   Landing Page — Tokyo Night Overrides
+   Home page and blog
+
+   The arcane-docs theme styles the docs pages only. These rules give the
+   home page and the blog the same look, using its --ds-* colour variables,
+   which switch between light and dark on their own.
+
+   This file loads on every page, so each rule is limited to something the
+   docs pages do not have: the #topnav bar, the #hero and #featureGrid
+   sections, the .footer-light footer, a .blog-* class, or the 404 page.
    =================================================================== */
 
-/* Navbar logo sizing */
-.navbar-logo {
+:root {
+    --site-radius: 6px;
+    --site-hover: color-mix(in srgb, var(--ds-accent) 80%, var(--ds-text));
+}
+
+/* ===================================================================
+   Page and headings
+   =================================================================== */
+body:has(#topnav) {
+    background-color: var(--ds-shell);
+    color: var(--ds-sec);
+}
+
+#hero .heading,
+#featureGrid .section-title .title,
+.blog-header h1 {
+    color: var(--ds-text);
+    font-family: var(--ds-serif);
+    font-weight: 400 !important;
+    line-height: 1.1;
+}
+
+/* ===================================================================
+   Top bar
+   =================================================================== */
+#topnav,
+#topnav.scroll,
+#topnav.nav-sticky {
+    background-color: var(--ds-shell);
+    border-bottom: 1px solid var(--ds-line);
+    box-shadow: none;
+}
+
+#topnav .navbar-logo {
     height: 32px;
     width: auto;
     object-fit: contain;
 }
 
-/* Landing page background */
-[data-dark-mode] body {
-    background-color: var(--tn-bg) !important;
-    color: var(--tn-fg);
+#topnav .navigation-menu > li > a,
+#topnav .btn-landing {
+    color: var(--ds-sec);
 }
 
-[data-dark-mode] #content {
-    background-color: var(--tn-bg);
+#topnav .navigation-menu > li > a {
+    font-weight: 500;
+    letter-spacing: normal;
 }
 
-[data-dark-mode] #hero,
-[data-dark-mode] .section {
-    background-color: var(--tn-bg);
-    color: var(--tn-fg);
+/* The Lotus Docs hover colour is set with !important. */
+#topnav .navigation-menu > li:hover > a,
+#topnav .navigation-menu > li.active > a {
+    color: var(--ds-accent) !important;
 }
 
-[data-dark-mode] #hero .heading,
-[data-dark-mode] #hero .hero-title,
-[data-dark-mode] #hero h1,
-[data-dark-mode] #hero h4 {
-    color: var(--tn-magenta);
+/* As on the docs pages, show only the icon of the mode to switch to. */
+:root[data-dark-mode] #topnav .toggle-dark,
+:root:not([data-dark-mode]) #topnav .toggle-light {
+    display: none;
 }
 
-[data-dark-mode] #hero .hero-subtitle,
-[data-dark-mode] #hero .para-desc {
-    color: var(--tn-fg-dark) !important;
+/* The menu that opens from the button on a phone. */
+#topnav #navigation {
+    border-color: var(--ds-line);
+    background-color: var(--ds-shell);
 }
 
-[data-dark-mode] #hero .hero-subtitle strong,
-[data-dark-mode] #hero .para-desc strong {
-    color: var(--tn-cyan);
+#topnav .btn-landing:hover {
+    color: var(--ds-accent);
 }
 
-[data-dark-mode] #hero .badge {
-    background-color: var(--tn-blue0) !important;
-    color: var(--tn-fg) !important;
+/* Lotus Docs sets the light button's colours with !important. */
+#topnav .navbar-toggle {
+    border: 0 !important;
+    background-color: transparent !important;
+    box-shadow: none;
 }
 
-[data-dark-mode] #hero .btn-primary,
-[data-dark-mode] #hero .btn-soft-primary {
-    background-color: var(--tn-blue);
-    border-color: var(--tn-blue);
-    color: var(--tn-bg);
+#topnav .navbar-toggle span,
+#topnav .navbar-toggle.open span:hover {
+    background-color: var(--ds-accent);
 }
 
-[data-dark-mode] #hero .btn-primary:hover,
-[data-dark-mode] #hero .btn-soft-primary:hover {
-    background-color: var(--tn-cyan);
-    border-color: var(--tn-cyan);
-}
-
-[data-dark-mode] #hero .btn-outline-primary {
-    border-color: var(--tn-blue);
-    color: var(--tn-blue);
-}
-
-[data-dark-mode] #hero .btn-outline-primary:hover {
-    background-color: var(--tn-blue);
-    color: var(--tn-bg);
-}
-
-[data-dark-mode] #hero .hero-info {
-    color: var(--tn-comment);
-}
-
-/* Feature Grid */
-[data-dark-mode] #featureGrid {
-    background-color: var(--tn-bg-dark);
-}
-
-[data-dark-mode] #featureGrid .section-title h4,
-[data-dark-mode] #featureGrid .feature-grid-title,
-[data-dark-mode] #featureGrid h4 {
-    color: var(--tn-blue);
-}
-
-[data-dark-mode] #featureGrid .section-title .text-muted,
-[data-dark-mode] #featureGrid .section-title .para-desc,
-[data-dark-mode] #featureGrid .feature-grid-subtitle {
-    color: var(--tn-fg-dark) !important;
-}
-
-[data-dark-mode] #featureGrid .features,
-[data-dark-mode] #featureGrid .d-flex.features {
-    background-color: var(--tn-bg-highlight) !important;
-    border: 1px solid var(--tn-fg-gutter);
-    border-radius: 0.5rem;
-}
-
-[data-dark-mode] #featureGrid .features:hover,
-[data-dark-mode] #featureGrid .d-flex.features:hover {
-    border-color: var(--tn-blue);
-    box-shadow: 0 0 15px rgba(122, 162, 247, 0.15);
-}
-
-[data-dark-mode] #featureGrid .card,
-[data-dark-mode] #featureGrid .feature-card {
-    background-color: var(--tn-bg-highlight);
-    border-color: var(--tn-fg-gutter);
-    color: var(--tn-fg);
-}
-
-[data-dark-mode] #featureGrid .card:hover,
-[data-dark-mode] #featureGrid .feature-card:hover {
-    border-color: var(--tn-blue);
-    box-shadow: 0 0 15px rgba(122, 162, 247, 0.15);
-}
-
-[data-dark-mode] #featureGrid .features .title,
-[data-dark-mode] #featureGrid .features h4.title,
-[data-dark-mode] #featureGrid .card-title,
-[data-dark-mode] #featureGrid .feature-card h5 {
-    color: var(--tn-cyan);
-}
-
-[data-dark-mode] #featureGrid .features .text-muted,
-[data-dark-mode] #featureGrid .features .para,
-[data-dark-mode] #featureGrid .features p,
-[data-dark-mode] #featureGrid .card-body,
-[data-dark-mode] #featureGrid .feature-card p {
-    color: var(--tn-fg-dark) !important;
-}
-
-[data-dark-mode] #featureGrid .material-icons,
-[data-dark-mode] #featureGrid .fea {
-    color: var(--tn-magenta);
-}
-
-/* Landing page navbar */
-[data-dark-mode] #topnav {
-    background-color: var(--tn-bg) !important;
-    border-bottom: 1px solid var(--tn-fg-gutter);
-}
-
-[data-dark-mode] #topnav .navigation-menu a {
-    color: var(--tn-fg);
-}
-
-[data-dark-mode] #topnav .navigation-menu a:hover {
-    color: var(--tn-blue);
-}
-
-/* Landing page footer */
-[data-dark-mode] footer,
-[data-dark-mode] footer.footer-light,
-[data-dark-mode] .footer-bar,
-[data-dark-mode] footer#footer {
-    background-color: var(--tn-bg-dark) !important;
-    color: var(--tn-comment);
-    border-top: 1px solid var(--tn-fg-gutter);
-}
-
-[data-dark-mode] footer p,
-[data-dark-mode] footer a {
-    color: var(--tn-comment);
-}
-
-[data-dark-mode] footer a:hover {
-    color: var(--tn-blue);
-}
-
-/* Global text-muted override for landing page */
-[data-dark-mode] .text-muted {
-    color: var(--tn-fg-dark) !important;
+/* Bootstrap removes the focus outline from buttons, Lotus Docs from the logo. */
+#topnav .logo:focus-visible,
+#topnav .btn:focus-visible,
+#hero .btn:focus-visible {
+    outline: 2px solid var(--ds-accent);
+    outline-offset: 2px;
 }
 
 /* ===================================================================
-   Landing Page — Spacing & Breathing Room
+   Home page: hero
    =================================================================== */
-
-/* Hero section: more bottom padding before the feature grid */
 #hero {
-    padding-bottom: 5rem !important;
+    padding-bottom: 5rem;
 }
 
-/* Feature grid section: generous vertical padding */
-#featureGrid {
-    padding: 5rem 0 6rem !important;
+#hero .heading {
+    font-size: clamp(2.5rem, 5vw, 3.5rem) !important;
 }
 
-/* The section padding already separates it from the hero; the theme's
-   extra top margin left a dead band above the title. */
-#featureGrid > .container {
-    margin-top: 0 !important;
+#hero .title-heading img {
+    max-height: 80px;
+    width: auto;
+    border-radius: var(--site-radius);
 }
 
-/* Feature grid title/subtitle: more separation from the cards */
-#featureGrid .section-title {
-    margin-bottom: 3rem;
+#hero .para-desc strong,
+#hero .text-muted strong {
+    color: var(--ds-text);
+    font-weight: 650;
 }
 
-/* Feature cards: more internal padding and row spacing */
-#featureGrid .d-flex.features {
-    padding: 1.5rem !important;
-    margin-bottom: 1.5rem;
+#hero .badge {
+    border: 1px solid var(--ds-muted) !important;
+    background-color: transparent !important;
+    color: var(--ds-muted) !important;
 }
 
-/* Slightly wider gap between card columns on large screens */
-@media (min-width: 768px) {
-    #featureGrid .col-md-4 {
-        padding-left: 1rem;
-        padding-right: 1rem;
-    }
+#hero .btn {
+    --bs-btn-border-radius: var(--site-radius);
+    --bs-btn-border-color: var(--ds-accent);
+    --bs-btn-hover-color: var(--ds-shell);
+    --bs-btn-hover-bg: var(--site-hover);
+    --bs-btn-hover-border-color: var(--site-hover);
+    --bs-btn-active-color: var(--ds-shell);
+    --bs-btn-active-bg: var(--site-hover);
+    --bs-btn-active-border-color: var(--site-hover);
 }
 
-/* ===================================================================
-   Landing Page — Hero Image Fade-In
-   =================================================================== */
+#hero .btn-primary {
+    --bs-btn-color: var(--ds-shell);
+    --bs-btn-bg: var(--ds-accent);
+}
+
+#hero .btn-outline-primary {
+    --bs-btn-color: var(--ds-accent);
+}
+
 @keyframes heroFadeIn {
     from {
         opacity: 0;
@@ -229,57 +162,94 @@
     }
 }
 
-#hero .classic-hero-image img {
-    animation: heroFadeIn 1.2s ease-out both;
-    -webkit-mask-image: radial-gradient(circle at center, rgba(0, 0, 0, 1) 40%, transparent 70%);
-    mask-image: radial-gradient(circle at center, rgba(0, 0, 0, 1) 40%, transparent 70%);
-}
-
-/* ===================================================================
-   Landing Page — Hero Animation
-   =================================================================== */
-
-/* Framed hero animation. */
 #hero .hero-animation img {
     height: auto;
-    border: 1px solid var(--tn-fg-gutter);
-    border-radius: 0.75rem;
-    background-color: var(--tn-bg-dark);
-    box-shadow:
-        0 32px 64px -32px rgba(22, 22, 30, 0.7),
-        0 18px 40px -22px rgba(125, 207, 255, 0.45);
+    border: 1px solid var(--ds-line);
+    border-radius: var(--site-radius);
+    background-color: var(--ds-side);
     animation: heroFadeIn 1.2s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-    #hero .hero-animation img,
-    #hero .classic-hero-image img {
+    #hero .hero-animation img {
         animation: none;
     }
 }
 
 /* ===================================================================
-   Landing Page — Image Styling
+   Home page: feature grid
    =================================================================== */
-
-/* Hero image sizing */
-#hero .hero-image img {
-    max-width: 280px;
-    height: auto;
+#featureGrid {
+    padding: 5rem 0 6rem;
+    border-top: 1px solid var(--ds-line);
+    background-color: var(--ds-side);
 }
 
-/* Smaller title logo — rounded corners */
-#hero .title-heading img {
-    max-height: 80px;
-    width: auto;
-    border-radius: 0.75rem;
+/* The section padding already separates it from the hero. */
+#featureGrid > .container {
+    margin-top: 0 !important;
+}
+
+#featureGrid .section-title {
+    margin-bottom: 3rem;
+}
+
+#featureGrid .section-title .title {
+    font-size: 2.25rem !important;
+}
+
+#featureGrid .features {
+    height: calc(100% - 1.5rem);
+    margin-bottom: 1.5rem;
+    padding: 1.5rem !important;
+    border: 1px solid var(--ds-line);
+    border-radius: var(--site-radius);
+    background-color: var(--ds-shell);
+    transition: border-color 0.15s ease-in-out;
+}
+
+#featureGrid .features:hover {
+    border-color: var(--ds-accent);
+}
+
+#featureGrid .features .icon {
+    background-color: var(--ds-active);
+}
+
+#featureGrid .features .title {
+    color: var(--ds-text);
+    font-weight: 650;
+}
+
+#featureGrid .text-primary {
+    color: var(--ds-accent) !important;
+}
+
+/* ===================================================================
+   Footer
+   =================================================================== */
+.footer.footer-light {
+    border-top: 1px solid var(--ds-line);
+    background-color: var(--ds-shell);
+    color: var(--ds-muted);
+    font-size: 14px;
+}
+
+.footer-light a,
+.four-oh-four a {
+    color: var(--ds-accent);
+}
+
+/* The page wrapper's bottom margin would show as a band above the footer. */
+#content:has(+ .footer-light) {
+    margin-bottom: 0 !important;
 }
 
 /* ===================================================================
    Blog (Golem Weekly)
    =================================================================== */
 .blog-section {
-    /* Clear the fixed top navigation bar. */
+    /* Clear the fixed top bar. */
     padding: 120px 0 64px;
 }
 
@@ -287,10 +257,18 @@
     margin-bottom: 2rem;
 }
 
+.blog-header h1 {
+    font-size: clamp(2.125rem, 5vw, 2.875rem);
+}
+
 .blog-lead,
 .blog-meta,
 .blog-empty {
-    color: var(--bs-secondary-color);
+    color: var(--ds-muted);
+}
+
+.blog-lead {
+    font-size: 1rem;
 }
 
 .blog-meta {
@@ -301,28 +279,32 @@
 .blog-card {
     padding: 1.5rem;
     margin-bottom: 1.5rem;
-    border: 1px solid var(--bs-border-color);
-    border-radius: 0.5rem;
-    background-color: var(--bs-body-bg);
+    border: 1px solid var(--ds-line);
+    border-radius: var(--site-radius);
+    background-color: var(--ds-side);
     transition: border-color 0.15s ease-in-out;
 }
 
 .blog-card:hover {
-    border-color: var(--bs-link-color);
+    border-color: var(--ds-accent);
 }
 
 .blog-card-title {
-    font-size: 1.5rem;
+    font-family: var(--ds-serif);
+    font-size: 1.625rem;
+    font-weight: 400;
     margin-bottom: 0.25rem;
 }
 
 .blog-card-title a {
-    color: inherit;
+    color: var(--ds-text);
     text-decoration: none;
 }
 
-.blog-card-title a:hover {
-    color: var(--bs-link-color);
+.blog-card-title a:hover,
+.blog-card-more,
+.blog-back {
+    color: var(--ds-accent);
 }
 
 .blog-card-more,
@@ -331,38 +313,78 @@
     text-decoration: none;
 }
 
+/* Lotus Docs removes every link underline with !important. */
+.blog-card-more:hover,
+.blog-back:hover {
+    text-decoration: underline !important;
+    text-underline-offset: var(--ds-underline-offset);
+}
+
 .blog-back {
     display: inline-block;
     margin-bottom: 1.5rem;
 }
 
 .blog-tag {
-    color: var(--bs-link-color);
-    border: 1px solid var(--bs-link-color);
+    border: 1px solid var(--ds-line);
     background-color: transparent;
+    color: var(--ds-muted);
+}
+
+/* Post body: the theme's docs content styles, which only reach docs pages. */
+.blog-content :is(h2, h3, h4),
+.blog-section strong {
+    color: var(--ds-text);
+    font-weight: 650;
 }
 
 .blog-content h2 {
-    margin-top: 2rem;
+    margin-top: 2.75rem;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--ds-line);
+    font-size: 23px;
 }
 
-[data-dark-mode] .blog-card {
-    background-color: var(--tn-bg-dark);
-    border-color: var(--tn-fg-gutter);
+.blog-content h3 {
+    margin-top: 1.75rem;
+    font-size: 18px;
 }
 
-[data-dark-mode] .blog-card:hover,
-[data-dark-mode] .blog-tag {
-    border-color: var(--tn-blue);
+.blog-content a {
+    color: var(--ds-accent);
+    text-decoration: underline 1px !important;
+    text-underline-offset: var(--ds-underline-offset);
 }
 
-[data-dark-mode] .blog-tag,
-[data-dark-mode] .blog-card-title a:hover {
-    color: var(--tn-blue);
+.blog-content a:hover {
+    text-decoration: underline 2px !important;
 }
 
-[data-dark-mode] .blog-lead,
-[data-dark-mode] .blog-meta,
-[data-dark-mode] .blog-empty {
-    color: var(--tn-dark5);
+.blog-content img {
+    max-width: 100%;
+    height: auto;
+}
+
+.blog-content code {
+    padding: 2px 6px;
+    border: 1px solid var(--ds-line);
+    border-radius: 4px;
+    color: var(--ds-text);
+    font-family: var(--ds-mono);
+    font-size: 13.5px;
+}
+
+.blog-content pre {
+    margin: 18px 0;
+    padding: 16px 20px;
+    overflow-x: auto;
+    border: 1px solid var(--ds-line);
+    border-radius: var(--site-radius);
+    background-color: var(--ds-side);
+    color: var(--ds-text);
+}
+
+.blog-content pre code {
+    padding: 0;
+    border: 0;
 }
