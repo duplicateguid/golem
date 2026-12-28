@@ -5,3 +5,7 @@
 # from the repo root to provision everything.
 [tools]
 go = "1.27.5"
+# The docs site (docs/). Keep in step with the Hugo default and the Dart Sass
+# version of .github/workflows/golem-docs.yaml, so a local build matches CI.
+hugo = "0.173.2"
+"github:sass/dart-sass" = "1.83.0"

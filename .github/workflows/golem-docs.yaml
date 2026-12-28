@@ -34,10 +34,10 @@ on:
         required: false
         default: docs
       hugo-version:
-        description: Hugo extended version to install (e.g. 0.163.0).
+        description: Hugo version to install (e.g. 0.173.2).
         type: string
         required: false
-        default: "0.163.0"
+        default: "0.173.2"
       pagefind-version:
         description: Pagefind version that indexes the built site for search (e.g. 1.6.0). Empty builds no index.
         type: string
