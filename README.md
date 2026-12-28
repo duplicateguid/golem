@@ -15,6 +15,8 @@ Golem is a **convention-based build orchestrator**. It detects what is in your r
 where files are, then builds, validates, publishes and deploys it with containerized tools, the
 same way on your machine and in CI.
 
+https://github.com/user-attachments/assets/8c2d0f34-1343-457f-989a-aef73df81ab7
+
 This repository holds two things:
 
 - **The `gol` CLI**, which builds Go, Java, .NET, Python and Node.js projects, container images and
