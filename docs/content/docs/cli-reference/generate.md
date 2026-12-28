@@ -326,7 +326,7 @@ It never converts a site, deletes a file or changes `hugo.toml`, layouts, styles
   are listed. They override the theme and can be deleted. Files you have edited are not listed.
 
 {{% alert context="warning" %}}
-A missing `go` or `hugo`, or a failing `hugo mod` command, only prints a warning. The command still exits 0.
+A missing `go` or `hugo`, or a failing `hugo mod` command, never fails the command: at most it prints a warning, and the exit code is still 0.
 {{% /alert %}}
 
 If `docs/` is **missing**, `--update` creates the site as `gol generate docs` does.
