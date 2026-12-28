@@ -71,7 +71,7 @@ docs/
 ├── layouts/          # This site's own layouts: home page, blog and the callout shortcode
 ├── assets/           # custom.css and the logo
 ├── static/           # Images and favicons, copied as they are
-├── archetypes/       # Template for a new blog post
+├── archetypes/       # Templates for a blog post and a decision record
 ├── go.mod            # Go module file that Hugo needs to fetch the theme
 ├── hugo.toml         # Hugo configuration, including the theme import
 └── local-hugo        # Starts the local server
@@ -88,10 +88,11 @@ site imports one module. It provides, among other things:
 - Colours and bundled fonts
 - Nested sections, with sidebar headers that link to their page
 - Tags
-- Archetypes for a page and a decision record
+- An archetype for a page
 
 The layouts and styles of the docs pages come from the theme, so there is no copy of them here.
-This repository holds only the home page, the blog, their styles and the callout shortcode. `_merge = "deep"` and the
+This repository holds only the home page, the blog, their styles, the callout shortcode and its
+own blog and decision record archetypes. `_merge = "deep"` and the
 `proxy` line in `hugo.toml` are both needed; the
 [theme's README](https://github.com/duplicateguid/arcane-docs#using-it-in-a-site) says why and
 lists the settings a site can change. Make a change to the look of the docs pages in the theme's
