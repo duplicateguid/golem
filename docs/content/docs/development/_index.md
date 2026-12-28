@@ -3,7 +3,7 @@ title = "Development"
 description = "Set up a local development environment for contributing to Golem."
 icon = "developer_mode"
 date = "2026-02-26T00:00:00+00:00"
-lastmod = "2026-12-23T00:00:00+00:00"
+lastmod = "2026-12-28T00:00:00+00:00"
 draft = false
 toc = true
 weight = 500
@@ -208,7 +208,7 @@ golem/
 │   ├── golem-helm-build/           # Helm chart validation and packaging
 │   ├── golem-runner/        # CI runner with Golem pre-installed
 │   └── golem-semgrep/       # Semgrep security scanner
-├── docs/                     # This documentation site (Hugo + Lotus Docs)
+├── docs/                     # This documentation site (Hugo + arcane-docs theme)
 ├── tasks/                    # Shared taskfile includes
 │   ├── go.yml                # Go build/test tasks
 │   └── integration.yml      # Integration & golden test tasks
