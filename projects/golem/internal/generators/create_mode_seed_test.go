@@ -43,7 +43,6 @@ const seedSentinel = "SENTINEL_USER_CONTENT_MARKER"
 // never planned again (DocsGenerator.Render), and neither is the mise.toml of a
 // new site.
 var createModeBlastRadius = []string{
-	"docs/content/_index.md",
 	"docs/content/docs/_index.md",
 	"docs/content/docs/adrs/_index.md",
 	"docs/go.mod",

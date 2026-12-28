@@ -155,7 +155,6 @@ func docsSiteExists(root string) bool {
 var hugoTomlTmpl = MustLoadTemplate("templates/docs/hugo.toml.tmpl")
 var goModTmpl = MustLoadTemplate("templates/docs/go.mod.tmpl")
 var miseTomlTmpl = MustLoadTemplate("templates/docs/mise.toml.tmpl")
-var indexMdTmpl = MustLoadTemplate("templates/docs/_index.md.tmpl")
 var docsIndexTmpl = MustLoadTemplate("templates/docs/docs_index.md.tmpl")
 var gettingStartedTmpl = MustLoadTemplate("templates/docs/getting-started.md.tmpl")
 var configurationTmpl = MustLoadTemplate("templates/docs/configuration.md.tmpl")
@@ -265,7 +264,6 @@ func (g *DocsGenerator) scaffoldFiles(docsDir string) map[string]string {
 	return map[string]string{
 		filepath.Join(docsDir, hugoTomlFile):                                               hugoTomlTmpl,
 		filepath.Join(docsDir, goModFile):                                                  renderGoMod(),
-		filepath.Join(docsDir, dirContent, indexFile):                                      indexMdTmpl,
 		filepath.Join(docsDir, dirContent, docsDirName, indexFile):                         docsIndexTmpl,
 		filepath.Join(docsDir, dirContent, docsDirName, starterDocsSections[0], indexFile): gettingStartedTmpl,
 		filepath.Join(docsDir, dirContent, docsDirName, starterDocsSections[1], indexFile): configurationTmpl,

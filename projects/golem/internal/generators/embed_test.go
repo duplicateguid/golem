@@ -98,7 +98,6 @@ func TestMustLoadTemplateAllDocsTemplates(t *testing.T) {
 	templates := []string{
 		"templates/docs/hugo.toml.tmpl",
 		"templates/docs/go.mod.tmpl",
-		"templates/docs/_index.md.tmpl",
 		"templates/docs/docs_index.md.tmpl",
 		"templates/docs/getting-started.md.tmpl",
 		"templates/docs/configuration.md.tmpl",
