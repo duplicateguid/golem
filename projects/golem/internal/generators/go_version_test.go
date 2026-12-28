@@ -161,6 +161,121 @@ func TestBumpDocsGoVersionRewriteErrorWarns(t *testing.T) {
 	}
 }
 
+func TestBumpDocsGoVersionNeverLowers(t *testing.T) {
+	const (
+		target       = "go1.27.5"
+		goMissing    = ""
+		olderLocal   = "go1.25.0"
+		invalidWarn  = "invalid go directive"
+		invalidInput = "module docs\n\ngo banana\n"
+	)
+
+	tests := []struct {
+		name     string
+		local    string
+		initial  string
+		want     string // expected file content
+		wantWarn string // expected output fragment; empty means no output
+	}{
+		{name: "newer patch", local: target, initial: "module docs\n\ngo 1.27.9\n"},
+		{name: "newer minor", local: target, initial: "module docs\n\ngo 1.99.0\n"},
+		{name: "equal with trailing comment", local: target, initial: "module docs\n\ngo 1.27.5 // pinned\n"},
+		{name: "newer with trailing comment", local: target, initial: "module docs\n\ngo 1.28.0 // pinned\n"},
+		{name: "newer with Go missing", local: goMissing, initial: "module docs\n\ngo 1.99.0\n"},
+		{name: "newer with older Go", local: olderLocal, initial: "module docs\n\ngo 1.99.0\n"},
+		{
+			name: "1.9 is older than 1.27", local: target,
+			initial: "module docs\n\ngo 1.9\n", want: "module docs\n\ngo 1.27.5\n",
+			wantWarn: "Bumped docs/go.mod",
+		},
+		{
+			name: "older with trailing comment", local: target,
+			initial: "module docs\n\ngo 1.20 // note\n", want: "module docs\n\ngo 1.27.5\n",
+			wantWarn: "Bumped docs/go.mod",
+		},
+		{name: "invalid version", local: target, initial: invalidInput, wantWarn: invalidWarn},
+		{name: "invalid version with Go missing", local: goMissing, initial: invalidInput, wantWarn: invalidWarn},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			stubGoVersions(t, target, tt.local)
+			docsDir := t.TempDir()
+			path := writeGoMod(t, docsDir, tt.initial)
+
+			out := captureOutput(t, func() { bumpDocsGoVersion(docsDir) })
+
+			want := tt.want
+			if want == "" {
+				want = tt.initial
+			}
+			got, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatalf("reading go.mod: %v", err)
+			}
+			if string(got) != want {
+				t.Errorf("go.mod = %q, want %q", string(got), want)
+			}
+			if tt.wantWarn == "" && out != "" {
+				t.Errorf("output = %q, want none", out)
+			}
+			if !strings.Contains(out, tt.wantWarn) {
+				t.Errorf("output = %q, want it to contain %q", out, tt.wantWarn)
+			}
+		})
+	}
+}
+
+func TestBumpDocsGoVersionInvalidTargetWarns(t *testing.T) {
+	stubGoVersions(t, "devel", "go1.27.5")
+	docsDir := t.TempDir()
+	const initial = "module docs\n\ngo 1.20\n"
+	path := writeGoMod(t, docsDir, initial)
+
+	out := captureOutput(t, func() { bumpDocsGoVersion(docsDir) })
+
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("reading go.mod: %v", err)
+	}
+	if string(got) != initial {
+		t.Errorf("go.mod = %q, want it unchanged", string(got))
+	}
+	if !strings.Contains(out, "could not determine Go version") {
+		t.Errorf("output = %q, want a version warning", out)
+	}
+}
+
+func TestBumpDocsGoVersionUnreadableGoModWarns(t *testing.T) {
+	stubGoVersions(t, "go1.27.5", "go1.27.5")
+	docsDir := t.TempDir()
+	// A directory named go.mod exists but cannot be read as a file.
+	if err := os.Mkdir(filepath.Join(docsDir, "go.mod"), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+
+	out := captureOutput(t, func() { bumpDocsGoVersion(docsDir) })
+
+	if !strings.Contains(out, "failed to read docs/go.mod") {
+		t.Errorf("output = %q, want a read warning", out)
+	}
+}
+
+// stubGoVersions pins the target and local Go versions for one test. An empty
+// local simulates Go being absent from PATH.
+func stubGoVersions(t *testing.T, target, local string) {
+	t.Helper()
+	origTarget, origLocal := targetGoVersionFn, localGoVersionFn
+	t.Cleanup(func() { targetGoVersionFn, localGoVersionFn = origTarget, origLocal })
+	targetGoVersionFn = func() string { return target }
+	localGoVersionFn = func() (string, error) {
+		if local == "" {
+			return "", &exec.Error{Name: "go", Err: exec.ErrNotFound}
+		}
+		return local, nil
+	}
+}
+
 func TestLocalGoVersion(t *testing.T) {
 	t.Run("returns version when go is available", func(t *testing.T) {
 		if _, err := exec.LookPath("go"); err != nil {
