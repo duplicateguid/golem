@@ -2,32 +2,31 @@
 
 This is the documentation site for developers working on Golem. i.e. This is not meant to be a replacement for Confluence docs that are visible to non-devs. The content from here is not likely to be used by the documentation team for customer use. 
 
-The site is built using [Hugo](https://gohugo.io/), a fast and flexible static site generator with the [Lotus Docs](https://github.com/colinwilson/lotusdocs) theme.
+The site is built using [Hugo](https://gohugo.io/), a static site generator, with the
+[arcane-docs](https://github.com/duplicateguid/arcane-docs) theme.
 
 ## Getting Started
 
 ### Prerequisites
 
-- Go https://go.dev/dl/
-  - Note: Do NOT use `sudo apt install golang-go` as it may provide an outdated version. If you already did this, first remove it using `sudo nala remove golang-go`.
-  - Install the latest Go using `sudo snap install go --classic` on Linux 
-- Git — if the module fetch fails on the first build, see [Troubleshooting](#troubleshooting)
-- [Hugo](https://gohugo.io/getting-started/installing/) — the **Extended** build is
-  **required**, not merely recommended: the Lotus Docs theme is SCSS-based, and a
-  non-extended Hugo fails the build with `you need the extended version to build
-  SCSS/SASS`.
-    * On Windows: `winget install Hugo.Hugo.Extended`
-    * Match the version CI uses (see `HUGO_VERSION` in
-      `.github/workflows/docs-link-check.yml`) if you are reproducing a CI failure.
-
-### Local Development
-
-Clone the repository if you haven't already:
+Install [mise](https://mise.jdx.dev) and Git, clone the repository, then install the pinned
+tools from the repository root:
 
 ```bash
 git clone https://github.com/duplicateguid/golem.git
 cd golem
+mise install
 ```
+
+[`mise.toml`](../mise.toml) pins Go, Hugo and Dart Sass. Go fetches the theme, which Hugo
+loads as a module, and Dart Sass compiles the theme's SCSS. The theme needs Hugo 0.170.0 or
+later. From that release there is one Hugo build, with no separate "extended" edition to pick.
+
+The commands in this guide expect those tools on your `PATH`. If mise is not
+[activated](https://mise.jdx.dev/getting-started.html#activate-mise) in your shell, put
+`mise exec --` in front of them.
+
+### Local Development
 
 To serve the documentation locally:
 
@@ -38,15 +37,28 @@ cd docs
 
 This will start a local server at `http://localhost:1313/` with live reload enabled. As you edit files, the browser will automatically refresh to reflect your changes.
 
-### Updating
+### A local build changes `go.mod`
 
-To update the theme version, you can run:
+`docs/go.mod` names no dependency. Each build adds a `require` line for the theme to it, so the
+file shows as modified in your checkout. **Do not commit that change**: without the line, a fresh
+build, CI included, takes the newest theme release. Restore the file with:
 
 ```bash
-go mod tidy
+git restore docs/go.mod
 ```
 
-This will ensure that the latest theme version is used when hugo next builds the site.
+Hugo also writes `docs/go.sum`, which Git ignores.
+
+### Updating
+
+There is no theme version to update in this repository: a build without the `require` line
+already uses the newest release. If your checkout still has the line from an earlier build,
+restore `docs/go.mod` and build again.
+
+The tool versions are pinned in `mise.toml`. The Hugo and Dart Sass versions there are repeated
+in `.github/workflows/docs-link-check.yml`, `.github/workflows/golem-docs.yaml` (each with a
+checksum for Dart Sass) and `content/docs/reusable-workflows/workflows.md`, so change them
+together.
 
 ## Documentation Structure
 
@@ -54,21 +66,36 @@ The documentation is organized in the following structure:
 
 ```
 docs/
-├── content/          # Main content files
-├── static/           # Static assets like images
-├── themes/           # Hugo themes
-└── hugo.toml         # Hugo configuration
+├── content/          # Pages: the home page, the docs and the blog
+├── data/             # landing.yaml, the content of the home page
+├── layouts/          # This site's own layouts: home page, blog and the callout shortcode
+├── assets/           # custom.css and the logo
+├── static/           # Images and favicons, copied as they are
+├── archetypes/       # Template for a new blog post
+├── go.mod            # Go module file that Hugo needs to fetch the theme
+├── hugo.toml         # Hugo configuration, including the theme import
+└── local-hugo        # Starts the local server
 ```
 
 ## Theme
 
-This documentation uses the [Lotus Docs theme](https://github.com/colinwilson/lotusdocs) which provides:
+The theme is [arcane-docs](https://github.com/duplicateguid/arcane-docs), imported as
+`udit.ca/arcane-docs` in `hugo.toml`. It is a layer over
+[Lotus Docs](https://github.com/colinwilson/lotusdocs) that brings in Lotus Docs itself, so the
+site imports one module. It provides, among other things:
 
-- Responsive design
-- Nested sections
-- Search functionality
-- Dark mode support
-- And more features
+- Dark mode and search
+- Colours and bundled fonts
+- Nested sections, with sidebar headers that link to their page
+- Tags
+- Archetypes for a page and a decision record
+
+The layouts and styles of the docs pages come from the theme, so there is no copy of them here.
+This repository holds only the home page, the blog, their styles and the callout shortcode. `_merge = "deep"` and the
+`proxy` line in `hugo.toml` are both needed; the
+[theme's README](https://github.com/duplicateguid/arcane-docs#using-it-in-a-site) says why and
+lists the settings a site can change. Make a change to the look of the docs pages in the theme's
+repository, not by copying one of its layouts here.
 
 ## Contributing
 
@@ -98,13 +125,12 @@ hugo --gc --minify --baseURL "/golem/" --destination public/golem
 htmltest                     # reads docs/.htmltest.yml, exits non-zero on a broken link
 ```
 
-Use the Hugo version that CI pins, `HUGO_VERSION` in `.github/workflows/docs-link-check.yml`,
-for this check. Newer Hugo releases resolve some root-relative links themselves, so a link that
-CI reports as broken can pass locally on a newer Hugo.
+Use the Hugo version that `mise.toml` pins, which matches `HUGO_VERSION` in the workflow. Newer
+Hugo releases can resolve some root-relative links themselves, so a link that CI reports as broken
+can pass locally on a newer Hugo.
 
-`hugo --gc` rewrites `go.mod`/`go.sum` and prunes `resources/_gen`, and the build writes
-`docs/public/`. None of that belongs in a docs PR — check `git status` and revert those
-before committing.
+The build changes `docs/go.mod`; [do not commit that](#a-local-build-changes-gomod). Its other
+output, such as `docs/public/`, is ignored by Git.
 
 ## Blog
 
@@ -131,21 +157,12 @@ in the Blog block of `assets/css/custom.css`.
 
 ## Troubleshooting
 
-**`failed to load modules` … `git: 'remote-https' is not a git command`** — the theme is a
-Hugo Module, so the first build shells out to `go get`, which shells out to `git ls-remote`
-over HTTPS. In some environments (notably ones where `git` is a wrapper or shim rather than
-a distro package) that nested invocation fails while the *same* `git ls-remote` run by hand
-succeeds.
+**`Dart Sass not found`** — the `sass` executable is not on `PATH`. Run `mise install`, and
+build through `mise exec --` if mise is not activated. See [Prerequisites](#prerequisites).
 
-Workaround: put a distro git first on `PATH` for the build.
+**`Module "udit.ca/arcane-docs" is not compatible with this Hugo version`** — the Hugo on your
+`PATH` is older than 0.170.0. A `TOCSS` error about needing the extended version follows it; the
+cause is the old Hugo, so use the pinned one.
 
-```bash
-PATH=/usr/bin:$PATH hugo --gc --minify --baseURL "/golem/" --destination public/golem
-```
-
-The mechanism was not pinned down — only that the failure is reproducible with the wrapper
-git on `PATH` and disappears with `/usr/bin` in front. So treat the workaround as verified
-and the cause as open; `which -a git` is the place to start if you need to dig.
-
-**`this feature is not available in your current Hugo version`** — you are on a
-non-extended Hugo. See [Prerequisites](#prerequisites).
+**`406 Not Acceptable` while loading modules** — Hugo asked `udit.ca` for the theme directly.
+Check that the `proxy` line under `[module]` is still in `hugo.toml`.
