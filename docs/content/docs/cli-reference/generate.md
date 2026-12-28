@@ -136,11 +136,13 @@ theme. Golem writes these files:
 |---|---|
 | `docs/hugo.toml` | The theme import, a placeholder title, and the GitHub settings commented out. |
 | `docs/go.mod` | The `module` and `go` lines, with no dependency. |
-| `docs/content/` | The home page, the docs index, the starter pages (`getting-started`, `configuration`, `contributing`) and the section for decision records. |
+| `docs/content/` | The docs index, the starter pages (`getting-started`, `configuration`, `contributing`) and the section for decision records. |
 | `mise.toml` in the repository root | Go, Hugo and Dart Sass, at the versions the docs workflow builds with. |
 
 Golem writes each file once. After that it is yours. Layouts, styles and archetypes
 come from the theme, so Golem writes none.
+
+Golem writes no home page: the theme sends `/` to the docs index at `/docs/`.
 
 **Theme version.** Each build adds a `require` line for the theme to `docs/go.mod`.
 Leave that line uncommitted and every fresh build, CI included, takes the newest theme
@@ -163,7 +165,7 @@ configuration of another name. They can add the other files in the table that ar
 |---|---|---|
 | `taskfile` | Create `taskfile.yml` if missing, else add only the **missing** required tasks; never touch user-edited task bodies, and [keep your layout](../../development/generation-internals/#the-taskfile-merge-keeps-your-lines). | **Same as default** + prints a no-op notice (the merge is already non-destructive). |
 | `gitignore` | Append only missing required entries; existing lines untouched. | **Same as default** + prints a no-op notice. |
-| `docs` | If `docs/` is missing → create [the docs site](#the-docs-site). If it exists → leave it as it is and point at `--update`. | Set the `go` line of `docs/go.mod` to Golem's Go version. For a site on another theme, also update its Hugo modules. See [updating an existing site](#docs---update-updating-an-existing-site). |
+| `docs` | If `docs/` is missing → create [the docs site](#the-docs-site). If it exists → leave it as it is and point at `--update`. | Raise the `go` line of `docs/go.mod` to Golem's Go version, never lowering it. For a site on another theme, also update its Hugo modules. See [updating an existing site](#docs---update-updating-an-existing-site). |
 | `ci` | Write `ci.yaml` if missing. If it exists and is unmarked → **refuse** (exit 0, no write); pass `--update` to refresh. | Overwrite `ci.yaml` with the freshly-rendered template. |
 | `docs-workflow` | Write `documentation.yaml` if missing. If it exists and is unmarked → **refuse** (exit 0, no write); pass `--update` to refresh. | Overwrite `documentation.yaml` with the latest template. |
 
@@ -305,7 +307,7 @@ What `gol generate docs --update` does to an existing `docs/` directory depends 
 
 | | Site imports `udit.ca/arcane-docs` | Any other site |
 |---|---|---|
-| `go` line of `docs/go.mod` | Set to Golem's Go version | Set to Golem's Go version |
+| `go` line of `docs/go.mod` | Raised to Golem's Go version, never lowered | Raised to Golem's Go version, never lowered |
 | Hugo modules | Left alone, because updating them would pin the theme and write `docs/go.sum` | Updated with `hugo mod get -u && hugo mod tidy` |
 | Message | Lists files from Golem's earlier theme that override this one | Links to [the steps for moving the site](#moving-an-existing-docs-site-to-arcane-docs) |
 
@@ -314,14 +316,17 @@ It never converts a site, deletes a file or changes `hugo.toml`, layouts, styles
 - **Which sites count as importing the theme.** Golem reads every Hugo configuration file in
   `docs/` and `docs/config/_default/`. The theme can be a module import or a value of the
   top-level `theme` key, either a name or a list.
-- **The `go` line** is set to the Go version Golem was built with, but only if your local Go
-  is at least that version. Otherwise Golem prints a warning and skips it (e.g. `local Go go1.25.0 is older than golem's target go1.26.4 — update Go to refresh docs/go.mod; skipping bump`).
+- **The `go` line** is raised to the Go version Golem was built with, and never lowered. A site already
+  at that version or a newer one is left as it is, with no warning about your local Go. An older line is
+  raised only if your local Go is at least Golem's version. Otherwise Golem prints a warning and skips it
+  (e.g. `local Go go1.25.0 is older than golem's target go1.26.4 — update Go to refresh docs/go.mod; skipping bump`).
+  A line that is not a valid Go version is left alone, with a warning.
 - **Files from the earlier theme.** Before it used arcane-docs, Golem wrote layouts, archetypes and a
   `custom.css` into `docs/`. Any that are still exactly as Golem wrote them, line endings aside,
   are listed. They override the theme and can be deleted. Files you have edited are not listed.
 
 {{% alert context="warning" %}}
-A missing `go` or `hugo`, or a failing `hugo mod` command, only prints a warning. The command still exits 0.
+A missing `go` or `hugo`, or a failing `hugo mod` command, never fails the command: at most it prints a warning, and the exit code is still 0.
 {{% /alert %}}
 
 If `docs/` is **missing**, `--update` creates the site as `gol generate docs` does.
