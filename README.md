@@ -34,7 +34,7 @@ This repository holds two things:
 
 ## Installation
 
-You need [Docker](https://docs.docker.com/get-docker/), Git, [Task](https://taskfile.dev/) and the
+You need [Docker](https://docs.docker.com/get-docker/), Git and the
 [GitHub CLI](https://cli.github.com/). Golem downloads and verifies releases with `gh`, so run
 `gh auth login` once.
 
@@ -48,12 +48,16 @@ sudo mv gol /usr/local/bin/
 gol version
 ```
 
-Then install the plugin that computes versions, which most commands need, and check your tools:
+Then install the plugin that computes versions, which most commands need, and the tools Golem runs. The last command
+checks them:
 
 ```bash
 gol plugin install semver
+gol plugin install tools && gol tools install
 gol preflight
 ```
+
+If `gol tools install` ends with lines to add to your shell's startup file, add them first.
 
 ### Building from source
 
@@ -71,16 +75,22 @@ Windows, specific versions, the toolchain and updates are covered in the
 
 ## Quick start
 
+In a git repository with something in `projects/`, `images/` or `helm-charts/`:
+
 ```bash
-cd your-repo
-gol generate       # detect the repository and write its taskfile and CI workflows
-gol build          # build projects, images and charts
-gol build --plan   # or only show what would run
+# give the repository a version, unless it has a version.yaml
+[ -f version.yaml ] || printf 'major: 0\nminor: 1\npatch: 0\nname: dev\n' > version.yaml
+
+gol generate taskfile    # write the build steps for what is in the repository
+gol generate gitignore   # keep build output out of git
+gol build --plan         # show what would run
+gol build                # build projects, images and charts
 ```
 
-Golem looks for `projects/`, `images/` and `helm-charts/`. See the
-[repository layout](docs/content/docs/getting-started/repository-layout.md) for what it detects and
-the [quickstart](docs/content/docs/getting-started/quickstart.md) for a full walkthrough.
+`gol generate all` also writes the CI workflows and a docs site. `gol generate` lets you choose from a menu.
+
+The [quickstart](docs/content/docs/getting-started/quickstart.md) goes from an empty folder to a running container.
+The [repository layout](docs/content/docs/getting-started/repository-layout.md) lists what Golem detects.
 
 ## Using Golem in GitHub Actions
 
