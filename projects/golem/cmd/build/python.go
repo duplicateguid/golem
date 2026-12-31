@@ -201,23 +201,26 @@ func executePythonBuild(args []string, p pythonBuildParams) error {
 	return nil
 }
 
-// resolvePythonNameAndDir derives the project name and directory from the
-// positional argument, flags, and the project directory basename. A positional
-// name takes precedence; when only a directory is given the name is its
-// basename (resolved to an absolute path so "--project-dir ." doesn't yield
-// ".").
+// resolvePythonNameAndDir is resolveNameAndDir for the python flags.
 func resolvePythonNameAndDir(args []string, p pythonBuildParams) (string, string, error) {
-	projectName := p.projectName
+	return resolveNameAndDir("python", args, p.projectName, p.projectDir)
+}
+
+// resolveNameAndDir derives the project name and directory of "gol build
+// <verb>" from the positional argument, flags, and the project directory
+// basename. A positional name takes precedence; when only a directory is given
+// the name is its basename (resolved to an absolute path so "--project-dir ."
+// doesn't yield ".").
+func resolveNameAndDir(verb string, args []string, projectName, projectDir string) (string, string, error) {
 	if len(args) > 0 {
 		projectName = args[0]
 	}
 
-	projectDir := p.projectDir
 	if projectName != "" && projectDir == "" {
 		projectDir = resolveProjectDirFn(projectName, "")
 	}
 	if projectDir == "" {
-		return "", "", fmt.Errorf("project directory is required: use a positional name (gol build python <name>) or --project-dir")
+		return "", "", fmt.Errorf("project directory is required: use a positional name (gol build %s <name>) or --project-dir", verb)
 	}
 	if projectName == "" {
 		absDir, err := filepath.Abs(projectDir)

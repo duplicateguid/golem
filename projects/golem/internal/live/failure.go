@@ -47,8 +47,12 @@ type matcher struct {
 	file, line, col, msg int
 	// last takes the last match instead of the first.
 	last bool
-	// message finds the text of an error that is on a line of its own.
+	// message finds the text of an error that is on a line of its own, after
+	// the place or, failing that, before it.
 	message *regexp.Regexp
+	// above looks for message only before the place, as for a tool that heads
+	// each error with it, so that the next error's heading is not taken.
+	above bool
 }
 
 // matchers are tried in order, the most specific first.
@@ -57,6 +61,12 @@ var matchers = []matcher{
 	{re: regexp.MustCompile(`^\s*(\S[^(]*\.\w+)\((\d+),(\d+)\): error (.+)$`), file: 1, line: 2, col: 3, msg: 4},
 	// tsc and vue-tsc with --pretty: src/a.ts:14:7 - error TS2304: ...
 	{re: regexp.MustCompile(`^\s*(\S+\.\w+):(\d+):(\d+) - error (.+)$`), file: 1, line: 2, col: 3, msg: 4},
+	// Blood: "--> main.blood:14:7" under the line that says what is wrong.
+	{re: regexp.MustCompile(`^\s*--> (\S+\.blood):(\d+):(\d+)$`), file: 1, line: 2, col: 3, above: true,
+		message: regexp.MustCompile(`^(?:.*\[\w+\] rejected )?(.*?\S)(?: at \S+\.blood:\d+:\d+.*)?$`)},
+	// blood lint: main.blood:14:7: warning lint[unused_local] ..., which fails
+	// the lint step, so "warning" is left out of the message.
+	{re: regexp.MustCompile(`^(\S+\.blood):(\d+):(\d+): warning (lint\[.+)$`), file: 1, line: 2, col: 3, msg: 4},
 	// Maven: [ERROR] /p/A.java:[14,7] ...
 	{re: regexp.MustCompile(`^\[ERROR\] (\S+\.\w+):\[(\d+),(\d+)\] (.+)$`), file: 1, line: 2, col: 3, msg: 4},
 	// javac, gcc: A.java:14: error: ..., a.c:14:7: error: ...
@@ -223,7 +233,7 @@ func (m matcher) find(lines []string) (failure, bool) {
 			continue
 		}
 		if m.message != nil {
-			f.message = nearest(lines, i, m.message, f.message)
+			f.message = m.messageAt(lines, i, f.message)
 		}
 		out, found = f, true
 		if !m.last {
@@ -231,6 +241,14 @@ func (m matcher) find(lines []string) (failure, bool) {
 		}
 	}
 	return out, found
+}
+
+// messageAt returns the message of the error whose place is on line at.
+func (m matcher) messageAt(lines []string, at int, fallback string) string {
+	if m.above {
+		return nearest(lines[:at], at, m.message, fallback)
+	}
+	return nearest(lines, at, m.message, fallback)
 }
 
 // nearest returns what re finds after line at, else before it, else fallback.

@@ -106,6 +106,7 @@ Language-specific build sub-commands are also available:
   gol build java    - Build a Java/Maven project (replaces java.yml task)
   gol build pnpm    - Build a pnpm/Node frontend project (install/lint/build/test)
   gol build python  - Build a Python project (uv / Poetry / requirements.txt)
+  gol build blood   - Check, test, lint and build a Blood project
 
 Previewing the pipeline:
   gol build --plan          - Show which steps run as a built-in default vs an
@@ -136,6 +137,7 @@ To take ownership of a step, use the 'gol eject' subcommands.`,
 	cmd.Flags().BoolVar(&showTimeline, "timeline", false, "Print a chart of when each step ran after the build")
 	buildEjectFlags.Register(cmd)
 
+	cmd.AddCommand(newBloodCmd())
 	cmd.AddCommand(newDotnetCmd())
 	cmd.AddCommand(newGoCmd())
 	cmd.AddCommand(newHaulCmd())

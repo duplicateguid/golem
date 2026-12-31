@@ -304,7 +304,8 @@ jobs:
         # GOOS already satisfies the `linux` build constraint on this Linux
         # runner; only the `e2e` opt-in tag is passed explicitly. The pnpm e2e
         # tests share this package but skip themselves here (the pnpm image is
-        # not pulled in this job); they run in the pnpm_e2e job below.
+        # not pulled in this job); they run in the pnpm_e2e job below. The blood
+        # tests skip likewise and run in blood_e2e.
         run: go test -tags=e2e -count=1 -timeout 25m -v ./tests/e2e/...
 
   # Real-image end-to-end gate for `gol build pnpm`. Mirrors python_e2e,
@@ -394,5 +395,91 @@ jobs:
           TMPDIR: ${{ runner.temp }}
         # The python e2e tests share this package but skip themselves here (the
         # python image is not pulled in this job); they run in python_e2e above.
+        # The blood tests skip likewise and run in blood_e2e.
+        run: go test -tags=e2e -count=1 -timeout 25m -v ./tests/e2e/...
+
+  # Real-image end-to-end gate for `gol build blood`. Mirrors python_e2e,
+  # including when the image may be built from source. The suite builds with a
+  # fixed Blood release, which the image downloads at run time.
+  blood_e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+
+    env:
+      # Fully qualified so docker pull, the test's docker image inspect, and
+      # golem' `docker run --pull never` all target the exact same ref.
+      E2E_IMAGE: ghcr.io/duplicateguid/golem/build-blood:1-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Mark workspace as safe directory
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: projects/golem/go.mod
+
+      - name: Log in to ghcr.io with the run token
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: .github/scripts/ghcr-login.sh
+
+      - name: Log in to ghcr.io
+        env:
+          REGISTRY_USR: ${{ vars.REGISTRY_USR }}
+          REGISTRY_PAT: ${{ secrets.REGISTRY_PAT }}
+        run: |
+          if [ -z "$REGISTRY_PAT" ]; then
+            echo "REGISTRY_PAT is not set; not logging in"
+            exit 0
+          fi
+          echo "$REGISTRY_PAT" | docker login ghcr.io \
+            --username "$REGISTRY_USR" --password-stdin
+
+      # Fetched here (the suite runs with --pull never) so an image that can be
+      # neither pulled nor built fails the job, before the e2e requireImage can
+      # silently skip on a locally-absent image.
+      - name: Ensure the hardened blood image is present
+        run: .github/scripts/ensure-build-image.sh "$E2E_IMAGE" >/dev/null
+
+      # The suite runs `gol build blood` with CI=true, and core's preflight
+      # requires task for it (see python_e2e above).
+      - name: Resolve pinned task version
+        id: task_version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(.github/scripts/task-version.sh)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Install Task
+        uses: arduino/setup-task@c0bc642852239c2689f73f4ea6459c29405f3c52 # v3.0.0
+        with:
+          version: ${{ steps.task_version.outputs.version }}
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build golem from source
+        working-directory: projects/golem
+        run: go build -o "$RUNNER_TEMP/golem-bin" ./
+
+      - name: Run blood e2e suite against the real image
+        working-directory: projects/golem
+        env:
+          GOLEM_BIN: ${{ runner.temp }}/golem-bin
+          GOLEM_BLOOD_E2E_IMAGE: ${{ env.E2E_IMAGE }}
+          # t.TempDir() must land under the _work volume shared with the DinD
+          # daemon so fixture bind mounts resolve (see the python_e2e note).
+          TMPDIR: ${{ runner.temp }}
+        # The python and pnpm e2e tests share this package but skip themselves
+        # here (their images are not pulled in this job).
         run: go test -tags=e2e -count=1 -timeout 25m -v ./tests/e2e/...
 

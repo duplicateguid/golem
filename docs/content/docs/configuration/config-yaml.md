@@ -358,7 +358,7 @@ registries:
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `registries.pull` | string | _(unset)_ | Registry host swapped into the fully-qualified default build images used by `build` subcommands (`go`, `java`, `python`, `dotnet`, `pnpm`, `charts`) and Helm chart validation. Only the **host** changes. When set, it also takes precedence over a locally built `localhost/` copy of a default image. See [Build image registry](../../cli-reference/build/#build-image-registry). |
+| `registries.pull` | string | _(unset)_ | Registry host swapped into the fully-qualified default build images used by `build` subcommands (`go`, `java`, `python`, `dotnet`, `blood`, `pnpm`, `charts`) and Helm chart validation. Only the **host** changes. When set, it also takes precedence over a locally built `localhost/` copy of a default image. See [Build image registry](../../cli-reference/build/#build-image-registry). |
 | `registries.push` | string | _(unset)_ | Registry that `publish images` pushes to when neither `--registry` nor `--cluster` is supplied. The flags take precedence. With none of the three, the command fails. |
 
 For example, to mirror build images through your own registry and publish to GitHub Container

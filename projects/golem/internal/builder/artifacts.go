@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/log"
@@ -16,6 +17,13 @@ import (
 // copyDir. artifactDir is the raw (possibly relative) value: it is validated
 // before being absolutised, because ".", ".." and "" are only visible there.
 func copyBuildArtifacts(srcArtifacts, artifactDir string) error {
+	return copyArtifactsMatching(srcArtifacts, artifactDir, nil)
+}
+
+// copyArtifactsMatching is copyBuildArtifacts for the top-level entries of
+// srcArtifacts that keep accepts, for a build whose directory may hold output
+// of earlier ones. A nil keep accepts every entry.
+func copyArtifactsMatching(srcArtifacts, artifactDir string, keep func(string) bool) error {
 	if artifactDir == "" {
 		return fmt.Errorf("artifact directory must not be empty")
 	}
@@ -46,15 +54,18 @@ func copyBuildArtifacts(srcArtifacts, artifactDir string) error {
 		return fmt.Errorf("cleaning artifact directory: %w", err)
 	}
 
-	return placeArtifacts(absSrc, absArtifactDir, artifactDir)
+	return placeArtifacts(absSrc, absArtifactDir, artifactDir, keep)
 }
 
 // placeArtifacts creates the destination, removes the entries this build owns
 // there, copies the source in, and records the new ownership manifest.
-func placeArtifacts(absSrc, absArtifactDir, artifactDir string) error {
+func placeArtifacts(absSrc, absArtifactDir, artifactDir string, keep func(string) bool) error {
 	names, err := dirEntryNames(absSrc)
 	if err != nil {
 		return fmt.Errorf("reading artifacts directory: %w", err)
+	}
+	if keep != nil {
+		names = slices.DeleteFunc(names, func(name string) bool { return !keep(name) })
 	}
 	if err := os.MkdirAll(absArtifactDir, 0755); err != nil {
 		return fmt.Errorf("creating artifact directory: %w", err)
@@ -62,7 +73,7 @@ func placeArtifacts(absSrc, absArtifactDir, artifactDir string) error {
 	if err := cleanOwnedArtifacts(absArtifactDir, names, absSrc); err != nil {
 		return fmt.Errorf("cleaning artifact directory: %w", err)
 	}
-	if err := copyDir(absSrc, absArtifactDir); err != nil {
+	if err := copyDirMatching(absSrc, absArtifactDir, keep); err != nil {
 		return fmt.Errorf("copying artifacts: %w", err)
 	}
 	if err := writeArtifactManifest(absArtifactDir, names); err != nil {
@@ -75,12 +86,21 @@ func placeArtifacts(absSrc, absArtifactDir, artifactDir string) error {
 // copyDir copies all files from src to dst recursively, preserving file modes.
 // Files are streamed via io.Copy to avoid loading entire files into memory.
 func copyDir(src, dst string) error {
+	return copyDirMatching(src, dst, nil)
+}
+
+// copyDirMatching is copyDir for the top-level entries of src that keep
+// accepts; what lies below an accepted directory is copied whole.
+func copyDirMatching(src, dst string, keep func(string) bool) error {
 	entries, err := os.ReadDir(src)
 	if err != nil {
 		return err
 	}
 
 	for _, entry := range entries {
+		if keep != nil && !keep(entry.Name()) {
+			continue
+		}
 		srcPath := filepath.Join(src, entry.Name())
 		dstPath := filepath.Join(dst, entry.Name())
 

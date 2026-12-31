@@ -167,6 +167,7 @@ integration and golden tests with coverage collection. Output goes to
 | `build go` | [x] | [x] 3 subtests (default, executable, library) | [x] invalid `--type` | docker, task | `--type` |
 | `build java` | [x] | [x] smoke (exit code ignored) | — | docker, task | — |
 | `build dotnet` | [x] | [x] smoke (exit code ignored) | — | docker, task | — |
+| `build blood` | [ ] | [x] 6 subtests (executable, CI, library, workspace member, workspace root, via `build projects`) | [x] no program written | docker, task | `--entry`, `--update-blood`, `--blood-dir`, `--skip-lint`, `--skip-validation` |
 | `build sbom` | [x] | [x] syft+docker stub exit 0 | [ ] | syft, docker | — |
 | `build sbom --repo` | [x] | [x] syft stub exit 0 (repo only) | [ ] | syft | `--repo` |
 | `build sbom --images` | [x] | [x] syft+docker stub exit 0 (images only) | [ ] | syft, docker | `--images` |
@@ -350,8 +351,8 @@ Which tools have stubs and where they're exercised:
 
 | Tool | `stubTool` | `stubToolScript` | `stubToolWithOutput` | Used in tests |
 |------|:----------:|:-----------------:|:--------------------:|---------------|
-| `docker` | [x] | — | — | build charts/images, validate charts, publish images, build go/java/dotnet |
-| `task` | — | [x] `--list-all` handler | — | build images/projects, build go/java/dotnet |
+| `docker` | [x] | — | — | build charts/images, validate charts, publish images, build go/java/dotnet/blood |
+| `task` | — | [x] `--list-all` handler | — | build images/projects, build go/java/dotnet/blood |
 | `copilot` | [x] | — | [x] | TestExplainErrors |
 | `gh` | — | — | — | (not yet stubbed) |
 | `helm` | — | — | — | (not yet stubbed) |

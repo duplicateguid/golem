@@ -100,6 +100,7 @@ func TestLanguageBuildCmd(t *testing.T) {
 		{name: "dotnet", lang: builder.LanguageDotnet, wantUse: "dotnet"},
 		{name: "python", lang: builder.LanguagePython, wantUse: "python"},
 		{name: "pnpm", lang: builder.LanguagePnpm, wantUse: "pnpm"},
+		{name: "blood", lang: builder.LanguageBlood, wantUse: "blood"},
 		{name: "unknown errors", lang: builder.LanguageUnknown, wantErr: true},
 	}
 
