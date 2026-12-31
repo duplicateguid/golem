@@ -1,6 +1,6 @@
 +++
 title = "Blood"
-description = "Projects and workspaces, which compiler a build uses, packages and lock files."
+description = "What a Blood project needs, which compiler a build uses, packages and lock files."
 icon = "bloodtype"
 date = "2026-12-31T00:00:00+00:00"
 lastmod = "2026-12-31T00:00:00+00:00"
@@ -9,39 +9,116 @@ toc = true
 weight = 140
 +++
 
+{{< blood-banner >}}
+**CI builds download the newest Blood compiler every time, on purpose.** Blood is pre-alpha and
+changes almost daily, with no backward compatibility, so the build image holds no compiler.
+**CI builds are not reproducible**: the same commit can pass today and fail tomorrow. Local builds
+use your own install, which can be older. If Blood's installer made it, they update it once a day at
+most; otherwise they never change it. This will change once Blood is stable.
+
+To fix the version, set `toolchain` in the [manifest](#fixing-a-version), or pass
+`--env BLOOD_VERSION=X.Y.Z` to `gol build blood`. With a `toolchain`, CI still downloads the newest
+compiler first, but builds with yours.
+{{< /blood-banner >}}
+
 Check, test, lint and build a [Blood](https://github.com/anomalyco/blood) project inside the
 `build-blood` container image.
 
-{{< alert context="warning" >}}
-Blood is **pre-alpha**, releases often and keeps no backward compatibility. CI builds use the
-latest Blood release, so **they are not reproducible**: a build can break, or produce a different
-result, with no change in your project. Local builds can use an older release than CI does.
-{{< /alert >}}
+## What your project needs
 
-## Projects, libraries and workspaces
+| File or setting | Needed when | Without it |
+|-----------------|-------------|------------|
+| `package.blood` or `workspace.blood` in the project directory | Always | The directory is not a Blood project, and `gol build blood` fails |
+| `entry` in `package.blood`, or `--entry` | You want a program | The project counts as a [library](#projects-libraries-and-workspaces): it is checked, tested and linted, but not built |
+| `package.lock` | A package has a dependency that Blood downloads, such as one of Blood's own packages | `blood check` fails. Run `blood pkg lock` and commit the file |
+| `toolchain` in the manifest | You want a [fixed compiler version](#fixing-a-version) | CI builds with the newest release, a local build with your installed one |
+| Tests | Never | The build passes, with a warning |
+
+Only the project directory is mounted into the container, so a dependency in a directory outside it
+is not found. Put packages that use each other in one workspace and build the workspace.
+
+### Projects, libraries and workspaces
 
 A directory is a Blood project when it holds `package.blood` or `workspace.blood`. It is
 **executable** when `package.blood` has an `entry` field or `--entry` is given, and otherwise a
 **library**, which is not built. `--type` overrides the detection.
+
+A workspace root has no `entry`, so it counts as a library: pass `--entry`, such as
+`--entry app.main`, to build one of its programs. `gol build projects` and the full pipeline pass no
+`--entry`. To build a workspace's program with them, put `gol build blood <name> --entry <entry>` in
+a `build-<name>` task.
+`gol build projects <name>` runs that task directly, but a build of all projects uses it only when a
+`build-projects` task calls it, as the generated taskfile does.
+
+## A minimal project
+
+```
+projects/hello/
+├── main.blood
+└── package.blood
+```
+
+`package.blood`:
+
+```
+Package {
+    name: "app"
+    version: "0.1.0"
+    entry: "app.main"
+}
+```
+
+`main.blood`:
+
+```
+namespace app
+
+pub fn greet() -> str {
+    "hello from app\n"
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out(greet())?
+}
+
+test "greets" {
+    assert greet() == "hello from app\n"
+}
+```
+
+`gol build blood hello` then writes the program to `artifacts/projects/hello/hello`. This project
+was built with Blood 0.0.28; a later release may need changes to it.
+
+## What the build does
+
+1. Chooses the compiler, and downloads it if needed: see [Which Blood is used](#which-blood-is-used).
+2. Fetches the packages, if there is a `package.lock`.
+3. Runs `blood check`, `blood test`, `blood lint` and `blood build`, in that order. The first one that
+   fails ends the build.
 
 | Project | Default | `--skip-validation` | `--skip-lint` |
 |---------|---------|---------------------|---------------|
 | Executable | check, test, lint, build | build | check, test, build |
 | Library | check, test, lint | check | check, test |
 
-The steps run once at the project root and cover every member of a workspace. A workspace root
-has no `entry`, so it counts as a library: pass `--entry`, such as `--entry app.main`, to build one
-of its programs. `gol build projects` and the full pipeline pass no `--entry`. To build a workspace's
-program with them, put `gol build blood <name> --entry <entry>` in a `build-<name>` task.
-`gol build projects <name>` runs that task directly, but a build of all projects uses it only when a
-`build-projects` task calls it, as the generated taskfile does.
+Each step runs once at the project root and covers every member of a workspace, except the build,
+which makes one program.
 
-A project with no tests passes with a warning.
+## What the build changes in your project
+
+- **`artifacts/`** in the project directory receives the program and the test report. Add `artifacts/`
+  to `.gitignore`; `gol generate all` does that.
+- **`package.lock`** can change while the build runs, and is put back at the end: see
+  [Packages and lock files](#packages-and-lock-files).
+
+Outside the project, a local build can also install or update Blood in your own install, and adds
+packages to your Blood package folder.
 
 ## Output
 
-The program is named after the project and written to the project's own `artifacts/` directory, as
-is the JUnit report, `artifacts/test-results/TEST-results.xml`. A successful build copies both to
+The program is named after the Golem project (`<name>`), not after the `name` in `package.blood`.
+It is written to the project's own `artifacts/` directory, as is the JUnit report,
+`artifacts/test-results/TEST-results.xml`. A successful build copies both to
 `artifacts/projects/<name>/`. A failed build copies nothing, so look for the report of a failed test
 in the project's `artifacts/test-results/`. To build more than one program from a workspace, give
 each its own `--artifact-dir`: building a second program into the same directory removes the first.
@@ -54,9 +131,10 @@ and does **not stamp a version** into the program.
 
 ## Which Blood is used
 
-**In CI** nothing is taken from the runner: every build downloads the latest release from GitHub,
-or only the requested version with `BLOOD_VERSION`, so it needs network access. `--blood-dir` is
-ignored.
+**In CI** (when the `CI` variable is set to a true value) nothing is taken from the runner: every
+build downloads the latest release from GitHub, or only the requested version with `BLOOD_VERSION`,
+so it needs network access. `--blood-dir` is ignored. The build runs the latest release unless the
+project's `toolchain` or `BLOOD_VERSION` names another.
 
 **Outside CI**, the build uses your own Blood install. It is mounted into the container, not
 copied. On an x86-64 Linux host, Golem takes the first complete install (`blood` with
@@ -93,11 +171,6 @@ with it. If the update fails, for example offline, the build warns and uses the 
 `--update-blood` checks now instead of waiting, and the build fails if it cannot. It cannot update
 an install made by hand or by a package manager, and stops with an error for one.
 
-**Fixing a version.** A project's `toolchain` pin in its manifest is honoured, and downloaded if
-needed. `--env BLOOD_VERSION=X.Y.Z` uses that version for one build and overrides the pin. It
-changes no default. With an install made by hand or by a package manager, a requested version, or
-a pinned one that differs from the install, is downloaded inside the container on every build.
-
 **Old versions.** Golem deletes none. When more than five are installed, the build says how many
 and where. Remove the ones you no longer need by deleting their `toolchains/v<version>` directories,
 keeping the default.
@@ -106,6 +179,20 @@ keeping the default.
 installed yet, or for a version or package that is not downloaded yet; a failed update check only
 warns. To build offline with `gol build blood`, also pass `--pull missing`: the default pull policy,
 `always`, contacts the image registry.
+
+### Fixing a version
+
+- **For every build**, set `toolchain: "X.Y.Z"` in the manifest: `workspace.blood` for a workspace, or
+  `package.blood` for a package on its own. In a member's `package.blood` it is an error. The
+  version is downloaded if needed. A CI build first downloads the latest release all the same, and fails if it
+  cannot; a local build still does its daily update.
+- **For one build**, `gol build blood <name> --env BLOOD_VERSION=X.Y.Z` uses that version and
+  overrides the `toolchain`. It downloads no other version and changes no default. Only this flag
+  sets it: a `BLOOD_VERSION` in the environment of your shell or CI runner has no effect. `gol build`
+  and `gol build projects` have no `--env` flag, so use `toolchain` with them.
+
+With an install made by hand or by a package manager, a version that differs from the install is
+downloaded inside the container on every build.
 
 ## Packages and lock files
 
@@ -171,3 +258,7 @@ gol build blood app
 ```bash
 gol build blood tools --entry cli.main
 ```
+
+---
+
+Blood logo from [`anomalyco/blood`](https://github.com/anomalyco/blood), MIT, © 2026 Anomaly.
