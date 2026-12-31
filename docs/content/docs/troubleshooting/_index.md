@@ -86,14 +86,12 @@ You can also set `use-sudo: false` in `config.yaml` for a persistent opt-out.
 When Golem itself runs `task` and cannot find it, the error ends with the same
 install hint the preflight prints (`gol plugin install tools && gol tools install task`,
 or a manual download of the release archive to extract onto your `PATH`). Any of
-these also works:
+these also works. There is no macOS
+`gol` binary (see [Installation](../getting-started/installation/#quick-install-recommended)).
 
 ```bash
 # Linux
 sudo snap install task --classic
-
-# macOS
-brew install go-task
 
 # Windows (PowerShell)
 winget install Task.Task
@@ -252,31 +250,12 @@ task --list
 
 ### Container image build fails
 
-**Cause:** Missing staged artifacts or Dockerfile issues.
+**Cause:** Often a `COPY` of a file that is not in the image's folder, because the project was not built or its
+output was not staged.
 
-If `gol generate all` was run with containers present, a `stage-artifacts` task is
-generated automatically (as a no-op stub when no project dependencies are
-detected). If your taskfile is missing `stage-artifacts`, re-run `gol generate all`
-to generate it.
-
-```bash
-# Ensure artifacts are staged
-task stage-artifacts
-
-# Retry build
-gol build images
-```
-
-When building a specific named image (e.g. `gol build images team/base/go`), the CLI invokes a per-image staging task named `stage-artifacts-<sanitized-name>` instead of the global `stage-artifacts` task. Slashes in the image name are replaced with dashes, so `team/base/go` becomes `stage-artifacts-team-base-go`. Two container directories that flatten to the same name (for example `a/b` and `a-b`) are rejected by `gol generate`; see [Container directory names](../cli-reference/generate/#container-directory-names). If you see an error like `task: Task 'stage-artifacts-team-base-go' not found`, re-run `gol generate all` to regenerate the per-image staging tasks.
-
-```bash
-# Error: task: Task 'stage-artifacts-team-base-go' not found
-# Fix: regenerate tasks
-gol generate all
-
-# Retry
-gol build images team/base/go
-```
+**Resolution:** build the project first, or run the whole `gol build`. Then see
+[what goes wrong](../guides/project-into-image/#what-goes-wrong) when a project goes into an image, and
+[how staging works](../cli-reference/build/#artifact-staging).
 
 ---
 

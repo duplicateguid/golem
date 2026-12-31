@@ -4,7 +4,7 @@ How the engineering skills should consume this repo's domain documentation when 
 
 ## Before exploring, read these
 
-- **`docs/content/docs/adrs/`** — read ADRs that touch the area you're about to work in.
+- **`docs/content/docs/contributing/adrs/`** — read ADRs that touch the area you're about to work in.
 
 If no ADR covers the area, **proceed silently**. Don't flag its absence; don't suggest creating one upfront.
 
@@ -14,7 +14,7 @@ Single-context repo:
 
 ```
 /
-├── docs/content/docs/adrs/
+├── docs/content/docs/contributing/adrs/
 │   ├── _index.md
 │   └── core-and-plugin-boundary.md
 └── projects/

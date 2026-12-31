@@ -73,6 +73,11 @@ materialize the named task the resolver then detects.
 | Stage artifacts | `stage-artifacts` / `stage-artifacts-<container>` | existing staging commands |
 | Build images | `build-images` | `gol build images` (forwards `--generate-sbom` when set) |
 
+`gol eject task` lists the ones it can move for you. Define any other yourself, under the name in the table. Only the full
+`gol build` runs a `build-charts` or `build-images` task: `gol build charts` and `gol build images` run the
+built-in step, although `gol build images --plan` shows the task.
+[Change a build step](../../guides/change-a-build-step/) has examples.
+
 ### Build image registry
 
 The default build images are:
@@ -251,7 +256,7 @@ gol build projects api worker   # build 'api' and 'worker'
 
 Build container images from subdirectories of `./images/` that contain a Dockerfile. When one or more names are given, only those images are built. Without arguments, all discovered images are built.
 
-Artifacts are staged into each container's build context before the image is built.
+Artifacts are [staged](#artifact-staging) into each container's build context before the image is built.
 
 ```bash
 gol build images
@@ -269,6 +274,40 @@ gol build images my-app --container-dir ./my-containers
 The container directory is scanned recursively for directories containing a `Dockerfile`. Each image is named after its relative path from the container directory (e.g. `images/team/base/go/Dockerfile` → `team/base/go`).
 
 When building a specific named image, a per-image staging task `stage-artifacts-<sanitized-name>` is invoked, where slashes become dashes (e.g. `team/base/go` → `stage-artifacts-team-base-go`). When building all images (no arguments), the global `stage-artifacts` task is invoked instead.
+
+A task that is not defined is skipped with a message, and the image is still built.
+
+#### Artifact Staging
+
+Staging copies project output from `artifacts/projects/` into an image's folder, where `COPY` can reach it.
+[Put a project into an image](../../guides/project-into-image/) shows how to set it up. What Golem generates
+for it depends on how you ask:
+
+| You | Generated `stage-artifacts-<name>` task | `COPY` source to use |
+|---|---|---|
+| Select the project for the image in the [`gol generate` wizard](../generate/#gol-generate--interactive-wizard) | Copies all of `artifacts/projects/<project>/` to `images/<name>/artifacts/<project>/`. The wizard also writes the label | `artifacts/<project>/<file>` |
+| Write `COPY artifacts/projects/api/api ...`, build the project, then run `gol generate taskfile` | Copies that one file to `images/<name>/api`, the last part of the path, and changes the `COPY` line in your Dockerfile to `COPY api ...` | Already changed for you |
+| The same, but with `gol generate all` | The same task, but the `COPY` line is not changed, so the build fails until you change it | `<file>` |
+| Only add a `golem.depends-on` label | None. `stage-artifacts` does nothing | |
+
+The path in a `COPY` line counts only if it exists in the repository and not in the image's folder, so build the
+project first.
+
+`LABEL golem.depends-on="api, worker"` is a comma-separated list of project names. The wizard writes it, and
+[`gol ci detect`](../ci/) reports from it whether an image needs a project. It causes no copying.
+
+{{< alert context="warning" >}}
+The generated tasks have two gaps:
+
+- **In a taskfile that already has a `stage-artifacts` task**, `gol generate` adds the task for the image but does not
+  add it to the `deps` of `stage-artifacts`. `gol build images <name>` then stages the files, and `gol build` and
+  `gol build images` do not.
+- **After an update of Golem**, `gol update workspace` can offer a `taskfile.yml` change that removes those `deps`.
+  With `--yes` it applies it.
+
+Run `gol eject task stage-artifacts` to own the task, and list the image tasks under its `deps`. Golem then leaves
+it alone.
+{{< /alert >}}
 
 #### Dockerfile Aliases
 
@@ -390,7 +429,7 @@ The build pipeline:
 3. Stamps the computed version into `plugin.yaml`
 4. Creates `golem-plugin-<name>-<os>-<arch>.tar.gz` in the artifact directory, marked prebuilt when it holds the command
 5. Copies test results to the artifact directory
-6. Records the plugin in the repository's `golem-plugins.yaml` and writes the release descriptor (`golem-plugins.yaml`, with the plugin's `version`, `golemVersion` and `platforms`) to the artifact directory, unless `--no-descriptor` is given. See [The repo descriptor](../../plugins/publishing/#the-repo-descriptor).
+6. Records the plugin in the repository's `golem-plugins.yaml` and writes the release descriptor (`golem-plugins.yaml`, with the plugin's `version`, `golemVersion` and `platforms`) to the artifact directory, unless `--no-descriptor` is given. See [The repo descriptor](../../plugins/writing/publishing/#the-repo-descriptor).
 
 The `--skip-validation` flag (inherited from `gol build`) is forwarded to the Taskfile build task.
 

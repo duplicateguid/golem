@@ -6,7 +6,7 @@ date = "2026-12-20T00:00:00+00:00"
 lastmod = "2026-12-20T00:00:00+00:00"
 draft = false
 toc = true
-weight = 12
+weight = 9
 +++
 
 ## Layout
@@ -46,7 +46,7 @@ was. Two `gol` processes changing plugins at once take turns through `.lock`.
 `previous` versions, whether the plugin is `enabled`, the repo it came from, and per version where
 it came from (`source`: type, URL, release tag, platform, asset name and SHA-256), when it was
 installed, whether it has run successfully once (`verified`) and whether it
-[described itself](../self-description/). It also holds:
+[described itself](../writing/self-description/). It also holds:
 
 - `consent`: the [hook consent](../hooks/#where-answers-are-stored) decisions;
 - `pins`: which version each [workspace](../workspace/) runs, written by `gol plugin sync`;

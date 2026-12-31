@@ -40,7 +40,7 @@
 # version at or below the pin, or the range guard fails. An optional public tool
 # must also be listed in OPTIONAL_PUBLIC_CMDS in
 # images/golem-runner/tests/smoke.sh. Document it per
-# docs/content/docs/ci-cd/aqua-manifest.md.
+# docs/content/docs/contributing/aqua-manifest.md.
 #
 # ── Operations ──────────────────────────────────────────────────────────────
 # Every REQUIRED package additionally declares one or more *operation* tags

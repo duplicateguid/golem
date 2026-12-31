@@ -58,4 +58,4 @@ Default label vocabulary (labels match canonical role names). See `docs/agents/t
 
 ### Domain docs
 
-Single-context layout; ADRs live at `docs/content/docs/adrs/`. See `docs/agents/domain.md`.
+Single-context layout; ADRs live at `docs/content/docs/contributing/adrs/`. See `docs/agents/domain.md`.

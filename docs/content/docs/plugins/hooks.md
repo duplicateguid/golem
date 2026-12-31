@@ -6,14 +6,14 @@ date = "2026-12-20T00:00:00+00:00"
 lastmod = "2026-12-20T00:00:00+00:00"
 draft = false
 toc = true
-weight = 11
+weight = 8
 +++
 
 ## When a hook runs
 
 A plugin's `hooks.install` and `hooks.update` are shell commands from the plugin, run with your
 permissions after the plugin is placed in the [store](../store/) (see
-[Lifecycle Hooks](../authoring/#lifecycle-hooks)). They run only for a plugin that is built on your
+[Lifecycle Hooks](../writing/authoring/#lifecycle-hooks)). They run only for a plugin that is built on your
 machine: `--from-source`, a git clone, a local path, or a release package that is not prebuilt.
 
 - A **prebuilt** release package skips its hooks: the command is already in it.
@@ -150,6 +150,6 @@ therefore forgets the decisions made since: it asks again.
 
 ## See Also
 
-- [Authoring Plugins: Lifecycle Hooks](../authoring/#lifecycle-hooks)
+- [Authoring Plugins: Lifecycle Hooks](../writing/authoring/#lifecycle-hooks)
 - [`gol plugin install`](../../cli-reference/plugin/#gol-plugin-install-source)
 - [Plugin Manager](../plugin-manager/): the screen shows the same question

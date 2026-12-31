@@ -63,7 +63,7 @@ featureGrid:
       description: 'Run the exact same build, validate, and publish steps on your laptop as your CI/CD pipeline. No more "works on my machine".'
       ctaLink:
         text: "Learn more"
-        url: "docs/ci-cd/single-entry-ci/"
+        url: "docs/ci-cd/"
 
     - title: Semantic Versioning
       icon: tag

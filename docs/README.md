@@ -1,8 +1,8 @@
-# Golem Developer Documentation
+# Golem Documentation
 
 This is the source of the Golem documentation site. Its readers are the people who use Golem to build, publish and
 deploy their projects. It also holds the pages for people who work on Golem itself, such as
-[Development](content/docs/development/_index.md).
+[Contributing](content/docs/contributing/_index.md).
 
 The site is built using [Hugo](https://gohugo.io/), a static site generator, with the
 [arcane-docs](https://github.com/duplicateguid/arcane-docs) theme.
@@ -59,7 +59,7 @@ restore `docs/go.mod` and build again.
 
 The tool versions are pinned in `mise.toml`. The Hugo and Dart Sass versions there are repeated
 in `.github/workflows/docs-link-check.yml`, `.github/workflows/golem-docs.yaml` (each with a
-checksum for Dart Sass) and `content/docs/reusable-workflows/workflows.md`, so change them
+checksum for Dart Sass) and `content/docs/ci-cd/reusable-workflows.md`, so change them
 together.
 
 ## Documentation Structure

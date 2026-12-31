@@ -1,6 +1,6 @@
 +++
 title = "CI/CD Integration"
-description = "Run Golem in GitHub Actions with the reusable workflows and actions served from the Golem repository."
+description = "Run Golem in GitHub Actions with the generated ci.yaml, or call its reusable workflows and actions from your own."
 icon = "sync"
 date = "2026-02-26T00:00:00+00:00"
 lastmod = "2026-12-31T00:00:00+00:00"
@@ -9,29 +9,77 @@ toc = true
 weight = 400
 +++
 
-Golem's CI for GitHub Actions lives in the Golem repository itself: a few
-composite actions and
-[reusable workflows](../reusable-workflows/) in `duplicateguid/golem`, called
-at the floating `v1` tag. A consuming repository carries one short `ci.yaml`
-that calls them; Golem's own CI uses the same actions.
+Golem gives your repository a GitHub Actions pipeline. It is one short `ci.yaml` that calls the
+reusable workflows in `duplicateguid/golem` at the floating `v1` tag, so improvements reach you
+without regenerating anything.
 
 1. **Run `gol generate all`** (or `gol generate ci`). On GitHub it writes a thin
    `ci.yaml` that calls `golem-ci.yaml@v1`.
 2. **Push.** Each job installs `gol` from a release and runs the stages your
    repository's shape needs.
 
+## Which piece to use
+
+| You want | Use |
+|----------|-----|
+| The whole pipeline, kept up to date for you | [`golem-ci.yaml`](reusable-workflows/#the-workflows), written by `gol generate ci`. Start here. |
+| The same pipeline with your own jobs or order | [`gol eject ci`](single-entry-ci/#gol-eject-ci), which calls each stage separately |
+| One stage in a workflow you already have | [A single `golem-*.yaml`](reusable-workflows/#calling-a-leaf-directly) |
+| Only `gol` on the runner | [`setup-golem`](actions/#setup-golem) |
+| Only the version number | [`golem-version`](actions/#golem-version), after `setup-golem` |
+| Only a GitHub release with files attached | [`golem-release`](actions/#golem-release) |
+| Build times and a picture of them in your README | [`golem-stats.yaml`](reusable-workflows/#build-stats-in-the-readme) |
+| Checked commit messages and version bumps in pull requests | [`golem-pr-check.yaml`](reusable-workflows/#pull-request-checks) |
+| Only a Hugo site on GitHub Pages | `golem-docs.yaml`, which needs no `gol` |
+
+## Calling them
+
+A workflow is called as a job, an action as a step:
+
+```yaml
+jobs:
+  ci:
+    uses: duplicateguid/golem/.github/workflows/golem-ci.yaml@v1
+    secrets:
+      GOLEM_TOKEN: ${{ secrets.GOLEM_TOKEN }}
+    permissions:
+      actions: write
+      contents: write
+      packages: write
+      pages: write
+      id-token: write
+```
+
+```yaml
+steps:
+  - uses: duplicateguid/golem/.github/actions/setup-golem@v1
+    with:
+      github-token: ${{ secrets.GOLEM_TOKEN || github.token }}
+```
+
+- **`@v1` moves** to every 1.x release. To stay on one version, use a release tag
+  or a commit instead. See the [tag policy](reusable-workflows/#tag-policy).
+- **The `permissions:` block is a ceiling.** Each job inside takes only what it
+  needs. See [Permissions](reusable-workflows/#permissions).
+- **You do not need to set `GOLEM_TOKEN`.** The Golem repositories are public, so
+  the run's own token is enough. See [Common inputs and secret](reusable-workflows/#common-inputs-and-secret).
+
+The other workflows in `.github/workflows/` (without the `golem-` prefix) build
+Golem itself and are not meant to be called from elsewhere. They are described in
+[Golem's Own CI](../contributing/golem-own-ci/).
+
 ## Pages
 
 - [Single-Entry CI Contract](single-entry-ci/): the generated `ci.yaml`, what it
   runs, ejection, and moving CI generated against the old shared repositories
-- [Reusable Workflows and Actions](../reusable-workflows/): a section of its own,
-  with every workflow and action, the tag policy, permissions and
-  [Zizmor](../reusable-workflows/zizmor/)
-- [Golem's Own CI](golem-own-ci/): how Golem checks, builds and releases itself,
-  and where images, the `golem-common` chart and releases are published
-- [Mandatory tool preflight](mandatory-tool-preflight/), the
-  [toolchain manifest](aqua-manifest/), [aqua onboarding](aqua-onboarding/) and
-  the [CI runner image](ci-runner-image/)
+- [Reusable Workflows](reusable-workflows/): inputs, permissions, artifacts and the tag policy
+- [Composite Actions](actions/): inputs and outputs of `setup-golem`,
+  `golem-version`, `golem-release` and `golem-pr-check`
+- [Mandatory tool preflight](mandatory-tool-preflight/): the tools a command needs, and
+  their supported versions
+- [Installing the Toolchain](../getting-started/installation/#installing-the-toolchain): install those tools
+- [aqua onboarding](aqua-onboarding/): which aqua version Golem installs, and tools that are not found
+- [Zizmor](zizmor/): check your own repository's workflows
 
 ## Other CI systems
 

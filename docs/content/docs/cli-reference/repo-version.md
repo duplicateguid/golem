@@ -16,7 +16,7 @@ compute versions itself; `gol repo-version` is a **thin convenience delegator**
 that forwards every argument and flag verbatim, streams the plugin's output and
 propagates its exit code. `gol semver repo-version` runs the same plugin.
 
-See the [Versioning Is Delegated to the semver Plugin ADR](../../adrs/versioning-is-delegated-to-the-semver-plugin/)
+See the [Versioning Is Delegated to the semver Plugin ADR](../../contributing/adrs/versioning-is-delegated-to-the-semver-plugin/)
 for the rationale.
 {{% /alert %}}
 
@@ -101,4 +101,4 @@ Version computation does not create a git tag unless `--tag` is passed.
 
 - [Versioning Guide](../../configuration/versioning/) — Full versioning documentation
 - [version.yaml Reference](../../configuration/version-yaml/) — Version file format
-- [Versioning Is Delegated to the semver Plugin ADR](../../adrs/versioning-is-delegated-to-the-semver-plugin/)
+- [Versioning Is Delegated to the semver Plugin ADR](../../contributing/adrs/versioning-is-delegated-to-the-semver-plugin/)

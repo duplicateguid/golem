@@ -62,7 +62,7 @@ It has two modes:
 The report opens with a **Versions** section that answers "what versions is
 Golem using?" — the running CLI, the installed [semver plugin](/docs/cli-reference/repo-version/)
 (and the version range Golem requires), the tag of the
-[reusable workflows](/docs/reusable-workflows/workflows/) the generated CI calls, and
+[reusable workflows](/docs/ci-cd/reusable-workflows/) the generated CI calls, and
 each installed plugin with the Golem versions it supports:
 
 ```text
@@ -81,7 +81,7 @@ same judgement the preflight check makes, and a plugin
 whose supported Golem versions do not include the running CLI is flagged with
 `⚠ outside the golem versions it supports` (report-only — it is never
 disabled). The supported versions are the plugin's
-[`golemVersion` range](/docs/plugins/self-description/#golemversion-and-golemmajor),
+[`golemVersion` range](/docs/plugins/writing/self-description/#golemversion-and-golemmajor),
 or, without one, every version of its `golemMajor`; a CLI that is not a release
 build is never flagged. The line shows that range, as `gol plugin list` does, so
 a plugin that declares only `golemVersion` shows it. (`report` above declares
@@ -265,9 +265,9 @@ syft	>=1.46.0	public
 grype	>=0.115.0	public
 ```
 
-Exact pins live in the [toolchain manifest](/docs/ci-cd/aqua-manifest/).
+Exact pins live in the [toolchain manifest](/docs/contributing/aqua-manifest/).
 
-The [CI runner image](/docs/ci-cd/ci-runner-image/) smoke test uses it to derive
+The [CI runner image](/docs/contributing/ci-runner-image/) smoke test uses it to derive
 the tools it must find, instead of keeping its own copy of the list.
 
 ## Exit status
