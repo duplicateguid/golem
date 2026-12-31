@@ -13,20 +13,20 @@ description = 'Golem runs every language build by default in a container image b
 ## Context
 
 A build that depends on whatever toolchain a developer has installed behaves differently on each
-machine and differently again in CI. Golem drives builds for Go, Java, .NET, Python and pnpm
-projects and for Helm charts, so it needs one toolchain per language that is the same everywhere,
+machine and differently again in CI. Golem drives builds for Go, Java, .NET, Blood, Python and
+pnpm projects and for Helm charts, so it needs one toolchain per language that is the same everywhere,
 and a way for callers to reach the underlying tool without Golem adding a flag for every need.
 
 ## Decision
 
 ### Images
 
-`gol build go|java|dotnet|python|pnpm` runs the build in a container image. `go` and `pnpm` also
+`gol build go|java|dotnet|blood|python|pnpm` runs the build in a container image. `go` and `pnpm` also
 accept `--local` (the host Go toolchain; pnpm through `mise exec`). Charts build in
 `golem-helm-build`.
 
 The default images are built from this repository (`images/build-go`, `build-maven`,
-`build-dotnet`, `build-python`, `build-pnpm` and `golem-helm-build`), published under
+`build-dotnet`, `build-blood`, `build-python`, `build-pnpm` and `golem-helm-build`), published under
 `builder.ImageRegistryPrefix`, and pulled by a rolling major tag, which is a constant in the CLI
 (`defaultImageTag` in `projects/golem/internal/builder/images.go`), not derived from the CLI's own version.
 `--build-image` (`--helm-image` for charts) names a different image.
@@ -41,7 +41,7 @@ Docker and rootless Podman both work.
 
 ### The wrapper contract
 
-The Go, Maven, .NET and Python images share one privilege-dropping entrypoint,
+The Go, Maven, .NET, Blood and Python images share one privilege-dropping entrypoint,
 `images/_shared/entrypoint.sh`. It remaps the image's non-root user to the owner of the mounted
 build directory and passes each caller argument through as exactly one argv element, never
 evaluated.
@@ -60,6 +60,13 @@ the host user with the project at `/app`.
 - Go has a separate repeatable `--test-arg` channel to `go test`, because the image routes
   positional pass-through to `go build` for executables and to `go test` for libraries.
 
+### Blood specifics
+
+Blood is pre-alpha and releases often, so for now the image holds no compiler, only Blood's
+installer. CI builds download the latest release and are not reproducible. Local builds mount the
+developer's own install and downloaded packages; see
+[`gol build blood`](../../cli-reference/build/#gol-build-blood-name).
+
 ### pnpm specifics
 
 Pass-through arguments join the build step only (`pnpm run <build> -- <args>`), each value
@@ -74,7 +81,8 @@ each service's Dockerfile builds that.
 ## Consequences
 
 - The same toolchain builds locally and in CI, and the images are versioned and tested with the CLI
-  that drives them.
+  that drives them. Blood is the exception while it is pre-alpha: CI and local builds can use
+  different releases.
 - One general pass-through replaces a flag per need. Values are never re-split or evaluated, and
   caller values beat Golem's defaults.
 - Pass-through arguments are not validated: a wrong flag fails in the underlying tool.

@@ -3,7 +3,7 @@ title = "Repository Layout"
 description = "The directories and files Golem looks for in a repository, and what it does with each."
 icon = "folder_open"
 date = "2026-12-23T00:00:00+00:00"
-lastmod = "2026-12-23T00:00:00+00:00"
+lastmod = "2026-12-30T00:00:00+00:00"
 draft = false
 toc = true
 weight = 130
@@ -19,7 +19,7 @@ all read the same layout.
 your-repo/
 ├── helm-charts/     # Helm charts, one directory each
 ├── images/          # Container images, one directory with a Dockerfile each
-├── projects/        # Go, Java, .NET, Python and Node.js projects
+├── projects/        # Go, Java, .NET, Blood, Python and Node.js projects
 ├── chart-overrides/ # Helm values per cluster and profile
 ├── docs/            # Hugo docs site
 ├── artifacts/       # Build outputs (generated)
@@ -57,6 +57,7 @@ directory:
 | `go.mod` | Go |
 | `pom.xml` | Java (Maven) |
 | `*.sln` or `*.csproj` (a `*.csproj` may be in a subdirectory) | .NET |
+| `package.blood` or `workspace.blood` | [Blood](../../cli-reference/build/#gol-build-blood-name) (pre-alpha) |
 | `pyproject.toml` or `requirements.txt` | Python |
 | `pnpm-lock.yaml` or `package.json` | Node.js (pnpm) |
 
