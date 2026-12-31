@@ -1,0 +1,9 @@
+namespace util
+
+pub fn two() -> u64 {
+    2
+}
+
+test "wrong" {
+    assert two() == 3
+}

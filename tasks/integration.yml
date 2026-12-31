@@ -134,11 +134,12 @@ tasks:
   e2e:
     desc: |
       Run the opt-in real-image build e2e tests (Linux only). Builds the golem
-      binary, then runs `gol build python` and `gol build pnpm` against
-      the hardened Python and pnpm images respectively. Each test
-      skips itself when its image (GOLEM_PYTHON_E2E_IMAGE /
-      GOLEM_PNPM_E2E_IMAGE) is unavailable, since it runs with --pull never, so
-      whichever image is present locally is exercised and the other is skipped.
+      binary, then runs `gol build python`, `gol build pnpm` and
+      `gol build blood` against the hardened Python, pnpm and Blood images.
+      Each test skips itself when its image (GOLEM_PYTHON_E2E_IMAGE /
+      GOLEM_PNPM_E2E_IMAGE / GOLEM_BLOOD_E2E_IMAGE) is unavailable, since it
+      runs with --pull never, so the images present locally are exercised and
+      the others are skipped. The Blood tests need network access to GitHub.
     dir: "{{.ROOT_DIR}}/projects/golem"
     cmds:
       - cmd: mkdir -p "{{.ROOT_DIR}}/artifacts/projects/golem"
