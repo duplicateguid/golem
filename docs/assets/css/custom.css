@@ -1,5 +1,5 @@
 /* ===================================================================
-   Home page and blog
+   Home page, blog and the Blood page
 
    The arcane-docs theme styles the docs pages only. These rules give the
    home page and the blog the same look, using its --ds-* colour variables,
@@ -8,6 +8,9 @@
    This file loads on every page, so each rule is limited to something the
    docs pages do not have: the #topnav bar, the #hero and #featureGrid
    sections, the .footer-light footer, a .blog-* class, or the 404 page.
+
+   The Blood block at the end is the one exception: it does reach a docs page,
+   languages/blood.md, and is limited to pages with a .blood-banner.
    =================================================================== */
 
 :root {
@@ -387,4 +390,39 @@ body:has(#topnav) {
 .blog-content pre code {
     padding: 0;
     border: 0;
+}
+
+/* ===================================================================
+   Blood page (languages/blood.md)
+
+   The red is the one in Blood's logo. It is for lines only: on this
+   background it has too little contrast for text.
+   =================================================================== */
+.main-content:has(.blood-banner) {
+    --blood-red: #dc1f3a;
+}
+
+.blood-banner {
+    display: flex;
+    gap: 1.25rem;
+    align-items: flex-start;
+    margin: 1.5rem 0;
+    padding: 1.25rem;
+    border: 1px solid var(--ds-line);
+    border-left: 4px solid var(--blood-red);
+    border-radius: var(--site-radius);
+    background: color-mix(in srgb, var(--blood-red) 7%, var(--ds-shell));
+}
+
+.blood-banner-logo {
+    flex: none;
+    line-height: 0;
+}
+
+.blood-banner-body > :last-child {
+    margin-bottom: 0;
+}
+
+.main-content:has(.blood-banner) h2 {
+    border-bottom-color: var(--blood-red);
 }

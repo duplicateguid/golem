@@ -1,0 +1,16 @@
+{{- /*
+  blood-banner — the notice at the top of the Blood page, with Blood's logo.
+
+  Usage:
+    {{< blood-banner >}}
+    **Body** in markdown.
+    {{< /blood-banner >}}
+
+  Its styles are in the Blood block of assets/css/custom.css, which also colours
+  the lines under the headings of a page that has this banner. The logo's
+  licence is beside it, in static/images/languages/.
+*/ -}}
+<div class="blood-banner">
+  <a class="blood-banner-logo" href="https://blood-lang.org"><img src="{{ "images/languages/blood.svg" | relURL }}" alt="Blood" width="56" height="56"></a>
+  <div class="blood-banner-body">{{ .InnerDeindent | .Page.RenderString (dict "display" "block") }}</div>
+</div>
