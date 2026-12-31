@@ -3,7 +3,7 @@ title = "Repository Layout"
 description = "The directories and files Golem looks for in a repository, and what it does with each."
 icon = "folder_open"
 date = "2026-12-23T00:00:00+00:00"
-lastmod = "2026-12-30T00:00:00+00:00"
+lastmod = "2026-12-31T00:00:00+00:00"
 draft = false
 toc = true
 weight = 130
@@ -56,10 +56,16 @@ directory:
 |------|----------|
 | `go.mod` | Go |
 | `pom.xml` | Java (Maven) |
-| `*.sln` or `*.csproj` (a `*.csproj` may be in a subdirectory) | .NET |
-| `package.blood` or `workspace.blood` | [Blood](../../cli-reference/build/#gol-build-blood-name) (pre-alpha) |
+| `*.sln` or `*.csproj` (a `*.csproj` may be in a subdirectory) | .NET, which [needs a `.sln` to build](../../languages/dotnet/#what-your-project-needs) |
+| `package.blood` or `workspace.blood` | [Blood](../../languages/blood/) (pre-alpha) |
 | `pyproject.toml` or `requirements.txt` | Python |
 | `pnpm-lock.yaml` or `package.json` | Node.js (pnpm) |
+
+Being detected is not always enough to build. A `*.csproj` marks a project as .NET, but
+`gol build dotnet` also needs a `.sln` in the project directory itself and a
+`build-config.yaml`.
+
+[Languages](../../languages/) has a page for each, with what the project needs.
 
 ## Rules worth knowing
 
