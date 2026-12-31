@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -185,7 +186,9 @@ func TestBuildBlood(t *testing.T) {
 			assertOutputContains(t, out, []string{tt.wantOutput})
 
 			log := readDockerLog(t, logFile)
-			if strings.Contains(log, "dst=/tmp/.blood") && !strings.Contains(log, "src="+standIn+",dst=/tmp/.blood") {
+			// Only x86-64 Linux looks on PATH; other hosts mount golem's cache folder.
+			if runtime.GOARCH == "amd64" && strings.Contains(log, "dst=/tmp/.blood") &&
+				!strings.Contains(log, "src="+standIn+",dst=/tmp/.blood") {
 				t.Errorf("mounted an install other than the stand-in\nlog: %s", log)
 			}
 			for _, want := range tt.wantArgs {
