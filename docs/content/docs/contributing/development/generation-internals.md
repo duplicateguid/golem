@@ -6,7 +6,7 @@ date = "2026-08-14T00:00:00+00:00"
 lastmod = "2026-12-25T00:00:00+00:00"
 draft = false
 toc = true
-weight = 515
+weight = 20
 +++
 
 This page documents the internal generation contract for **contributors** — the
@@ -375,7 +375,7 @@ kind with no registered evidence supports whole-file ownership only.
 `RenderPlan` calls `IsOwned` per file to populate `RenderedFile.Owned` and per
 unit to populate `RenderedUnit.Owned`, so `generate`, `eject` and `update` all
 agree on what the user owns at both granularities. See the user-facing
-[`golem:keep` file ownership](../../cli-reference/generate/#file-ownership-golemkeep)
+[`golem:keep` file ownership](../../../cli-reference/generate/#file-ownership-golemkeep)
 section for the end-user contract.
 
 ### `Content` vs. `Units` for a partially-ejected artifact

@@ -6,7 +6,7 @@ date = "2026-03-21T00:00:00+00:00"
 lastmod = "2026-12-20T00:00:00+00:00"
 draft = false
 toc = true
-weight = 2
+weight = 3
 +++
 
 ## Overview
@@ -15,7 +15,7 @@ Golem plugins can be distributed and installed in these ways:
 
 | Method | Best For | Command |
 |--------|----------|---------|
-| **By name** | Plugins of a repo in the [plugin index](../repos/) | `gol plugin install <name>` |
+| **By name** | Plugins of a repo in the [plugin index](../../repos/) | `gol plugin install <name>` |
 | **Release** | Pre-built binaries of any repo | `gol plugin install org/repo` |
 | **From-source** | Monorepo plugins with build hooks | `gol plugin install <name> --from-source org/repo` |
 | **Local** | Development and testing | `gol plugin install ./path/to/plugin` |
@@ -139,7 +139,7 @@ A release can hold several plugins (the Golem release does), so the asset is cho
 To let others install your plugins by name, publish them from a repo with a `golem-plugins.yaml`
 descriptor and per-plugin release tags: see [Publishing a Plugin Repo](../publishing/). How
 `gol plugin install <name>` chooses the repo and release is described in
-[Plugin Index and Repos](../repos/).
+[Plugin Index and Repos](../../repos/).
 
 ### Plugins released with Golem
 
@@ -186,8 +186,8 @@ The install process:
 1. Clones the repository (shallow clone for speed)
 2. Locates `projects/golem-<name>/`
 3. Validates the `plugin.yaml` manifest
-4. Copies the plugin directory into a new version directory of the [plugin store](../store/)
-5. Runs the `install` hook if defined (e.g., `task build`), with [consent](../hooks/) when the repo is not built in
+4. Copies the plugin directory into a new version directory of the [plugin store](../../store/)
+5. Runs the `install` hook if defined (e.g., `task build`), with [consent](../../hooks/) when the repo is not built in
 
 The hook runs in the copied plugin directory, not in the cloned repository, so a Go plugin's `build` task must use paths relative to its own Taskfile. See [Hooks run in the installed copy](../authoring/#hooks-run-in-the-installed-copy).
 
@@ -207,10 +207,10 @@ gol plugin install ./my-plugin
 gol plugin install /opt/plugins/golem-scan
 ```
 
-The directory is copied into the [plugin store](../store/). The `install` hook then runs in that copy, so a Go plugin installs from its own directory alone (`gol plugin install ./projects/golem-plugin-manager`) without the rest of the monorepo. Local plugins can also be updated if the source path still exists — the installer compares versions and installs the source if it is newer.
+The directory is copied into the [plugin store](../../store/). The `install` hook then runs in that copy, so a Go plugin installs from its own directory alone (`gol plugin install ./projects/golem-plugin-manager`) without the rest of the monorepo. Local plugins can also be updated if the source path still exists — the installer compares versions and installs the source if it is newer.
 
 A local directory must be written as a path (`./my-plugin`, not `my-plugin`): a bare name always
-goes to the [plugin index](../repos/#a-bare-name-never-means-a-folder).
+goes to the [plugin index](../../repos/#a-bare-name-never-means-a-folder).
 
 ## Supported Source Formats
 
@@ -226,8 +226,8 @@ goes to the [plugin index](../repos/#a-bare-name-never-means-a-folder).
 
 ## See Also
 
-- [Plugin Overview](../) — How plugins work and quick start guide
+- [Plugin Overview](../../) — How plugins work and quick start guide
 - [Authoring Plugins](../authoring/) — Create plugins with the plugin.yaml schema
 - [Publishing a Plugin Repo](../publishing/) — Release plugins others install by name
-- [Hook Consent](../hooks/) — When install hooks run
-- [CLI Reference](../../cli-reference/plugin/) — Full command reference for `gol plugin`
+- [Hook Consent](../../hooks/) — When install hooks run
+- [CLI Reference](../../../cli-reference/plugin/) — Full command reference for `gol plugin`

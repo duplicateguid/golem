@@ -15,8 +15,8 @@
 #      the `sections` and/or `kinds` it affects.
 #   4. Bump version.yaml for the release.
 #
-# See docs/content/docs/adrs/convention-based-workspace-generation.md and
-# docs/content/docs/development/severity-manifest.md for the full authoring guide.
+# See docs/content/docs/contributing/adrs/convention-based-workspace-generation.md and
+# docs/content/docs/contributing/development/severity-manifest.md for the full authoring guide.
 
 # schema is the manifest schema version; the loader rejects versions it does not
 # understand.

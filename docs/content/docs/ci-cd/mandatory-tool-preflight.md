@@ -6,7 +6,7 @@ date = "2026-08-14T00:00:00+00:00"
 lastmod = "2026-12-16T00:00:00+00:00"
 draft = false
 toc = true
-weight = 422
+weight = 430
 +++
 
 Golem's preflight is a **check-only** gate. On (almost) every command it
@@ -32,7 +32,7 @@ gol plugin install tools && gol tools install
 ```
 
 See the [`tools` plugin](/docs/plugins/tools/) for its wizard, commands and
-where it puts files. CI images built from [golem-runner](../ci-runner-image/)
+where it puts files. CI images built from [golem-runner](../../contributing/ci-runner-image/)
 already carry every required tool and need no action.
 {{% /alert %}}
 
@@ -126,7 +126,7 @@ syft 2, say) is never reported and never replaced:
   repo-version JSON contract cannot parse.
 
 Core holds **minimums, not pins**. The exact versions that get installed live in
-the [toolchain manifest](../aqua-manifest/), which the `tools` plugin and the
+the [toolchain manifest](../../contributing/aqua-manifest/), which the `tools` plugin and the
 golem-runner image consume. A repository guard keeps the pin of every tool core
 checks at or above the minimum declared here, so the image can never bake a tool
 that this CLI rejects. No version literal appears in the checking code itself.
@@ -252,7 +252,7 @@ The hint has a fixed shape:
   note in parentheses says what is left to you: extract the binary from the
   archive onto your `PATH`. Nothing is extracted or placed on `PATH` for you;
   that is what the plugin line does
-  ([ADR: core checks required tools and never installs them](../../adrs/required-tools-are-checked-not-installed/)).
+  ([ADR: core checks required tools and never installs them](../../contributing/adrs/required-tools-are-checked-not-installed/)).
 - **The plugin line is safe to re-run.** If the `tools` plugin is already
   installed and enabled at the version this Golem ships, `gol plugin install tools`
   succeeds without changing anything, so the `&&` reaches `gol tools install`.
@@ -302,7 +302,7 @@ Golem takes repository versions from the `semver` plugin (golem-semver). The
 check runs for commands that resolve a version. It reads the installed plugin's
 manifest (it runs no subprocess) and verifies its version is inside the range
 this CLI accepts, `^1.0.0`: the
-[range](/docs/plugins/self-description/#version-ranges) of the `semver`
+[range](/docs/plugins/writing/self-description/#version-ranges) of the `semver`
 requirement, built from the `@v1` repo-version JSON contract
 (`semverplugin.CompatibleMajor`):
 
@@ -330,7 +330,7 @@ The installed plugin version, and whether it is compatible, is also shown in the
 [`gol preflight`](/docs/cli-reference/preflight/) report, alongside the CLI
 version, the reusable CI ref the generated workflows call (`v1`), and each
 plugin's declared Golem versions. A plugin whose
-[`golemVersion` range](/docs/plugins/self-description/#golemversion-and-golemmajor)
+[`golemVersion` range](/docs/plugins/writing/self-description/#golemversion-and-golemmajor)
 (or, without one, `golemMajor`) does not include the CLI is warned about,
 report-only: `plugin "x" supports Golem >=1.4.0 but this CLI is 1.2.0 — it may be
 incompatible (report-only; not disabled)`.

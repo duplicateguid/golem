@@ -6,7 +6,7 @@ date = "2026-08-14T00:00:00+00:00"
 lastmod = "2026-12-16T00:00:00+00:00"
 draft = false
 toc = true
-weight = 422
+weight = 220
 +++
 
 `golem-runner` is the Golem build-and-release container — the image build and
@@ -23,7 +23,7 @@ changes.
 > declare only `runs-on: ubuntu-latest` and no `container:` key execute on
 > the runner's own image, not in `golem-runner`. That includes this
 > repository's own `build_golem` job. What makes those jobs work is the
-> [operation-scoped required-tool gate](../mandatory-tool-preflight/) — a command is only
+> [operation-scoped required-tool gate](../../ci-cd/mandatory-tool-preflight/) — a command is only
 > required to have the tools its own operation needs — not the contents of this
 > image. Check for a `container:` key before assuming a pipeline gets these tools.
 
@@ -33,11 +33,11 @@ changes.
 
 ## What the image must contain
 
-The required-tool gate is [scoped per operation](../mandatory-tool-preflight/): a command
+The required-tool gate is [scoped per operation](../../ci-cd/mandatory-tool-preflight/): a command
 requires only the tools its own operations need. So what a runner
 image must hold is **the union of the tools its CI jobs actually run**: the
 required tools of those operations, looked up in the
-[required-tool table](../mandatory-tool-preflight/#what-it-checks) (and mirrored in
+[required-tool table](../../ci-cd/mandatory-tool-preflight/#what-it-checks) (and mirrored in
 the operation tags of [`aqua.yaml`](../aqua-manifest/#current-membership)), plus
 whatever else those commands call. The preflight does not check the latter
 (docker, helm, kubectl, gh, hauler), so a missing one fails at the call, not up
@@ -50,7 +50,7 @@ on `PATH`. A job that resolves a version installs it first with
 
 It does ship the `stats` plugin, in `/opt/golem-plugins` rather than the default
 config directory, for the
-[`golem-stats.yaml`](../../reusable-workflows/workflows/#build-stats-in-the-readme)
+[`golem-stats.yaml`](../../ci-cd/reusable-workflows/#build-stats-in-the-readme)
 workflow. That workflow runs in this image, so the repositories that call it install
 nothing. The image has the version that was newest when
 it was built.
@@ -205,7 +205,7 @@ It checks three things: the baked `aqua.yaml`, the baked `registry.yaml`, and th
 **version of aqua itself** — the last against
 `toolchain/aqua-version.txt`, which is the single source of
 truth for aqua's version (see
-[aqua onboarding](../aqua-onboarding/#which-aqua-version-gets-installed)). The Dockerfile's
+[aqua onboarding](../../ci-cd/aqua-onboarding/#which-aqua-version-gets-installed)). The Dockerfile's
 `ARG AQUA_VERSION` has to be a literal because `docker build` cannot run a script
 to resolve it, so it is the one site that can drift; this gate catches an image
 that was never rebuilt after a version bump.

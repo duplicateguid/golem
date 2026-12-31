@@ -1,6 +1,6 @@
 +++
 title = "Architecture Decision Records"
-weight = 1000
+weight = 400
 icon = "gavel"
 description = "The architecture decisions Golem is built on"
 draft = false

@@ -6,7 +6,7 @@ date = "2026-12-20T00:00:00+00:00"
 lastmod = "2026-12-20T00:00:00+00:00"
 draft = false
 toc = true
-weight = 14
+weight = 4
 +++
 
 ## Overview
@@ -111,8 +111,8 @@ Describing runs the plugin's code, so `gol` does it only where you asked for tha
 - after an explicit `gol plugin install` or `gol plugin update` of an enabled plugin;
 - during `gol plugin sync`, only for a plugin from a repo that is built in or that you added.
 
-It never runs at start-up, during the [store migration](../store/#migration-from-the-flat-directory),
-for a disabled plugin, or for a [workspace-only](../workspace/#gol-plugin-sync) plugin.
+It never runs at start-up, during the [store migration](../../store/#migration-from-the-flat-directory),
+for a disabled plugin, or for a [workspace-only](../../workspace/#gol-plugin-sync) plugin.
 
 The answer is cached beside the version, as `<config-dir>/plugin-store/<name>/<version>.describe.json`,
 keyed by the version and the SHA-256 of the binary that answered. Start-up reads that file and runs
@@ -139,7 +139,7 @@ themselves.
 ## Version ranges
 
 One range grammar is used everywhere a range appears: a plugin's `golemVersion`, `name@range` on
-`gol plugin install`, the plugins of a [workspace declaration](../workspace/), and the range `gol`
+`gol plugin install`, the plugins of a [workspace declaration](../../workspace/), and the range `gol`
 requires of a required plugin.
 
 ```

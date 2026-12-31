@@ -14,7 +14,7 @@ weight = 405
 `gol generate ci` writes a **thin** `.github/workflows/ci.yaml`. The repository
 owns its triggers and one job; detection, sequencing and per-job permissions
 live in `golem-ci.yaml`, a reusable workflow in the `duplicateguid/golem`
-repository (see [Reusable Workflows](../../reusable-workflows/workflows/)).
+repository (see [Reusable Workflows](../reusable-workflows/)).
 
 Fixes to the pipeline reach every repository through the floating `v1` tag,
 without a `gol generate` run and a pull request in each one.
@@ -53,7 +53,7 @@ jobs:
 ```
 
 `golem-version` selects the `gol` release every job installs with
-[`setup-golem`](../../reusable-workflows/actions/#setup-golem). The optional `GOLEM_TOKEN` is the
+[`setup-golem`](../actions/#setup-golem). The optional `GOLEM_TOKEN` is the
 only secret passed: the jobs need it only if they cannot download Golem
 without it (see [Secrets](#secrets)).
 
@@ -91,7 +91,7 @@ Do not edit the number by hand.
 ## What `golem-ci.yaml` Runs
 
 A **detect** job checks out the repository, installs `gol`, computes the
-version with [`golem-version`](../../reusable-workflows/actions/#golem-version) (which uploads the
+version with [`golem-version`](../actions/#golem-version) (which uploads the
 `version-info` artifact) and reports the repository shape with
 [`gol ci detect --github-output`](../../cli-reference/ci/). Every later stage is
 gated on that output and on whether the change is
@@ -114,7 +114,7 @@ docs site exists when the `docs-path` directory does.
 The default branch is read from the event
 (`github.event.repository.default_branch`); no branch name is written into the
 workflow. Images are published by `build-docker` itself, under the rules in
-[Publishing images](../../reusable-workflows/workflows/#publishing-images).
+[Publishing images](../reusable-workflows/#publishing-images).
 
 ### Where images and charts go
 
@@ -230,7 +230,7 @@ token with read access to them.
 
 The `permissions:` block in the thin file is a **ceiling**. Each job in the
 reusable workflows declares its own narrow block (see
-[Permissions](../../reusable-workflows/workflows/#permissions)), so a permission in the
+[Permissions](../reusable-workflows/#permissions)), so a permission in the
 ceiling reaches only the jobs that ask for it. Narrowing the ceiling below what
 a stage needs makes that stage fail.
 
@@ -334,8 +334,8 @@ the run is reported in a one-line hint that links to this page.
 
 ## See Also
 
-- [Reusable Workflows](../../reusable-workflows/workflows/): inputs, permissions and the tag policy
-- [Composite Actions](../../reusable-workflows/actions/): `setup-golem`, `golem-version`, `golem-release`
+- [Reusable Workflows](../reusable-workflows/): inputs, permissions and the tag policy
+- [Composite Actions](../actions/): `setup-golem`, `golem-version`, `golem-release`
 - [`gol ci detect`](../../cli-reference/ci/): the repository shape the detect job reads
 - [`gol eject`](../../cli-reference/eject/): taking ownership of managed files
 - [`gol update`](../../cli-reference/update/): drift detection and the CI migrations

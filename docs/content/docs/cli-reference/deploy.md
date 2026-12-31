@@ -574,7 +574,7 @@ Maps deep-merge and lists are replaced wholesale, and removing a value inherited
 `default` requires an explicit `key: null`. See
 [Writing override files](#writing-override-files) for the rules and worked examples.
 
-See the [Helm test profiles guide](../../getting-started/helm-test-profiles/) for a complete
+See the [Helm test profiles guide](../../guides/helm-test-profiles/) for a complete
 worked example: a repository tree with QA scenario profiles, previewed and deployed with
 `--run-helm-tests`.
 

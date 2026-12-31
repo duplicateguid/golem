@@ -163,7 +163,7 @@ configuration of another name. They can add the other files in the table that ar
 
 | Subcommand | Default (no flag) | `--update` |
 |---|---|---|
-| `taskfile` | Create `taskfile.yml` if missing, else add only the **missing** required tasks; never touch user-edited task bodies, and [keep your layout](../../development/generation-internals/#the-taskfile-merge-keeps-your-lines). | **Same as default** + prints a no-op notice (the merge is already non-destructive). |
+| `taskfile` | Create `taskfile.yml` if missing, else add only the **missing** required tasks; never touch user-edited task bodies, and [keep your layout](../../contributing/development/generation-internals/#the-taskfile-merge-keeps-your-lines). | **Same as default** + prints a no-op notice (the merge is already non-destructive). |
 | `gitignore` | Append only missing required entries; existing lines untouched. | **Same as default** + prints a no-op notice. |
 | `docs` | If `docs/` is missing → create [the docs site](#the-docs-site). If it exists → leave it as it is and point at `--update`. | Raise the `go` line of `docs/go.mod` to Golem's Go version, never lowering it. For a site on another theme, also update its Hugo modules. See [updating an existing site](#docs---update-updating-an-existing-site). |
 | `ci` | Write `ci.yaml` if missing. If it exists and is unmarked → **refuse** (exit 0, no write); pass `--update` to refresh. | Overwrite `ci.yaml` with the freshly-rendered template. |
@@ -252,7 +252,7 @@ relevant `gol generate` subcommand (with `--update` for overwrite-guarded
 files such as `ci.yaml`/`documentation.yaml`).
 
 The marker is honored uniformly by the read-only render plan via the exported
-`IsOwned` predicate (see [Generation internals](../../development/generation-internals/)),
+`IsOwned` predicate (see [Generation internals](../../contributing/development/generation-internals/)),
 so every consumer — `generate`, `eject`, and `update` — agrees on ownership.
 
 ## Section markers
@@ -430,5 +430,5 @@ gol generate docs --update
 
 - [Single-Entry CI Contract](../../ci-cd/single-entry-ci/) — what the thin `ci.yaml` owns, the `ci-schema` marker, and how older CI is moved.
 - [`gol eject`](../eject/) — take ownership of managed taskfile steps and workflows.
-- [Generation internals](../../development/generation-internals/) — the read-only `RenderPlan` / `IsOwned` contract for contributors.
-- [Command Map](../command-map/) — visual diagram of all commands.
+- [Generation internals](../../contributing/development/generation-internals/) — the read-only `RenderPlan` / `IsOwned` contract for contributors.
+- [Command Map](../command-map/) — list of all commands.

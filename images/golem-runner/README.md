@@ -43,7 +43,7 @@ The image exports `XDG_CONFIG_HOME=/opt/config`, so with no `--config` or
 - A non-root user cannot create it, so Golem falls back to `~/.config/golem`
   and warns. Pass `--config` or `GOLEM_CONFIG_DIR` to choose a directory.
 
-Full documentation: **docs → CI/CD → [CI runner image](../../docs/content/docs/ci-cd/ci-runner-image.md)**.
+Full documentation: **docs → Contributing → [CI runner image](../../docs/content/docs/contributing/ci-runner-image.md)**.
 
 ## Toolchain beyond aqua
 

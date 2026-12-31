@@ -30,7 +30,7 @@ $XDG_CONFIG_HOME/golem/config.yaml     # Linux, when XDG_CONFIG_HOME is absolute
 A relative `XDG_CONFIG_HOME` is ignored, as the XDG Base Directory
 specification requires. `/etc/golem` is **never** selected by default; the reasons
 are recorded in the
-[per-user configuration directory ADR](../../adrs/per-user-config-directory/).
+[per-user configuration directory ADR](../../contributing/adrs/per-user-config-directory/).
 You can use `/etc/golem`, or any other directory, by naming it explicitly:
 
 ```bash

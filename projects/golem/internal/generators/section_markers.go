@@ -10,7 +10,7 @@ import (
 
 // This file implements the `golem:generated` section-marker model described in
 // the "Convention-Based Workspace Generation" ADR
-// (docs/content/docs/adrs/convention-based-workspace-generation.md).
+// (docs/content/docs/contributing/adrs/convention-based-workspace-generation.md).
 //
 // A managed section is a contiguous block of a generated file delimited by a
 // begin marker and a matching end marker:

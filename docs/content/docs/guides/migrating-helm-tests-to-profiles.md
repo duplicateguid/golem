@@ -6,7 +6,7 @@ date = "2026-09-24T00:00:00+00:00"
 lastmod = "2026-09-24T00:00:00+00:00"
 draft = false
 toc = true
-weight = 150
+weight = 195
 +++
 
 Golem replaces ad-hoc Helm values handling with **override profiles**: one

@@ -6,7 +6,7 @@ date = "2026-03-27T00:00:00+00:00"
 lastmod = "2026-03-27T00:00:00+00:00"
 draft = false
 toc = true
-weight = 510
+weight = 10
 +++
 
 Golem uses three test tiers to catch regressions at different granularities.
@@ -423,7 +423,7 @@ Coverage can't tell you this, because the blind lines still run.
 
 The same instruments keep being rewritten in this repo, and the obvious way to
 write them is the wrong one. See the
-[Test Tiers and Isolation From the Machine ADR]({{< ref "/docs/adrs/test-tiers-and-isolation" >}})
+[Test Tiers and Isolation From the Machine ADR]({{< ref "/docs/contributing/adrs/test-tiers-and-isolation" >}})
 for the decision. In short:
 
 - **Tree snapshots:** copy `internal/chartprofile.snapshotTree` or

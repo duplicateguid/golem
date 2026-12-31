@@ -1,12 +1,12 @@
 +++
-title = "Zizmor"
-description = "How Zizmor checks Golem's workflows and actions on every pull request, what to do about a finding, and how to add it to a repository that calls them."
+title = "Zizmor on Golem"
+description = "How Zizmor checks Golem's workflows and actions on every pull request, and what to do about a finding."
 icon = "policy"
 date = "2026-12-23T00:00:00+00:00"
-lastmod = "2026-12-23T00:00:00+00:00"
+lastmod = "2026-12-31T00:00:00+00:00"
 draft = false
 toc = true
-weight = 430
+weight = 230
 +++
 
 [Zizmor](https://docs.zizmor.sh/) is a static analyser for GitHub Actions. It
@@ -122,37 +122,4 @@ The pin is raised by hand. To upgrade:
    `.github/workflows/zizmor.yml`, all together.
 3. Run the new version locally. New releases add rules, so expect findings.
 
-## Use it in a repository that calls Golem
-
-The reusable workflows do **not** run Zizmor on your repository, and
-`gol generate` does not add it. Golem's check covers Golem's files only. To check
-your own:
-
-1. Copy `.github/workflows/zizmor.yml` from this repository. It depends on nothing
-   else in Golem.
-2. Add a `.github/zizmor.yml` that allows the `v1` tag for Golem:
-
-   ```yaml
-   rules:
-     undocumented-permissions:
-       disable: true
-     anonymous-definition:
-       disable: true
-     # Golem's workflows and actions may follow the v1 tag. Everything else must
-     # be pinned to a commit.
-     unpinned-uses:
-       config:
-         policies:
-           "duplicateguid/golem/*": ref-pin
-           "*": hash-pin
-   ```
-
-   Without the `unpinned-uses` part, Zizmor reports the generated
-   `golem-ci.yaml@v1` line as an error. The alternative is to pin Golem to a
-   commit and move the pin yourself.
-3. In the generated `ci.yaml`, add `permissions: {}` on its own line above
-   `jobs:`. The `ci` job keeps its own `permissions:` block, so nothing changes
-   when it runs. Without this line the pedantic persona reports
-   `excessive-permissions`.
-
-With those two changes the generated `ci.yaml` has no findings in Zizmor 1.33.1.
+To add the same check to your own repository, see [Zizmor](../../ci-cd/zizmor/).

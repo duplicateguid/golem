@@ -6,7 +6,7 @@ date = "2026-08-14T00:00:00+00:00"
 lastmod = "2026-12-16T00:00:00+00:00"
 draft = false
 toc = true
-weight = 421
+weight = 210
 +++
 
 The **toolchain manifest** is the [aqua](https://aquaproj.github.io) `aqua.yaml`
@@ -18,7 +18,7 @@ Golem **core does not read it**. Core holds only a table of
 **minimum supported versions** (for example syft `>=1.46.0`; there is no
 upper bound) for the few tools it cannot work without, and checks whatever is on
 `PATH` against them — see
-[mandatory tool preflight](../mandatory-tool-preflight/#supported-versions).
+[mandatory tool preflight](../../ci-cd/mandatory-tool-preflight/#supported-versions).
 For each of those the manifest picks one version at or above the minimum; a guard
 keeps it there.
 
@@ -34,7 +34,7 @@ keeps it there.
   - `registry.yaml` — the [Golem aqua registry](https://github.com/duplicateguid/golem/blob/main/toolchain/README.md)
   - `aqua-policy.yaml` — the aqua policy that allowlists that registry
   - `aqua-version.txt` — the aqua version its consumers install (`v2.66.1`); see
-    [aqua onboarding](../aqua-onboarding/#which-aqua-version-gets-installed)
+    [aqua onboarding](../../ci-cd/aqua-onboarding/#which-aqua-version-gets-installed)
 - **Owners:** the golem-runner image and Golem's own CI.
 
 ## Registries
@@ -62,7 +62,7 @@ Every package carries exactly one tier tag, using aqua's native `tags` field:
 | Tier | Tools | Meaning |
 | --- | --- | --- |
 | `required` | task, syft, grype | Core's preflight checks them against its own minimums. |
-| `optional` | docker, helm, kubectl, jq, yq, gh, hauler | Core does not check them. A command that needs docker, helm, kubectl, gh or hauler [says so](../mandatory-tool-preflight/#missing-binary-at-execution-time) when it cannot run it. |
+| `optional` | docker, helm, kubectl, jq, yq, gh, hauler | Core does not check them. A command that needs docker, helm, kubectl, gh or hauler [says so](../../ci-cd/mandatory-tool-preflight/#missing-binary-at-execution-time) when it cannot run it. |
 
 The runner image bakes both tiers, and
 `gol tools install` installs every installable package of both into the
@@ -73,7 +73,7 @@ on a workstation, and a missing docker is pointed at the
 
 Nothing in the manifest is left for you to opt into. Core's
 `gol preflight --list-mandatory` flag lists the required tools (see
-[ADR: core checks required tools and never installs them](../../adrs/required-tools-are-checked-not-installed/)).
+[ADR: core checks required tools and never installs them](../adrs/required-tools-are-checked-not-installed/)).
 
 ## Operations
 
@@ -84,7 +84,7 @@ are ignored by aqua itself. An optional package carries none. helm also carries
 a `charts` tag, which is not an operation: it is the selector
 `.github/scripts/provision-helm.sh` installs helm by.
 
-Core's [operation scoping](../mandatory-tool-preflight/#operation-scoping)
+Core's [operation scoping](../../ci-cd/mandatory-tool-preflight/#operation-scoping)
 does **not** read these tags any more: the operations each tool is required for
 are declared in core's own `toolreq` table, next to its range. The tags here are
 kept identical to that table by the guard described under
@@ -274,7 +274,7 @@ For a `required` tool, which changes what Golem supports and so starts in core:
    when a required tool has no probe.
 3. If the tool is needed by a command that is not yet mapped, add or refine its
    entry in `commandOperations` (`cmd/preflight_operations.go`); see
-   [mandatory tool preflight](../mandatory-tool-preflight/#operation-scoping).
+   [mandatory tool preflight](../../ci-cd/mandatory-tool-preflight/#operation-scoping).
 4. Tag it here `required` plus its operations, at a version at or above the new
    minimum:
    ```yaml
@@ -285,7 +285,7 @@ For a `required` tool, which changes what Golem supports and so starts in core:
        - test
    ```
 5. Document the minimum in
-   [mandatory tool preflight](../mandatory-tool-preflight/#what-it-checks).
+   [mandatory tool preflight](../../ci-cd/mandatory-tool-preflight/#what-it-checks).
 
 The manifest-range guard fails until steps 1 and 4 agree, operations included.
 `toolchain/README.md` summarises the same rules next to the files.

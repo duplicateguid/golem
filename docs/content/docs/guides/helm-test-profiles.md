@@ -6,7 +6,7 @@ date = "2026-09-24T00:00:00+00:00"
 lastmod = "2026-09-24T00:00:00+00:00"
 draft = false
 toc = true
-weight = 140
+weight = 190
 +++
 
 An **override profile** is a named set of Helm value overrides for one cluster.
@@ -364,5 +364,5 @@ scenario. It catches every item below that Golem can detect.
 ## Moving an existing setup
 
 If your existing setup is scripts, loose values files or CI jobs, see
-[Migrating Helm tests to profiles with AI](/docs/getting-started/migrating-helm-tests-to-profiles/).
+[Migrating Helm tests to profiles with AI](/docs/guides/migrating-helm-tests-to-profiles/).
 It gives you a prompt that has an AI assistant do the move and check it.

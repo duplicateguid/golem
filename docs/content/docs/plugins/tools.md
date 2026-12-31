@@ -6,7 +6,7 @@ date = "2026-10-02T00:00:00+00:00"
 lastmod = "2026-12-16T00:00:00+00:00"
 draft = false
 toc = true
-weight = 5
+weight = 2
 +++
 
 ## Overview
@@ -18,7 +18,7 @@ against a minimum supported version (see
 commands need others (`docker`, `helm`, `kubectl`, `gh`, `hauler`), which core
 does not check: the command reports the one it cannot run. The `tools` plugin is
 the opt-in way to install all of these, plus `jq` and `yq`, at the exact versions
-the [toolchain manifest](/docs/ci-cd/aqua-manifest/) pins. The manifest calls the
+the [toolchain manifest](/docs/contributing/aqua-manifest/) pins. The manifest calls the
 first group `required` and the rest `optional`. `docker` is never installed.
 
 The plugin:
@@ -236,7 +236,7 @@ The wizard never runs in CI. `gol tools` prints the list and exits 0.
 there; like everywhere else, it prints shell lines instead of adding them to
 shell files. CI images should not install at
 runtime: bake the toolset into the image instead. The
-[golem-runner image](/docs/ci-cd/ci-runner-image/) bakes it from the same
+[golem-runner image](/docs/contributing/ci-runner-image/) bakes it from the same
 manifest this plugin embeds.
 
 ## Uninstall and cleanup

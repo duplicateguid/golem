@@ -6,7 +6,7 @@ date = "2026-12-23T00:00:00+00:00"
 lastmod = "2026-12-26T00:00:00+00:00"
 draft = false
 toc = true
-weight = 7
+weight = 3
 +++
 
 ## Overview
@@ -170,9 +170,9 @@ SVG unless you add `--no-icons`. The plugin's README describes
 
 `gol stats ci` keeps the times and security scans of a repository's workflow runs and
 draws them as an SVG for its README. The
-[`golem-stats.yaml`](../../reusable-workflows/workflows/#build-stats-in-the-readme)
+[`golem-stats.yaml`](../../ci-cd/reusable-workflows/#build-stats-in-the-readme)
 reusable workflow runs it for you, and
-[scans the SBOMs of the run](../../reusable-workflows/workflows/#security-scans-in-the-stats).
+[scans the SBOMs of the run](../../ci-cd/reusable-workflows/#security-scans-in-the-stats).
 
 Two keys in [`.golem.yaml`](../../configuration/golem-yaml/#ci-stats-detail) say what is
 kept and what is drawn. A file with them needs `gol` 1.18.0 or newer.
