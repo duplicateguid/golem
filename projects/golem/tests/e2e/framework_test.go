@@ -1,10 +1,11 @@
 //go:build e2e && linux
 
 // Package e2e contains opt-in, real-image end-to-end tests for the
-// `gol build` commands (python and pnpm). Unlike the hermetic tests under
+// `gol build` commands (python, pnpm and blood). Unlike the hermetic tests under
 // tests/integration (which stub the `docker` binary), these tests run the
 // actual hardened build images and assert that real artifacts (wheels,
-// PyInstaller binaries, JUnit/coverage reports, staged lcov) are produced.
+// PyInstaller and Blood binaries, JUnit/coverage reports, staged lcov) are
+// produced.
 //
 // The suite is gated behind the `e2e` build tag and additionally skips itself
 // at runtime unless:
@@ -14,9 +15,9 @@
 //     invokes golem with --pull never, so the image must already exist).
 //
 // Image availability is checked per test via requireImage, so a runner that
-// has only the python image (or only the pnpm image) present runs that
-// language's suite and cleanly skips the other. This lets CI split the two
-// languages into independent jobs that each pull a single image.
+// has only one language's image present runs that language's suite and cleanly
+// skips the others. This lets CI split the languages into independent jobs that
+// each pull a single image.
 //
 // Run it with: `task integration:e2e` (see tasks/integration.yml).
 package e2e
@@ -39,8 +40,8 @@ import (
 	"udit.ca/golem/tests/harness"
 )
 
-// defaultImage is the build image used when GOLEM_PYTHON_E2E_IMAGE /
-// GOLEM_PNPM_E2E_IMAGE is unset: the one golem itself would run, resolved the
+// defaultImage is the build image used when a language's GOLEM_*_E2E_IMAGE is
+// unset: the one golem itself would run, resolved the
 // same way (builder.ResolveDefaultImage), so a locally built
 // localhost/build-<lang> copy is exercised before the images are published,
 // and docker pull, the availability check and golem' --pull never all target
@@ -54,6 +55,7 @@ var (
 	golemBin    string
 	pythonImage string
 	pnpmImage   string
+	bloodImage  string
 )
 
 // TestMain refuses to run a misconfigured e2e suite. See tests/harness for why
@@ -63,8 +65,8 @@ var (
 //   - GOLEM_BIN must name a usable binary (harness.MustResolveGolemBin).
 //   - At least one build image must be present locally
 //     (harness.MustHaveBuildImage). Per-test image availability is still a skip
-//     (requireImage), so a runner with only one of the two images present runs
-//     that language's suite and cleanly skips the other; it is only the
+//     (requireImage), so a runner with only one image present runs that
+//     language's suite and cleanly skips the others; it is only the
 //     zero-image case that fails, because then every test skips and the suite
 //     would otherwise print "ok" having asserted nothing.
 func TestMain(m *testing.M) {
@@ -74,14 +76,17 @@ func TestMain(m *testing.M) {
 	pythonImage = envOrDefault("GOLEM_PYTHON_E2E_IMAGE", defaultImage(builder.DefaultPythonBuildImage))
 	pnpmImage = envOrDefault("GOLEM_PNPM_E2E_IMAGE", defaultImage(builder.DefaultPnpmBuildImage))
 
+	bloodImage = envOrDefault("GOLEM_BLOOD_E2E_IMAGE", defaultImage(builder.DefaultBloodBuildImage))
+
 	// Fail closed unless at least one build image is present. A drifted tag or a
-	// failed image pull leaves neither image local, and without this guard the
+	// failed image pull leaves no image local, and without this guard the
 	// gate that validates a release cut would report success for a tier that ran
 	// nothing. The per-test requireImage skip preserves the mixed-runner
 	// case; this only rejects the all-absent case.
 	harness.MustHaveBuildImage("e2e", []harness.BuildImage{
 		{Label: "python", Ref: pythonImage, MissingReason: imageUnavailable(pythonImage)},
 		{Label: "pnpm", Ref: pnpmImage, MissingReason: imageUnavailable(pnpmImage)},
+		{Label: "blood", Ref: bloodImage, MissingReason: imageUnavailable(bloodImage)},
 	}, harness.AllowNoImage())
 
 	os.Exit(m.Run())
@@ -305,6 +310,13 @@ func commandTimeout(deadline time.Time, hasDeadline bool, now time.Time, limit t
 // output. It returns combined output and the process exit code.
 func runGolem(t *testing.T, dir string, args ...string) (string, int) {
 	t.Helper()
+	return runGolemEnv(t, dir, nil, args...)
+}
+
+// runGolemEnv is runGolem with "KEY=VALUE" entries appended to the command's
+// environment, where they win over the ambient and default ones.
+func runGolemEnv(t *testing.T, dir string, env []string, args ...string) (string, int) {
+	t.Helper()
 	deadline, hasDeadline := t.Deadline()
 	ctx, cancel := context.WithTimeout(context.Background(),
 		commandTimeout(deadline, hasDeadline, time.Now(), golemCmdTimeout))
@@ -324,6 +336,7 @@ func runGolem(t *testing.T, dir string, args ...string) (string, int) {
 	}
 	cmd.Env = append(os.Environ(), "NO_COLOR=1", "HOME="+dir,
 		"GOLEM_CONFIG_DIR="+configDir)
+	cmd.Env = append(cmd.Env, env...)
 	var buf bytes.Buffer
 	cmd.Stdout = &buf
 	cmd.Stderr = &buf

@@ -1,0 +1,6 @@
+namespace app
+
+test "counts rows" {
+    let data = std.bytes.of_str("a,b\nc,d\n")
+    assert csv.count_rows(data, csv.Options.rfc4180())? == 2
+}
