@@ -150,6 +150,7 @@ func TestEnsureBuildImageBuildsWhenPullFails(t *testing.T) {
 		{builder.DefaultJavaBuildImage, "build-maven", true},
 		{builder.DefaultPythonBuildImage, "build-python", true},
 		{builder.DefaultPnpmBuildImage, "build-pnpm", false},
+		{builder.DefaultBloodBuildImage, "build-blood", true},
 		{builder.DefaultHelmBuildImage, "golem-helm-build", false},
 	}
 	for _, tc := range cases {
@@ -323,6 +324,7 @@ func TestJobsUseTheEnsuredImage(t *testing.T) {
 	cases := []ensureWiring{
 		e2eWiring("python", builder.DefaultPythonBuildImage),
 		e2eWiring("pnpm", builder.DefaultPnpmBuildImage),
+		e2eWiring("blood", builder.DefaultBloodBuildImage),
 		{
 			file: "build_golem.yml", job: "build",
 			ensure: ensureGoImageStep, consumer: "Build golem",

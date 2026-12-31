@@ -110,6 +110,7 @@ func TestGatedCommandsRunAfterTheirToolIsInstalled(t *testing.T) {
 var e2eSuiteGatedSteps = []struct{ file, job, step string }{
 	{integrationWorkflow, "python_e2e", "Run python e2e suite against the real image"},
 	{integrationWorkflow, "pnpm_e2e", "Run pnpm e2e suite against the real image"},
+	{integrationWorkflow, "blood_e2e", "Run blood e2e suite against the real image"},
 }
 
 const integrationWorkflow = "integration_tests.yml"
