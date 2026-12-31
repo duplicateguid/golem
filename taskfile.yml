@@ -432,6 +432,7 @@ tasks:
       - task: stage-artifacts-build-maven
       - task: stage-artifacts-build-dotnet
       - task: stage-artifacts-build-python
+      - task: stage-artifacts-build-blood
 
   stage-artifacts-build-go:
     desc: Stages the shared entrypoint into the build-go image context
@@ -456,6 +457,12 @@ tasks:
     cmds:
       - task: stage-shared-entrypoint
         vars: { IMAGE_DIR: images/build-python }
+
+  stage-artifacts-build-blood:
+    desc: Stages the shared entrypoint into the build-blood image context
+    cmds:
+      - task: stage-shared-entrypoint
+        vars: { IMAGE_DIR: images/build-blood }
 
   # golem runs build-pnpm with `--entrypoint sh`, so its context is
   # self-contained. The task must still exist, like the helm-build one.
