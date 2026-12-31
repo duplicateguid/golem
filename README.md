@@ -102,6 +102,7 @@ can be used on their own too. Start with the
 - [Installation](docs/content/docs/getting-started/installation.md)
 - [Quickstart](docs/content/docs/getting-started/quickstart.md)
 - [Repository layout](docs/content/docs/getting-started/repository-layout.md): what Golem detects, and where
+- [Languages](docs/content/docs/languages/_index.md): what a Go, Java, .NET, Blood, Python or pnpm project needs
 - [Helm test profiles](docs/content/docs/getting-started/helm-test-profiles.md)
 - [Troubleshooting](docs/content/docs/troubleshooting/_index.md)
 
