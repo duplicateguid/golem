@@ -1,0 +1,25 @@
+# golem:keep ci-schema=4 — golem will not overwrite this file
+name: ci (golem)
+# No paths filter: a run that never starts never reports the "ci / CI result"
+# check. The workflow below skips the build for documentation-only changes.
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+jobs:
+  ci:
+    uses: duplicateguid/golem/.github/workflows/golem-ci.yaml@vVERSION
+    secrets:
+      GOLEM_TOKEN: ${{ secrets.GOLEM_TOKEN }}
+    permissions:
+      actions: write
+      contents: write
+      packages: write
+      pages: write
+      id-token: write
+    with:
+      # The release line of gol every job installs: 1-latest, 1.2-latest or an
+      # exact version.
+      golem-version: 1-latest
