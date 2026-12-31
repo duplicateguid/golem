@@ -140,6 +140,19 @@ var goldenGenerateAllTests = []struct {
 		checkFiles: []string{"taskfile.yml", ".gitignore", ".github/workflows/ci.yaml"},
 	},
 	{
+		name: "blood",
+		fixture: repoFixture{
+			versionYAML: "major: 1\nminor: 0\npatch: 0\n",
+			dirs:        []string{"projects/svc"},
+			files: map[string]string{
+				"projects/svc/package.blood":    "Package {\n    name: \"svc\"\n    entry: \"svc.main\"\n}\n",
+				"projects/svc/requirements.txt": "requests\n",
+			},
+		},
+		goldenDir:  "generate-all-blood",
+		checkFiles: []string{"taskfile.yml", ".gitignore", ".github/workflows/ci.yaml"},
+	},
+	{
 		name: "multi project",
 		fixture: repoFixture{
 			versionYAML: "major: 1\nminor: 0\npatch: 0\n",

@@ -58,7 +58,7 @@ tasks:
   
   # ADDED by golem — review and customize as needed
   build-misc:
-    # golem:generated build-misc VERSION sha256:c139587a2416@VERSION
+    # golem:generated build-misc VERSION sha256:5a79f0ee46c1@VERSION
     # TODO(golem): Replace the echo commands below with your actual build steps.
     # Copy all required build outputs to artifacts/projects/misc/
     #
@@ -66,6 +66,8 @@ tasks:
     #   gol build go misc {{.SKIP_VALIDATION_ARG}}
     # For Python projects, use:
     #   gol build python misc {{.SKIP_VALIDATION_ARG}}
+    # For Blood projects, use:
+    #   gol build blood misc {{.SKIP_VALIDATION_ARG}}
     # For pnpm/Node projects, use:
     #   gol build pnpm misc {{.SKIP_VALIDATION_ARG}}
     # When invoked with a positional project name (e.g. "gol build go misc"), the coverage path prefix
