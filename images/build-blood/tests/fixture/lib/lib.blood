@@ -1,0 +1,9 @@
+namespace lib
+
+pub fn two() -> u64 {
+    2
+}
+
+test "doubles one" {
+    assert two() == 2
+}
