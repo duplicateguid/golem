@@ -30,6 +30,11 @@ func TestLocate(t *testing.T) {
 		{"python", "Traceback (most recent call last):\n  File \"a.py\", line 1, in <module>\n  File \"b.py\", line 9, in f\nValueError: bad", "b.py", 9, 0, "ValueError: bad"},
 		{"helm", "Error: execution error at x\nError: template: app/templates/d.yaml:14:7: executing \"d\" at <.x>: nil pointer", "app/templates/d.yaml", 14, 7, "executing \"d\" at <.x>: nil pointer"},
 		{"dockerfile", "ERROR: failed to solve: nope\nDockerfile:5\n----", "Dockerfile", 5, 0, "ERROR: failed to solve: nope"},
+		{"blood", "[check] rejected type_mismatch: expected `u64`, found `str` (app.main) at main.blood:4:18 (expr 1)\n --> main.blood:4:18\n  |\n4 |     let x: u64 = \"no\"\n[load] rejected unbound_name: foo (main.blood) at main.blood:9:1\n --> main.blood:9:1", "main.blood", 4, 18, "type_mismatch: expected `u64`, found `str` (app.main)"},
+		{"blood in a member", "refused app.f: [check] rejected untyped_literal: no type (app.f) at app/main.blood:6:12 (expr 2)\n --> app/main.blood:6:12", "app/main.blood", 6, 12, "untyped_literal: no type (app.f)"},
+		{"blood without a heading", "something is wrong\n --> lib.blood:2:1", "lib.blood", 2, 1, "something is wrong"},
+		{"blood with nothing above", " --> lib.blood:2:1\n[x] rejected other: thing", "lib.blood", 2, 1, ""},
+		{"blood lint", "ok: check\nmain.blood:4:5: warning lint[unused_local] (app.main): local binding `unused` is never read | fix: remove it\nmain.blood:5:5: warning lint[unused_local] (app.main): other", "main.blood", 4, 5, "lint[unused_local] (app.main): local binding `unused` is never read | fix: remove it"},
 		{"warnings do not count", "a.go:1:1: warning: old\na.go:2:1: undefined: x", "a.go", 2, 1, "undefined: x"},
 	}
 	for _, tt := range tests {
