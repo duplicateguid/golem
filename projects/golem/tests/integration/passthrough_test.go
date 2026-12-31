@@ -153,7 +153,7 @@ func pnpmFixture(name string) repoFixture {
 }
 
 // ---------------------------------------------------------------------------
-// 1. Trailing "--" pass-through parsing through real cobra, for all five
+// 1. Trailing "--" pass-through parsing through real cobra, for all six
 //    "gol build <lang>" verbs.
 // ---------------------------------------------------------------------------
 
@@ -214,7 +214,7 @@ func dockerCaptureStubs(t *testing.T) (stubDirs []string, dockerLog string) {
 	return []string{dockerStub, taskListAllStubDir(t)}, log
 }
 
-// dashVerbCases returns the table of all five build verbs under test.
+// dashVerbCases returns the table of all six build verbs under test.
 func dashVerbCases() []dashVerbCase {
 	return []dashVerbCase{
 		{
@@ -251,6 +251,14 @@ func dashVerbCases() []dashVerbCase {
 				stubDir, log := pythonDockerStub(t)
 				return []string{stubDir, taskListAllStubDir(t)}, log
 			},
+		},
+		{
+			// --blood-dir "" mounts nothing, so the host's Blood is not touched.
+			name:       "blood",
+			fixture:    bloodFixtureRepo(map[string]string{"package.blood": bloodLibrary}),
+			verbArgs:   []string{"blood", bloodProject},
+			extraFlags: []string{"--blood-dir", ""},
+			stubs:      dockerCaptureStubs,
 		},
 	}
 }

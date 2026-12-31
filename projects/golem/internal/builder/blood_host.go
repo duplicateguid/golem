@@ -25,6 +25,9 @@ const (
 	bloodCheckTarget   = "/tmp/blood-check"
 	bloodPkgsTarget    = "/tmp/blood-pkgs"
 
+	// bloodNoHostHint is the way round a host whose folders cannot be found.
+	bloodNoHostHint = `pass --blood-dir "" to mount nothing from the host`
+
 	bloodEnvPath     = "PATH"
 	bloodEnvPkgCache = "BLOOD_PKG_CACHE"
 	bloodEnvCacheDir = "BLOOD_CACHE_DIR"
@@ -73,7 +76,7 @@ func ResolveBloodHost(in BloodHostInput) (BloodHost, error) {
 	}
 	if in.HomeDir == "" || in.CacheDir == "" {
 		return BloodHost{}, errors.New("blood build: cannot find the home and cache folders of this user; " +
-			"set HOME, or pass --blood-dir \"\" to mount nothing from the host")
+			"set HOME, or " + bloodNoHostHint)
 	}
 
 	var host BloodHost

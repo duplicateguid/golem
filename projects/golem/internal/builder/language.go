@@ -19,6 +19,8 @@ const (
 	LanguageJava BuildLanguage = "java"
 	// LanguageDotnet is a .NET project (*.sln or *.csproj).
 	LanguageDotnet BuildLanguage = "dotnet"
+	// LanguageBlood is a Blood project (package.blood or workspace.blood).
+	LanguageBlood BuildLanguage = "blood"
 	// LanguagePython is a Python project (pyproject.toml or requirements.txt).
 	LanguagePython BuildLanguage = "python"
 	// LanguagePnpm is a pnpm/Node project detected via pnpm-lock.yaml or package.json.
@@ -39,8 +41,11 @@ var dotnetWalkSkipDirs = map[string]bool{
 
 // DetectProjectLanguage inspects projectDir for well-known build markers and
 // returns the detected BuildLanguage together with a short human-readable
-// reason. Detection order is go → java → dotnet → python → pnpm; when nothing
-// matches it returns LanguageUnknown.
+// reason. Detection order is go → java → dotnet → blood → python → pnpm; when
+// nothing matches it returns LanguageUnknown.
+//
+// Blood comes before Python because its file names are unambiguous and a Blood
+// project may hold a requirements.txt for scripts.
 //
 // pnpm is checked last because compiled-language projects that embed a built
 // frontend (e.g. a Go service that bundles Vite output) must still detect as
@@ -57,6 +62,10 @@ func DetectProjectLanguage(projectDir string) (BuildLanguage, string) {
 
 	if lang, reason, ok := detectDotnet(projectDir); ok {
 		return lang, reason
+	}
+
+	if manifest, found := findBloodManifest(projectDir); found {
+		return LanguageBlood, "found " + manifest
 	}
 
 	if fileExists(filepath.Join(projectDir, "pyproject.toml")) {

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"udit.ca/golem/internal/layout"
@@ -225,6 +226,49 @@ func DetectDotnetProjectType(projectDir string) (ProjectType, string) {
 	}
 
 	return ProjectTypeLibrary, "no OutputType specified (defaults to Library)"
+}
+
+var (
+	// bloodStringOrComment matches a string literal or a line comment, the two
+	// places of a manifest where "entry:" is not a field. Blood has no block
+	// comments.
+	bloodStringOrComment = regexp.MustCompile(`"(?:\\.|[^"\\\n])*"|//[^\n]*`)
+	bloodEntryField      = regexp.MustCompile(`\bentry\s*:`)
+)
+
+// DetectBloodProjectType reports an executable when entry (--entry) is given or
+// package.blood has an entry field, else a library.
+func DetectBloodProjectType(projectDir, entry string) (ProjectType, string) {
+	if entry != "" {
+		return ProjectTypeExecutable, "--entry is given"
+	}
+	manifest := filepath.Join(projectDir, bloodPackageManifest)
+	if hasBloodEntryField(manifest) {
+		return ProjectTypeExecutable, bloodPackageManifest + " has an entry field"
+	}
+	if fileExists(filepath.Join(projectDir, bloodWorkspaceManifest)) {
+		return ProjectTypeLibrary, "workspace root without an entry; --entry builds one of its programs"
+	}
+	if fileExists(manifest) {
+		return ProjectTypeLibrary, bloodPackageManifest + " has no entry field"
+	}
+	return ProjectTypeLibrary, "no " + bloodPackageManifest + " found"
+}
+
+// hasBloodEntryField reports whether the manifest at path declares an entry
+// outside comments and strings. An unreadable file has none.
+func hasBloodEntryField(path string) bool {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	code := bloodStringOrComment.ReplaceAllStringFunc(string(data), func(match string) string {
+		if strings.HasPrefix(match, `"`) {
+			return `""`
+		}
+		return ""
+	})
+	return bloodEntryField.MatchString(code)
 }
 
 // PythonBuildSystem identifies the Python dependency/build toolchain used by a
