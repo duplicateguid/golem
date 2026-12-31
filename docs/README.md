@@ -68,7 +68,7 @@ The documentation is organized in the following structure:
 docs/
 ├── content/          # Pages: the home page, the docs and the blog
 ├── data/             # landing.yaml, the content of the home page
-├── layouts/          # This site's own layouts: home page, blog and the callout shortcode
+├── layouts/          # This site's own layouts: home page, blog and the callout and blood-banner shortcodes
 ├── assets/           # custom.css and the logo
 ├── static/           # Images and favicons, copied as they are
 ├── archetypes/       # Templates for a blog post and a decision record
@@ -91,12 +91,21 @@ site imports one module. It provides, among other things:
 - An archetype for a page
 
 The layouts and styles of the docs pages come from the theme, so there is no copy of them here.
-This repository holds only the home page, the blog, their styles, the callout shortcode and its
-own blog and decision record archetypes. `_merge = "deep"` and the
+This repository holds only the home page, the blog, their styles, the callout and blood-banner
+shortcodes and its own blog and decision record archetypes. `_merge = "deep"` and the
 `proxy` line in `hugo.toml` are both needed; the
 [theme's README](https://github.com/duplicateguid/arcane-docs#using-it-in-a-site) says why and
 lists the settings a site can change. Make a change to the look of the docs pages in the theme's
 repository, not by copying one of its layouts here.
+
+## Adding a language
+
+A language that `gol` can build needs a page, `content/docs/languages/<language>.md`, with the same
+headings as the others, and a row in the table of `content/docs/languages/_index.md`. Add the files
+and settings its build demands to `languageRequirements` in
+[`language_docs_test.go`](../projects/golem/tests/integration/docsagreement/language_docs_test.go).
+That test fails when a page or a row is missing, and when a listed file or setting is no longer
+named by the page or by the source.
 
 ## Contributing
 
