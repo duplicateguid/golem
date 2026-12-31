@@ -1,65 +1,19 @@
 +++
 title = "aqua onboarding"
-description = "The single place a new developer is pointed to for a working Golem toolchain: authenticate gh, install the tools plugin, and let it install the required toolchain with aqua."
+description = "Which aqua version Golem installs, how to check your tools, and what to do when one is not found."
 icon = "rocket_launch"
 date = "2026-08-18T00:00:00+00:00"
-lastmod = "2026-11-15T00:00:00+00:00"
+lastmod = "2026-12-31T00:00:00+00:00"
 draft = false
 toc = true
 weight = 435
 +++
 
-This is the one page to read to get a working Golem toolchain as a new
-developer. The goal is **minimal manual work**, with every step explicit: Golem
-core checks your tools, but it never installs them behind your back.
+To install the tools Golem needs, follow
+[Installing the Toolchain](../../getting-started/installation/#installing-the-toolchain). You do not have to use aqua:
+Golem accepts any copy of a tool in the [supported range](../mandatory-tool-preflight/#supported-versions).
 
-## TL;DR
-
-```bash
-gh auth login
-gol plugin install tools && gol tools install
-```
-
-The opt-in `tools` plugin installs every tool Golem checks at the versions pinned in the
-[toolchain manifest](../../contributing/aqua-manifest/), using your [aqua](https://aquaproj.github.io)
-and your aqua **global config**. It adds a tool only when it is missing or
-below the minimum, and never downgrades one. `docker` is only checked: install
-Docker Engine or Docker Desktop yourself. If your shell still needs aqua's
-`bin/` on `PATH` or the `AQUA_GLOBAL_CONFIG` / `AQUA_POLICY_CONFIG` exports, the
-plugin prints the lines and the file to add them to. Then confirm:
-
-```bash
-gol preflight
-```
-
-`gol plugin install` downloads with `gh`, so authenticate it first. Commands
-that resolve a version also need the `semver` plugin:
-
-```bash
-gol plugin install semver
-```
-
-Core installs no tools: it only checks what is on your `PATH` against
-[minimum supported versions](../mandatory-tool-preflight/#supported-versions).
-Installing is the `tools` plugin's job, and you run it when you choose to.
-
-## You do not have to use aqua
-
-Core checks **whatever resolves first on `PATH`**. A tool installed by your
-package manager or downloaded by hand is fine, as long as its version is inside
-the supported range. When one is missing or out of range, the preflight prints a
-copy-pasteable fix with both options — the plugin, which installs the tool, and
-a manual download of the range's minimum version, which only fetches the
-archive as a starting point (you extract the binary onto your `PATH` yourself):
-
-```text
-    → gol plugin install tools && gol tools install syft
-      or download manually: gh release download v1.46.0 --repo anchore/syft --pattern 'syft_1.46.0_linux_amd64.tar.gz' (then extract `syft` onto your PATH)
-```
-
-The prebuilt `tools` plugin is published for linux/amd64. On other platforms the
-hint offers only the manual download. See
-[the remediation hint](../mandatory-tool-preflight/#the-remediation-hint).
+This page covers which aqua version Golem installs, and what to do when a tool is not found.
 
 ## Which aqua version gets installed
 
