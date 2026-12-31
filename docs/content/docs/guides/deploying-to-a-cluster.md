@@ -18,7 +18,8 @@ The example is a project `hello`, a web server on port 8080. Its image is `image
 ## What you need first
 
 - A repository whose image builds with [`gol build images`](../../cli-reference/build/#gol-build-images-name),
-  and a `version.yaml`.
+  and a `version.yaml`. To get what a project builds into that image, see
+  [Put a project into an image](../project-into-image/).
 - `helm`, `kubectl` and `kind` on your `PATH`, and `jq` for one command below.
 - The `cluster` plugin: `gol plugin install cluster`.
 

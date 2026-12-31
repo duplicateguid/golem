@@ -173,6 +173,8 @@ tasks:
       - cp artifacts/projects/greeter/greeter images/greeter/artifacts/greeter/
 ```
 
+[Put a project into an image](../../guides/project-into-image/) shows the same step for a repository of your own.
+
 ## Step 6: Build everything and run it
 
 ```console
