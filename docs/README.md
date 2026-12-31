@@ -1,6 +1,8 @@
 # Golem Developer Documentation
 
-This is the documentation site for developers working on Golem. i.e. This is not meant to be a replacement for Confluence docs that are visible to non-devs. The content from here is not likely to be used by the documentation team for customer use. 
+This is the source of the Golem documentation site. Its readers are the people who use Golem to build, publish and
+deploy their projects. It also holds the pages for people who work on Golem itself, such as
+[Development](content/docs/development/_index.md).
 
 The site is built using [Hugo](https://gohugo.io/), a static site generator, with the
 [arcane-docs](https://github.com/duplicateguid/arcane-docs) theme.
