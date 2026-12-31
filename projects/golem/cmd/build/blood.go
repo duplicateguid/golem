@@ -60,8 +60,9 @@ The program is written to artifacts/projects/<name>/<name>.
 
 Outside CI the build uses your own Blood install, found on PATH or in ~/.blood
 (a golem cache folder on a host that is not x86-64 Linux), or the one named by
---blood-dir. An install made by Blood's installer is updated at most once a
-day, or now with --update-blood. --blood-dir "" mounts nothing from the host.
+--blood-dir, which must hold a complete install. An install made by Blood's
+installer is updated at most once a day, or now with --update-blood.
+--blood-dir "" mounts nothing from the host.
 The install and the folder of downloaded packages are mounted writable, so
 build only projects you trust with them.
 

@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/charmbracelet/log"
 	"udit.ca/golem/internal/preflight"
 )
 
@@ -154,18 +153,11 @@ func isBloodNativeHost(in BloodHostInput) bool {
 	return in.GOOS == goosLinux && in.GOARCH == goarchAMD64
 }
 
-// findBloodBinary returns the resolved path of the first complete install, or
-// "" when there is none.
+// findBloodBinary returns the resolved path of the install in --blood-dir when
+// it is given, else of the first complete one, or "" when there is none.
 func findBloodBinary(in BloodHostInput) (string, error) {
 	if in.BloodDir != nil {
-		dir, err := absPath(*in.BloodDir)
-		if err != nil {
-			return "", err
-		}
-		if binary := bloodBinaryIn(dir); binary != "" {
-			return binary, nil
-		}
-		log.Warn("no complete Blood install in --blood-dir; looking elsewhere", "path", dir)
+		return requestedBloodBinary(*in.BloodDir)
 	}
 	if !isBloodNativeHost(in) {
 		return "", nil
@@ -174,6 +166,22 @@ func findBloodBinary(in BloodHostInput) (string, error) {
 		return binary, nil
 	}
 	return bloodBinaryIn(filepath.Join(in.HomeDir, bloodHomeDir)), nil
+}
+
+// requestedBloodBinary returns the install in the --blood-dir folder. One
+// without a complete install is an error: mounting another install, which the
+// caller did not name, would let the build write to it.
+func requestedBloodBinary(flagDir string) (string, error) {
+	dir, err := absPath(flagDir)
+	if err != nil {
+		return "", err
+	}
+	if binary := bloodBinaryIn(dir); binary != "" {
+		return binary, nil
+	}
+	return "", fmt.Errorf("blood build: no complete Blood install in --blood-dir %s: it needs an executable "+
+		"\"blood\" with std-store/sysroot.k2 beside it, there or in its \"default\" or \"bin\" folder; "+
+		"name such a folder, leave the flag out, or %s", dir, bloodNoHostHint)
 }
 
 // bloodBinaryIn looks for a complete install in dir, which may be the folder
