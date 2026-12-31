@@ -216,39 +216,6 @@ golem/
 └── version.yaml              # Project version
 ```
 
-## Container Image Builds
-
-The `gol build images` and `gol deploy images` commands discover Dockerfiles recursively under the `images/` directory. The image name is derived from the relative directory path between `images/` and the `Dockerfile`:
-
-```
-images/
-├── golem-helm-build/Dockerfile          → image: golem-helm-build
-├── team/base/go/Dockerfile              → image: team/base/go
-└── team/base/java/17/Dockerfile         → image: team/base/java/17
-```
-
-To build a specific image, pass its path-based name:
-
-```bash
-gol build images team/base/go
-```
-
-Tags and registry pushes use the full path, e.g. `registry.com/team/base/go:1.0.0`.
-
-### Artifact Staging
-
-`gol generate` generates per-image staging tasks that copy project artifacts into each container's build context. To declare which projects a container depends on, add a `LABEL golem.depends-on` directive to the Dockerfile:
-
-```dockerfile
-FROM golang:1.22 AS builder
-LABEL golem.depends-on="api, worker"
-# ...
-```
-
-The label value is a comma-separated list of project names (case-insensitive, quotes optional). This generates `stage-artifacts-<sanitized-name>` tasks where slashes in the image path become dashes (e.g. `team/base/go` → `stage-artifacts-team-base-go`). Each task copies matching directories from `artifacts/projects/` into the container build context — for the example above, `artifacts/projects/api/` and `artifacts/projects/worker/`.
-
-When no `golem.depends-on` label is present, a no-op `stage-artifacts` stub is generated and no project dependencies are assumed.
-
 ## Development Workflow
 
 1. Make changes in `projects/golem/`

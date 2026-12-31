@@ -83,6 +83,8 @@ names the original built-in default.
 
 ### `gol validate security`
 
+[Scan for vulnerabilities](../../guides/scan-for-vulnerabilities/) shows how to read, fix and ignore what it finds.
+
 Run security scans using the locally-installed [Grype](https://github.com/anchore/grype) binary. Results are written in SARIF format.
 
 The scan reads `artifacts/sboms/`, and which cataloguer it uses depends on what that directory reports:

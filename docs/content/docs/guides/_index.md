@@ -15,6 +15,12 @@ A guide takes you through one task. For every flag and setting, use the
 
 ## Pages
 
+- [Put a project into an image](project-into-image/): copy what a project builds into a container image,
+  and keep the copy out of git
+- [Add a project or image](add-project-or-image/): to a repository that already has a taskfile
+- [Change a build step](change-a-build-step/): change how a project is built, or replace a step of
+  `gol build`
+- [Scan for vulnerabilities](scan-for-vulnerabilities/): scan, read the findings, and fix or ignore one
 - [Helm test profiles](helm-test-profiles/): lay out QA scenarios as override profiles, deploy one
   with `--profile`, and run your tests
 - [Migrating Helm tests to profiles with AI](migrating-helm-tests-to-profiles/): a copy-paste prompt
