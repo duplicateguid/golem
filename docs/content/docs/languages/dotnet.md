@@ -226,24 +226,6 @@ gol build dotnet --project-dir ./projects/myapp --project-name myapp
 gol build dotnet myapp --env NUGET_XMLDOC_MODE=skip
 
 gol build dotnet myapp --env NUGET_XMLDOC_MODE=skip -- --no-restore
-```
-
-### Build a .NET Executable
-
-```bash
-gol build dotnet myapp
-```
-
-### Build a .NET Library (Pack Instead of Publish)
-
-Ensure your `build-config.yaml` has a `pack` entry:
-
-```bash
+# A library is packed, not published: its build-config.yaml needs a pack entry
 gol build dotnet mylib
-```
-
-### Build .NET Without Tests
-
-```bash
-gol build dotnet myapp --skip-validation
 ```

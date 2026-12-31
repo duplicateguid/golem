@@ -19,6 +19,7 @@ The `version.yaml` file defines your project's version. It must be placed in the
 | `minor` | integer | Yes | Minor version number |
 | `patch` | integer | Yes | Patch version number |
 | `name` | string | No | Prerelease identifier (e.g., `alpha`, `beta`, `rc1`). When present, `IS_RELEASE` is `false`. |
+| `tagPrefix` | string | No | Text put in front of `VERSION_TAG`, such as `v`. See [Versioning](versioning/#how-it-works). |
 
 ## How It Works
 

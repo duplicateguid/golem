@@ -164,9 +164,7 @@ nothing to do; `--skip-lint` skips only the lint gate.
 Golem copies everything in the project's `artifacts/`, so wheels and binaries of earlier
 builds are copied again. Delete that directory for a clean result.
 
-> **Note:** When a wheel is produced, `stage-artifacts` currently just copies the
-> artifact into the consuming container build context. Publishing wheels to
-> Artifactory is tracked as a follow-up.
+Golem does not publish wheels.
 
 ## Package version
 
@@ -229,28 +227,5 @@ gol build python --project-dir . --project-name mytool --output onefile
 gol build python myapp --env PIP_INDEX_URL=https://internal.example.com/simple
 
 gol build python myapp -- --test-arg -x --lint-arg --fix
-```
-
-### Validate a Python Project (No Distributable)
-
-```bash
-gol build python mytool
-```
-
-### Build a Python Wheel
-
-```bash
-gol build python mylib --output wheel
-```
-
-### Build a Python Standalone Binary (Skip Lint)
-
-```bash
 gol build python mytool --output onefile --skip-lint
-```
-
-### Build a Python Project with a Custom Package Index
-
-```bash
-gol build python myapp --env PIP_INDEX_URL=https://internal.example.com/simple
 ```

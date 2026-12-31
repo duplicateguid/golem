@@ -200,16 +200,5 @@ gol build java --project-dir ./projects/myapp --project-name myapp
 gol build java myapp --env MAVEN_OPTS=-Xmx2g
 
 gol build java myapp --env MAVEN_OPTS=-Xmx2g -- -DskipITs
-```
-
-### Build a Java Project
-
-```bash
-gol build java myapp
-```
-
-### Build a Java Library Without Tests
-
-```bash
 gol build java mylib --type library --skip-validation
 ```

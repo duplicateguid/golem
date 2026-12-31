@@ -548,12 +548,12 @@ The flag ORs with the config value, so either one enables the gate. `--fail-on-d
 
 ## Configuration
 
-Auto-update (checked before every command) is **disabled by default**. To enable
-it, set `auto-update: true` in `<config-dir>/config.yaml` (see
+Auto-update (checked before every command) is **enabled by default**. To turn it off, set
+`auto-update: false` in `<config-dir>/config.yaml` (see
 [configuration directory selection](../../configuration/config-yaml/#file-location)):
 
 ```yaml
-auto-update: true
+auto-update: false
 ```
 
 When enabled, Golem checks for updates once every 24 hours. See [config.yaml Reference](../../configuration/config-yaml/) for the full config documentation.

@@ -151,7 +151,7 @@ In `artifacts/projects/<name>/`, or the directory given with `--artifact-dir`:
 
 ## Monorepo sibling modules
 
-If the project's `go.mod` contains a local `replace` directive pointing at a sibling in-repo module (e.g. `replace example.com/projects/updaterlib => ../updaterlib`), the replace target is automatically bind-mounted **read-only** into the container at the path where Go resolves it (relative to `/app`), so the dependency builds without vendoring, publishing, or a bespoke `docker run`. This requires no extra flags — `gol build go azdoctl` just works. Only relative replace paths (`./`, `../`) are supported; absolute paths and module-version replacements are ignored.
+If the project's `go.mod` contains a local `replace` directive pointing at a sibling in-repo module (e.g. `replace example.com/projects/updaterlib => ../updaterlib`), the replace target is automatically bind-mounted **read-only** into the container at the path where Go resolves it (relative to `/app`), so the dependency builds without vendoring, publishing, or a bespoke `docker run`. This requires no extra flags — `gol build go myapp` just works. Only relative replace paths (`./`, `../`) are supported; absolute paths and module-version replacements are ignored.
 
 ## Cross-compiling with `--platforms`
 
@@ -175,7 +175,7 @@ gol build go myapp --platforms darwin/arm64 --skip-validation
 
 ## Forwarding arguments to `go test` with `--test-arg`
 
-`--test-arg` is repeatable, one value per occurrence (`--test-arg -race --test-arg -tags=integration`, never a single space-joined value). Values are forwarded to `go test` only, never `go build`, on both the container and `--local` paths. Requires build image version 2.2.0 or newer; against an older image the flag is treated as an unrecognised build argument. Prefer the `-flag=value` form (`-tags=integration`) over `-flag value`, because the image treats any argument not starting with `-` as a package pattern.
+`--test-arg` is repeatable, one value per occurrence (`--test-arg -race --test-arg -tags=integration`, never a single space-joined value). Values are forwarded to `go test` only, never `go build`, on both the container and `--local` paths. Prefer the `-flag=value` form (`-tags=integration`) over `-flag value`, because the image treats any argument not starting with `-` as a package pattern.
 
 The race detector needs cgo, which is off in the container, so `-race` also needs `--env CGO_ENABLED=1`. Without it, Go stops with `-race requires cgo`.
 
@@ -185,7 +185,7 @@ gol build go myapp --env CGO_ENABLED=1 --test-arg -race --test-arg -tags=integra
 
 ## Pass-through arguments and `--env`
 
-Arguments after a trailing `--` are forwarded verbatim to the build image's `build.sh` entrypoint (or to the host Go toolchain with `--local`). Verbatim forwarding on the container path requires build image version 2.2.1 or newer: images 2.2.0 and older re-parsed their own arguments with `eval`, so a value containing `$(...)`, `$VAR`, a glob, a pipe or spaces was evaluated or split before it reached `go` — for example `-ldflags '-X main.version=$BUILD_ID'` was split into separate arguments and the build failed with `malformed import path`. On the container path, the image forwards unrecognised args to `go build` for executable projects and to `go test` for library projects, so use `--test-arg` above to target `go test` for executables. `--env` behaves as it does for [every language](../../cli-reference/build/#pass-through-arguments-and---env). With `--local`, `--env` is applied to the environment of every step — `go build`, `go test`, and `go vet` alike — matching the container path, where `docker run -e` necessarily applies to the whole container.
+Arguments after a trailing `--` are forwarded verbatim to the build image's `build.sh` entrypoint (or to the host Go toolchain with `--local`). On the container path, the image forwards unrecognised args to `go build` for executable projects and to `go test` for library projects, so use `--test-arg` above to target `go test` for executables. `--env` behaves as it does for [every language](../../cli-reference/build/#pass-through-arguments-and---env). With `--local`, `--env` is applied to the environment of every step — `go build`, `go test`, and `go vet` alike — matching the container path, where `docker run -e` necessarily applies to the whole container.
 
 **Operand ordering on executable builds.** For executable projects, pass-through args are placed after Golem's own flags but *before* the build package on the `go build` command line, because `go build` stops parsing flags at the first non-flag operand — a flag placed after the package would instead be read as another package path and fail with `malformed import path`. On `go test` (library projects, or `--test-arg` on any project), pass-through args remain trailing, since `go test` keeps parsing flags after the package pattern.
 
@@ -214,7 +214,7 @@ By default only the project is mounted, at `/app`. With `--mount-repo` the git r
 | `--go-mod-cache-dir` | string | *(auto-discovered)* | Host Go module cache directory to mount into the container |
 | `--build-package` | string | `.` | Go package path to build (e.g. `./cmd/myapp`). A local path is also where project-type detection looks for `package main` |
 | `--platforms` | stringSlice | `linux/amd64,windows/amd64` | Comma-separated `<goos>/<goarch>` cross-compile targets |
-| `--test-arg` | stringArray | *(none)* | Extra argument forwarded to `go test` only (repeatable, one value per occurrence). Requires build image v2.2.0+ |
+| `--test-arg` | stringArray | *(none)* | Extra argument forwarded to `go test` only (repeatable, one value per occurrence) |
 | `--mount-repo` | bool | `false` | Mount the git repository root read-only into the build container and build the project from its path inside it (see [above](#mounting-the-whole-repository-with---mount-repo)) |
 | `--env` | stringArray | *(none)* | Extra environment variable passed to the build container as `-e KEY=VALUE`. Repeat the flag for each variable — it is not comma-separated |
 
@@ -228,52 +228,7 @@ gol build go myapp --local
 gol build go myapp --type library
 gol build go --project-dir ./projects/myapp --binary-name myapp
 gol build go myapp --build-image localhost/build-go:dev --pull never
-```
-
-### Build a Go Executable
-
-```bash
-gol build go myapp
-```
-
-### Build Go Locally (Skip Container)
-
-```bash
-gol build go myapp --local
-```
-
-### Build Go with a Local Image
-
-```bash
-gol build go myapp --build-image localhost/build-go:dev --pull never
-```
-
-### Build a Go Library (Skip Binary Output)
-
-```bash
-gol build go mylib --type library
-```
-
-### Build Go with Backward-Compatible Flags
-
-```bash
-gol build go --project-dir ./projects/myapp --binary-name myapp
-```
-
-### Build Go with Pass-Through Arguments
-
-```bash
-gol build go myapp -- -trimpath
-```
-
-### Build Go for Multiple Platforms
-
-```bash
 gol build go myapp --platforms linux/amd64,linux/arm64
-```
-
-### Build Go with Extra Test Arguments
-
-```bash
+gol build go myapp -- -trimpath
 gol build go myapp --test-arg -tags=integration
 ```

@@ -218,9 +218,9 @@ To always print it, set `always-show-timeline: true` in your [config.yaml](../..
 | Verb | Supports trailing `--` today | Notes |
 |------|-------------------------------|-------|
 | `go` | ✅ Yes | Forwarded to `go build`/`go test`, as the [Go page](../../languages/go/#pass-through-arguments-and---env) describes |
-| `pnpm` | ✅ Yes, build step only | Golem injects the args directly into the `pnpm run <build-script> -- <args...>` shell sequence it constructs; install, lint, and test never see them (see [pnpm](../../languages/pnpm/#pass-through-arguments-and---env)) |
-| `java` | ✅ Yes, requires build image 2.2.0 or newer | Forwarded to the Maven entrypoint |
-| `dotnet` | ✅ Yes, requires build image 2.2.0 or newer | Forwarded to the dotnet-sdk entrypoint |
+| `pnpm` | ✅ Yes, build step only | Golem injects the args directly into the `pnpm run <build-script> -- <args...>` shell sequence it constructs; install, lint, and test never see them. The script also receives the `--` itself, so check that it still reads the options after it (see [pnpm](../../languages/pnpm/#pass-through-arguments-and---env)) |
+| `java` | ✅ Yes | Forwarded to the Maven entrypoint |
+| `dotnet` | ✅ Yes | Forwarded to the dotnet-sdk entrypoint |
 | `blood` | ⚠️ Named channels only | `--test-arg`, `--lint-arg` and `--build-arg` only — see [Blood](../../languages/blood/#flags) |
 | `python` | ⚠️ Named channels only | Free-form args are rejected; five explicit, repeatable channels are supported instead — see [Python](../../languages/python/#extra-arguments-and---env) |
 

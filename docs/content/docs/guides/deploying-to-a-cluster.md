@@ -163,6 +163,8 @@ docker tag hello:$VERSION localhost/hello:$VERSION
 kind load docker-image localhost/hello:$VERSION --name golem-guide
 ```
 
+The build writes `helm-charts/hello/Chart.lock`, which step 2's commit does not include. Commit it too.
+
 A kind cluster cannot see the images on your machine, so `kind load` copies this one in. There is no registry
 yet. `localhost/` is only a name here: it keeps the cluster from looking for `hello` on Docker Hub.
 
@@ -261,7 +263,7 @@ The cluster must be able to pull from the registry too. A private one needs an
 [image pull secret](https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/).
 
 {{< callout type="info" >}}
-Steps 1 to 6 were run for this guide on kind 0.32.0 with Podman. Step 7 was not: it needs a registry.
+Steps 1 to 6 were run for this guide on kind 0.32.0 with Podman. Step 7 was run during the review: `gol deploy` built, pushed to a registry and installed the chart on kind 0.32.0, with a registry on the same machine and no login. A remote registry and `docker login` were not tried.
 {{< /callout >}}
 
 ## What goes wrong
