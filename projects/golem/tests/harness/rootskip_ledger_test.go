@@ -22,7 +22,7 @@ import (
 // that did not run. That is accepted, but it must be counted and reviewed, not
 // grow silently. A new entry needs a reason chmod is unavoidable; the preferred
 // fix is a failure that binds every uid (ENOTDIR, EISDIR, a missing parent, or
-// an injected seam). See docs/content/docs/development/testing.md.
+// an injected seam). See docs/content/docs/contributing/development/testing.md.
 var rootSkipLedger = map[string]int{
 	"internal/builder/artifacts_test.go:TestCopyBuildArtifacts_StatPermissionError":                         1,
 	"internal/builder/artifacts_test.go:TestCopyDir_MkdirAllSubdirError":                                    1,

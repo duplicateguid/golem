@@ -3,7 +3,7 @@ title = "gol build"
 description = "Build projects, container images, and Helm charts."
 icon = "build"
 date = "2026-02-26T00:00:00+00:00"
-lastmod = "2026-12-30T00:00:00+00:00"
+lastmod = "2026-12-31T00:00:00+00:00"
 draft = false
 toc = true
 weight = 210
@@ -72,6 +72,11 @@ materialize the named task the resolver then detects.
 | Build charts | `build-charts` | `gol build charts --skip-validation` |
 | Stage artifacts | `stage-artifacts` / `stage-artifacts-<container>` | existing staging commands |
 | Build images | `build-images` | `gol build images` (forwards `--generate-sbom` when set) |
+
+`gol eject task` lists the ones it can move for you. Define any other yourself, under the name in the table. Only the full
+`gol build` runs a `build-charts` or `build-images` task: `gol build charts` and `gol build images` run the
+built-in step, although `gol build images --plan` shows the task.
+[Change a build step](../../guides/change-a-build-step/) has examples.
 
 ### Build image registry
 
@@ -204,6 +209,23 @@ gol build --timeline
 
 To always print it, set `always-show-timeline: true` in your [config.yaml](../../configuration/config-yaml/).
 
+### Pass-through arguments and `--env`
+
+`--env KEY=VALUE` (repeatable) injects an extra environment variable into the build container as `-e KEY=VALUE`; repeat the flag for each variable — it is not comma-separated, so a value may itself contain commas (e.g. `--env GOFLAGS=-mod=mod,-x`). A bare `--env KEY` (no `=`) inherits `KEY` from the host environment. Caller values are appended after Golem's own `-e` flags, so a caller overriding one of Golem's own variables wins.
+
+**Trailing `--` support by verb.** Passing arguments through after a trailing `--` is only reliable where the underlying build image's entrypoint tolerates unrecognised arguments. Today, that is:
+
+| Verb | Supports trailing `--` today | Notes |
+|------|-------------------------------|-------|
+| `go` | ✅ Yes | Forwarded to `go build`/`go test`, as the [Go page](../../languages/go/#pass-through-arguments-and---env) describes |
+| `pnpm` | ✅ Yes, build step only | Golem injects the args directly into the `pnpm run <build-script> -- <args...>` shell sequence it constructs; install, lint, and test never see them. The script also receives the `--` itself, so check that it still reads the options after it (see [pnpm](../../languages/pnpm/#pass-through-arguments-and---env)) |
+| `java` | ✅ Yes | Forwarded to the Maven entrypoint |
+| `dotnet` | ✅ Yes | Forwarded to the dotnet-sdk entrypoint |
+| `blood` | ⚠️ Named channels only | `--test-arg`, `--lint-arg` and `--build-arg` only — see [Blood](../../languages/blood/#flags) |
+| `python` | ⚠️ Named channels only | Free-form args are rejected; five explicit, repeatable channels are supported instead — see [Python](../../languages/python/#extra-arguments-and---env) |
+
+`--env` is unaffected by this — it is a plain `docker run -e` flag that never reaches the entrypoint's argument parser, so it works for all six verbs today.
+
 ## Subcommands
 
 ### `gol build projects [name...]`
@@ -234,7 +256,7 @@ gol build projects api worker   # build 'api' and 'worker'
 
 Build container images from subdirectories of `./images/` that contain a Dockerfile. When one or more names are given, only those images are built. Without arguments, all discovered images are built.
 
-Artifacts are staged into each container's build context before the image is built.
+Artifacts are [staged](#artifact-staging) into each container's build context before the image is built.
 
 ```bash
 gol build images
@@ -252,6 +274,40 @@ gol build images my-app --container-dir ./my-containers
 The container directory is scanned recursively for directories containing a `Dockerfile`. Each image is named after its relative path from the container directory (e.g. `images/team/base/go/Dockerfile` → `team/base/go`).
 
 When building a specific named image, a per-image staging task `stage-artifacts-<sanitized-name>` is invoked, where slashes become dashes (e.g. `team/base/go` → `stage-artifacts-team-base-go`). When building all images (no arguments), the global `stage-artifacts` task is invoked instead.
+
+A task that is not defined is skipped with a message, and the image is still built.
+
+#### Artifact Staging
+
+Staging copies project output from `artifacts/projects/` into an image's folder, where `COPY` can reach it.
+[Put a project into an image](../../guides/project-into-image/) shows how to set it up. What Golem generates
+for it depends on how you ask:
+
+| You | Generated `stage-artifacts-<name>` task | `COPY` source to use |
+|---|---|---|
+| Select the project for the image in the [`gol generate` wizard](../generate/#gol-generate--interactive-wizard) | Copies all of `artifacts/projects/<project>/` to `images/<name>/artifacts/<project>/`. The wizard also writes the label | `artifacts/<project>/<file>` |
+| Write `COPY artifacts/projects/api/api ...`, build the project, then run `gol generate taskfile` | Copies that one file to `images/<name>/api`, the last part of the path, and changes the `COPY` line in your Dockerfile to `COPY api ...` | Already changed for you |
+| The same, but with `gol generate all` | The same task, but the `COPY` line is not changed, so the build fails until you change it | `<file>` |
+| Only add a `golem.depends-on` label | None. `stage-artifacts` does nothing | |
+
+The path in a `COPY` line counts only if it exists in the repository and not in the image's folder, so build the
+project first.
+
+`LABEL golem.depends-on="api, worker"` is a comma-separated list of project names. The wizard writes it, and
+[`gol ci detect`](../ci/) reports from it whether an image needs a project. It causes no copying.
+
+{{< alert context="warning" >}}
+The generated tasks have two gaps:
+
+- **In a taskfile that already has a `stage-artifacts` task**, `gol generate` adds the task for the image but does not
+  add it to the `deps` of `stage-artifacts`. `gol build images <name>` then stages the files, and `gol build` and
+  `gol build images` do not.
+- **After an update of Golem**, `gol update workspace` can offer a `taskfile.yml` change that removes those `deps`.
+  With `--yes` it applies it.
+
+Run `gol eject task stage-artifacts` to own the task, and list the image tasks under its `deps`. Golem then leaves
+it alone.
+{{< /alert >}}
 
 #### Dockerfile Aliases
 
@@ -373,7 +429,7 @@ The build pipeline:
 3. Stamps the computed version into `plugin.yaml`
 4. Creates `golem-plugin-<name>-<os>-<arch>.tar.gz` in the artifact directory, marked prebuilt when it holds the command
 5. Copies test results to the artifact directory
-6. Records the plugin in the repository's `golem-plugins.yaml` and writes the release descriptor (`golem-plugins.yaml`, with the plugin's `version`, `golemVersion` and `platforms`) to the artifact directory, unless `--no-descriptor` is given. See [The repo descriptor](../../plugins/publishing/#the-repo-descriptor).
+6. Records the plugin in the repository's `golem-plugins.yaml` and writes the release descriptor (`golem-plugins.yaml`, with the plugin's `version`, `golemVersion` and `platforms`) to the artifact directory, unless `--no-descriptor` is given. See [The repo descriptor](../../plugins/writing/publishing/#the-repo-descriptor).
 
 The `--skip-validation` flag (inherited from `gol build`) is forwarded to the Taskfile build task.
 
@@ -412,7 +468,7 @@ gol build sbom                          # generate repo + image SBOMs (default)
 gol build sbom --repo                   # repo/filesystem SBOM only
 gol build sbom --images                 # image SBOMs only
 gol build sbom --output-dir ./my-sboms  # custom output directory
-gol build sbom --no-clean               # keep existing output dir
+gol build sbom --clean=false            # keep existing output dir
 ```
 
 | Flag | Type | Default | Description |
@@ -547,491 +603,73 @@ if you want it skipped.
 
 ### `gol build go [name]`
 
-Build a Go project for one or more platforms. Project type is automatically detected based on whether the project root (or `cmd/`) contains a `package main`. When `--build-package` names a local directory such as `./cmd/myapp`, a `.go` file, or an import path inside the project's module, that package is inspected instead, and the build fails if it holds no `package main` rather than silently producing no binary. Any other `--build-package` value (a `...` pattern or an import path outside the module) cannot be inspected and requires an explicit `--type`. Use `--type` to override inference.
-
-- **Executable** (default for projects with `package main`): builds one binary per requested platform (`linux/amd64` and `windows/amd64` by default), then runs tests.
-- **Library** (no `package main`): runs `go vet` and tests with coverage output; no binary is produced.
-
-Builds run inside a Docker container by default, matching CI behaviour. Use `--local` to build with the host Go toolchain instead.
-
-When building in a container, the host's Go build and module caches are automatically mounted into the container (auto-discovered via `go env GOCACHE` / `go env GOMODCACHE`), dramatically speeding up repeated builds. Override with `--go-cache-dir` / `--go-mod-cache-dir` if needed.
-
-**Monorepo sibling modules.** If the project's `go.mod` contains a local `replace` directive pointing at a sibling in-repo module (e.g. `replace example.com/projects/updaterlib => ../updaterlib`), the replace target is automatically bind-mounted **read-only** into the container at the path where Go resolves it (relative to `/app`), so the dependency builds without vendoring, publishing, or a bespoke `docker run`. This requires no extra flags — `gol build go azdoctl` just works. Only relative replace paths (`./`, `../`) are supported; absolute paths and module-version replacements are ignored.
-
-**Cross-compiling with `--platforms`.** `--platforms` takes a comma-separated list of `<goos>/<goarch>` pairs and defaults to `linux/amd64,windows/amd64`. Each component must be lowercase alphanumeric — which every Go port is (`linux`, `darwin`, `js`, `wasip1`, `amd64`, `arm64`, `386`, `ppc64le`, `riscv64`, …) — so a typo or stray quoting is rejected up front rather than producing a strange artifact filename. There is no allowlist of known platforms, so ports Go adds later work without a Golem release. Binaries keep their historical names for the two default targets (`<name>` and `<name>.exe`); any other platform is written as `<name>-<goos>-<goarch>` (plus `.exe` on Windows), e.g. `<name>-linux-arm64`. Only `linux/amd64` can run tests inside the build image, so it validates the build whenever it is in the list, regardless of its position.
-
-If a container build's `--platforms` list contains no `linux/amd64`, nothing could execute the test binary, so Golem fails immediately — before starting any container — with:
-
-```
-cannot run tests for platforms [windows/amd64, darwin/arm64]: the Go build image only executes
-linux/amd64 binaries; re-run with --skip-validation to build without validating, or include
-"linux/amd64" in --platforms
-```
-
-Add `linux/amd64` to the list to keep validating, or pass `--skip-validation` to build the cross targets without running tests. `--local` is unaffected: it cross-compiles with `go build` but runs `go test` natively on the host, so any platform list validates there.
-
-```bash
-gol build go myapp --platforms linux/amd64,linux/arm64
-gol build go myapp --platforms linux/amd64,linux/arm64,darwin/arm64
-gol build go myapp --platforms darwin/arm64 --skip-validation
-```
-
-**Forwarding arguments to `go test` with `--test-arg`.** `--test-arg` is repeatable, one value per occurrence (`--test-arg -race --test-arg -tags=integration`, never a single space-joined value). Values are forwarded to `go test` only, never `go build`, on both the container and `--local` paths. Requires build image version 2.2.0 or newer; against an older image the flag is treated as an unrecognised build argument. Prefer the `-flag=value` form (`-tags=integration`) over `-flag value`, because the image treats any argument not starting with `-` as a package pattern.
-
-```bash
-gol build go myapp --test-arg -race --test-arg -tags=integration
-```
-
-**Pass-through args and `--env`.** Arguments after a trailing `--` are forwarded verbatim to the build image's `build.sh` entrypoint (or to the host Go toolchain with `--local`). Verbatim forwarding on the container path requires build image version 2.2.1 or newer: images 2.2.0 and older re-parsed their own arguments with `eval`, so a value containing `$(...)`, `$VAR`, a glob, a pipe or spaces was evaluated or split before it reached `go` — for example `-ldflags '-X main.version=$BUILD_ID'` was split into separate arguments and the build failed with `malformed import path`. On the container path, the image forwards unrecognised args to `go build` for executable projects and to `go test` for library projects, so use `--test-arg` above to target `go test` for executables. `--env KEY=VALUE` (repeatable) injects an extra environment variable into the build container as `-e KEY=VALUE`; repeat the flag for each variable — it is not comma-separated, so a value may itself contain commas (e.g. `--env GOFLAGS=-mod=mod,-x`). A bare `--env KEY` (no `=`) inherits `KEY` from the host environment. Caller values are appended after Golem's own `-e` flags, so a caller overriding one of Golem's own variables wins. With `--local`, `--env` is applied to the environment of every step — `go build`, `go test`, and `go vet` alike — matching the container path, where `docker run -e` necessarily applies to the whole container.
-
-**Mounting the whole repository with `--mount-repo`.** By default only the project is mounted, at `/app`. With `--mount-repo` the git repository root is mounted read-only at `/repo`, the project is mounted read-write on top of it at its own path (for example `/repo/projects/golem`), and the build runs from there, so tests that read files elsewhere in the repository through relative paths find them. Artifacts, test results and coverage are written to the same host paths as without the flag. Golem adds `-buildvcs=false` to the build, because Go would otherwise try to stamp version-control data from the mounted `.git`, unless a `-buildvcs` value is already set through pass-through args or `--env GOFLAGS=...`. The flag fails with an error when the project is not inside a git repository, and has no effect with `--local`. It needs a build-go image whose `build.sh` runs from `$ENTRYPOINT_WORKDIR`; older images always run from `/app`. With the flag, `--env ENTRYPOINT_WORKDIR=...` is an error. Without it the value is passed through, and `build.sh` also changes into that directory. Golem's own CI builds itself with it: `gol build go golem ... --mount-repo`.
-
-**Operand ordering on executable builds.** For executable projects, pass-through args are placed after Golem's own flags but *before* the build package on the `go build` command line, because `go build` stops parsing flags at the first non-flag operand — a flag placed after the package would instead be read as another package path and fail with `malformed import path`. On `go test` (library projects, or `--test-arg` on any project), pass-through args remain trailing, since `go test` keeps parsing flags after the package pattern.
-
-```bash
-gol build go myapp -- -trimpath
-gol build go myapp --env GOFLAGS=-mod=mod -- -trimpath -tags=prod
-```
-
-**Trailing `--` support by verb.** The pass-through mechanism above is only reliable where the underlying build image's entrypoint tolerates unrecognised arguments. Today, that is:
-
-| Verb | Supports trailing `--` today | Notes |
-|------|-------------------------------|-------|
-| `go` | ✅ Yes | Forwarded to `go build`/`go test` as described above |
-| `pnpm` | ✅ Yes, build step only | Golem injects the args directly into the `pnpm run <build-script> -- <args...>` shell sequence it constructs; install, lint, and test never see them (see [`gol build pnpm`](#gol-build-pnpm-name)) |
-| `java` | ✅ Yes, requires build image 2.2.0 or newer | Forwarded to the Maven entrypoint |
-| `dotnet` | ✅ Yes, requires build image 2.2.0 or newer | Forwarded to the dotnet-sdk entrypoint |
-| `blood` | ⚠️ Named channels only | `--test-arg`, `--lint-arg` and `--build-arg` only — see [`gol build blood`](#gol-build-blood-name) |
-| `python` | ⚠️ Named channels only | Free-form args are rejected; five explicit, repeatable channels are supported instead — see the [`gol build python`](#gol-build-python-name) section below |
-
-`--env` is unaffected by this — it is a plain `docker run -e` flag that never reaches the entrypoint's argument parser, so it works for all six verbs today.
+Build a Go executable or library, for one or more platforms.
 
 ```bash
 gol build go myapp
-gol build go myapp --local
-gol build go myapp --type library
-gol build go --project-dir ./projects/myapp --binary-name myapp
-gol build go myapp --build-image localhost/build-go:dev --pull never
 ```
 
-| Flag | Type | Default | Description |
-|------|------|---------|-------------|
-| `--project-dir` | string | `projects/<name>` | Path to the Go project directory (derived from positional name if not set) |
-| `--binary-name` | string | `<name>` | Output binary name (derived from positional name if not set) |
-| `--artifact-dir` | string | `artifacts/projects/<name>` | Artifact output directory |
-| `--build-image` | string | *(built-in default)* | Docker image for container builds. Prefix with `localhost/` for local images (e.g. `localhost/build-go:dev`) |
-| `--coverage-path-prefix` | string | | Rewrite `coverage.out` paths from project-dir basename to this prefix |
-| `--type` | string | *(auto-detected)* | Project type: `executable` or `library` |
-| `--local` | bool | `false` | Build with the host Go toolchain instead of in a container |
-| `--pull-policy` | string | `always` | Docker pull policy for the build image (`always`, `missing`, `never`). Alias: `--pull` |
-| `--go-cache-dir` | string | *(auto-discovered)* | Host Go build cache directory to mount into the container |
-| `--go-mod-cache-dir` | string | *(auto-discovered)* | Host Go module cache directory to mount into the container |
-| `--build-package` | string | `.` | Go package path to build (e.g. `./cmd/myapp`). A local path is also where project-type detection looks for `package main` |
-| `--platforms` | stringSlice | `linux/amd64,windows/amd64` | Comma-separated `<goos>/<goarch>` cross-compile targets |
-| `--test-arg` | stringArray | *(none)* | Extra argument forwarded to `go test` only (repeatable, one value per occurrence). Requires build image v2.2.0+ |
-| `--mount-repo` | bool | `false` | Mount the git repository root read-only into the build container and build the project from its path inside it (see below) |
-| `--env` | stringArray | *(none)* | Extra environment variable passed to the build container as `-e KEY=VALUE`. Repeat the flag for each variable — it is not comma-separated |
-
-The `--skip-validation` flag (inherited from `gol build`) skips test execution. For libraries, only `go vet` remains; for executables, only binary compilation runs.
+See [Go](../../languages/go/) for how to set up the project, the flags and more examples.
 
 ---
 
 ### `gol build java [name]`
 
-Build a Java/Maven project using a containerized Maven build. Project type is automatically detected based on the `<packaging>` element in `pom.xml`. Use `--type` to override inference.
-
-For both executable and library types, the Maven goal is `package`. The main benefit of type detection is convention-based defaults and messaging. Spotless code formatting runs locally when `M2_HOME` is set.
-
-**`--env`.** `--env KEY=VALUE` (repeatable) forwards an extra `-e KEY=VALUE` to the build container, applied after Golem's own `-e` flags so a caller-supplied value wins. Repeat the flag for each variable — it is not comma-separated. A bare `--env KEY` (no `=`) inherits `KEY` from the host environment.
+Build a Java project with Maven, in a container.
 
 ```bash
 gol build java myapp
-gol build java myapp --type library
-gol build java --project-dir ./projects/myapp --project-name myapp
-gol build java myapp --env MAVEN_OPTS=-Xmx2g
-
-gol build java myapp --env MAVEN_OPTS=-Xmx2g -- -DskipITs
 ```
 
-| Flag | Type | Default | Description |
-|------|------|---------|-------------|
-| `--project-dir` | string | `projects/<name>` | Path to the Java project directory (derived from positional name if not set) |
-| `--project-name` | string | `<name>` | Project name for build output (derived from positional name if not set) |
-| `--artifact-dir` | string | `artifacts/projects/<name>` | Artifact output directory |
-| `--build-image` | string | *(built-in default)* | Docker image for Maven builds |
-| `--build-args` | string | | Additional Maven arguments |
-| `--container-mount-dir` | string | *(built-in default)* | Mount directory inside container |
-| `--type` | string | *(auto-detected)* | Project type: `executable` or `library` |
-| `--env` | stringArray | *(none)* | Extra environment variable passed to the build container as `-e KEY=VALUE`. Repeat the flag for each variable — it is not comma-separated |
-
-The `--skip-validation` flag (inherited from `gol build`) passes `-DskipTests` to Maven.
+See [Java](../../languages/java/) for how to set up the project, the flags and more examples.
 
 ---
 
 ### `gol build dotnet [name]`
 
-Build a .NET project using the dotnet-sdk container. The commands to run are determined by the `build-config.yaml` file in the project directory:
-
-- `publish` entries → runs `dotnet publish`
-- `pack` entries → runs `dotnet pack`
-- both → runs both `publish` and `pack`
-
-The project directory must contain a `.sln` file and a `build-config.yaml`. If the yaml file is missing, the command fails with a suggested example based on your project structure.
-
-> **Renamed in 1.8.0.** `build-config.yaml` was called `project-build-config.yaml` before Golem 1.8.0. The old name is not read; a project that has only the old file fails with a message asking to rename it. If you pin the build image with `--build-image`, use a `build-dotnet` image of 1.8.0 or newer.
-
-**`--env`.** `--env KEY=VALUE` (repeatable) forwards an extra environment variable to the build container as `-e KEY=VALUE`, applied after Golem's own `-e` flags so a caller-supplied value wins. Repeat the flag for each variable — it is not comma-separated. A bare `--env KEY` (no `=`) inherits `KEY` from the host environment.
+Publish or pack a .NET project, as its `build-config.yaml` lists.
 
 ```bash
 gol build dotnet myapp
-gol build dotnet myapp --skip-validation
-gol build dotnet --project-dir ./projects/myapp --project-name myapp
-gol build dotnet myapp --env NUGET_XMLDOC_MODE=skip
-
-gol build dotnet myapp --env NUGET_XMLDOC_MODE=skip -- --no-restore
 ```
 
-| Flag | Type | Default | Description |
-|------|------|---------|-------------|
-| `--project-dir` | string | `projects/<name>` | Path to the .NET project directory (derived from positional name if not set) |
-| `--project-name` | string | `<name>` | Project name for artifact output (derived from positional name if not set) |
-| `--artifact-dir` | string | `artifacts/projects/<name>` | Artifact output directory |
-| `--build-image` | string | *(built-in default)* | Docker image for builds |
-| `--env` | stringArray | *(none)* | Extra environment variable passed to the build container as `-e KEY=VALUE`. Repeat the flag for each variable — it is not comma-separated |
-
-The `--skip-validation` flag (inherited from `gol build`) skips the `test` step.
+See [.NET](../../languages/dotnet/) for how to set up the project, the flags and more examples.
 
 ---
 
 ### `gol build blood [name]`
 
-Check, test, lint and build a [Blood](https://github.com/anomalyco/blood) project inside the
-`build-blood` container image.
-
-{{< alert context="warning" >}}
-Blood is **pre-alpha**, releases often and keeps no backward compatibility. CI builds use the
-latest Blood release, so **they are not reproducible**: a build can break, or produce a different
-result, with no change in your project. Local builds can use an older release than CI does.
-{{< /alert >}}
+Check, test, lint and build a Blood project (pre-alpha).
 
 ```bash
 gol build blood app
-gol build blood app --update-blood
-gol build blood app --blood-dir ""
-gol build blood app --env BLOOD_VERSION=0.0.28
-gol build blood app -- --test-arg -k --test-arg parser
 ```
 
-#### Projects, libraries and workspaces
-
-A directory is a Blood project when it holds `package.blood` or `workspace.blood`. It is
-**executable** when `package.blood` has an `entry` field or `--entry` is given, and otherwise a
-**library**, which is not built. `--type` overrides the detection.
-
-| Project | Default | `--skip-validation` | `--skip-lint` |
-|---------|---------|---------------------|---------------|
-| Executable | check, test, lint, build | build | check, test, build |
-| Library | check, test, lint | check | check, test |
-
-The steps run once at the project root and cover every member of a workspace. A workspace root
-has no `entry`, so it counts as a library: pass `--entry`, such as `--entry app.main`, to build one
-of its programs. `gol build projects` and the full pipeline pass no `--entry`. To build a workspace's
-program with them, put `gol build blood <name> --entry <entry>` in a `build-<name>` task.
-`gol build projects <name>` runs that task directly, but a build of all projects uses it only when a
-`build-projects` task calls it, as the generated taskfile does.
-
-A project with no tests passes with a warning.
-
-#### Output
-
-The program is named after the project and written to the project's own `artifacts/` directory, as
-is the JUnit report, `artifacts/test-results/TEST-results.xml`. A successful build copies both to
-`artifacts/projects/<name>/`. A failed build copies nothing, so look for the report of a failed test
-in the project's `artifacts/test-results/`. To build more than one program from a workspace, give
-each its own `--artifact-dir`: building a second program into the same directory removes the first.
-
-The program is an x86-64 Linux binary. It needs **glibc 2.34 or newer** (Debian 12, not Alpine)
-and a CPU with **AVX2**; `--env BLOOD_CPU=generic` lifts the CPU limit.
-
-Blood has no coverage tool and `blood build` takes no version, so Golem produces **no coverage**
-and does **not stamp a version** into the program.
-
-#### Which Blood is used
-
-**In CI** nothing is taken from the runner: every build downloads the latest release from GitHub,
-or only the requested version with `BLOOD_VERSION`, so it needs network access. `--blood-dir` is
-ignored.
-
-**Outside CI**, the build uses your own Blood install. It is mounted into the container, not
-copied. On an x86-64 Linux host, Golem takes the first complete install (`blood` with
-`std-store/sysroot.k2` beside it) from:
-
-1. `--blood-dir`: the directory holding `blood`, or an installer's root such as `~/.blood`. A
-   directory without a complete install is an error: Golem does not fall back to another install.
-   So is one that leads to a `blood` in a version directory other than the default of its install,
-   such as `~/.blood/toolchains/v0.0.27`, or a `bin/blood` or `default` link to it, when
-   `~/.blood/default` leads to another version: use `--env BLOOD_VERSION=X.Y.Z` for that.
-   An empty value (`--blood-dir ""`) mounts nothing from the host.
-2. `blood` on `PATH`, with symlinks resolved.
-3. `~/.blood`.
-
-A `blood` on `PATH` that lies in a non-default version directory of an install made by Blood's
-installer is not an error: Golem mounts the whole install, and the build uses its default version,
-not that one, unless `BLOOD_VERSION` or the project's `toolchain` pin names another.
-
-If there is none, Golem creates `~/.blood` and the build installs Blood there. On other hosts, such
-as a Mac, your own install cannot run in the container: without `--blood-dir` (which must then hold
-an x86-64 Linux install), Golem uses a separate install in `golem/blood` in your user cache directory, with the same rules.
-
-How an install is treated depends on how it was made:
-
-| Install | Recognised by | Mounted | Updated |
-|---------|---------------|---------|---------|
-| By Blood's installer | the binary is in `<root>/toolchains/v<version>/` and `<root>/default` leads to a version directory directly inside the same `<root>/toolchains`, and `<root>` is not `/`, your home folder or a parent of it | the root, writable | yes, at most daily |
-| By hand or a package manager | anything else | the binary's directory, read-only | no; used as it is, and once a day the build says when a newer release exists |
-
-**Daily update.** A local build installs the latest release when no successful check for one is
-recorded, as on the first build, or the last one is 24 hours old or more. The installer makes it the default, so `blood` in your terminal moves
-with it. If the update fails, for example offline, the build warns and uses the installed version.
-
-`--update-blood` checks now instead of waiting, and the build fails if it cannot. It cannot update
-an install made by hand or by a package manager, and stops with an error for one.
-
-**Fixing a version.** A project's `toolchain` pin in its manifest is honoured, and downloaded if
-needed. `--env BLOOD_VERSION=X.Y.Z` uses that version for one build and overrides the pin. It
-changes no default. With an install made by hand or by a package manager, a requested version, or
-a pinned one that differs from the install, is downloaded inside the container on every build.
-
-**Old versions.** Golem deletes none. When more than five are installed, the build says how many
-and where. Remove the ones you no longer need by deleting their `toolchains/v<version>` directories,
-keeping the default.
-
-**Network.** CI builds need network access to GitHub. A local build needs it when Blood is not
-installed yet, or for a version or package that is not downloaded yet; a failed update check only
-warns. To build offline with `gol build blood`, also pass `--pull missing`: the default pull policy,
-`always`, contacts the image registry.
-
-#### Packages and lock files
-
-Outside CI, your folder of downloaded Blood packages is mounted too, writable, so a package
-downloaded on the host or by a build is there for both. Golem takes it from `$BLOOD_PKG_CACHE`,
-else `$BLOOD_CACHE_DIR/v1/pkgs`, else `$XDG_CACHE_HOME/blood/v1/pkgs`, else `~/.cache/blood/v1/pkgs`.
-
-With a `package.lock`, the build fetches the packages before any other step. Blood's own packages
-are locked to the compiler's release, so a new release makes the lock stale. The build then runs
-`blood pkg update`, which may also move third-party packages, warns, and puts your original
-`package.lock` back afterwards. Any other fetch failure fails the build.
-
-{{< alert context="warning" >}}
-An install made by Blood's installer and the package folder are mounted **writable**, so code a build
-runs (your tests, for example) can change the compiler and packages you later use on the host. An
-install made by hand or by a package manager is read-only, but the package folder is writable either
-way. Golem never mounts `/`, your home folder (with symlinks resolved) or a parent of it writable as
-an install: it mounts only the version directory, read-only, and does not update it.
-
-`--blood-dir ""` mounts neither, and each build then downloads Blood and its packages again. The flag
-exists only on `gol build blood`: locally, `gol build` and `gol build projects` mount the install and
-the packages. For a project you do not trust, build it with `gol build blood <name> --blood-dir ""`.
-{{< /alert >}}
-
-#### Flags
-
-| Flag | Type | Default | Description |
-|------|------|---------|-------------|
-| `--project-dir` | string | `projects/<name>` | Path to the Blood project directory (derived from positional name if not set) |
-| `--project-name` | string | `<name>` | Project and program name (derived from positional name if not set). Letters, digits, `.`, `_` or `-`, with at least one letter or digit |
-| `--artifact-dir` | string | `artifacts/projects/<name>` | Artifact output directory |
-| `--build-image` | string | *(built-in default)* | Docker image for builds |
-| `--type` | string | *(auto-detected)* | `executable` or `library` |
-| `--entry` | string | *(from `package.blood`)* | Entry point to build, such as `app.main`; ignored for `--type library` |
-| `--update-blood` | bool | `false` | Install the latest Blood release now instead of waiting for the daily check |
-| `--blood-dir` | string | *(found as above)* | Blood install to use; an empty value mounts nothing from the host |
-| `--skip-lint` | bool | `false` | Run check and test but skip the lint step |
-| `--pull-policy` / `--pull` | string | `always` | Docker pull policy (`always`, `missing`, `never`) |
-| `--env` | stringArray | *(none)* | Extra environment variable passed to the build container as `-e KEY=VALUE`. Repeat the flag for each variable — it is not comma-separated |
-
-Arguments after a trailing `--` are limited to three repeatable named channels: `--test-arg`
-(`blood test`), `--lint-arg` (`blood lint`) and `--build-arg` (`blood build`). Anything else is an
-error.
+See [Blood](../../languages/blood/) for how to set up the project, the flags and more examples.
 
 ---
 
 ### `gol build python [name]`
 
-Build a Python project inside the `build-python` container image instead of a public upstream image. The build system is auto-detected and overridable:
-
-- `pyproject.toml` + `uv.lock` → uv
-- `pyproject.toml` `[tool.poetry]` / `poetry.lock` → Poetry
-- `requirements.txt` (and no `pyproject.toml`) → pip (legacy)
-- bare PEP 621 `pyproject.toml` with no lockfile → `auto` (rejected by the image, see below)
-
-By default the build installs dependencies and runs validation: `pytest`, then the lint step. Linting defaults to Ruff (`ruff check` + `ruff format --check`); pass `--linter pylint` for the legacy `pylint` + `black --check`. No distributable is produced unless `--output` is set.
-
-**Lockfile policy (enforced by the image).** A `pyproject.toml` project must commit a lockfile: run `uv lock` (recommended) or `poetry lock` and commit the result, or the build fails fast. `uv` installs use `uv sync --frozen` and `poetry` uses `poetry install`, so the committed lock must be current. A bare PEP 621 `pyproject.toml` with no lockfile is rejected.
-
-**Legacy requirements.** `requirements.txt` is honored only when there is no `pyproject.toml`; a project carrying both is rejected (migrate to `uv`). The legacy `requirements` path is validation-only — `--output wheel`/`onefile` require `uv` or `poetry`.
-
-**Python version.** The image carries one interpreter (Python 3.15) with the build tools installed for it, and `uv` does not download others. A project whose `requires-python` or `.python-version` excludes that version fails at the install step. See [`images/build-python`](https://github.com/duplicateguid/golem/blob/main/images/build-python/README.md).
-
-**`--env`.** `--env KEY=VALUE` (repeatable) forwards an extra environment variable to the build container, applied after Golem's own `-e` flags so a caller-supplied value wins. Repeat the flag for each variable — it is not comma-separated. A bare `--env KEY` (no `=`) inherits `KEY` from the host environment.
-
-> **Trailing `--` is named channels only, not free-form.** Unlike `go`, `java`, `dotnet`, and `pnpm`, the Python build image's entrypoint does not accept arbitrary arguments after `--`; it still hard-fails with `ERROR: Unknown parameter: <arg>` on anything it doesn't recognise. This is deliberate: a single `build.sh` invocation drives install, `pytest`, lint, wheel, and PyInstaller steps, so an unqualified argument like `-x` has no unambiguous destination. Instead, there are five explicit, repeatable named channels, each routed to one step:
->
-> | Channel | Forwarded to |
-> |---------|--------------|
-> | `--install-arg` | `uv sync` / `poetry install` / `uv pip install` |
-> | `--test-arg` | `pytest` |
-> | `--lint-arg` | the linter (`ruff check` or `pylint` — not the formatter) |
-> | `--wheel-arg` | `uv build` / `poetry build` |
-> | `--onefile-arg` | PyInstaller |
->
-> `gol build python myapp -- -x` still fails; `gol build python myapp -- --test-arg -x` works.
+Test and lint a Python project, and optionally build a wheel or a standalone binary.
 
 ```bash
 gol build python mytool
-gol build python mytool --output onefile
-gol build python mylib --output wheel
-gol build python mylib --build-system poetry --skip-lint
-gol build python mylib --linter pylint
-gol build python mylib --pytest-marker smoke
-gol build python --project-dir . --project-name mytool --output onefile
-gol build python myapp --env PIP_INDEX_URL=https://internal.example.com/simple
-
-gol build python myapp -- --test-arg -x --lint-arg --fix
 ```
 
-| Flag | Type | Default | Description |
-|------|------|---------|-------------|
-| `--project-dir` | string | `projects/<name>` | Path to the Python project directory (derived from positional name if not set) |
-| `--project-name` | string | `<name>` | Project name for artifact output (derived from positional name if not set). Must use only letters, digits, `.`, `_`, or `-` (PEP 503), and include at least one letter or digit (purely punctuation names like `.`, `..`, or `-` are rejected to prevent artifact-path traversal) |
-| `--artifact-dir` | string | `artifacts/projects/<name>` | Artifact output directory |
-| `--build-image` | string | *(built-in default)* | Docker image for builds |
-| `--build-system` | string | *(auto-detected)* | `auto`, `uv`, `poetry`, or `requirements` |
-| `--output` | string | *(none)* | Distributable to produce: `wheel` or `onefile`. Omit for validation only |
-| `--linter` | string | `ruff` *(image default)* | Lint toolchain: `ruff` or `pylint`. Omit to use the image default (`ruff`) |
-| `--skip-lint` | bool | `false` | Run `pytest` but skip the lint step |
-| `--pytest-marker` | string | *(none)* | Pytest marker expression (`pytest -m <expr>`) to select a subset of tests. A non-matching expression stays lenient (no tests collected is treated as success) |
-| `--pull-policy` / `--pull` | string | `always` | Docker pull policy (`always`, `missing`, `never`) |
-| `--env` | stringArray | *(none)* | Extra environment variable passed to the build container as `-e KEY=VALUE`. Repeat the flag for each variable — it is not comma-separated |
-
-**Output modes.** When `--output` is omitted the build is validation-only and the
-sole artifacts are test reports under `artifacts/projects/<name>/test-results/`.
-`--output wheel`/`onefile` additionally produce a distributable, and the build
-fails if none is generated. The `--skip-validation` flag (inherited from `Golem
-build`) skips all validation (`pytest` and lint); `--skip-lint` skips only the
-lint gate.
-
-> **Note:** When a wheel is produced, `stage-artifacts` currently just copies the
-> artifact into the consuming container build context. Publishing wheels to
-> Artifactory is tracked as a follow-up.
+See [Python](../../languages/python/) for how to set up the project, the flags and more examples.
 
 ---
 
 ### `gol build pnpm [name]`
 
-Build and validate a pnpm/Node.js frontend project. By default the build runs
-inside the build image
-`ghcr.io/duplicateguid/golem/build-pnpm:1-latest`, matching CI behaviour.
-Use `--local` to run pnpm on the host via `mise exec` instead — useful for
-inner-loop development where re-pulling the image would be slow.
-
-The build pipeline runs these steps in order (lint and test can be skipped with
-`--skip-lint` / `--skip-validation`, and a missing lint script is skipped
-automatically):
-
-1. `pnpm install` (frozen lockfile by default — see `--no-frozen-lockfile`)
-2. `pnpm run <lint-script>` *(skipped automatically when the named script is absent in `package.json`, e.g. a project that has none; also skipped with `--skip-lint`)*
-3. `pnpm run <build-script>`
-4. `pnpm run <test-script>` (whatever `--test-script` points to; expected to emit `coverage/lcov.info` for coverage staging, e.g. via vitest, Jest, or nyc)
-
-**Coverage staging.** After the test step, if the test script wrote
-`coverage/lcov.info` it is copied into
-`artifacts/projects/<name>/test-results/lcov.info`. When the project directory
-is a direct child of a `projects/` directory, every relative `SF:` line in the
-lcov report is rewritten from a project-directory-relative path to the
-repo-root-relative `projects/<name>/...` so that a coverage tool reading the
-report from the repository root can correlate it with the source files across
-the whole monorepo. Projects in
-other layouts, and absolute or already-prefixed `SF:` paths, are left as-is.
-
-**No distributable staged automatically.** `gol build pnpm` does not stage
-the compiled frontend bundle (e.g. `dist/`). The deployable static bundle ships
-inside each service's own Dockerfile (typically a multi-stage build that copies
-the compiled output into a hardened runtime image). This keeps the build
-artifact in the same security context as its runtime and avoids copying built
-assets across Docker build contexts. Golem does, however, copy the project's
-own `artifacts/` directory into `artifacts/projects/<name>/` if the build
-writes one, alongside the staged coverage report.
-
-**pnpm version.** The image carries one pinned pnpm (major 11). A `packageManager` entry in `package.json` makes pnpm download and run that version instead. pnpm 11 also fails an install when a dependency has a build script the project has not approved (`ERR_PNPM_IGNORED_BUILDS`); approve it with `pnpm approve-builds` and commit the result. See [`images/build-pnpm`](https://github.com/duplicateguid/golem/blob/main/images/build-pnpm/README.md).
-
-**pnpm workspaces.** Golem does not do any workspace filtering: it always
-runs plain `pnpm install` and `pnpm run <script>` in the target project
-directory. If your project is a package inside a pnpm workspace whose
-`pnpm-lock.yaml` lives at the workspace root rather than the project root, run
-with `--no-frozen-lockfile` (a frozen install requires the lockfile in the
-project directory). Standalone projects with a committed project-level
-`pnpm-lock.yaml` build with the frozen default.
-
-**Pass-through args and `--env`.** Everything after a trailing `--` is forwarded
-verbatim to the **build script only**, appended as `pnpm run <build-script> --
-<args...>` (the pnpm-idiomatic way to pass arguments to a script). The install,
-lint, and test steps never receive these arguments, because pnpm's container
-invocation ends `--entrypoint sh <image> -c <sequence>` and the pass-through
-args are injected inside the shell sequence at the build step only. `--env
-KEY=VALUE` (repeatable) adds an environment variable to the build, appended
-after Golem's own `-e` flags so an explicit override wins. Repeat the flag for
-each variable — it is not comma-separated. A bare `--env KEY` (no `=`) inherits
-`KEY` from the host environment.
+Install, lint, build and test a pnpm frontend project.
 
 ```bash
-# Build a standalone frontend project
 gol build pnpm web-app
-
-# Build a package inside a pnpm workspace whose lockfile lives at the
-# workspace root (no lint script - golem skips the lint step automatically)
-gol build pnpm admin-ui --no-frozen-lockfile
-
-# Build with the host pnpm (requires mise, faster for inner-loop development)
-gol build pnpm web-app --local
-
-# Use a locally tagged image during hardened-image development
-gol build pnpm web-app --build-image localhost/build-pnpm:dev --pull never
-
-# Skip only the lint step (install + build + test still run)
-gol build pnpm web-app --skip-lint
-
-# Allow an out-of-date lockfile (e.g. for a quick local smoke test)
-gol build pnpm web-app --no-frozen-lockfile
-
-# Override default script names (e.g. project uses "check" for lint and "test" for tests)
-gol build pnpm web-app --lint-script check --test-script test
-
-# Forward arguments to the build script only
-gol build pnpm web -- --mode production
-
-# Forward an environment variable to the build container
-gol build pnpm web-app --env NODE_OPTIONS=--max-old-space-size=4096
 ```
 
-| Flag | Type | Default | Description |
-|------|------|---------|-------------|
-| `--project-dir` | string | `projects/<name>` | Path to the pnpm project directory (derived from positional name if not set) |
-| `--project-name` | string | `<name>` | Project name for artifact output (derived from positional name if not set) |
-| `--artifact-dir` | string | `artifacts/projects/<name>` | Artifact output directory |
-| `--build-image` | string | `ghcr.io/duplicateguid/golem/build-pnpm:1-latest` | Docker image for container builds. Prefix with `localhost/` for local images (e.g. `localhost/build-pnpm:dev`) |
-| `--local` | bool | `false` | Run pnpm on the host via `mise exec` instead of in a container |
-| `--skip-lint` | bool | `false` | Run install, build, and tests but skip the lint step |
-| `--lint-script` | string | `lint` | `package.json` script name for linting |
-| `--build-script` | string | `build` | `package.json` script name for the build |
-| `--test-script` | string | `test:coverage` | `package.json` script name for tests (must produce `coverage/lcov.info`) |
-| `--store-dir` | string | `.pnpm-store` | pnpm content-addressable store path |
-| `--no-frozen-lockfile` | bool | `false` | Disable `--frozen-lockfile` on `pnpm install`. By default a frozen lockfile is required; pass this flag to allow an out-of-date lockfile |
-| `--pull-policy` / `--pull` | string | `always` | Docker pull policy for the build image (`always`, `missing`, `never`) |
-| `--env` | stringArray | *(none)* | Extra environment variable passed to the build container as `-e KEY=VALUE`. Repeat the flag for each variable — it is not comma-separated |
-
-The `--skip-validation` flag (inherited from `gol build`) skips the `lint` and
-`test` steps; only `pnpm install` and `pnpm run <build-script>` run.
+See [pnpm](../../languages/pnpm/) for how to set up the project, the flags and more examples.
 
 ---
 
@@ -1077,128 +715,6 @@ gol build images my-app sidecar
 
 ```bash
 gol build images
-```
-
-### Build a Go Executable
-
-```bash
-gol build go myapp
-```
-
-### Build Go Locally (Skip Container)
-
-```bash
-gol build go myapp --local
-```
-
-### Build Go with a Local Image
-
-```bash
-gol build go myapp --build-image localhost/build-go:dev --pull never
-```
-
-### Build a Go Library (Skip Binary Output)
-
-```bash
-gol build go mylib --type library
-```
-
-### Build Go with Backward-Compatible Flags
-
-```bash
-gol build go --project-dir ./projects/myapp --binary-name myapp
-```
-
-### Build Go with Pass-Through Arguments
-
-```bash
-gol build go myapp -- -trimpath
-```
-
-### Build Go for Multiple Platforms
-
-```bash
-gol build go myapp --platforms linux/amd64,linux/arm64
-```
-
-### Build Go with Extra Test Arguments
-
-```bash
-gol build go myapp --test-arg -race
-```
-
-### Build a Java Project
-
-```bash
-gol build java myapp
-```
-
-### Build a Java Library Without Tests
-
-```bash
-gol build java mylib --type library --skip-validation
-```
-
-### Build a .NET Executable
-
-```bash
-gol build dotnet myapp
-```
-
-### Build a .NET Library (Pack Instead of Publish)
-
-Ensure your `build-config.yaml` has a `pack` entry:
-
-```bash
-gol build dotnet mylib
-```
-
-### Build .NET Without Tests
-
-```bash
-gol build dotnet myapp --skip-validation
-```
-
-### Build a Blood Project
-
-```bash
-gol build blood app
-```
-
-### Build One Program of a Blood Workspace
-
-```bash
-gol build blood tools --entry cli.main
-```
-
-### Validate a Python Project (No Distributable)
-
-```bash
-gol build python mytool
-```
-
-### Build a Python Wheel
-
-```bash
-gol build python mylib --output wheel
-```
-
-### Build a Python Standalone Binary (Skip Lint)
-
-```bash
-gol build python mytool --output onefile --skip-lint
-```
-
-### Build a Python Project with a Custom Package Index
-
-```bash
-gol build python myapp --env PIP_INDEX_URL=https://internal.example.com/simple
-```
-
-### Build a pnpm Project with Pass-Through Arguments
-
-```bash
-gol build pnpm web -- --mode production
 ```
 
 ## Command Logging

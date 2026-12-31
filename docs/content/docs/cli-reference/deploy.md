@@ -3,7 +3,7 @@ title = "gol deploy"
 description = "Build, push, and install to a target cluster."
 icon = "cloud_upload"
 date = "2026-02-26T00:00:00+00:00"
-lastmod = "2026-12-25T00:00:00+00:00"
+lastmod = "2026-12-31T00:00:00+00:00"
 draft = false
 toc = true
 weight = 230
@@ -30,7 +30,7 @@ and [Cluster Configuration](../../configuration/cluster-config/).
 
 ### Pipeline Steps
 
-1. **Build** — Full build pipeline (validate → build projects → SBOM → Helm charts → container images)
+1. **Build** — Full build pipeline (validate → build projects → Helm charts → container images). It generates no SBOM: run [`gol build sbom`](../build/#gol-build-sbom) for one
 2. **Push** — Push container images to all registries defined for the cluster
 3. **Install** — Run `task install-charts` to deploy Helm charts (skipped when no `helm-charts/` subdirectories are found)
 4. **Test** — Run `task test-charts` to run Helm tests (only with `--run-helm-tests`; skipped when no charts)
@@ -574,7 +574,7 @@ Maps deep-merge and lists are replaced wholesale, and removing a value inherited
 `default` requires an explicit `key: null`. See
 [Writing override files](#writing-override-files) for the rules and worked examples.
 
-See the [Helm test profiles guide](../../getting-started/helm-test-profiles/) for a complete
+See the [Helm test profiles guide](../../guides/helm-test-profiles/) for a complete
 worked example: a repository tree with QA scenario profiles, previewed and deployed with
 `--run-helm-tests`.
 

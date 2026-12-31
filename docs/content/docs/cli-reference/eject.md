@@ -19,6 +19,8 @@ gol eject ci [--yes]
 
 ## Description
 
+For the steps from start to finish, see [Change a build step](../../guides/change-a-build-step/).
+
 `eject` takes ownership of a Golem-managed artifact so the repository can
 customize it, while keeping the `gol <command>` entrypoint. It is a **native
 core command** — like [`generate`](../generate/) and [`update`](../update/) it
@@ -244,4 +246,4 @@ To hand a file back to Golem, remove the ejected task from `golem-tasks.yaml`
 
 - [`gol generate`](../generate/) — render individual managed files directly.
 - [`gol update`](../update/) — upgrade the Golem CLI.
-- [Command Map](../command-map/) — visual diagram of all commands.
+- [Command Map](../command-map/) — list of all commands.

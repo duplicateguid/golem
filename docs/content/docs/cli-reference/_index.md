@@ -3,7 +3,7 @@ title = "CLI Reference"
 description = "Complete reference for all Golem CLI commands and flags."
 icon = "terminal"
 date = "2026-02-26T00:00:00+00:00"
-lastmod = "2026-12-23T00:00:00+00:00"
+lastmod = "2026-12-31T00:00:00+00:00"
 draft = false
 toc = true
 weight = 200
@@ -12,7 +12,7 @@ weight = 200
 The Golem CLI provides commands to build, validate, publish, and deploy your projects.
 
 {{% alert context="info" %}}
-See the [Command Map](command-map/) for a visual diagram of all commands, subcommands, and cross-command dependencies.
+See the [Command Map](command-map/) for a list of every command and subcommand, and which commands call which.
 {{% /alert %}}
 
 ## Global Flags
@@ -98,7 +98,9 @@ gol build
 # Build a specific project
 gol build projects api
 
-# Error analysis is automatic on failure — no flag needed
+# After a command fails, have AI explain the error
+gol explain
+
 # Configure the AI model by setting `ai-model` in config.yaml: gol config edit
 
 # Cluster management (needs: gol plugin install cluster)

@@ -71,7 +71,7 @@ type harnessCase struct {
 }
 
 // TestSuiteHarnessRefusesUnusableGolemBin pins the contract stated in
-// docs/content/docs/development/testing.md: a suite whose binary under test is
+// docs/content/docs/contributing/development/testing.md: a suite whose binary under test is
 // missing or unusable fails the package instead of printing "ok".
 //
 // A suite that skips itself still exits 0, which makes an inert run

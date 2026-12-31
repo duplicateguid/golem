@@ -1,6 +1,8 @@
-# Golem Developer Documentation
+# Golem Documentation
 
-This is the documentation site for developers working on Golem. i.e. This is not meant to be a replacement for Confluence docs that are visible to non-devs. The content from here is not likely to be used by the documentation team for customer use. 
+This is the source of the Golem documentation site. Its readers are the people who use Golem to build, publish and
+deploy their projects. It also holds the pages for people who work on Golem itself, such as
+[Contributing](content/docs/contributing/_index.md).
 
 The site is built using [Hugo](https://gohugo.io/), a static site generator, with the
 [arcane-docs](https://github.com/duplicateguid/arcane-docs) theme.
@@ -57,7 +59,7 @@ restore `docs/go.mod` and build again.
 
 The tool versions are pinned in `mise.toml`. The Hugo and Dart Sass versions there are repeated
 in `.github/workflows/docs-link-check.yml`, `.github/workflows/golem-docs.yaml` (each with a
-checksum for Dart Sass) and `content/docs/reusable-workflows/workflows.md`, so change them
+checksum for Dart Sass) and `content/docs/ci-cd/reusable-workflows.md`, so change them
 together.
 
 ## Documentation Structure
@@ -68,7 +70,7 @@ The documentation is organized in the following structure:
 docs/
 ├── content/          # Pages: the home page, the docs and the blog
 ├── data/             # landing.yaml, the content of the home page
-├── layouts/          # This site's own layouts: home page, blog and the callout shortcode
+├── layouts/          # This site's own layouts: home page, blog and the callout and blood-banner shortcodes
 ├── assets/           # custom.css and the logo
 ├── static/           # Images and favicons, copied as they are
 ├── archetypes/       # Templates for a blog post and a decision record
@@ -91,12 +93,29 @@ site imports one module. It provides, among other things:
 - An archetype for a page
 
 The layouts and styles of the docs pages come from the theme, so there is no copy of them here.
-This repository holds only the home page, the blog, their styles, the callout shortcode and its
-own blog and decision record archetypes. `_merge = "deep"` and the
+This repository holds only the home page, the blog, their styles, the callout and blood-banner
+shortcodes and its own blog and decision record archetypes. `_merge = "deep"` and the
 `proxy` line in `hugo.toml` are both needed; the
 [theme's README](https://github.com/duplicateguid/arcane-docs#using-it-in-a-site) says why and
 lists the settings a site can change. Make a change to the look of the docs pages in the theme's
 repository, not by copying one of its layouts here.
+
+## Adding a language
+
+A language that `gol` can build needs a page, `content/docs/languages/<language>.md`, with the same
+headings as the others, and a row in the table of `content/docs/languages/_index.md`. Add the files
+and settings its build demands to `languageRequirements` in
+[`language_docs_test.go`](../projects/golem/tests/integration/docsagreement/language_docs_test.go).
+That test fails when a page or a row is missing, and when a listed file or setting is no longer
+named by the page or by the source.
+
+## Commands in code blocks
+
+Every `gol` command and flag in a code block of the docs or the root README must exist in the CLI, and every command
+must have a row in the list on the [Command Map](content/docs/cli-reference/command-map.md). Plugin commands are not
+checked: they are named in `pluginCommands` in
+[`docs_commands_test.go`](../projects/golem/tests/integration/docsagreement/docs_commands_test.go), so add a new
+plugin, or an example plugin name, there.
 
 ## Contributing
 

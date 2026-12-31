@@ -6,7 +6,7 @@ date = "2026-12-20T00:00:00+00:00"
 lastmod = "2026-12-20T00:00:00+00:00"
 draft = false
 toc = true
-weight = 10
+weight = 7
 +++
 
 ## Overview
@@ -132,7 +132,7 @@ gol plugin install tools             # the plugin named tools, from the index
 ### Version ranges
 
 `name@range` installs the newest release of that plugin inside the range. The range grammar is
-described in [Self-description and version ranges](../self-description/#version-ranges).
+described in [Self-description and version ranges](../writing/self-description/#version-ranges).
 
 ```bash
 gol plugin install semver@^1.2
@@ -242,8 +242,8 @@ note: the plugin cache is stale; run `gol plugin repo refresh`
 
 `--json` adds, per result, the layer, whether the repo is built in, the platforms published, the
 `golemVersion` range and its compatibility with the running `gol`, `described` (whether the
-repo publishes a `golem-plugins.yaml` [descriptor](../publishing/#the-repo-descriptor); it says
-nothing about [self-description](../self-description/)), and `shadowedBy` when a higher-ranked repo wins the name.
+repo publishes a `golem-plugins.yaml` [descriptor](../writing/publishing/#the-repo-descriptor); it says
+nothing about [self-description](../writing/self-description/)), and `shadowedBy` when a higher-ranked repo wins the name.
 
 `gol plugin search` and `gol plugin repo list` only read: they create no configuration and run no
 self-update check.
@@ -269,5 +269,5 @@ Only the command that needs a missing required plugin fails for it; see the
 
 - [`gol plugin`](../../cli-reference/plugin/): every command, flag, exit code and JSON error code
 - [Hook Consent](../hooks/)
-- [Publishing a Plugin Repo](../publishing/)
+- [Publishing a Plugin Repo](../writing/publishing/)
 - [Workspace Plugins](../workspace/)

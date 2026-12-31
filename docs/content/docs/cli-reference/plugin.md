@@ -172,7 +172,7 @@ It is not `unoffered`:
 
 Shows one installed plugin: name, version, status, author, homepage, directory, command, parent,
 the `golemMajor` or `golemVersion` it declares, source, platforms, examples, whether it is
-[described](../../plugins/self-description/), and for a release install the asset URL, the SHA-256
+[described](../../plugins/writing/self-description/), and for a release install the asset URL, the SHA-256
 of what was installed and the release tag and platform (`Asset`, `Asset SHA-256`,
 `Asset release`). A plugin installed [for one workspace only](../../plugins/workspace/#gol-plugin-sync)
 gets a note saying `gol plugin enable <name>` makes it global.
@@ -206,7 +206,7 @@ directory, a GitHub release or a git repository.
 | Source | Example | Means |
 |--------|---------|-------|
 | `<name>` | `tools` | The plugin of that name, from the repo the index names |
-| `<name>@<range>` | `semver@^1.2` | The newest release of it inside the [range](../../plugins/self-description/#version-ranges) |
+| `<name>@<range>` | `semver@^1.2` | The newest release of it inside the [range](../../plugins/writing/self-description/#version-ranges) |
 | `owner/repo:<name>` | `acme/golem-extras:lint` | That plugin, from that repo (as `--repo`) |
 | a path | `./path/to/plugin`, `../x`, `/opt/x`, `~/x` | A local directory |
 | `owner/repo` | `acme/golem-scan` | A GitHub release asset of that repo |
@@ -264,7 +264,7 @@ always reinstalls.
 The release is listed with `gh api` and the asset is downloaded with `gh release download`, so both
 use your `gh` login and work for private repos. The asset named
 `golem-plugin-<name>-<os>-<arch>.tar.gz` is taken when the name is known, else the first
-`golem-plugin-*-<os>-<arch>.tar.gz`; see [Asset selection](../../plugins/distribution/#asset-selection).
+`golem-plugin-*-<os>-<arch>.tar.gz`; see [Asset selection](../../plugins/writing/distribution/#asset-selection).
 If something other than the asset arrives, such as GitHub's sign-in page, the install stops with
 `received an HTML page instead of release asset …; is gh authenticated for <org>/<repo>?`; see
 [Troubleshooting](../../troubleshooting/#received-an-html-page-instead-of-release-asset).
@@ -517,7 +517,7 @@ Manages the repos of the [plugin index](../../plugins/repos/). Repos you add are
 ## Building Plugins
 
 See [`gol build plugin`](../build/#gol-build-plugin-name) and
-[Publishing a Plugin Repo](../../plugins/publishing/).
+[Publishing a Plugin Repo](../../plugins/writing/publishing/).
 
 ## See Also
 
@@ -526,6 +526,6 @@ See [`gol build plugin`](../build/#gol-build-plugin-name) and
 - [**Hook Consent**](../../plugins/hooks/)
 - [**The Plugin Store**](../../plugins/store/)
 - [**Workspace Plugins**](../../plugins/workspace/)
-- [**Self-description and Version Ranges**](../../plugins/self-description/)
+- [**Self-description and Version Ranges**](../../plugins/writing/self-description/)
 - [**Plugin Manager**](../../plugins/plugin-manager/)
 - [`gol completion`](../completion/): shell completion, including plugin commands

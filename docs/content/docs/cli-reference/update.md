@@ -189,7 +189,7 @@ gol update workspace [flags]
 > mandatory changes and prompts for suggested ones locally, then you review and
 > commit the result with `git`. Only this local flow exists — automated
 > cross-repo propagation and AI-agent PR authoring are deferred to a later phase.
-> See the [Convention-Based Workspace Generation ADR]({{< ref "/docs/adrs/convention-based-workspace-generation" >}}).
+> See the [Convention-Based Workspace Generation ADR]({{< ref "/docs/contributing/adrs/convention-based-workspace-generation" >}}).
 
 Before the three stages below, a repository generated under the name this tool
 had before it was Golem is migrated (see
@@ -197,7 +197,7 @@ had before it was Golem is migrated (see
 stages:
 
 1. **Detect drift** between your workspace and the current reference output.
-2. **Silently apply MANDATORY changes** (security / correctness fixes classified `mandatory` in the [severity manifest](../../development/severity-manifest/)). Because these can overwrite content you may have hand-edited inside the managed markers, each replaced file is reported as a warning — review the changes with `git`.
+2. **Silently apply MANDATORY changes** (security / correctness fixes classified `mandatory` in the [severity manifest](../../contributing/development/severity-manifest/)). Because these can overwrite content you may have hand-edited inside the managed markers, each replaced file is reported as a warning — review the changes with `git`.
 3. **Present the remaining SUGGESTED changes** for accept/decline. Declined changes are never recorded, so they re-appear the next time you run the command until you adopt them.
 
 #### Workspace name migration
@@ -548,12 +548,12 @@ The flag ORs with the config value, so either one enables the gate. `--fail-on-d
 
 ## Configuration
 
-Auto-update (checked before every command) is **disabled by default**. To enable
-it, set `auto-update: true` in `<config-dir>/config.yaml` (see
+Auto-update (checked before every command) is **enabled by default**. To turn it off, set
+`auto-update: false` in `<config-dir>/config.yaml` (see
 [configuration directory selection](../../configuration/config-yaml/#file-location)):
 
 ```yaml
-auto-update: true
+auto-update: false
 ```
 
 When enabled, Golem checks for updates once every 24 hours. See [config.yaml Reference](../../configuration/config-yaml/) for the full config documentation.
@@ -563,5 +563,5 @@ When enabled, Golem checks for updates once every 24 hours. See [config.yaml Ref
 - [`gol deploy`](../deploy/) — how the profile layout is resolved at deploy time
 - [`gol version`](../version/) — Display the current CLI version
 - [config.yaml Reference](../../configuration/config-yaml/) — CLI configuration settings
-- [Severity manifest](../../development/severity-manifest/) — how mandatory vs. suggested changes are classified
-- [Convention-Based Workspace Generation ADR]({{< ref "/docs/adrs/convention-based-workspace-generation" >}}) — design
+- [Severity manifest](../../contributing/development/severity-manifest/) — how mandatory vs. suggested changes are classified
+- [Convention-Based Workspace Generation ADR]({{< ref "/docs/contributing/adrs/convention-based-workspace-generation" >}}) — design
