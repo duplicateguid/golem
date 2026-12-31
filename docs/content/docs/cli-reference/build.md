@@ -468,7 +468,7 @@ gol build sbom                          # generate repo + image SBOMs (default)
 gol build sbom --repo                   # repo/filesystem SBOM only
 gol build sbom --images                 # image SBOMs only
 gol build sbom --output-dir ./my-sboms  # custom output directory
-gol build sbom --no-clean               # keep existing output dir
+gol build sbom --clean=false            # keep existing output dir
 ```
 
 | Flag | Type | Default | Description |
