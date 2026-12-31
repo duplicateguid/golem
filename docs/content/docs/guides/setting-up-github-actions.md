@@ -129,6 +129,7 @@ docker pull ghcr.io/<owner>/<repo>/<image>:latest-dev
 {{< callout type="info" >}}
 The commands in steps 1 and 2 were run for this guide. The checks in step 5 are from the linked run. The
 image and chart stages, step 3 and the `docker pull` are described from the workflows and were not run for it.
+The rows on a denied push and on private packages in [What goes wrong](#what-goes-wrong) describe GitHub's behaviour and were not tried.
 {{< /callout >}}
 
 ## What goes wrong

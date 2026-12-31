@@ -241,16 +241,16 @@ not in `helm-charts/`. `--plan` still shows you the problem without deploying. S
 
 ### 2. Deploy the scenario and run the Helm tests
 
-If the charts are already built, install every chart with the profile and then
-run their Helm tests:
+To install every chart with the profile and then run their Helm tests:
 
 ```bash
 gol deploy charts --cluster dev --profile qa-selfsigned --run-helm-tests
 ```
 
 [`gol deploy charts`](/docs/cli-reference/deploy/#gol-deploy-charts) installs
-the chart archives that are already in `artifacts/charts/`. It does not build
-anything or push images. If the code has changed, run the full pipeline instead.
+the chart archives in `artifacts/charts/`. It builds a chart's archive only when the
+archive for the current version is missing. It never builds projects or images and never
+pushes images. If the code has changed, run the full pipeline instead.
 It builds, pushes the images, installs the charts with the profile, and then
 runs the Helm tests:
 

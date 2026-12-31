@@ -419,6 +419,12 @@ body:has(#topnav) {
     line-height: 0;
 }
 
+@media (max-width: 640px) {
+    .blood-banner {
+        flex-direction: column;
+    }
+}
+
 .blood-banner-body > :last-child {
     margin-bottom: 0;
 }

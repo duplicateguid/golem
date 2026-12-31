@@ -109,6 +109,14 @@ and settings its build demands to `languageRequirements` in
 That test fails when a page or a row is missing, and when a listed file or setting is no longer
 named by the page or by the source.
 
+## Commands in code blocks
+
+Every `gol` command and flag in a code block of the docs or the root README must exist in the CLI, and every command
+must have a row in the list on the [Command Map](content/docs/cli-reference/command-map.md). Plugin commands are not
+checked: they are named in `pluginCommands` in
+[`docs_commands_test.go`](../projects/golem/tests/integration/docsagreement/docs_commands_test.go), so add a new
+plugin, or an example plugin name, there.
+
 ## Contributing
 
 To contribute to the documentation:

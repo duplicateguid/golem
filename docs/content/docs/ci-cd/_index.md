@@ -13,8 +13,9 @@ Golem gives your repository a GitHub Actions pipeline. It is one short `ci.yaml`
 reusable workflows in `duplicateguid/golem` at the floating `v1` tag, so improvements reach you
 without regenerating anything.
 
-1. **Run `gol generate all`** (or `gol generate ci`). On GitHub it writes a thin
-   `ci.yaml` that calls `golem-ci.yaml@v1`.
+1. **Run `gol generate ci`.** On GitHub it writes a thin `ci.yaml` that calls
+   `golem-ci.yaml@v1`. `gol generate all` also writes a docs site, which CI then tries to publish; see
+   [step 4 of the GitHub Actions guide](../guides/setting-up-github-actions/#4-decide-about-docs).
 2. **Push.** Each job installs `gol` from a release and runs the stages your
    repository's shape needs.
 

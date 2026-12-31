@@ -245,17 +245,6 @@ gol build blood app --update-blood
 gol build blood app --blood-dir ""
 gol build blood app --env BLOOD_VERSION=0.0.28
 gol build blood app -- --test-arg -k --test-arg parser
-```
-
-### Build a Blood Project
-
-```bash
-gol build blood app
-```
-
-### Build One Program of a Blood Workspace
-
-```bash
 gol build blood tools --entry cli.main
 ```
 

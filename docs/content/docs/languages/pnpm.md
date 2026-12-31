@@ -119,6 +119,8 @@ own `artifacts/` directory into `artifacts/projects/<name>/` if the build
 writes one, alongside the staged coverage report. To have Golem collect
 the bundle, make the build script write it there, for example to `artifacts/dist/`.
 
+When the project has no `artifacts/` directory, Golem does not empty `artifacts/projects/<name>/`, so files of earlier builds stay there.
+
 ## Coverage staging
 
 After the test step, if `coverage/lcov.info` exists it is copied into
@@ -135,7 +137,7 @@ Golem does not check that this run wrote the file. If the test script stops prod
 
 ## pnpm version
 
-The image carries one pinned pnpm (major 11). A `packageManager` entry in `package.json` makes pnpm download and run that version instead. pnpm 11 also fails an install when a dependency has a build script the project has not approved (`ERR_PNPM_IGNORED_BUILDS`); approve it with `pnpm approve-builds` and commit the result. See [`images/build-pnpm`](https://github.com/duplicateguid/golem/blob/main/images/build-pnpm/README.md).
+The image carries one pinned pnpm (major 11). A `packageManager` entry in `package.json` makes pnpm download and run that version instead, so Golem warns when one is set and recommends `engines.pnpm` instead. pnpm 11 also fails an install when a dependency has a build script the project has not approved (`ERR_PNPM_IGNORED_BUILDS`); approve it with `pnpm approve-builds` and commit the result. See [`images/build-pnpm`](https://github.com/duplicateguid/golem/blob/main/images/build-pnpm/README.md).
 
 ## pnpm workspaces
 
@@ -226,10 +228,4 @@ gol build pnpm web -- --mode production
 
 # Forward an environment variable to the build container
 gol build pnpm web-app --env NODE_OPTIONS=--max-old-space-size=4096
-```
-
-### Build a pnpm Project with Pass-Through Arguments
-
-```bash
-gol build pnpm web -- --mode production
 ```
