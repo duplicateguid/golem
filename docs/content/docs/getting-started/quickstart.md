@@ -3,7 +3,7 @@ title = "Quickstart"
 description = "Set up Golem in your project and run your first build in minutes."
 icon = "speed"
 date = "2026-02-26T00:00:00+00:00"
-lastmod = "2026-10-02T00:00:00+00:00"
+lastmod = "2026-12-31T00:00:00+00:00"
 draft = false
 toc = true
 weight = 120
@@ -92,9 +92,10 @@ This executes the full pipeline in order:
 
 1. **Validate** Helm charts (if present)
 2. **Build projects** via `task build-projects`
-3. **Generate SBOM** for the repository
-4. **Build Helm charts** (lint + package)
-5. **Build container images** from `./images/`
+3. **Build Helm charts** (lint + package)
+4. **Build container images** from `./images/`
+
+To also generate SBOMs for the repository and the images, run `gol build --generate-sbom`.
 
 Or build individual components:
 
@@ -135,10 +136,10 @@ After building, check the `artifacts/` directory:
 ```
 artifacts/
 ├── charts/           # Packaged Helm charts (.tgz)
-├── sboms/            # Software Bill of Materials
+├── sboms/            # Software Bill of Materials (with --generate-sbom or gol build sbom)
 ├── sarif/            # Security scan results (SARIF format)
-└── go/               # Go binaries (if applicable)
-    └── your-project/
+└── projects/         # Project output, such as a Go binary (if applicable)
+    └── <name>/
 ```
 
 ---

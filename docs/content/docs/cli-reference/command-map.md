@@ -3,7 +3,7 @@ title = "Command Map"
 description = "Visual overview of all Golem CLI commands, subcommands, and cross-command dependencies."
 icon = "account_tree"
 date = "2026-03-16T00:00:00+00:00"
-lastmod = "2026-12-30T00:00:00+00:00"
+lastmod = "2026-12-31T00:00:00+00:00"
 draft = false
 toc = true
 weight = 201
@@ -143,8 +143,7 @@ When you run `gol deploy` without a subcommand, this end-to-end pipeline execute
 %%{init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#24283b', 'primaryTextColor': '#c0caf5', 'primaryBorderColor': '#3d59a1', 'lineColor': '#565f89', 'fontSize': '14px' }}}%%
 graph LR
     V["Validate charts"] --> P["Build projects"]
-    P --> S["Generate SBOM"]
-    S --> C["Build charts"]
+    P --> C["Build charts"]
     C --> I["Build images"]
     I --> Push["Push images"]
     Push --> Install["Install charts"]
@@ -152,15 +151,14 @@ graph LR
 
     style V fill:#24283b,stroke:#7aa2f7,color:#7aa2f7
     style P fill:#24283b,stroke:#9ece6a,color:#9ece6a
-    style S fill:#24283b,stroke:#bb9af7,color:#bb9af7
     style C fill:#24283b,stroke:#7dcfff,color:#7dcfff
     style I fill:#24283b,stroke:#e0af68,color:#e0af68
     style Push fill:#24283b,stroke:#f7768e,color:#f7768e
     style Install fill:#24283b,stroke:#f7768e,color:#f7768e
     style T fill:#24283b,stroke:#f7768e,color:#f7768e
 
-    linkStyle 0,1,2,3 stroke:#565f89
-    linkStyle 4,5,6 stroke:#565f89
+    linkStyle 0,1,2 stroke:#565f89
+    linkStyle 3,4,5 stroke:#565f89
 ```
 
 > Steps with **blue/green/cyan** borders are the build phase (`RunFullBuild`). Steps with **red** borders are the deploy phase.
