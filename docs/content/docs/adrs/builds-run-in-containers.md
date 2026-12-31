@@ -65,7 +65,7 @@ the host user with the project at `/app`.
 Blood is pre-alpha and releases often, so for now the image holds no compiler, only Blood's
 installer. CI builds download the latest release and are not reproducible. Local builds mount the
 developer's own install and downloaded packages; see
-[`gol build blood`](../../cli-reference/build/#gol-build-blood-name).
+[`gol build blood`](../../languages/blood/).
 
 ### pnpm specifics
 

@@ -3,7 +3,7 @@ title = "Golem"
 description = "Builds set in stone. Convention over configuration."
 icon = "home"
 date = "2026-02-26T00:00:00+00:00"
-lastmod = "2026-12-23T00:00:00+00:00"
+lastmod = "2026-12-31T00:00:00+00:00"
 draft = false
 toc = false
 weight = 1
@@ -13,7 +13,7 @@ Golem is a **convention-based build orchestrator** that automates CI/CD pipeline
 
 ## Key Features
 
-- **Auto-detection** — Scans your repository for Helm charts, Docker images, Go/.NET/Node.js/pnpm projects and generates appropriate build pipelines
+- **Auto-detection** — Scans your repository for Helm charts, Docker images, Go, Java, .NET, Blood, Python and Node.js (pnpm) projects and generates appropriate build pipelines
 - **CI / Local Parity** — Runs validation and packaging for you to ensure consistency across local and CI environments
 - **Semantic versioning** — Computes versions from a simple `version.yaml` file with prerelease support
 - **Full lifecycle** — Build, validate, publish, and deploy from a single CLI
@@ -54,6 +54,7 @@ gol validate charts
 ## Documentation Sections
 
 - [Getting Started](getting-started/): install Golem, build a first project, lay out a repository
+- [Languages](languages/): what each kind of project needs and how Golem builds it
 - [CLI Reference](cli-reference/): every command and flag
 - [Plugins](plugins/): extend the CLI
 - [Configuration](configuration/): `version.yaml`, `config.yaml` and clusters
