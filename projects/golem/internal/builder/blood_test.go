@@ -290,6 +290,18 @@ func TestBuildBloodProjectErrors(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, want: "no package.blood or workspace.blood found"},
+		{name: "blood-dir without an install", setup: func(t *testing.T, b *bloodBuild, o *BloodBuildOptions) {
+			dir := b.path("flag")
+			o.BloodDir = &dir
+			t.Cleanup(func() {
+				if len(b.runner.Args) != 0 {
+					t.Errorf("docker ran: %v", b.runner.Args)
+				}
+				if _, err := os.Stat(b.path("cache")); !os.IsNotExist(err) {
+					t.Errorf("host folders were created: %v", err)
+				}
+			})
+		}, want: "no complete Blood install in --blood-dir"},
 		{name: "no home folder", setup: func(t *testing.T, _ *bloodBuild, _ *BloodBuildOptions) { t.Setenv("HOME", "") },
 			want: "finding the home folder: $HOME is not defined; set HOME, or pass --blood-dir \"\""},
 		{name: "relative cache folder", setup: func(t *testing.T, _ *bloodBuild, _ *BloodBuildOptions) {

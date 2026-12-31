@@ -138,15 +138,6 @@ func TestResolveBloodHostInstall(t *testing.T) {
 		{name: "blood-dir is a folder placed by hand", setup: func(f *bloodFixture) { f.install("flag") }, bloodDir: "flag", source: "flag", managed: true},
 		{name: "blood-dir is a version folder", setup: func(f *bloodFixture) { f.installerLayout("flag") }, bloodDir: "flag/toolchains/v0.0.28", source: "flag"},
 		{
-			name: "incomplete blood-dir falls through to PATH",
-			setup: func(f *bloodFixture) {
-				f.file("flag/blood", 0o755)
-				f.install("onpath")
-				f.setPath("onpath")
-			},
-			bloodDir: "flag", source: "onpath", managed: true,
-		},
-		{
 			name: "PATH before ~/.blood",
 			setup: func(f *bloodFixture) {
 				f.installerLayout(homeRoot)
@@ -345,8 +336,53 @@ func TestResolveBloodHostPackagesAndCheck(t *testing.T) {
 	}
 }
 
+// A --blood-dir without a complete install is an error, although PATH and
+// ~/.blood hold complete ones.
+func TestResolveBloodHostIncompleteBloodDir(t *testing.T) {
+	tests := []struct {
+		name         string
+		setup        func(f *bloodFixture)
+		goos, goarch string
+	}{
+		{name: "no standard library", setup: func(f *bloodFixture) { f.file("flag/blood", 0o755) }},
+		{name: "not executable", setup: func(f *bloodFixture) {
+			f.file("flag/blood", 0o644)
+			f.file("flag/std-store/sysroot.k2", 0o644)
+		}},
+		{name: "missing folder"},
+		{name: "not a Linux host", goos: "darwin", goarch: "arm64"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newBloodFixture(t)
+			f.installerLayout("home/.blood")
+			f.install("onpath")
+			f.setPath("onpath")
+			if tt.setup != nil {
+				tt.setup(f)
+			}
+			in := f.input()
+			if tt.goos != "" {
+				in.GOOS, in.GOARCH = tt.goos, tt.goarch
+			}
+			dir := f.path("flag")
+			in.BloodDir = &dir
+
+			host, err := ResolveBloodHost(in)
+
+			want := "no complete Blood install in --blood-dir " + dir
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("error = %v, want %q", err, want)
+			}
+			if len(host.Mounts) > 0 || len(host.Dirs) > 0 {
+				t.Errorf("want nothing to mount or create, got %+v", host)
+			}
+		})
+	}
+}
+
 func TestResolveBloodHostNothing(t *testing.T) {
-	empty := ""
+	empty, missing := "", "/no/blood/here"
 	tests := []struct {
 		name     string
 		ci       string
@@ -356,6 +392,7 @@ func TestResolveBloodHostNothing(t *testing.T) {
 		{name: "local", ci: "false", want: 3},
 		{name: "CI", ci: "true"},
 		{name: "empty blood-dir", ci: "false", bloodDir: &empty},
+		{name: "CI ignores a blood-dir without an install", ci: "true", bloodDir: &missing},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
