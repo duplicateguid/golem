@@ -77,7 +77,8 @@ Golem itself and are not meant to be called from elsewhere. They are described i
   `golem-version`, `golem-release` and `golem-pr-check`
 - [Mandatory tool preflight](mandatory-tool-preflight/): the tools a command needs, and
   their supported versions
-- [aqua onboarding](aqua-onboarding/): install those tools
+- [Installing the Toolchain](../getting-started/installation/#installing-the-toolchain): install those tools
+- [aqua onboarding](aqua-onboarding/): which aqua version Golem installs, and tools that are not found
 - [Zizmor](zizmor/): check your own repository's workflows
 
 ## Other CI systems
