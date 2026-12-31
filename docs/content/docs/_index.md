@@ -21,24 +21,22 @@ Golem is a **convention-based build orchestrator** that automates CI/CD pipeline
 
 ## Quick Start
 
+[Install Golem](getting-started/installation/) first, with its tools and the `semver` plugin. Then, in a git
+repository with something in `projects/`, `images/` or `helm-charts/`:
+
 ```bash
-# Install Golem
-gh release download --repo duplicateguid/golem --pattern 'gol' --output gol
-chmod +x gol && sudo mv gol /usr/local/bin/
+# Give the repository a version, unless it has one
+[ -f version.yaml ] || printf 'major: 0\nminor: 1\npatch: 0\nname: dev\n' > version.yaml
 
-# Install the plugin that computes versions
-gol plugin install semver
-
-# Generate project scaffolding
-cd your-project
-gol generate
+# Write the build files
+gol generate taskfile
+gol generate gitignore
 
 # Build everything
 gol build
-
-# Validate Helm charts
-gol validate charts
 ```
+
+The [Quickstart](getting-started/quickstart/) goes from an empty folder to a running container.
 
 ## CLI Commands
 
@@ -67,5 +65,5 @@ gol validate charts
 - [Contributing](contributing/): work on Golem itself
 
 {{< alert context="info" >}}
-New to Golem? Start with the [Getting Started](getting-started/) guide.
+New to Golem? Follow the [Quickstart](getting-started/quickstart/).
 {{< /alert >}}
