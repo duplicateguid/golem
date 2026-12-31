@@ -1,6 +1,6 @@
 +++
 title = "Go"
-description = "Cross-compiling, test arguments, sibling modules and mounting the whole repository."
+description = "Executables and libraries: project setup, version information, platforms and test arguments."
 icon = "code"
 date = "2026-12-31T00:00:00+00:00"
 lastmod = "2026-12-31T00:00:00+00:00"
@@ -9,16 +9,145 @@ toc = true
 weight = 110
 +++
 
-Build a Go project for one or more platforms. Project type is automatically detected based on whether the project root (or `cmd/`) contains a `package main`. When `--build-package` names a local directory such as `./cmd/myapp`, a `.go` file, or an import path inside the project's module, that package is inspected instead, and the build fails if it holds no `package main` rather than silently producing no binary. Any other `--build-package` value (a `...` pattern or an import path outside the module) cannot be inspected and requires an explicit `--type`. Use `--type` to override inference.
+Build a Go project for one or more platforms, and run its tests.
 
-- **Executable** (default for projects with `package main`): builds one binary per requested platform (`linux/amd64` and `windows/amd64` by default), then runs tests.
-- **Library** (no `package main`): runs `go vet` and tests with coverage output; no binary is produced.
+## What your project needs
+
+| File or setting | Needed when | Without it |
+|-----------------|-------------|------------|
+| `go.mod` in the project directory | Always | The build stops with `go.mod not found` |
+| `package main` in the project directory | You want a binary | The project counts as a library: its tests run, no binary is built, and there is no error |
+| `--build-package <path>` | `package main` is anywhere else, `cmd/` included | See [Where `package main` is](#where-package-main-is) |
+| `go.sum` | The project has dependencies | `go build` fails on the missing entries |
+| `Version`, `GitCommit` and `BuildDate` string variables in the package `<module>/cmd` | The binary should know its version | The build passes, with no warning, and the binary has no version. See [Version information](#version-information) |
+
+### Where `package main` is
+
+Golem looks for `package main` in the `.go` files directly in the project directory, then in those directly in `cmd/`. If it finds one, the project is an **executable**, otherwise a **library**. The check reads every `.go` file, so a `package main` file that a build tag leaves out also makes the project an executable.
+
+Detection does not choose what is built: that is the project directory, unless you pass `--build-package`.
+
+| `package main` in | Without `--build-package` | What to pass |
+|-------------------|---------------------------|--------------|
+| The project directory | Builds the binary | Nothing |
+| `cmd/`, with no Go files in the project directory | Fails with `no Go files` | `--build-package ./cmd` |
+| `cmd/`, with a library package in the project directory | **Passes, but the output file is a Go archive, not a program** | `--build-package ./cmd` |
+| `cmd/myapp/` or deeper | Treated as a library, so there is no binary | `--build-package ./cmd/myapp` |
+
+`gol build projects` and the full pipeline pass no `--build-package`. To build such a project with them, put `gol build go <name> --build-package <path>` in a `build-<name>` task.
+
+When `--build-package` names a local directory such as `./cmd/myapp`, a `.go` file, or an import path inside the project's module, that package is inspected instead, and the build fails if it holds no `package main` rather than silently producing no binary. Any other `--build-package` value (a `...` pattern or an import path outside the module) cannot be inspected and requires an explicit `--type`. Use `--type` to override inference.
+
+### Version information
+
+Golem sets three variables with `-ldflags -X`, in the package `cmd` of your module:
+
+| Variable | Value |
+|----------|-------|
+| `<module>/cmd.Version` | The repository's version |
+| `<module>/cmd.GitCommit` | The first eight characters of the commit |
+| `<module>/cmd.BuildDate` | The date of the build in UTC, as `2026-12-31` |
+
+Go ignores a variable that does not exist, so nothing tells you when one is missing or misspelled. Two more cases leave the version unset:
+
+- `cmd` is itself `package main`. Go then knows the variable as `main.Version`, which Golem does not set. Keep the variables in an importable `cmd` package.
+- The first line of `go.mod` is not the `module` line, for example because a comment comes first. Golem reads the module path from that line only.
+
+## A minimal project
+
+```
+projects/hello/
+├── go.mod
+├── main.go
+├── main_test.go
+└── cmd/
+    └── version.go
+```
+
+`go.mod`:
+
+```
+module example.com/hello
+
+go 1.26
+```
+
+`main.go`:
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"example.com/hello/cmd"
+)
+
+func main() { fmt.Println(greeting(cmd.Version)) }
+
+func greeting(version string) string { return "hello " + version }
+```
+
+`main_test.go`:
+
+```go
+package main
+
+import "testing"
+
+func TestGreeting(t *testing.T) {
+	if got := greeting("1.0.0"); got != "hello 1.0.0" {
+		t.Fatalf("greeting = %q", got)
+	}
+}
+```
+
+`cmd/version.go`, only for the version:
+
+```go
+package cmd
+
+// Set by golem at build time.
+var (
+	Version   = "dev"
+	GitCommit = "unknown"
+	BuildDate = "unknown"
+)
+```
+
+`gol build go hello` then writes `hello` and `hello.exe` to `artifacts/projects/hello/`. In a repository at version 1.2.3, `hello` prints `hello 1.2.3`.
 
 ## What the build does
+
+- **Executable** (default for projects with `package main`): builds one binary per requested platform (`linux/amd64` and `windows/amd64` by default), and runs the tests once, with coverage.
+- **Library** (no `package main`): runs the tests with coverage output; no binary is produced. With `--local`, `go vet` runs first. The container build has no `go vet` step of its own.
 
 Builds run inside a Docker container by default, matching CI behaviour. Use `--local` to build with the host Go toolchain instead.
 
 When building in a container, the host's Go build and module caches are automatically mounted into the container (auto-discovered via `go env GOCACHE` / `go env GOMODCACHE`), dramatically speeding up repeated builds. Override with `--go-cache-dir` / `--go-mod-cache-dir` if needed.
+
+If `go.mod` asks for a newer Go than the image has, Go downloads that version (`GOTOOLCHAIN=auto`). cgo is off (`CGO_ENABLED=0`) unless you pass `--env CGO_ENABLED=1`.
+
+## What the build changes in your project
+
+- **`artifacts/` in the project directory is a work folder: keep nothing of your own there.** An executable build deletes it at the start, and again at the end, when its contents have moved to the output directory. A library build in the container leaves `artifacts/test-results/` behind.
+- Golem does not change your source files, `go.mod` or `go.sum`.
+
+Add to `.gitignore`:
+
+```
+artifacts/
+```
+
+## Output
+
+In `artifacts/projects/<name>/`, or the directory given with `--artifact-dir`:
+
+| File | Written when |
+|------|--------------|
+| `<name>`, `<name>.exe`, `<name>-<goos>-<goarch>` | Executable, one for [each platform](#cross-compiling-with---platforms) |
+| `test-results/coverage.out` | Tests ran |
+| `test-results/TEST-results.xml` (JUnit) | Tests ran in the container |
 
 ## Monorepo sibling modules
 
@@ -48,8 +177,10 @@ gol build go myapp --platforms darwin/arm64 --skip-validation
 
 `--test-arg` is repeatable, one value per occurrence (`--test-arg -race --test-arg -tags=integration`, never a single space-joined value). Values are forwarded to `go test` only, never `go build`, on both the container and `--local` paths. Requires build image version 2.2.0 or newer; against an older image the flag is treated as an unrecognised build argument. Prefer the `-flag=value` form (`-tags=integration`) over `-flag value`, because the image treats any argument not starting with `-` as a package pattern.
 
+The race detector needs cgo, which is off in the container, so `-race` also needs `--env CGO_ENABLED=1`. Without it, Go stops with `-race requires cgo`.
+
 ```bash
-gol build go myapp --test-arg -race --test-arg -tags=integration
+gol build go myapp --env CGO_ENABLED=1 --test-arg -race --test-arg -tags=integration
 ```
 
 ## Pass-through arguments and `--env`
@@ -75,7 +206,7 @@ By default only the project is mounted, at `/app`. With `--mount-repo` the git r
 | `--binary-name` | string | `<name>` | Output binary name (derived from positional name if not set) |
 | `--artifact-dir` | string | `artifacts/projects/<name>` | Artifact output directory |
 | `--build-image` | string | *(built-in default)* | Docker image for container builds. Prefix with `localhost/` for local images (e.g. `localhost/build-go:dev`) |
-| `--coverage-path-prefix` | string | | Rewrite `coverage.out` paths from project-dir basename to this prefix |
+| `--coverage-path-prefix` | string | *(see description)* | Rewrite `coverage.out` paths from the Go module name to this prefix. With a positional name, the default is the project's path, such as `projects/<name>` |
 | `--type` | string | *(auto-detected)* | Project type: `executable` or `library` |
 | `--local` | bool | `false` | Build with the host Go toolchain instead of in a container |
 | `--pull-policy` | string | `always` | Docker pull policy for the build image (`always`, `missing`, `never`). Alias: `--pull` |
@@ -87,7 +218,7 @@ By default only the project is mounted, at `/app`. With `--mount-repo` the git r
 | `--mount-repo` | bool | `false` | Mount the git repository root read-only into the build container and build the project from its path inside it (see [above](#mounting-the-whole-repository-with---mount-repo)) |
 | `--env` | stringArray | *(none)* | Extra environment variable passed to the build container as `-e KEY=VALUE`. Repeat the flag for each variable — it is not comma-separated |
 
-The `--skip-validation` flag (inherited from `gol build`) skips test execution. For libraries, only `go vet` remains; for executables, only binary compilation runs.
+The `--skip-validation` flag (inherited from `gol build`) skips test execution. For executables, only binary compilation runs. For libraries, only `go vet` remains with `--local`; in the container nothing is left to run, and the command succeeds without compiling anything.
 
 ## Examples
 
@@ -144,5 +275,5 @@ gol build go myapp --platforms linux/amd64,linux/arm64
 ### Build Go with Extra Test Arguments
 
 ```bash
-gol build go myapp --test-arg -race
+gol build go myapp --test-arg -tags=integration
 ```
