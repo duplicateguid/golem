@@ -34,6 +34,7 @@ func TestDefaultBuildImages(t *testing.T) {
 		{"maven", DefaultJavaBuildImage, "ghcr.io/duplicateguid/golem/build-maven:1-latest"},
 		{"dotnet", DefaultDotnetBuildImage, "ghcr.io/duplicateguid/golem/build-dotnet:1-latest"},
 		{"python", DefaultPythonBuildImage, "ghcr.io/duplicateguid/golem/build-python:1-latest"},
+		{"blood", DefaultBloodBuildImage, "ghcr.io/duplicateguid/golem/build-blood:1-latest"},
 		{"pnpm", DefaultPnpmBuildImage, "ghcr.io/duplicateguid/golem/build-pnpm:1-latest"},
 		{"helm", DefaultHelmBuildImage, "ghcr.io/duplicateguid/golem/golem-helm-build:1-latest"},
 	}

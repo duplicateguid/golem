@@ -30,6 +30,8 @@ tasks:
   #   gol build go {{.}} {{"{{.SKIP_VALIDATION_ARG}}"}}
   # For Python projects, use:
   #   gol build python {{.}} {{"{{.SKIP_VALIDATION_ARG}}"}}
+  # For Blood projects, use:
+  #   gol build blood {{.}} {{"{{.SKIP_VALIDATION_ARG}}"}}
   build-{{.}}:
     desc: "Build {{.}} project"
     cmds:

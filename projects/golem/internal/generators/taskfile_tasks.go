@@ -170,6 +170,8 @@ const buildProjectPlaceholderYAML = `# TODO(golem): Replace the echo commands be
 #   gol build go %[2]s {{.SKIP_VALIDATION_ARG}}
 # For Python projects, use:
 #   gol build python %[2]s {{.SKIP_VALIDATION_ARG}}
+# For Blood projects, use:
+#   gol build blood %[2]s {{.SKIP_VALIDATION_ARG}}
 # For pnpm/Node projects, use:
 #   gol build pnpm %[2]s {{.SKIP_VALIDATION_ARG}}
 # When invoked with a positional project name (e.g. "gol build go %[2]s"), the coverage path prefix

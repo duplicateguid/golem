@@ -98,6 +98,7 @@ func TestProjectBuildTaskYAMLDetectsLanguage(t *testing.T) {
 		{name: "dotnet", marker: "api.csproj", content: "<Project></Project>", wantCmd: "gol build dotnet api"},
 		{name: "python", marker: "requirements.txt", content: "requests\n", wantCmd: "gol build python api"},
 		{name: "pnpm", marker: "pnpm-lock.yaml", content: "", wantCmd: "gol build pnpm api"},
+		{name: "blood", marker: "package.blood", content: "Package {}\n", wantCmd: "gol build blood api"},
 		{name: "unknown", marker: "README.md", content: "hi\n", wantTODO: true},
 	}
 

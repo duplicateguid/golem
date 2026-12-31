@@ -63,6 +63,26 @@ func TestDetectProjectLanguage(t *testing.T) {
 			want:  LanguagePython,
 		},
 		{
+			name:  "blood package",
+			files: map[string]string{"package.blood": "Package {}\n"},
+			want:  LanguageBlood,
+		},
+		{
+			name:  "blood workspace",
+			files: map[string]string{"workspace.blood": "Workspace {}\n"},
+			want:  LanguageBlood,
+		},
+		{
+			name:  "blood takes precedence over python and pnpm markers",
+			files: map[string]string{"package.blood": "Package {}\n", "requirements.txt": "requests\n", "package.json": "{}"},
+			want:  LanguageBlood,
+		},
+		{
+			name:  "dotnet takes precedence over blood",
+			files: map[string]string{"App.sln": "", "package.blood": "Package {}\n"},
+			want:  LanguageDotnet,
+		},
+		{
 			name:  "unknown empty dir",
 			files: map[string]string{},
 			want:  LanguageUnknown,
