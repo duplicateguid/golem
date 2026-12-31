@@ -3,7 +3,7 @@ title = "Troubleshooting"
 description = "Common issues and solutions when using Golem."
 icon = "help"
 date = "2026-02-26T00:00:00+00:00"
-lastmod = "2026-11-15T00:00:00+00:00"
+lastmod = "2026-12-31T00:00:00+00:00"
 draft = false
 toc = true
 weight = 600
@@ -30,40 +30,38 @@ gol version
 
 ### "Syntax error: newline unexpected" when running gol
 
-**Cause:** The repository requires GitHub Enterprise SSO authentication. An unauthenticated `curl` download is silently redirected to the SSO login page (~39 KB of HTML) instead of the binary. The shell then fails when trying to execute that HTML file.
+**Cause:** The file at `/usr/local/bin/gol` is not the binary. A web page was saved under that name, such as the
+HTML of a releases page, and the shell tried to run it.
 
-**Resolution:** Use the GitHub CLI (`gh`) which handles SSO authentication automatically:
+**Resolution:** download the release asset itself. The repository is public, so no organisation access is needed.
+`gh` still needs a login (`gh auth login`).
 
 ```bash
-# Remove the bad file
-sudo rm /usr/local/bin/gol
-
-# Re-download with authentication
 gh release download --repo duplicateguid/golem --pattern 'gol' --output gol
 chmod +x gol
 sudo mv gol /usr/local/bin/
 
-# Verify it's a real binary
+# Verify it is a binary
 file /usr/local/bin/gol
 # Expected: ELF 64-bit LSB executable, x86-64, ...
 
 gol version
 ```
 
-**Prerequisite:** `gh` must be installed and authenticated to your GitHub account with SSO access to the `duplicateguid` org. Run `gh auth login` if needed.
-
 ### "received an HTML page instead of release asset"
 
-**Cause:** `gh` downloaded a web page, usually GitHub's sign-in page, instead of the plugin tarball. This means `gh` is not authenticated for the plugin's repository, or its token has no SSO access to that organization. Nothing is extracted or executed.
+**Cause:** The download of a plugin's release asset returned a web page, usually GitHub's sign-in page, instead of
+the file. Nothing is extracted or executed. The repositories of Golem and its own plugins are public. For a plugin
+from a private repository, the login `gh` holds may not have access to it.
 
 **Resolution:**
 
 ```bash
-gh auth status                 # must list the host and an SSO-authorized token
+gh auth status                 # must list the host the error names
 gh auth login                  # if not logged in
-gh auth refresh                # if the token is not authorized for the org
-gol plugin install tools
 ```
+
+Then run the command that failed again.
 
 
 ### "sudo password required but no TTY is available"
@@ -153,13 +151,26 @@ Options:
 
 ### "Permission denied" in container
 
-**Cause:** File ownership mismatch between host and container.
+**Cause:** Files in the repository belong to another user. The Python, pnpm, Blood and Helm build containers run
+as your user. The Go, Java and .NET containers start as root and switch to the user who owns the project directory
+(see [what all languages share](../languages/#what-all-languages-share)). Another owner usually comes from a
+command that ran as another user, such as `sudo gol build`. A related message is
+`Build directory '/app' is not writable by user`.
+
+**Resolution:** list the files that are not yours, from the repository root:
 
 ```bash
-# Reset permissions
-chmod -R 755 .
-git checkout -- .
+find . ! -user "$(id -un)"
 ```
+
+If they should be yours, take back the ownership of those files only:
+
+```bash
+sudo find . ! -user "$(id -un)" -exec chown -h "$(id -u):$(id -g)" {} +
+```
+
+This changes who owns the files, not their contents or permissions, so uncommitted work is kept. Then run the
+build again without `sudo`.
 
 ---
 
@@ -334,11 +345,24 @@ is also written to `artifacts/semgrep/`. See
 
 ### Security scan takes too long
 
-```bash
-# Scan is filesystem-based; exclude large directories
-echo "vendor/" >> .trivyignore
-echo "node_modules/" >> .trivyignore
+**Cause:** `gol validate security` scans with Grype, and the repository scan includes folders you may not need,
+such as vendored samples.
+
+**Resolution:** list them under `scan.exclude`, in [`.golem.yaml`](../configuration/golem-yaml/#scan-exclusions)
+at the repository root:
+
+```yaml
+scan:
+  exclude:
+    - third_party/samples
 ```
+
+Each entry is one file or folder relative to the repository root, not a pattern. The list in your own
+[`config.yaml`](../configuration/config-yaml/#scan-exclusions) works on your machine only, and it replaces that
+file's default entries.
+
+The paths are left out when an SBOM is built, not when an existing SBOM is scanned. If `artifacts/sboms/` already
+holds SBOMs, build them again with `gol build sbom`.
 
 ---
 
