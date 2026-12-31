@@ -184,6 +184,8 @@ func languageBuildCmd(lang builder.BuildLanguage) (*cobra.Command, error) {
 		return newDotnetCmd(), nil
 	case builder.LanguagePython:
 		return newPythonCmd(), nil
+	case builder.LanguageBlood:
+		return newBloodCmd(), nil
 	case builder.LanguagePnpm:
 		return newPnpmCmd(), nil
 	case builder.LanguageUnknown:

@@ -302,6 +302,13 @@ func validatePythonOutput(output PythonOutput) error {
 	}
 }
 
+// isSafeProjectName reports whether name can be passed to a build image as a
+// file name and used as one folder level: only letters, digits, '.', '_' and
+// '-', with at least one letter or digit.
+func isSafeProjectName(name string) bool {
+	return pythonProjectNamePattern.MatchString(name) && pythonProjectNameAlnum.MatchString(name)
+}
+
 // validatePythonProjectName rejects names containing anything outside the safe
 // distribution-name charset the build image enforces (letters, digits, '.',
 // '_', '-'), and additionally requires at least one alphanumeric character so
@@ -310,7 +317,7 @@ func validatePythonOutput(output PythonOutput) error {
 // actionable message before any Docker work, so a project directory with
 // spaces or path separators does not reach the image's own exit-1 backstop.
 func validatePythonProjectName(name string) error {
-	if pythonProjectNamePattern.MatchString(name) && pythonProjectNameAlnum.MatchString(name) {
+	if isSafeProjectName(name) {
 		return nil
 	}
 	return fmt.Errorf("python build: invalid project name %q: must contain only "+
