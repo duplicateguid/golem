@@ -72,4 +72,4 @@ only on self-hosted runners prepared for it.
   must change its registry or keep its own workflow.
 - `gol update workspace` moves CI generated against the old shared repositories
   in place, and lists what it cannot move. See the
-  [Single-Entry CI Contract](../../ci-cd/single-entry-ci/).
+  [Single-Entry CI Contract](../../../ci-cd/single-entry-ci/).

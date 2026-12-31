@@ -6,7 +6,7 @@ date = "2026-02-26T00:00:00+00:00"
 lastmod = "2026-12-28T00:00:00+00:00"
 draft = false
 toc = true
-weight = 500
+weight = 100
 +++
 
 This guide covers how to set up a development environment for contributing to the Golem CLI.
@@ -140,7 +140,7 @@ specimen are the same code, and only a released compiler breaks that
 circularity. The `build-golem-*` plugin tasks compile a *plugin*, so there is
 no circularity to break; requiring a release there would reject the compiler CI
 deliberately provides (the Golem built from the commit under test, per
-[ADR: Golem builds itself]({{< ref "/docs/adrs/golem-builds-itself" >}})).
+[ADR: Golem builds itself]({{< ref "/docs/contributing/adrs/golem-builds-itself" >}})).
 
 The split is by **task kind, not by environment**. CI is not exempt from
 designation: the `setup-golem` action exports `GOLEM_BOOTSTRAP` pointing
@@ -155,7 +155,7 @@ its first attempt.
 Bumping the bootstrap means changing `BOOTSTRAP_VERSION`. The download is not
 checksum-verified yet (there is no published release to pin a digest for); that
 returns once releases are published. See
-[ADR: Golem builds itself]({{< ref "/docs/adrs/golem-builds-itself" >}}).
+[ADR: Golem builds itself]({{< ref "/docs/contributing/adrs/golem-builds-itself" >}}).
 
 ### Replacing the Production Binary
 
@@ -260,7 +260,7 @@ When no `golem.depends-on` label is present, a no-op `stage-artifacts` stub is g
 7. Open a pull request against `main`
 
 Steps 2, 4 and 5 must pass before you open or update the pull request. What runs
-on it afterwards is described in [Golem's Own CI](../ci-cd/golem-own-ci/#pull-request-checks).
+on it afterwards is described in [Golem's Own CI](../golem-own-ci/#pull-request-checks).
 
 Step 3 runs the artifact directly rather than an installed name. Installed names
 (`gol`, `gol-dev`) are shared by every worktree on the machine, so what

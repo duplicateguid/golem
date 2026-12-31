@@ -6,12 +6,12 @@ date = "2026-12-16T00:00:00+00:00"
 lastmod = "2026-12-25T00:00:00+00:00"
 draft = false
 toc = true
-weight = 408
+weight = 200
 +++
 
 Golem's own workflows live in `.github/workflows/` next to the
-[reusable workflows](../../reusable-workflows/workflows/) it offers consumers, and use the
-same [composite actions](../../reusable-workflows/actions/) at the commit under test
+[reusable workflows](../../ci-cd/reusable-workflows/) it offers consumers, and use the
+same [composite actions](../../ci-cd/actions/) at the commit under test
 (`$/.github/actions/<name>`). Everything that only Golem needs sits on top of
 them. The release branch is `main`.
 
@@ -39,7 +39,7 @@ them. The release branch is `main`.
 
 `ci.yaml` has no paths filter, so it reports on every pull request. Its `gate`
 job classifies the change with the same
-[rule as `golem-ci.yaml`](../single-entry-ci/#documentation-only-changes) and
+[rule as `golem-ci.yaml`](../../ci-cd/single-entry-ci/#documentation-only-changes) and
 plans the jobs. On a docs-only run the build, test, image, chart, release and
 stats jobs are skipped; the docs link check still runs on a pull request. It
 also runs on a manual dispatch, which is never docs-only.
@@ -125,7 +125,7 @@ the job log and do not fail the run. No SARIF is uploaded.
 ### `zizmor.yml`
 
 Zizmor checks the workflows and actions. A finding **fails** the run. See
-[Zizmor](../../reusable-workflows/zizmor/) for how it is set up, how to run it
+[Zizmor](../zizmor/) for how it is set up, how to run it
 locally and what to do about a finding.
 
 ## Publishing

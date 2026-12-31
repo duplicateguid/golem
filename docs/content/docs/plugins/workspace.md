@@ -6,7 +6,7 @@ date = "2026-12-20T00:00:00+00:00"
 lastmod = "2026-12-20T00:00:00+00:00"
 draft = false
 toc = true
-weight = 13
+weight = 6
 +++
 
 ## Overview
@@ -45,7 +45,7 @@ repos:
   - acme/golem-extras
 ```
 
-- `plugins` maps each plugin name to a [version range](../self-description/#version-ranges), or
+- `plugins` maps each plugin name to a [version range](../writing/self-description/#version-ranges), or
   to a mapping of `version` (required) and `repo`. A plugin without `repo` is resolved through the
   [plugin index](../repos/).
 - `repos` lists repos the workspace needs. They are **not** added to your index. They become the

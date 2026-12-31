@@ -103,7 +103,7 @@ A key with an empty value counts as missing. `summary` gives a smaller file for
 
 With `card: full` and `detail: summary`, the sections that need findings are left out.
 
-The [`golem-stats.yaml` workflow](../../reusable-workflows/workflows/#security-scans-in-the-stats)
+The [`golem-stats.yaml` workflow](../../ci-cd/reusable-workflows/#security-scans-in-the-stats)
 runs the scans and saves them.
 
 Requires `gol` 1.18.0. An older `gol` stops on the unknown `stats` key, so update every `gol`
@@ -114,7 +114,7 @@ that reads the repository, on developer machines and in CI, before you add it.
 - Every `gol` command that reads the repository: `build`, `validate`, `test`,
   `deploy`, `publish`, `generate`, `eject`, `update workspace` and `ci detect`.
 - The files `gol generate` writes, such as `taskfile.yml`. Run `gol update workspace` after changing the file.
-- Golem's [reusable workflows](../../reusable-workflows/), with no extra input.
+- Golem's [reusable workflows](../../ci-cd/), with no extra input.
 
 An explicit `--container-dir` or `--project-dir` still wins over the file.
 

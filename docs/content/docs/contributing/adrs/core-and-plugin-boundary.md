@@ -50,7 +50,7 @@ share the in-process render plan (`internal/generators.RenderPlan`) and the owne
 Core discovers plugins before Cobra parses arguments and registers each as a command, so plugin
 subcommands and shell completion work natively. *(Revised 2026-12-20)* Discovery runs no plugin
 code: flags come from the manifest or from the cached answer of a plugin that
-[describes itself](/docs/plugins/self-description/).
+[describes itself](/docs/plugins/writing/self-description/).
 
 ### The plugin contract
 
@@ -94,7 +94,7 @@ restores what it displaced."
 ### Plugins live in their own repos
 
 *(Revised 2026-12-20)* Plugins are published from GitHub repos, each with a `golem-plugins.yaml` descriptor and its own
-release tags (see [Publishing a Plugin Repo](/docs/plugins/publishing/)). Core does not treat
+release tags (see [Publishing a Plugin Repo](/docs/plugins/writing/publishing/)). Core does not treat
 any repo as the home of plugins: `duplicateguid/golem` is one repo of the index, on the `core`
 track, whose plugins (`cluster`, `plugin-manager`, `report`, `tools`) are built and attached to
 every core release and install from the release matching the running CLI. `repo-health`,

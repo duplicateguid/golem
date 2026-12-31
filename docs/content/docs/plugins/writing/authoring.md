@@ -51,7 +51,7 @@ hooks:
   update: make build
 ```
 
-Where a plugin was installed from is recorded in the [plugin store](../store/#the-state-file), not
+Where a plugin was installed from is recorded in the [plugin store](../../store/#the-state-file), not
 in `plugin.yaml`.
 
 ### Required Fields
@@ -154,7 +154,7 @@ Common uses:
 If a hook fails, the install/update operation is rolled back.
 
 A hook runs code on the user's machine, so a hook of a plugin from a repo that is not built in runs
-only with the user's [consent](../hooks/); without a terminal the install exits 3 instead. Hooks of
+only with the user's [consent](../../hooks/); without a terminal the install exits 3 instead. Hooks of
 plugins installed from a local path or a built-in repo run without asking. A
 [prebuilt](../distribution/#prebuilt-tarballs) package skips its hooks and needs no consent, so
 publish prebuilt packages where you can.
@@ -204,7 +204,7 @@ Build into a scratch directory, not `bin/`: `gol build go` makes its artifact di
 
 `GOLEM_BIN` is set by the host so the hook builds with the same `gol` that is installing the plugin.
 
-`GOLEM_BUILD_GO_ARGS` is empty unless the caller sets it to extra `gol build go` flags, split on spaces. [Golem's own CI](../../ci-cd/golem-own-ci/#build-images-that-cannot-be-pulled) uses it to name the build image.
+`GOLEM_BUILD_GO_ARGS` is empty unless the caller sets it to extra `gol build go` flags, split on spaces. [Golem's own CI](../../../contributing/golem-own-ci/#build-images-that-cannot-be-pulled) uses it to name the build image.
 
 Hooks are skipped for a **prebuilt** package: a tarball from `gol build plugin` whose `plugin.yaml` carries `prebuilt: true` because it already holds the compiled command. The marker is written into the tarball only, so installs from your source tree still build. See [Prebuilt tarballs](../distribution/#prebuilt-tarballs).
 
@@ -220,7 +220,7 @@ Golem injects these environment variables when running a plugin:
 | `GOLEM_ACTIVE_CLUSTER` | Currently selected cluster |
 | `GOLEM_VERBOSE` | `true` if `--verbose` flag is set |
 | `GOLEM_PLUGIN_NAME` | Name of the running plugin |
-| `GOLEM_PLUGIN_DIR` | Absolute path to the directory of the version that runs, `<config-dir>/plugin-store/<name>/<version>`; for an `install` or `update` hook, the staging directory the new version is prepared in (see [What a plugin sees](../store/#what-a-plugin-sees)) |
+| `GOLEM_PLUGIN_DIR` | Absolute path to the directory of the version that runs, `<config-dir>/plugin-store/<name>/<version>`; for an `install` or `update` hook, the staging directory the new version is prepared in (see [What a plugin sees](../../store/#what-a-plugin-sees)) |
 
 The same variables are exported to `install` and `update` hooks.
 
@@ -415,6 +415,6 @@ my-plugin/
 
 ## See Also
 
-- [Plugin Overview](../) — How plugins work and quick start guide
+- [Plugin Overview](../../) — How plugins work and quick start guide
 - [Distribution](../distribution/) — Package and distribute plugins
-- [CLI Reference](../../cli-reference/plugin/) — Full command reference for `gol plugin`
+- [CLI Reference](../../../cli-reference/plugin/) — Full command reference for `gol plugin`

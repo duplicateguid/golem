@@ -86,14 +86,12 @@ You can also set `use-sudo: false` in `config.yaml` for a persistent opt-out.
 When Golem itself runs `task` and cannot find it, the error ends with the same
 install hint the preflight prints (`gol plugin install tools && gol tools install task`,
 or a manual download of the release archive to extract onto your `PATH`). Any of
-these also works:
+these also works. There is no macOS
+`gol` binary (see [Installation](../getting-started/installation/#quick-install-recommended)).
 
 ```bash
 # Linux
 sudo snap install task --classic
-
-# macOS
-brew install go-task
 
 # Windows (PowerShell)
 winget install Task.Task

@@ -58,13 +58,13 @@ gol validate charts
 
 - [Getting Started](getting-started/): install Golem, build a first project, lay out a repository
 - [Languages](languages/): what each kind of project needs and how Golem builds it
+- [Guides](guides/): how to get a task done, step by step
 - [CLI Reference](cli-reference/): every command and flag
-- [Plugins](plugins/): extend the CLI
 - [Configuration](configuration/): `version.yaml`, `config.yaml` and clusters
-- [CI/CD Integration](ci-cd/): the generated `ci.yaml` and how Golem builds itself
-- [Reusable Workflows and Actions](reusable-workflows/): what other repositories can call, and how Zizmor checks it
-- [Development](development/): work on Golem itself
+- [CI/CD Integration](ci-cd/): the generated `ci.yaml`, reusable workflows and actions
+- [Plugins](plugins/): add commands to `gol`, or write your own
 - [Troubleshooting](troubleshooting/): common errors and fixes
+- [Contributing](contributing/): work on Golem itself
 
 {{< alert context="info" >}}
 New to Golem? Start with the [Getting Started](getting-started/) guide.

@@ -65,7 +65,7 @@ the host user with the project at `/app`.
 Blood is pre-alpha and releases often, so for now the image holds no compiler, only Blood's
 installer. CI builds download the latest release and are not reproducible. Local builds mount the
 developer's own install and downloaded packages; see
-[`gol build blood`](../../languages/blood/).
+[`gol build blood`](../../../languages/blood/).
 
 ### pnpm specifics
 
@@ -88,4 +88,4 @@ each service's Dockerfile builds that.
 - Pass-through arguments are not validated: a wrong flag fails in the underlying tool.
 - pnpm's `--` is narrower than the other languages': it reaches the build step only.
 - Java keeps `--build-args` (split on spaces) alongside `--`.
-- See the [`gol build` reference](../../cli-reference/build/) for every flag.
+- See the [`gol build` reference](../../../cli-reference/build/) for every flag.

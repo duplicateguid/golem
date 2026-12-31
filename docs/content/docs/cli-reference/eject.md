@@ -244,4 +244,4 @@ To hand a file back to Golem, remove the ejected task from `golem-tasks.yaml`
 
 - [`gol generate`](../generate/) — render individual managed files directly.
 - [`gol update`](../update/) — upgrade the Golem CLI.
-- [Command Map](../command-map/) — visual diagram of all commands.
+- [Command Map](../command-map/) — list of all commands.

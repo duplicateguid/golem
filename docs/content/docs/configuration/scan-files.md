@@ -120,7 +120,7 @@ spread out:
 
 Counts are per package version: a finding counts once per target and package version, however
 many copies of that version the target has. Findings that the `.grype.yaml` read by the scan
-ignores are not in the record. [CI scans for the stats](../../reusable-workflows/workflows/#security-scans-in-the-stats)
+ignores are not in the record. [CI scans for the stats](../../ci-cd/reusable-workflows/#security-scans-in-the-stats)
 do not read the repository's `.grype.yaml`.
 
 A target whose scan failed is left out, and a scan of which no target finished is not saved.

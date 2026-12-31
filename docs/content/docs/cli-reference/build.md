@@ -390,7 +390,7 @@ The build pipeline:
 3. Stamps the computed version into `plugin.yaml`
 4. Creates `golem-plugin-<name>-<os>-<arch>.tar.gz` in the artifact directory, marked prebuilt when it holds the command
 5. Copies test results to the artifact directory
-6. Records the plugin in the repository's `golem-plugins.yaml` and writes the release descriptor (`golem-plugins.yaml`, with the plugin's `version`, `golemVersion` and `platforms`) to the artifact directory, unless `--no-descriptor` is given. See [The repo descriptor](../../plugins/publishing/#the-repo-descriptor).
+6. Records the plugin in the repository's `golem-plugins.yaml` and writes the release descriptor (`golem-plugins.yaml`, with the plugin's `version`, `golemVersion` and `platforms`) to the artifact directory, unless `--no-descriptor` is given. See [The repo descriptor](../../plugins/writing/publishing/#the-repo-descriptor).
 
 The `--skip-validation` flag (inherited from `gol build`) is forwarded to the Taskfile build task.
 

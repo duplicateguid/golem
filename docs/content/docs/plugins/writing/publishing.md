@@ -6,12 +6,12 @@ date = "2026-12-20T00:00:00+00:00"
 lastmod = "2026-12-20T00:00:00+00:00"
 draft = false
 toc = true
-weight = 15
+weight = 2
 +++
 
 ## Overview
 
-Any GitHub repo can publish plugins. Users add it to their [plugin index](../repos/) and install
+Any GitHub repo can publish plugins. Users add it to their [plugin index](../../repos/) and install
 its plugins by name:
 
 ```bash
@@ -105,7 +105,7 @@ esac
 
 The script is already the command, so `gol build plugin hello` marks its package `prebuilt`: no
 hook runs at install, nothing needs consent, and the package can be pinned by a
-[workspace lock](../workspace/), which accepts only prebuilt packages. The script answers
+[workspace lock](../../workspace/), which accepts only prebuilt packages. The script answers
 `__golem-describe` (see [Self-description](../self-description/)) and rejects arguments it does not
 know (see [Flags](../authoring/#flags-your-plugin-must-reject-what-it-does-not-understand)).
 
@@ -148,7 +148,7 @@ document with only that plugin's entry, plus three generated fields:
     platforms: [linux/amd64]        # platforms with a package in this release
 ```
 
-`--no-descriptor` skips both files. See [`gol build plugin`](../../cli-reference/build/#gol-build-plugin-name).
+`--no-descriptor` skips both files. See [`gol build plugin`](../../../cli-reference/build/#gol-build-plugin-name).
 
 ## Releases
 
@@ -169,7 +169,7 @@ The tag must match the pattern exactly: with the default pattern, `lint` 0.4.0 i
 prereleases are passed over.
 
 When one release carries several plugins, merge their release descriptors into one with
-[`gol build plugin-descriptor`](../../cli-reference/build/#gol-build-plugin-descriptor) and attach
+[`gol build plugin-descriptor`](../../../cli-reference/build/#gol-build-plugin-descriptor) and attach
 the result:
 
 ```bash
@@ -193,7 +193,7 @@ tag matches the latest release is used. Versions and descriptions are unknown un
 
 A repo a user adds is never built in. Its plugins run with the user's permissions, and a plugin of
 it that runs a lifecycle hook (a package that is not prebuilt, a `--from-source` install) asks for
-[consent](../hooks/) first. Its plugins cannot take a [reserved name](../repos/#reserved-names) through a bare-name install;
+[consent](../../hooks/) first. Its plugins cannot take a [reserved name](../../repos/#reserved-names) through a bare-name install;
 only an explicit `owner/repo:name` or a local install can. Publish
 prebuilt packages so that users can install without hooks.
 
@@ -201,4 +201,4 @@ prebuilt packages so that users can install without hooks.
 
 - [Authoring Plugins](../authoring/)
 - [Distribution](../distribution/): packages, integrity and install sources
-- [Plugin Index and Repos](../repos/)
+- [Plugin Index and Repos](../../repos/)

@@ -6,7 +6,7 @@ date = "2026-08-18T00:00:00+00:00"
 lastmod = "2026-11-15T00:00:00+00:00"
 draft = false
 toc = true
-weight = 423
+weight = 435
 +++
 
 This is the one page to read to get a working Golem toolchain as a new
@@ -21,7 +21,7 @@ gol plugin install tools && gol tools install
 ```
 
 The opt-in `tools` plugin installs every tool Golem checks at the versions pinned in the
-[toolchain manifest](../aqua-manifest/), using your [aqua](https://aquaproj.github.io)
+[toolchain manifest](../../contributing/aqua-manifest/), using your [aqua](https://aquaproj.github.io)
 and your aqua **global config**. It adds a tool only when it is missing or
 below the minimum, and never downgrades one. `docker` is only checked: install
 Docker Engine or Docker Desktop yourself. If your shell still needs aqua's
@@ -147,5 +147,5 @@ lies inside the range.
   (CI fail-fast vs. local warn).
 - [Golem aqua registry](https://github.com/duplicateguid/golem/blob/main/toolchain/README.md) — how its packages
   are resolved and why the aqua policy allowlist is required.
-- [Toolchain manifest](../aqua-manifest/) — the pinned versions the `tools` plugin
+- [Toolchain manifest](../../contributing/aqua-manifest/) — the pinned versions the `tools` plugin
   and the runner image install.

@@ -51,4 +51,4 @@ replaced together with it, so it proves nothing about where the binary came from
   releases cut while private stay unattested.
 - The signing workflow path and source ref are constants in
   `projects/golem/internal/updater/verify.go`; moving the release workflow means changing them.
-- See the [`gol update` reference](../../cli-reference/update/) for the flags.
+- See the [`gol update` reference](../../../cli-reference/update/) for the flags.

@@ -94,7 +94,7 @@ jobs:
 
 The generated file also sets the permissions and the secret the call needs. The stages and actions
 can be used on their own too. Start with the
-[overview of the workflows and actions](docs/content/docs/reusable-workflows/_index.md).
+[overview of the workflows and actions](docs/content/docs/ci-cd/_index.md).
 
 ## Documentation
 
@@ -103,19 +103,16 @@ can be used on their own too. Start with the
 - [Quickstart](docs/content/docs/getting-started/quickstart.md)
 - [Repository layout](docs/content/docs/getting-started/repository-layout.md): what Golem detects, and where
 - [Languages](docs/content/docs/languages/_index.md): what a Go, Java, .NET, Blood, Python or pnpm project needs
-- [Helm test profiles](docs/content/docs/getting-started/helm-test-profiles.md)
+- [Guides](docs/content/docs/guides/_index.md): how to get a task done, step by step
 - [Troubleshooting](docs/content/docs/troubleshooting/_index.md)
 
-**Reusable workflows and actions**
-- [Overview](docs/content/docs/reusable-workflows/_index.md): how they fit together and which to use
-- [Reusable workflows](docs/content/docs/reusable-workflows/workflows.md): inputs, permissions and the `v1` tag
-- [Composite actions](docs/content/docs/reusable-workflows/actions.md): `setup-golem`, `golem-version`, `golem-release`
-- [Zizmor](docs/content/docs/reusable-workflows/zizmor.md): the security check on all of them, and how to add it to your repository
-
 **CI/CD**
+- [Overview](docs/content/docs/ci-cd/_index.md): how the pieces fit together and which to use
 - [The generated `ci.yaml`](docs/content/docs/ci-cd/single-entry-ci.md)
-- [Golem's own CI and releases](docs/content/docs/ci-cd/golem-own-ci.md)
+- [Reusable workflows](docs/content/docs/ci-cd/reusable-workflows.md): inputs, permissions and the `v1` tag
+- [Composite actions](docs/content/docs/ci-cd/actions.md): `setup-golem`, `golem-version`, `golem-release`
 - [Required tools and the preflight](docs/content/docs/ci-cd/mandatory-tool-preflight.md)
+- [Zizmor](docs/content/docs/ci-cd/zizmor.md): check your repository's workflows
 
 **Reference**
 - [CLI commands and global flags](docs/content/docs/cli-reference/_index.md)
@@ -124,10 +121,11 @@ can be used on their own too. Start with the
 - [`config.yaml`](docs/content/docs/configuration/config-yaml.md) and [clusters](docs/content/docs/configuration/cluster-config.md)
 - [Plugins](docs/content/docs/plugins/_index.md)
 
-**Working on Golem**
-- [Development guide](docs/content/docs/development/_index.md)
-- [Testing](docs/content/docs/development/testing.md)
-- [Architecture decisions](docs/content/docs/adrs/_index.md)
+**Contributing**
+- [Development guide](docs/content/docs/contributing/development/_index.md)
+- [Golem's own CI and releases](docs/content/docs/contributing/golem-own-ci.md)
+- [Testing](docs/content/docs/contributing/development/testing.md)
+- [Architecture decisions](docs/content/docs/contributing/adrs/_index.md)
 - [Editing and previewing these docs](docs/README.md)
 
 ## Contributing
@@ -140,7 +138,7 @@ task build-cli                        # build the CLI
 task integration:local                # integration and golden tests against that build
 ```
 
-See the [development guide](docs/content/docs/development/_index.md) for setup.
+See the [development guide](docs/content/docs/contributing/development/_index.md) for setup.
 
 ## License
 

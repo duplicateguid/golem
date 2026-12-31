@@ -71,14 +71,14 @@ Being detected is not always enough to build. A `*.csproj` marks a project as .N
 
 - **Images can be nested.** `images/team/base/go/Dockerfile` builds the image
   `team/base/go`. See
-  [Container image builds](../../development/#container-image-builds).
+  [Container image builds](../../contributing/development/#container-image-builds).
 - **Images can depend on projects.** A `LABEL golem.depends-on="api"` in the
   Dockerfile copies the output of `projects/api` into the build context first.
-  See [Artifact staging](../../development/#artifact-staging).
+  See [Artifact staging](../../contributing/development/#artifact-staging).
 - **Names are checked.** Project and image directory names may hold letters,
   digits, `-`, `_` and `.`. See
   [Project directory names](../../cli-reference/generate/#project-directory-names).
 - **Chart values live outside the charts.** See
-  [Helm test profiles](../helm-test-profiles/) for `chart-overrides/`.
+  [Helm test profiles](../../guides/helm-test-profiles/) for `chart-overrides/`.
 - **You can take over any generated step.** See
   [`gol eject`](../../cli-reference/eject/).

@@ -1,106 +1,16 @@
 +++
 title = "Plugins"
-description = "Extend Golem with plugins — standalone executables that add new commands."
+description = "Install and manage the plugins that add commands to gol, or write your own."
 icon = "extension"
 date = "2026-03-21T00:00:00+00:00"
-lastmod = "2026-12-20T00:00:00+00:00"
+lastmod = "2026-12-31T00:00:00+00:00"
 draft = false
 toc = true
-weight = 250
+weight = 450
 +++
 
-## Overview
-
-Golem plugins are standalone executables that extend the CLI with additional commands. Each
-plugin declares its metadata in a `plugin.yaml` manifest, is versioned on its own and is published
-from a GitHub repo. `gol plugin install <name>` finds the repo through the
-[plugin index](repos/), and installed versions are kept in the [plugin store](store/):
-
-| OS | Plugin store |
-|----|--------------|
-| Linux | `$XDG_CONFIG_HOME/golem/plugin-store/` (when absolute), otherwise `~/.config/golem/plugin-store/` |
-| macOS / Windows | `~/.golem/plugin-store/` |
-
-The store is always `<config-dir>/plugin-store/`. `--config <dir>` overrides
-`GOLEM_CONFIG_DIR`, and both override the platform defaults above. See
-[configuration directory selection](../configuration/config-yaml/#file-location). Older
-releases kept plugins in `<config-dir>/plugins/`; they are
-[migrated](store/#migration-from-the-flat-directory) on first start.
-
-Plugins can be:
-
-- **Go-based** — Compiled executables with full flag parsing and native performance
-- **Taskfile-based** — Shell wrappers that delegate to [Task](https://taskfile.dev) for scripted workflows
-
-## How Plugins Work
-
-When Golem starts, it reads the store's state file and the manifest of each plugin's active
-version (or the version a [workspace lock](workspace/) pins). Each enabled plugin is registered as
-a Cobra command with native shell completion. Start-up runs no plugin code: flags and subcommands
-come from the manifest, or from the cached answer of a plugin that
-[describes itself](self-description/).
-
-```
-<config-dir>/plugin-store/
-├── state.json
-├── tools/
-│   └── 1.4.0/
-│       ├── plugin.yaml
-│       └── bin/
-└── report/
-    ├── 1.1.0/
-    └── 1.2.0/
-```
-
-A taskfile-based plugin keeps its decision logic in `lib/*.sh` rather than in a
-Taskfile command block. Logic in a command block is unreachable from the test
-suite, whose container has no `task`, so it cannot be covered by any test.
-`gol plugin install` copies the whole plugin directory, so `lib/` travels with it.
-
-> **Note:** Cluster management (`gol cluster add/delete/show/status/switch`) is provided by the [cluster plugin](cluster/): `gol plugin install cluster`.
-
-### Top-Level vs. Parent Commands
-
-By default, plugins register as top-level Golem commands:
-
-```bash
-gol tools              # top-level plugin command
-gol report             # top-level plugin command
-```
-
-Plugins can also register under an existing built-in command using the `parent` field in their manifest. This is useful for plugins that logically extend a built-in feature:
-
-```bash
-gol validate repo-lint         # a made-up plugin registered under 'validate'
-```
-
-### Plugin Lifecycle
-
-Plugins support the full management lifecycle through the [`gol plugin`](../cli-reference/plugin/) command:
-
-| Operation | Command |
-|-----------|---------|
-| Build     | `gol build plugin <name>` |
-| Search    | `gol plugin search [query]` |
-| Install   | `gol plugin install <source>` |
-| Update    | `gol plugin update [name]` |
-| Roll back | `gol plugin rollback <name>` |
-| Remove    | `gol plugin remove <name>` |
-| Enable    | `gol plugin enable <name>` |
-| Disable   | `gol plugin disable <name>` |
-| List      | `gol plugin list` |
-| Info      | `gol plugin info <name>` |
-| Sync a workspace | `gol plugin sync` |
-| Migrate the old directory | `gol plugin migrate` |
-| Manage repos | `gol plugin repo add\|remove\|list\|refresh\|hooks` |
-
-Disabling a plugin keeps it on disk but prevents its commands from registering. This is useful for temporarily removing a plugin from the CLI without losing its configuration.
-
-### Independent Versioning
-
-Each plugin has its own `version.yaml` in its project directory (e.g., `projects/golem-plugin-manager/version.yaml`). The version is stamped into `plugin.yaml` at build time by `gol build plugin`. A plugin is released with tags that follow its repo's tag pattern, so a change to one plugin does not require releasing others. See [Publishing a Plugin Repo](publishing/).
-
-`plugin-manager`, from `duplicateguid/golem`, is on the `core` track: its prebuilt package ships on every Golem release, and `gol plugin install plugin-manager` installs the one from the release matching the running CLI. `cluster`, `report`, `stats`, `tools` and `semver` are released by `duplicateguid/golem-plugins` on their own versions. See [Tracks](repos/#tracks-how-releases-map-to-versions).
+A plugin adds commands to `gol`. Some Golem features are plugins: cluster management, the tool
+installer, build stats and bug reports. Versioning needs the `semver` plugin.
 
 ## Quick Start
 
@@ -163,20 +73,112 @@ from `plugin-manager`, which comes from `duplicateguid/golem`:
 | [Plugin Manager](plugin-manager/) | `gol plugin-manager` | Interactive TUI for managing plugins |
 | semver | used by `gol` | Version resolution; [required](repos/#required-plugins) |
 
-## Next Steps
+## How Plugins Work
 
-- [**Plugin Index and Repos**](repos/) — Where `gol plugin install <name>` finds a plugin
-- [**Hook Consent**](hooks/) — When a plugin's install code runs, and who allows it
-- [**The Plugin Store**](store/) — Installed versions, rollback and the migration
-- [**Workspace Plugins**](workspace/) — Pin a repository's plugins with `.golem/plugins.lock`
-- [**Self-description and Version Ranges**](self-description/) — `__golem-describe` and `golemVersion`
-- [**Publishing a Plugin Repo**](publishing/) — Release plugins others can install by name
+Plugins are standalone executables that extend the CLI with additional commands. Each
+plugin declares its metadata in a `plugin.yaml` manifest, is versioned on its own and is published
+from a GitHub repo. `gol plugin install <name>` finds the repo through the
+[plugin index](repos/), and installed versions are kept in the [plugin store](store/):
 
-- [**Cluster**](cluster/) — Manage clusters and switch the kubectl context between them
-- [**Report**](report/) — File bug reports, feature requests, and questions from the terminal
-- [**Tools**](tools/) — Install the toolchain Golem uses, at the pinned versions
-- [**Stats**](stats/) — Show how long builds take, on your machine and in a README
-- [**Authoring Plugins**](authoring/) — Create your own plugins with the `plugin.yaml` schema
-- [**Distribution**](distribution/) — Package and distribute plugins as tarballs or from source
-- [**Plugin Manager**](plugin-manager/) — A terminal screen for managing plugins
-- [**CLI Reference**](../cli-reference/plugin/) — Full command reference for `gol plugin`
+| OS | Plugin store |
+|----|--------------|
+| Linux | `$XDG_CONFIG_HOME/golem/plugin-store/` (when absolute), otherwise `~/.config/golem/plugin-store/` |
+| macOS / Windows | `~/.golem/plugin-store/` |
+
+The store is always `<config-dir>/plugin-store/`. `--config <dir>` overrides
+`GOLEM_CONFIG_DIR`, and both override the platform defaults above. See
+[configuration directory selection](../configuration/config-yaml/#file-location). Older
+releases kept plugins in `<config-dir>/plugins/`; they are
+[migrated](store/#migration-from-the-flat-directory) on first start.
+
+Plugins can be:
+
+- **Go-based** — Compiled executables with full flag parsing and native performance
+- **Taskfile-based** — Shell wrappers that delegate to [Task](https://taskfile.dev) for scripted workflows
+
+When Golem starts, it reads the store's state file and the manifest of each plugin's active
+version (or the version a [workspace lock](workspace/) pins). Each enabled plugin is registered as
+a Cobra command with native shell completion. Start-up runs no plugin code: flags and subcommands
+come from the manifest, or from the cached answer of a plugin that
+[describes itself](writing/self-description/).
+
+```
+<config-dir>/plugin-store/
+├── state.json
+├── tools/
+│   └── 1.4.0/
+│       ├── plugin.yaml
+│       └── bin/
+└── report/
+    ├── 1.1.0/
+    └── 1.2.0/
+```
+
+A taskfile-based plugin keeps its decision logic in `lib/*.sh` rather than in a
+Taskfile command block. Logic in a command block is unreachable from the test
+suite, whose container has no `task`, so it cannot be covered by any test.
+`gol plugin install` copies the whole plugin directory, so `lib/` travels with it.
+
+> **Note:** Cluster management (`gol cluster add/delete/show/status/switch`) is provided by the [cluster plugin](cluster/): `gol plugin install cluster`.
+
+### Top-Level vs. Parent Commands
+
+By default, plugins register as top-level Golem commands:
+
+```bash
+gol tools              # top-level plugin command
+gol report             # top-level plugin command
+```
+
+Plugins can also register under an existing built-in command using the `parent` field in their manifest. This is useful for plugins that logically extend a built-in feature:
+
+```bash
+gol validate repo-lint         # a made-up plugin registered under 'validate'
+```
+
+### Plugin Lifecycle
+
+Plugins support the full management lifecycle through the [`gol plugin`](../cli-reference/plugin/) command:
+
+| Operation | Command |
+|-----------|---------|
+| Build     | `gol build plugin <name>` |
+| Search    | `gol plugin search [query]` |
+| Install   | `gol plugin install <source>` |
+| Update    | `gol plugin update [name]` |
+| Roll back | `gol plugin rollback <name>` |
+| Remove    | `gol plugin remove <name>` |
+| Enable    | `gol plugin enable <name>` |
+| Disable   | `gol plugin disable <name>` |
+| List      | `gol plugin list` |
+| Info      | `gol plugin info <name>` |
+| Sync a workspace | `gol plugin sync` |
+| Migrate the old directory | `gol plugin migrate` |
+| Manage repos | `gol plugin repo add\|remove\|list\|refresh\|hooks` |
+
+Disabling a plugin keeps it on disk but prevents its commands from registering. This is useful for temporarily removing a plugin from the CLI without losing its configuration.
+
+### Independent Versioning
+
+Each plugin has its own `version.yaml` in its project directory (e.g., `projects/golem-plugin-manager/version.yaml`). The version is stamped into `plugin.yaml` at build time by `gol build plugin`. A plugin is released with tags that follow its repo's tag pattern, so a change to one plugin does not require releasing others. See [Publishing a Plugin Repo](writing/publishing/).
+
+`plugin-manager`, from `duplicateguid/golem`, is on the `core` track: its prebuilt package ships on every Golem release, and `gol plugin install plugin-manager` installs the one from the release matching the running CLI. `cluster`, `report`, `stats`, `tools` and `semver` are released by `duplicateguid/golem-plugins` on their own versions. See [Tracks](repos/#tracks-how-releases-map-to-versions).
+
+## Pages
+
+Using plugins:
+
+- [**Cluster**](cluster/): manage clusters and switch the kubectl context between them
+- [**Tools**](tools/): install the toolchain Golem uses, at the pinned versions
+- [**Stats**](stats/): show how long builds take, on your machine and in a README
+- [**Report**](report/): file bug reports, feature requests and questions from the terminal
+- [**Plugin Manager**](plugin-manager/): a terminal screen for managing plugins
+- [**Workspace Plugins**](workspace/): pin a repository's plugins with `.golem/plugins.lock`
+- [**Plugin Index and Repos**](repos/): where `gol plugin install <name>` finds a plugin
+- [**Hook Consent**](hooks/): when a plugin's install code runs, and who allows it
+- [**The Plugin Store**](store/): installed versions, rollback and the migration
+- [**CLI Reference**](../cli-reference/plugin/): every `gol plugin` command
+
+Making your own:
+
+- [**Writing Plugins**](writing/): author, publish and distribute a plugin

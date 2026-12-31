@@ -7,7 +7,7 @@ date = "2026-03-25T00:00:00+00:00"
 lastmod = "2026-12-16T00:00:00+00:00"
 draft = false
 toc = true
-weight = 6
+weight = 1
 +++
 
 `gol cluster` is a plugin, not part of the core binary. It is released by

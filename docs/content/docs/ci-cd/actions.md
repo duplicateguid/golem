@@ -1,6 +1,5 @@
 +++
 title = "Composite Actions"
-aliases = ["/docs/ci-cd/actions/"]
 description = "setup-golem, golem-version, golem-release and golem-pr-check: the composite actions in duplicateguid/golem that the reusable workflows use."
 icon = "extension"
 date = "2026-12-16T00:00:00+00:00"
@@ -82,7 +81,7 @@ The job needs `contents: write`.
 ## `golem-pr-check`
 
 Checks the title, the commits and the version of a pull request, as
-[`golem-pr-check.yaml`](../workflows/#pull-request-checks) describes. It needs a
+[`golem-pr-check.yaml`](../reusable-workflows/#pull-request-checks) describes. It needs a
 `pull_request` event and a checkout that has the root `version.yaml`, but no `gol`.
 
 | Input | Default | Meaning |

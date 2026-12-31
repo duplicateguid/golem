@@ -6,7 +6,7 @@ date = "2026-03-21T00:00:00+00:00"
 lastmod = "2026-12-20T00:00:00+00:00"
 draft = false
 toc = true
-weight = 3
+weight = 5
 +++
 
 ## Overview
@@ -20,7 +20,7 @@ gol plugin-manager
 ```
 
 It is installed prebuilt from the Golem release matching your CLI (see
-[Plugins released with Golem](../distribution/#plugins-released-with-golem)). Use
+[Plugins released with Golem](../writing/distribution/#plugins-released-with-golem)). Use
 `--from-source duplicateguid/golem` only on platforms without a prebuilt package; it needs Go and
 task. Its index of the Golem plugins is the `manager` layer of the [plugin index](../repos/), so
 installing it registers `duplicateguid/golem-plugins` as the repo of `cluster`, `report`, `stats`

@@ -6,7 +6,7 @@ date = "2026-08-14T00:00:00+00:00"
 lastmod = "2026-08-14T00:00:00+00:00"
 draft = false
 toc = true
-weight = 520
+weight = 30
 +++
 
 Golem owns the `golem:generated` sections it writes into a workspace's
@@ -27,7 +27,7 @@ ship per repository.
 
 - **Data:** `projects/golem/internal/generators/severity_manifest.yaml`
 - **Loader / lookup API:** `projects/golem/internal/generators/severity_manifest.go`
-- **Design rationale:** [Convention-Based Workspace Generation ADR]({{< ref "/docs/adrs/convention-based-workspace-generation" >}})
+- **Design rationale:** [Convention-Based Workspace Generation ADR]({{< ref "/docs/contributing/adrs/convention-based-workspace-generation" >}})
 
 ## Adding a change entry
 

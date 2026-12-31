@@ -1,6 +1,5 @@
 +++
 title = "Reusable Workflows"
-aliases = ["/docs/ci-cd/reusable-workflows/"]
 description = "The reusable workflows a consuming repository calls from duplicateguid/golem: inputs, permissions, artifacts and the @v1 tag policy."
 icon = "account_tree"
 date = "2026-12-16T00:00:00+00:00"
@@ -19,7 +18,7 @@ duplicateguid/golem/.github/workflows/golem-<name>.yaml@v1
 
 and the workflows call the [composite actions](../actions/) from the same
 repository at the same tag. Golem's own CI uses the same actions and runs
-`golem-ci.yaml` against itself (see [Golem's own CI](../../ci-cd/golem-own-ci/)).
+`golem-ci.yaml` against itself (see [Golem's own CI](../../contributing/golem-own-ci/)).
 
 ## Tag policy
 
@@ -49,7 +48,7 @@ toolchain (`toolchain: tools`).
 The reason is that `gol build` starts sibling containers that bind-mount the
 workspace. Inside a GitHub `container:` job there is no Docker socket and the
 workspace path is not the host path. The
-[`golem-runner` image](../../ci-cd/ci-runner-image/) is still built and published for
+[`golem-runner` image](../../contributing/ci-runner-image/) is still built and published for
 local and self-hosted use, but it is no longer part of the consumer contract.
 
 `setup-golem` also installs the `semver` plugin, which computes the version, from
@@ -88,7 +87,7 @@ the run's own `GITHUB_TOKEN` with `packages: write`; no registry secret is read.
 
 | Workflow | Inputs beyond the common ones | What it does |
 |----------|-------------------------------|--------------|
-| `golem-ci.yaml` | `publish` (`true`), `chart-drift-check` (`warn`), `post-build-images-task`, `image-registry`, `chart-registry`, `publish-images-ref`, `release-files`, `mise` (`false`), `docs` (`true`), `docs-path` (`docs`) | The single entry: detects the repository shape and runs the stages below, skips the build for a [docs-only change](../../ci-cd/single-entry-ci/#documentation-only-changes) and reports one [`CI result`](../../ci-cd/single-entry-ci/#requiring-one-check) check. See [Single-Entry CI](../../ci-cd/single-entry-ci/). |
+| `golem-ci.yaml` | `publish` (`true`), `chart-drift-check` (`warn`), `post-build-images-task`, `image-registry`, `chart-registry`, `publish-images-ref`, `release-files`, `mise` (`false`), `docs` (`true`), `docs-path` (`docs`) | The single entry: detects the repository shape and runs the stages below, skips the build for a [docs-only change](../single-entry-ci/#documentation-only-changes) and reports one [`CI result`](../single-entry-ci/#requiring-one-check) check. See [Single-Entry CI](../single-entry-ci/). |
 | `golem-build-projects.yaml` | `mise` (`false`) | Runs `gol build projects` and uploads the `build-projects` artifact. `mise: true` first installs the tools of your `mise.toml`, for builds that run on the runner instead of in a container. |
 | `golem-build-docker.yaml` | `has-projects` (`true`), `post-build-images-task`, `image-registry`, `publish-images-ref`, `publish` (`false`) | Builds the images and, when allowed, publishes them with `gol publish images`. |
 | `golem-build-helm.yaml` | `has-projects` (`true`), `expect-chart-inputs` (`false`), `chart-drift-check` (`warn`) | Lints and packages the charts and uploads the `charts` artifact. |
@@ -122,7 +121,7 @@ the runner's `PATH`; it is on GitHub's hosted Ubuntu runners.
 default branch. With `docs: false` its `CI result` check does not cover the docs
 build, and the check of the workflow below must not be required, because its `paths`
 filter keeps it from reporting on other pull requests. See
-[Requiring one check](../../ci-cd/single-entry-ci/#requiring-one-check). For anything beyond the defaults, turn that off with `docs: false` and
+[Requiring one check](../single-entry-ci/#requiring-one-check). For anything beyond the defaults, turn that off with `docs: false` and
 call `golem-docs.yaml` from a workflow of your own:
 
 ```yaml
@@ -226,7 +225,7 @@ Then show the picture in your README:
 - The first run also adds the latest 100 earlier ones that GitHub still has.
 - The branch is created by the first run. It holds only `runs.jsonl`, `stats.svg` and, after the first [security scan](#security-scans-in-the-stats), `scans.jsonl`, in one commit that each run replaces, and no workflow runs for it unless yours run for every branch.
 - **Whoever can read the repository can read the stats.** They hold job names, times, results, run ids and commits, what the [security scans](#security-scans-in-the-stats) counted, and no logs.
-- The job runs in the [`golem-runner` image](../../ci-cd/ci-runner-image/), which has `gol` and the `stats` plugin. The image is public, so the job needs no login for it.
+- The job runs in the [`golem-runner` image](../../contributing/ci-runner-image/), which has `gol` and the `stats` plugin. The image is public, so the job needs no login for it.
 - The time of a run is the time at least one job was running, so the wait before a rerun does not count.
 
 #### Security scans in the stats
@@ -334,4 +333,4 @@ jobs:
 `gol eject ci` writes this layout for every stage (its `set_version` job
 declares `actions: read` and `contents: read`, and ends with a `CI result` job);
 see
-[Single-Entry CI](../../ci-cd/single-entry-ci/#gol-eject-ci).
+[Single-Entry CI](../single-entry-ci/#gol-eject-ci).

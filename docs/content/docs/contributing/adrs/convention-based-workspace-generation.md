@@ -28,7 +28,7 @@ repository itself, and any single step can be taken over by the team.
 ### Generation from the layout
 
 The directory names are a default. A repository that chose others names them in
-[`.golem.yaml`](../../configuration/golem-yaml/), and everything below follows. The file moves the
+[`.golem.yaml`](../../../configuration/golem-yaml/), and everything below follows. The file moves the
 source directories and nothing else: what is built is still read from the layout.
 
 `gol generate` (and `gol generate all`) writes `taskfile.yml`, `.gitignore`, a Hugo documentation site, the `ci.yaml` workflow and the `documentation.yaml` Pages
@@ -109,5 +109,5 @@ anything.
 - A merge-mode block keeps lines a user added inside its markers.
 - Overriding a step needs no ledger, but depends on go-task's `flatten` behaviour, which a guard
   test pins.
-- See the [`gol eject`](../../cli-reference/eject/) and [`gol update`](../../cli-reference/update/)
+- See the [`gol eject`](../../../cli-reference/eject/) and [`gol update`](../../../cli-reference/update/)
   references and the [severity manifest](../../development/severity-manifest/) for the details.
