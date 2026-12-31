@@ -3,10 +3,12 @@ package builder
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/log"
 	"udit.ca/golem/internal/preflight"
@@ -246,6 +248,8 @@ func (o *BloodBuildOptions) run(absDir string) error {
 		}
 	}
 
+	before := artifactTimes(srcArtifacts)
+
 	log.Infof("Building %s (Blood) with commands: %s", o.ProjectName, o.buildCommands())
 	if err := runDockerWithLabel(bloodBuildLabel+" "+o.ProjectName, args...); err != nil {
 		return fmt.Errorf("%s failed: %w", bloodBuildLabel, err)
@@ -254,12 +258,14 @@ func (o *BloodBuildOptions) run(absDir string) error {
 	if o.buildsProgram() && !isRegularFile(program) {
 		return fmt.Errorf("%s of executable %s produced no %s", bloodBuildLabel, o.ProjectName, program)
 	}
-	return copyArtifactsMatching(srcArtifacts, o.ArtifactDir, o.isOwnOutput)
+	changed := changedArtifacts(before, artifactTimes(srcArtifacts))
+	return copyArtifactsMatching(srcArtifacts, o.ArtifactDir, func(name string) bool {
+		return changed[name] || o.isOwnOutput(name)
+	})
 }
 
-// isOwnOutput reports whether this build wrote the entry of the project's
-// artifacts folder, which keeps the programs of earlier builds under other
-// names.
+// isOwnOutput reports whether the entry of the project's artifacts folder is
+// one that build.sh itself writes for this build.
 func (o *BloodBuildOptions) isOwnOutput(name string) bool {
 	switch name {
 	case o.ProjectName:
@@ -269,6 +275,38 @@ func (o *BloodBuildOptions) isOwnOutput(name string) bool {
 	default:
 		return false
 	}
+}
+
+// artifactTimes returns the modification time of everything below dir, keyed by
+// its slash-separated path there. A missing dir holds nothing, and what cannot
+// be read is left out.
+func artifactTimes(dir string) map[string]time.Time {
+	times := map[string]time.Time{}
+	_ = fs.WalkDir(os.DirFS(dir), ".", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || path == "." {
+			return nil
+		}
+		if info, err := entry.Info(); err == nil {
+			times[path] = info.ModTime()
+		}
+		return nil
+	})
+	return times
+}
+
+// changedArtifacts names the top-level entries that hold something new or
+// modified since before. This is how files asked for through extra build
+// arguments are told apart from those of earlier builds, which the project's
+// artifacts folder keeps.
+func changedArtifacts(before, after map[string]time.Time) map[string]bool {
+	changed := map[string]bool{}
+	for path, modified := range after {
+		if old, found := before[path]; !found || !old.Equal(modified) {
+			name, _, _ := strings.Cut(path, "/")
+			changed[name] = true
+		}
+	}
+	return changed
 }
 
 // removeStaleProgram deletes the program of an earlier build, so that the check

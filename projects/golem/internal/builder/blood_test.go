@@ -2,11 +2,13 @@ package builder
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -238,11 +240,12 @@ func TestBuildBloodProjectCopiesOnlyItsOutput(t *testing.T) {
 			for _, left := range []string{"earlier", report} {
 				writeFile(t, filepath.Join(b.project, bloodArtifactsDir, left), "left behind")
 			}
-			b.programBuilds()
 			opts := b.options()
 			tt.edit(&opts)
 			if opts.ProjectType == ProjectTypeLibrary {
-				writeFile(t, filepath.Join(b.project, bloodArtifactsDir, bloodTestProject), "left behind")
+				leaveArtifacts(t, filepath.Join(b.project, bloodArtifactsDir), []string{bloodTestProject})
+			} else {
+				b.programBuilds()
 			}
 			if err := BuildBloodProject(opts); err != nil {
 				t.Fatalf("BuildBloodProject: %v", err)
@@ -252,6 +255,95 @@ func TestBuildBloodProjectCopiesOnlyItsOutput(t *testing.T) {
 				if copied, want := err == nil, slices.Contains(tt.want, rel); copied != want {
 					t.Errorf("%s copied = %v, want %v", rel, copied, want)
 				}
+			}
+		})
+	}
+}
+
+// Files the user asked the build to write, through extra arguments, are copied
+// too: whatever is new or modified in the project's artifacts folder.
+func TestBuildBloodProjectCopiesWhatTheBuildChanged(t *testing.T) {
+	tests := []struct {
+		name  string
+		left  []string
+		write []string
+		want  []string
+		not   []string
+	}{
+		{name: "new file", left: []string{"earlier"}, write: []string{"app.h"},
+			want: []string{"app.h"}, not: []string{"earlier"}},
+		{name: "rewritten file", left: []string{"app.h", "earlier"}, write: []string{"app.h"},
+			want: []string{"app.h"}, not: []string{"earlier"}},
+		{name: "new file in an old folder", left: []string{"gen/old.h", "docs/old"}, write: []string{"gen/new.h"},
+			want: []string{"gen/new.h", "gen/old.h"}, not: []string{"docs/old"}},
+		{name: "rewritten file in an old folder", left: []string{"gen/app.h"}, write: []string{"gen/app.h"},
+			want: []string{"gen/app.h"}},
+		{name: "no artifacts folder before", write: []string{"app.h"}, want: []string{"app.h"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			b := newBloodBuild(t, "true", map[string]string{bloodPackageManifest: bloodEntryManifest})
+			artifacts := filepath.Join(b.project, bloodArtifactsDir)
+			leaveArtifacts(t, artifacts, tt.left)
+			files := map[string]string{filepath.Join(artifacts, bloodTestProject): "binary"}
+			for _, rel := range tt.write {
+				files[filepath.Join(artifacts, rel)] = "written"
+			}
+			Runner = &fileCreatingRunner{fakeRunner: b.runner, files: files}
+			if err := BuildBloodProject(b.options()); err != nil {
+				t.Fatalf("BuildBloodProject: %v", err)
+			}
+			for _, rel := range append(tt.want, bloodTestProject) {
+				if _, err := os.Stat(filepath.Join(b.path("out"), rel)); err != nil {
+					t.Errorf("%s not copied: %v", rel, err)
+				}
+			}
+			for _, rel := range tt.not {
+				if _, err := os.Stat(filepath.Join(b.path("out"), rel)); !os.IsNotExist(err) {
+					t.Errorf("%s was copied: %v", rel, err)
+				}
+			}
+		})
+	}
+}
+
+// leaveArtifacts writes files as an earlier build would have, an hour ago,
+// along with the folders that hold them.
+func leaveArtifacts(t *testing.T, dir string, files []string) {
+	t.Helper()
+	earlier := time.Now().Add(-time.Hour)
+	for _, rel := range files {
+		path := filepath.Join(dir, rel)
+		writeFile(t, path, "left behind")
+		for ; path != dir; path = filepath.Dir(path) {
+			if err := os.Chtimes(path, earlier, earlier); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+func TestArtifactTimes(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "real", "sub", "file"), "x")
+	link := filepath.Join(root, "link")
+	if err := os.Symlink("real", link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	tests := []struct {
+		name string
+		dir  string
+		want []string
+	}{
+		{name: "folder", dir: filepath.Join(root, "real"), want: []string{"sub", "sub/file"}},
+		{name: "symlinked folder", dir: link, want: []string{"sub", "sub/file"}},
+		{name: "missing", dir: filepath.Join(root, "none")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := slices.Sorted(maps.Keys(artifactTimes(tt.dir)))
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("paths = %v, want %v", got, tt.want)
 			}
 		})
 	}
