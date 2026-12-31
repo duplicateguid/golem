@@ -16,7 +16,7 @@ Golem builds a project with the toolchain of its language. Each page below cover
 | [Go](go/) | `go.mod` | For a binary, `package main` in the project directory, or `--build-package` | `gol build go [name]` |
 | [Java](java/) | `pom.xml` | A step in the POM that copies the jar to `artifacts/`, or there is no output | `gol build java [name]` |
 | [.NET](dotnet/) | `*.sln` or `*.csproj` (a `*.csproj` may be in a subdirectory) | One `.sln` in the project directory itself, and `build-config.yaml` with a `publish` or `pack` entry | `gol build dotnet [name]` |
-| [Blood](blood/) (pre-alpha) | `package.blood` or `workspace.blood` | An `entry` field or `--entry`, for a program | `gol build blood [name]` |
+| [Blood](blood/) (pre-alpha) | `package.blood` or `workspace.blood` | An `entry` field or `--entry`, for a program. A committed `package.lock`, for a dependency that Blood downloads | `gol build blood [name]` |
 | [Python](python/) | `pyproject.toml` or `requirements.txt` | With `pyproject.toml`, a committed `uv.lock` or `poetry.lock` | `gol build python [name]` |
 | [pnpm](pnpm/) | `pnpm-lock.yaml` or `package.json` | `package.json`, `pnpm-lock.yaml` (unless `--no-frozen-lockfile`), and the `build` and `test:coverage` scripts | `gol build pnpm [name]` |
 
