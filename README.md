@@ -19,7 +19,7 @@ https://github.com/user-attachments/assets/8c2d0f34-1343-457f-989a-aef73df81ab7
 
 This repository holds two things:
 
-- **The `gol` CLI**, which builds Go, Java, .NET, Python and Node.js projects, container images and
+- **The `gol` CLI**, which builds Go, Java, .NET, Blood, Python and Node.js projects, container images and
   Helm charts, and generates the taskfile and CI workflows that run it.
 - **Reusable GitHub Actions workflows and actions** that other repositories call for their CI.
 

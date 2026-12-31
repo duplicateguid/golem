@@ -3,7 +3,7 @@ title = "Command Map"
 description = "Visual overview of all Golem CLI commands, subcommands, and cross-command dependencies."
 icon = "account_tree"
 date = "2026-03-16T00:00:00+00:00"
-lastmod = "2026-03-16T00:00:00+00:00"
+lastmod = "2026-12-30T00:00:00+00:00"
 draft = false
 toc = true
 weight = 201
@@ -50,6 +50,7 @@ The mindmap below shows every Golem command and its subcommands at a glance.
 mindmap
   root((golem))
     build
+      blood
       charts
       dotnet
       go
