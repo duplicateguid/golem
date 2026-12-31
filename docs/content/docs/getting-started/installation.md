@@ -3,7 +3,7 @@ title = "Installation"
 description = "How to install the Golem CLI on your system."
 icon = "download"
 date = "2026-02-26T00:00:00+00:00"
-lastmod = "2026-12-23T00:00:00+00:00"
+lastmod = "2026-12-31T00:00:00+00:00"
 draft = false
 toc = true
 weight = 110
@@ -34,6 +34,8 @@ winget install Task.Task
 ---
 
 ## Quick Install (Recommended)
+
+Each release holds a `gol` binary for Linux (x86-64) and `gol.exe` for Windows. There is no macOS binary.
 
 Download the latest release binary using the authenticated GitHub CLI:
 

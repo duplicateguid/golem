@@ -67,7 +67,7 @@ featureGrid:
 
     - title: Semantic Versioning
       icon: tag
-      description: "Computes semantic versions from your conventional commit messages and tags, or fallback to familiar version.yaml defaults."
+      description: "Computes semantic versions from version.yaml in your repository. A prerelease also carries the commit count and short SHA."
       ctaLink:
         text: "Learn more"
         url: "docs/configuration/versioning/"
