@@ -17,7 +17,7 @@ Golem is a **convention-based build orchestrator** that automates CI/CD pipeline
 - **CI / Local Parity** — Runs validation and packaging for you to ensure consistency across local and CI environments
 - **Semantic versioning** — Computes versions from a simple `version.yaml` file with prerelease support
 - **Full lifecycle** — Build, validate, publish, and deploy from a single CLI
-- **Automatic error reporting** — Classifies errors as user-error or bug using AI and auto-files GitHub issues for detected bugs with full diagnostic context
+- **Help with failures** — After a command fails, `gol explain` has the GitHub Copilot CLI diagnose its log. To file a GitHub issue with diagnostics, install the [report plugin](plugins/report/) and run `gol report`
 
 ## Quick Start
 
@@ -25,6 +25,9 @@ Golem is a **convention-based build orchestrator** that automates CI/CD pipeline
 # Install Golem
 gh release download --repo duplicateguid/golem --pattern 'gol' --output gol
 chmod +x gol && sudo mv gol /usr/local/bin/
+
+# Install the plugin that computes versions
+gol plugin install semver
 
 # Generate project scaffolding
 cd your-project

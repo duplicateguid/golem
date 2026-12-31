@@ -3,7 +3,7 @@ title = "CI/CD Integration"
 description = "Run Golem in GitHub Actions with the reusable workflows and actions served from the Golem repository."
 icon = "sync"
 date = "2026-02-26T00:00:00+00:00"
-lastmod = "2026-12-23T00:00:00+00:00"
+lastmod = "2026-12-31T00:00:00+00:00"
 draft = false
 toc = true
 weight = 400
@@ -54,8 +54,8 @@ artifacts/
 ├── sboms/       # Software Bill of Materials
 ├── sarif/       # Security scan results (SARIF format)
 │   └── security/
-├── go/          # Go binaries
-└── projects/    # Other project artifacts
+└── projects/    # Project output
+    └── <name>/  # such as a Go binary
 ```
 
 Collect these after the pipeline runs.
