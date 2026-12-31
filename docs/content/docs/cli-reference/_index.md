@@ -12,7 +12,7 @@ weight = 200
 The Golem CLI provides commands to build, validate, publish, and deploy your projects.
 
 {{% alert context="info" %}}
-See the [Command Map](command-map/) for a visual diagram of all commands, subcommands, and cross-command dependencies.
+See the [Command Map](command-map/) for a list of every command and subcommand, and which commands call which.
 {{% /alert %}}
 
 ## Global Flags
