@@ -385,15 +385,15 @@ func TestBuildBloodProjectErrors(t *testing.T) {
 		{name: "blood-dir without an install", setup: func(t *testing.T, b *bloodBuild, o *BloodBuildOptions) {
 			dir := b.path("flag")
 			o.BloodDir = &dir
-			t.Cleanup(func() {
-				if len(b.runner.Args) != 0 {
-					t.Errorf("docker ran: %v", b.runner.Args)
-				}
-				if _, err := os.Stat(b.path("cache")); !os.IsNotExist(err) {
-					t.Errorf("host folders were created: %v", err)
-				}
-			})
+			expectNothingStarted(t, b)
 		}, want: "no complete Blood install in --blood-dir"},
+		{name: "blood-dir is not the default version", setup: func(t *testing.T, b *bloodBuild, o *BloodBuildOptions) {
+			b.installerLayout("flag")
+			b.install("flag/toolchains/v0.0.27")
+			dir := b.path("flag/toolchains/v0.0.27")
+			o.BloodDir = &dir
+			expectNothingStarted(t, b)
+		}, want: "--env BLOOD_VERSION=0.0.27"},
 		{name: "no home folder", setup: func(t *testing.T, _ *bloodBuild, _ *BloodBuildOptions) { t.Setenv("HOME", "") },
 			want: "finding the home folder: $HOME is not defined; set HOME, or pass --blood-dir \"\""},
 		{name: "relative cache folder", setup: func(t *testing.T, _ *bloodBuild, _ *BloodBuildOptions) {
@@ -422,6 +422,20 @@ func TestBuildBloodProjectErrors(t *testing.T) {
 			}
 		})
 	}
+}
+
+// expectNothingStarted checks after the test that no container ran and no host
+// folder was created.
+func expectNothingStarted(t *testing.T, b *bloodBuild) {
+	t.Helper()
+	t.Cleanup(func() {
+		if len(b.runner.Args) != 0 {
+			t.Errorf("docker ran: %v", b.runner.Args)
+		}
+		if _, err := os.Stat(b.path("cache")); !os.IsNotExist(err) {
+			t.Errorf("host folders were created: %v", err)
+		}
+	})
 }
 
 // CI and an empty --blood-dir must not need the user's folders.

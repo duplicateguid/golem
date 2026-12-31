@@ -768,9 +768,16 @@ copied. On an x86-64 Linux host, Golem takes the first complete install (`blood`
 
 1. `--blood-dir`: the directory holding `blood`, or an installer's root such as `~/.blood`. A
    directory without a complete install is an error: Golem does not fall back to another install.
+   So is one that leads to a `blood` in a version directory other than the default of its install,
+   such as `~/.blood/toolchains/v0.0.27`, or a `bin/blood` or `default` link to it, when
+   `~/.blood/default` leads to another version: use `--env BLOOD_VERSION=X.Y.Z` for that.
    An empty value (`--blood-dir ""`) mounts nothing from the host.
 2. `blood` on `PATH`, with symlinks resolved.
 3. `~/.blood`.
+
+A `blood` on `PATH` that lies in a non-default version directory of an install made by Blood's
+installer is not an error: Golem mounts the whole install, and the build uses its default version,
+not that one, unless `BLOOD_VERSION` or the project's `toolchain` pin names another.
 
 If there is none, Golem creates `~/.blood` and the build installs Blood there. On other hosts, such
 as a Mac, your own install cannot run in the container: without `--blood-dir` (which must then hold
@@ -780,7 +787,7 @@ How an install is treated depends on how it was made:
 
 | Install | Recognised by | Mounted | Updated |
 |---------|---------------|---------|---------|
-| By Blood's installer | the binary is in `<root>/toolchains/v<version>/` and `<root>/default` exists | the root, writable | yes, at most daily |
+| By Blood's installer | the binary is in `<root>/toolchains/v<version>/` and `<root>/default` leads to a version directory directly inside the same `<root>/toolchains`, and `<root>` is not `/`, your home folder or a parent of it | the root, writable | yes, at most daily |
 | By hand or a package manager | anything else | the binary's directory, read-only | no; used as it is, and once a day the build says when a newer release exists |
 
 **Daily update.** A local build installs the latest release when no successful check for one is
@@ -819,7 +826,8 @@ are locked to the compiler's release, so a new release makes the lock stale. The
 An install made by Blood's installer and the package folder are mounted **writable**, so code a build
 runs (your tests, for example) can change the compiler and packages you later use on the host. An
 install made by hand or by a package manager is read-only, but the package folder is writable either
-way.
+way. Golem never mounts `/`, your home folder (with symlinks resolved) or a parent of it writable as
+an install: it mounts only the version directory, read-only, and does not update it.
 
 `--blood-dir ""` mounts neither, and each build then downloads Blood and its packages again. The flag
 exists only on `gol build blood`: locally, `gol build` and `gol build projects` mount the install and

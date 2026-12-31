@@ -62,6 +62,16 @@ func (f *bloodFixture) symlink(target, rel string) {
 	}
 }
 
+// linkedToolchains is an installer layout in "x" whose toolchains folder is a
+// link to the folder target.
+func linkedToolchains(target string) func(f *bloodFixture) {
+	return func(f *bloodFixture) {
+		f.install(target + "/v0.0.28")
+		f.symlink(f.path(target), "x/toolchains")
+		f.symlink("toolchains/v0.0.28", "x/default")
+	}
+}
+
 // installerLayout writes what Blood's installer leaves in the folder rel.
 func (f *bloodFixture) installerLayout(rel string) {
 	f.t.Helper()
@@ -116,7 +126,7 @@ func TestResolveBloodHostInstall(t *testing.T) {
 	tests := []struct {
 		name     string
 		setup    func(f *bloodFixture)
-		bloodDir string // relative to the fixture root; "-" means not given
+		bloodDir string // relative to the fixture root; empty means not given
 		goos     string
 		goarch   string
 		source   string
@@ -190,6 +200,89 @@ func TestResolveBloodHostInstall(t *testing.T) {
 			source: "x/toolchains/v0.0.28", managed: true,
 		},
 		{
+			name: "archive unpacked into the home toolchains folder, beside an unrelated default folder",
+			setup: func(f *bloodFixture) {
+				f.install("home/toolchains/v0.0.28")
+				f.file("home/default/notes.txt", 0o644)
+				f.setPath("home/toolchains/v0.0.28")
+			},
+			source: "home/toolchains/v0.0.28", managed: true,
+		},
+		{
+			name: "default outside toolchains is no installer root",
+			setup: func(f *bloodFixture) {
+				f.install("x/toolchains/v0.0.28")
+				f.install("elsewhere/v0.0.28")
+				f.symlink("../elsewhere/v0.0.28", "x/default")
+				f.setPath("x/toolchains/v0.0.28")
+			},
+			source: "x/toolchains/v0.0.28", managed: true,
+		},
+		{
+			name: "default in another root's toolchains is no installer root",
+			setup: func(f *bloodFixture) {
+				f.install("x/toolchains/v0.0.28")
+				f.install("y/toolchains/v0.0.28")
+				f.symlink(f.path("y/toolchains/v0.0.28"), "x/default")
+				f.setPath("x/toolchains/v0.0.28")
+			},
+			source: "x/toolchains/v0.0.28", managed: true,
+		},
+		{
+			name: "default below a version folder is no installer root",
+			setup: func(f *bloodFixture) {
+				f.install("x/toolchains/v0.0.28")
+				f.symlink("toolchains/v0.0.28/std-store", "x/default")
+				f.setPath("x/toolchains/v0.0.28")
+			},
+			source: "x/toolchains/v0.0.28", managed: true,
+		},
+		{
+			name: "default that is not a version folder is no installer root",
+			setup: func(f *bloodFixture) {
+				f.install("x/toolchains/v0.0.28")
+				f.install("x/toolchains/vendor")
+				f.symlink("toolchains/vendor", "x/default")
+				f.setPath("x/toolchains/v0.0.28")
+			},
+			source: "x/toolchains/v0.0.28", managed: true,
+		},
+		{
+			name: "default that is a file is no installer root",
+			setup: func(f *bloodFixture) {
+				f.install("x/toolchains/v0.0.28")
+				f.file("x/toolchains/v0.0.29", 0o644)
+				f.symlink("toolchains/v0.0.29", "x/default")
+				f.setPath("x/toolchains/v0.0.28")
+			},
+			source: "x/toolchains/v0.0.28", managed: true,
+		},
+		{
+			name: "version on PATH that is not the default",
+			setup: func(f *bloodFixture) {
+				f.installerLayout("x")
+				f.install("x/toolchains/v0.0.27")
+				f.setPath("x/toolchains/v0.0.27")
+			},
+			source: "x",
+		},
+		{
+			name: "blood-dir is a version folder without an installer default",
+			setup: func(f *bloodFixture) {
+				f.install("home/toolchains/v0.0.28")
+				f.file("home/default/notes.txt", 0o644)
+			},
+			bloodDir: "home/toolchains/v0.0.28", source: "home/toolchains/v0.0.28", managed: true,
+		},
+		{
+			name: "blood-dir is a link to the default version",
+			setup: func(f *bloodFixture) {
+				f.installerLayout("x")
+				f.symlink("x/toolchains/v0.0.28", "link")
+			},
+			bloodDir: "link", source: "x",
+		},
+		{
 			name: "toolchains folder that only starts with v",
 			setup: func(f *bloodFixture) {
 				f.install("x/toolchains/vendor")
@@ -197,6 +290,44 @@ func TestResolveBloodHostInstall(t *testing.T) {
 				f.setPath("x/toolchains/vendor")
 			},
 			source: "x/toolchains/vendor", managed: true,
+		},
+		{
+			name: "version folder with a suffix is no installer root",
+			setup: func(f *bloodFixture) {
+				f.installerLayout("x")
+				f.install("x/toolchains/v0.0.27-old")
+				f.setPath("x/toolchains/v0.0.27-old")
+			},
+			source: "x/toolchains/v0.0.27-old", managed: true,
+		},
+		{
+			name: "default that has no patch number is no installer root",
+			setup: func(f *bloodFixture) {
+				f.install("x/toolchains/v0.0")
+				f.symlink("toolchains/v0.0", "x/default")
+				f.setPath("x/toolchains/v0.0")
+			},
+			source: "x/toolchains/v0.0", managed: true,
+		},
+		{
+			name: "blood-dir is a version folder with a suffix",
+			setup: func(f *bloodFixture) {
+				f.installerLayout("flag")
+				f.install("flag/toolchains/v0.0.27-old")
+			},
+			bloodDir: "flag/toolchains/v0.0.27-old", source: "flag/toolchains/v0.0.27-old", managed: true,
+		},
+		{name: "blood-dir is the default folder", setup: func(f *bloodFixture) { f.installerLayout("flag") }, bloodDir: "flag/default", source: "flag"},
+		{name: "blood-dir is the bin folder", setup: func(f *bloodFixture) { f.installerLayout("flag") }, bloodDir: "flag/bin", source: "flag"},
+		{
+			name:     "toolchains is a link to a folder of another name",
+			setup:    linkedToolchains("store"),
+			bloodDir: "x", source: "store/v0.0.28", managed: true,
+		},
+		{
+			name:     "toolchains is a link to another toolchains folder",
+			setup:    linkedToolchains("y/toolchains"),
+			bloodDir: "x", source: "y/toolchains/v0.0.28", managed: true,
 		},
 		{
 			name: "shim on PATH is skipped",
@@ -376,6 +507,102 @@ func TestResolveBloodHostIncompleteBloodDir(t *testing.T) {
 			}
 			if len(host.Mounts) > 0 || len(host.Dirs) > 0 {
 				t.Errorf("want nothing to mount or create, got %+v", host)
+			}
+		})
+	}
+}
+
+// A version folder that is not the install's default is an error: the build
+// would use the default instead.
+func TestResolveBloodHostNonDefaultBloodDir(t *testing.T) {
+	tests := []struct {
+		name string
+		dir  string
+		goos string
+	}{
+		{name: "version folder", dir: "flag/toolchains/v0.0.27", goos: goosLinux},
+		{name: "link to a version folder", dir: "link", goos: goosLinux},
+		{name: "not a Linux host", dir: "flag/toolchains/v0.0.27", goos: "darwin"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newBloodFixture(t)
+			f.installerLayout("flag")
+			f.install("flag/toolchains/v0.0.27")
+			f.symlink("flag/toolchains/v0.0.27", "link")
+			in := f.input()
+			in.GOOS = tt.goos
+			dir := f.path(tt.dir)
+			in.BloodDir = &dir
+
+			host, err := ResolveBloodHost(in)
+
+			if err == nil {
+				t.Fatalf("want an error, got %+v", host)
+			}
+			for _, want := range []string{
+				"--blood-dir " + dir + " leads to v0.0.27, which is not the default version",
+				"(v0.0.28)",
+				"--blood-dir " + f.path("flag") + " --env BLOOD_VERSION=0.0.27",
+			} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error = %v, want %q", err, want)
+				}
+			}
+			if len(host.Mounts) > 0 || len(host.Dirs) > 0 {
+				t.Errorf("want nothing to mount or create, got %+v", host)
+			}
+			for _, made := range []string{f.home, f.path("cache")} {
+				if _, err := os.Stat(made); !os.IsNotExist(err) {
+					t.Errorf("%s was created: %v", made, err)
+				}
+			}
+		})
+	}
+}
+
+// --blood-dir is taken as typed: relative to the working folder, and with or
+// without a trailing slash.
+func TestResolveBloodHostBloodDirSpelling(t *testing.T) {
+	const slash = string(os.PathSeparator)
+	tests := []struct {
+		name    string
+		dir     func(f *bloodFixture) string
+		wantErr bool
+	}{
+		{name: "trailing slash", dir: func(f *bloodFixture) string { return f.path("flag") + slash }},
+		{name: "relative", dir: func(*bloodFixture) string { return "flag" }},
+		{name: "relative default with a trailing slash", dir: func(*bloodFixture) string { return "flag/default/" }},
+		{name: "other version with a trailing slash", wantErr: true,
+			dir: func(f *bloodFixture) string { return f.path("flag/toolchains/v0.0.27") + slash }},
+		{name: "relative other version", wantErr: true,
+			dir: func(*bloodFixture) string { return "flag/toolchains/v0.0.27" }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newBloodFixture(t)
+			f.installerLayout("flag")
+			f.install("flag/toolchains/v0.0.27")
+			t.Chdir(f.root)
+			in := f.input()
+			dir := tt.dir(f)
+			in.BloodDir = &dir
+
+			host, err := ResolveBloodHost(in)
+
+			if tt.wantErr {
+				want := "--blood-dir " + f.path("flag") + " --env BLOOD_VERSION=0.0.27"
+				if err == nil || !strings.Contains(err.Error(), want) {
+					t.Fatalf("error = %v, want %q", err, want)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("ResolveBloodHost: %v", err)
+			}
+			want := BloodMount{Source: f.path("flag"), Target: bloodRootTarget}
+			if got := installMount(t, host); got != want {
+				t.Errorf("install mount = %+v, want %+v", got, want)
 			}
 		})
 	}

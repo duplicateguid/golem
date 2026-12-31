@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"udit.ca/golem/internal/preflight"
@@ -32,6 +33,10 @@ const (
 	bloodEnvCacheDir = "BLOOD_CACHE_DIR"
 	bloodEnvXDGCache = "XDG_CACHE_HOME"
 )
+
+// bloodVersionDirPattern matches the version folders Blood's installer writes,
+// the only versions build.sh accepts in BLOOD_VERSION.
+var bloodVersionDirPattern = regexp.MustCompile(`^` + bloodVersionPrefix + `[0-9]+\.[0-9]+\.[0-9]+$`)
 
 // BloodHostInput describes the host a local Blood build runs on.
 type BloodHostInput struct {
@@ -131,7 +136,7 @@ func (h *BloodHost) addInstall(in BloodHostInput) error {
 		return err
 	}
 	if binary != "" {
-		h.Mounts = append(h.Mounts, bloodInstallMount(binary))
+		h.Mounts = append(h.Mounts, bloodInstallMount(binary, in.HomeDir))
 		return nil
 	}
 
@@ -143,8 +148,24 @@ func (h *BloodHost) addInstall(in BloodHostInput) error {
 	if err != nil {
 		return err
 	}
+	if err := rejectHomeAsRoot(dir, in.HomeDir); err != nil {
+		return err
+	}
 	h.addCreated(dir, bloodRootTarget)
 	return nil
+}
+
+// rejectHomeAsRoot returns an error when dir, the folder the build installs
+// Blood into, is a link to the home folder or a parent of it, which the build
+// would get writable.
+func rejectHomeAsRoot(dir, homeDir string) error {
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err != nil || !holdsHome(resolved, homeDir) {
+		// A folder that does not exist yet is created, not followed.
+		return nil
+	}
+	return fmt.Errorf("blood build: %s leads to %s, which is or holds your home folder, so it is not mounted; "+
+		"remove the link, or %s", dir, resolved, bloodNoHostHint)
 }
 
 // isBloodNativeHost reports whether the host's own Blood install can run in the
@@ -157,7 +178,7 @@ func isBloodNativeHost(in BloodHostInput) bool {
 // it is given, else of the first complete one, or "" when there is none.
 func findBloodBinary(in BloodHostInput) (string, error) {
 	if in.BloodDir != nil {
-		return requestedBloodBinary(*in.BloodDir)
+		return requestedBloodBinary(*in.BloodDir, in.HomeDir)
 	}
 	if !isBloodNativeHost(in) {
 		return "", nil
@@ -171,17 +192,33 @@ func findBloodBinary(in BloodHostInput) (string, error) {
 // requestedBloodBinary returns the install in the --blood-dir folder. One
 // without a complete install is an error: mounting another install, which the
 // caller did not name, would let the build write to it.
-func requestedBloodBinary(flagDir string) (string, error) {
+func requestedBloodBinary(flagDir, homeDir string) (string, error) {
 	dir, err := absPath(flagDir)
 	if err != nil {
 		return "", err
 	}
 	if binary := bloodBinaryIn(dir); binary != "" {
-		return binary, nil
+		return binary, rejectNonDefaultVersion(dir, binary, homeDir)
 	}
 	return "", fmt.Errorf("blood build: no complete Blood install in --blood-dir %s: it needs an executable "+
 		"\"blood\" with std-store/sysroot.k2 beside it, there or in its \"default\" or \"bin\" folder; "+
 		"name such a folder, leave the flag out, or %s", dir, bloodNoHostHint)
+}
+
+// rejectNonDefaultVersion returns an error when the binary that --blood-dir dir
+// leads to is in a version folder of an installer's root other than its default.
+// The build works with the whole root and would use the default, not the version
+// the caller named.
+func rejectNonDefaultVersion(dir, binary, homeDir string) error {
+	versionDir := filepath.Dir(binary)
+	root, defaultDir := bloodInstallerRoot(versionDir, homeDir)
+	if root == "" || versionDir == defaultDir {
+		return nil
+	}
+	name := filepath.Base(versionDir)
+	return fmt.Errorf("blood build: --blood-dir %s leads to %s, which is not the default version of the Blood "+
+		"install in %s (%s); to build with it, pass --blood-dir %s --env BLOOD_VERSION=%s",
+		dir, name, root, filepath.Base(defaultDir), root, strings.TrimPrefix(name, bloodVersionPrefix))
 }
 
 // bloodBinaryIn looks for a complete install in dir, which may be the folder
@@ -228,34 +265,56 @@ func completeBloodBinary(path string) string {
 
 // bloodInstallMount mounts the whole root, writable, for an install made by
 // Blood's installer, and otherwise only the binary's folder, read-only.
-func bloodInstallMount(binary string) BloodMount {
+func bloodInstallMount(binary, homeDir string) BloodMount {
 	dir := filepath.Dir(binary)
-	if root := bloodInstallerRoot(dir); root != "" {
+	if root, _ := bloodInstallerRoot(dir, homeDir); root != "" {
 		return BloodMount{Source: root, Target: bloodRootTarget}
 	}
 	return BloodMount{Source: dir, Target: bloodManagedTarget, ReadOnly: true}
 }
 
-// bloodInstallerRoot returns the root Blood's installer made when dir is one of
-// its versions, else "". The "default" entry is required, so that an archive
-// unpacked into "~/toolchains/v<version>" does not get the home folder mounted.
-func bloodInstallerRoot(dir string) string {
-	parent := filepath.Dir(dir)
-	if filepath.Base(parent) != bloodToolchainsDir || !isBloodVersionDir(filepath.Base(dir)) {
-		return ""
+// bloodInstallerRoot returns the root Blood's installer made and the version
+// folder its "default" entry resolves to, when dir is one of its versions, else
+// empty strings. dir must have its symlinks resolved. "default" must lead to a
+// version in the same "toolchains" folder, and the root must not hold the home
+// folder, which the build would get writable with it.
+func bloodInstallerRoot(dir, homeDir string) (root, defaultDir string) {
+	toolchains := filepath.Dir(dir)
+	if filepath.Base(toolchains) != bloodToolchainsDir || !isBloodVersionDir(filepath.Base(dir)) {
+		return "", ""
 	}
-	root := filepath.Dir(parent)
-	if _, err := os.Stat(filepath.Join(root, bloodDefaultDir)); err != nil {
-		return ""
+	root = filepath.Dir(toolchains)
+	if holdsHome(root, homeDir) {
+		return "", ""
 	}
-	return root
+	defaultDir, err := filepath.EvalSymlinks(filepath.Join(root, bloodDefaultDir))
+	if err != nil || filepath.Dir(defaultDir) != toolchains || !isBloodVersionDir(filepath.Base(defaultDir)) {
+		return "", ""
+	}
+	if info, err := os.Stat(defaultDir); err != nil || !info.IsDir() {
+		return "", ""
+	}
+	return root, defaultDir
 }
 
-// isBloodVersionDir reports whether name is a "v<version>" folder, so that a
+// holdsHome reports whether dir, with its symlinks resolved, is the home folder
+// or a parent of it, which includes the file system root.
+func holdsHome(dir, homeDir string) bool {
+	home, err := absPath(homeDir)
+	if err != nil {
+		return true
+	}
+	if resolved, err := filepath.EvalSymlinks(home); err == nil {
+		home = resolved
+	}
+	rel, err := filepath.Rel(dir, home)
+	return err == nil && filepath.IsLocal(rel)
+}
+
+// isBloodVersionDir reports whether name is a "v<X.Y.Z>" folder, so that a
 // folder such as "toolchains/vendor" does not get its grandparent mounted.
 func isBloodVersionDir(name string) bool {
-	version, found := strings.CutPrefix(name, bloodVersionPrefix)
-	return found && version != "" && version[0] >= '0' && version[0] <= '9'
+	return bloodVersionDirPattern.MatchString(name)
 }
 
 // bloodPkgDir returns the folder the host's Blood downloads packages to.
