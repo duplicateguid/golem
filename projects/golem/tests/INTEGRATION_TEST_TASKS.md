@@ -1,17 +1,20 @@
 # Integration & Golden Test Coverage Tracker
 
-> **Runtime:** ~12 seconds (`task integration:local`)
+> **Runtime:** about two minutes (`task integration:local`)
 
 ---
 
 ## Local validation
 
-Build the CLI before running the local integration and golden suites:
+Run these in order from the repository root:
 
 ```bash
 task build-cli
-task integration:local
+(cd projects/golem && go test ./...)   # unit tests
+task integration:local                 # integration and golden tests
 ```
+
+[`AGENTS.md`](../../../AGENTS.md#when-a-check-already-fails) says what to do when one already fails on the base branch.
 
 `task integration:local` runs the suites against the worktree artifact
 `artifacts/projects/golem/gol`, passed explicitly as `GOLEM_BIN` by
@@ -19,7 +22,7 @@ task integration:local
 variable is unset or unusable; it never falls back to PATH.
 
 **Use `task build-cli`, not `task dev`.** `task dev` is `build-cli` +
-`replace-cli`, and `replace-cli` overwrites `/usr/bin/gol`, a name shared by
+`replace-cli`, and `replace-cli` overwrites the `gol` on your `PATH`, which is shared by
 every worktree on the machine — so validating with it replaces the binary
 underneath any other session mid-run. `task integration:local` has never read the
 installed binary; it runs `artifacts/projects/golem/gol`, the artifact
@@ -370,7 +373,8 @@ Which tools have stubs and where they're exercised:
 > On macOS/Windows, use `task integration:run` which runs tests inside a Linux Docker container.
 
 ```bash
-# Build binary + run all integration + golden tests (Linux only)
+# Build the binary, then run all integration + golden tests (Linux only)
+task build-cli
 task integration:local
 
 # Run integration tests only
