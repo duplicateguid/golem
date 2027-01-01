@@ -86,7 +86,7 @@ installs it atomically, then installs the `semver` plugin (see
 
 The new binary must answer `version` before it replaces the installed one.
 
-No sudo, and `/usr/bin/gol` is never written. Set `GOLEM_BOOTSTRAP` to use a
+No sudo, and the `gol` on your `PATH` is never written. Set `GOLEM_BOOTSTRAP` to use a
 compiler at another path.
 
 #### The semver plugin
@@ -261,11 +261,12 @@ metadata and the current tree, not the tree's state at build time.
 | `task integration:update-golden` | Regenerate golden test baselines |
 
 {{< alert context="warning" >}}
-`task dev` and `task replace-cli` overwrite `/usr/bin/gol`, which every
-worktree and every concurrent session on the machine shares. Use them when you
+`task dev` and `task replace-cli` overwrite the `gol` on your `PATH`, or install
+to `/usr/local/bin` on Linux (`~/bin` elsewhere) when there is none. Every
+worktree and every concurrent session on the machine shares that binary. Use them when you
 want your build on your `PATH`; do not use them to validate a change. Validation
-is `task build-cli` then `task integration:local`, neither of which reads or
-writes an installed binary.
+is `task build-cli`, the unit tests, then `task integration:local`, none of
+which reads or writes an installed binary.
 {{< /alert >}}
 
 For a detailed guide on writing and running integration and golden tests, see the [Testing](testing/) page.

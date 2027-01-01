@@ -16,7 +16,7 @@ Single-context repo:
 /
 ├── docs/content/docs/contributing/adrs/
 │   ├── _index.md
-│   └── core-and-plugin-boundary.md
+│   └── <decision>.md    # one file per ADR, named after its title
 └── projects/
 ```
 
@@ -24,4 +24,6 @@ Single-context repo:
 
 If your output contradicts an existing ADR, surface it explicitly rather than silently overriding:
 
-> _Contradicts ADR-NNNN (title) — but worth reopening because…_
+ADRs have no numbers, so cite them by title:
+
+> _Contradicts the ADR "Core and Plugin Boundary" — but worth reopening because…_
