@@ -1,13 +1,18 @@
 package builder
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
+	"unicode"
 
+	"github.com/charmbracelet/log"
 	"udit.ca/golem/internal/preflight"
 )
 
@@ -28,6 +33,15 @@ const (
 	// bloodNoHostHint is the way round a host whose folders cannot be found.
 	bloodNoHostHint = `pass --blood-dir "" to mount nothing from the host`
 
+	miseBinaryName = "mise"
+	// miseTimeout bounds "mise which", which only reads configuration files.
+	miseTimeout = 5 * time.Second
+	// miseWaitDelay bounds the wait for output once mise is killed or has
+	// exited: a process it started can keep the pipe open.
+	miseWaitDelay = time.Second
+	// miseStderrLines is how much of mise's messages an error repeats.
+	miseStderrLines = 3
+
 	bloodEnvPath     = "PATH"
 	bloodEnvPkgCache = "BLOOD_PKG_CACHE"
 	bloodEnvCacheDir = "BLOOD_CACHE_DIR"
@@ -37,6 +51,12 @@ const (
 // bloodVersionDirPattern matches the version folders Blood's installer writes,
 // the only versions build.sh accepts in BLOOD_VERSION.
 var bloodVersionDirPattern = regexp.MustCompile(`^` + bloodVersionPrefix + `[0-9]+\.[0-9]+\.[0-9]+$`)
+
+// miseWhichBloodFn asks the mise program at the given path which Blood it runs
+// in projectDir, and returns its output. Seam for tests.
+var miseWhichBloodFn = func(mise, projectDir string) (string, error) {
+	return miseWhichBlood(mise, projectDir, miseTimeout)
+}
 
 // BloodHostInput describes the host a local Blood build runs on.
 type BloodHostInput struct {
@@ -48,9 +68,17 @@ type BloodHostInput struct {
 	HomeDir string
 	// CacheDir is the user's cache folder (os.UserCacheDir).
 	CacheDir string
+	// ProjectDir is the absolute path of the project, where mise is asked for
+	// its Blood: a project can choose its own version.
+	ProjectDir string
 	// BloodDir is the value of --blood-dir: nil when the flag is not given,
 	// empty to mount nothing from the host.
 	BloodDir *string
+	// ChoosesRelease says that the caller picks the Blood release, with
+	// --update-blood, BLOOD_VERSION or BLOOD_UPDATE=1. mise is then not asked:
+	// unless Blood's installer made its install, that is mounted read-only as
+	// one release, which the build cannot add to.
+	ChoosesRelease bool
 }
 
 // BloodMount is a host folder bind-mounted into the Blood build container.
@@ -72,8 +100,10 @@ type BloodHost struct {
 }
 
 // ResolveBloodHost finds the host's Blood install and package folder and
-// returns what to mount into the build container. It returns nothing in CI and
-// for an empty --blood-dir, and it changes nothing on the host.
+// returns what to mount into the build container. It looks for the install on
+// PATH, then asks mise unless the caller chooses the release, then looks in
+// ~/.blood. It returns nothing in CI and for an empty --blood-dir, and it changes
+// nothing on the host.
 func ResolveBloodHost(in BloodHostInput) (BloodHost, error) {
 	if preflight.IsCI() || (in.BloodDir != nil && *in.BloodDir == "") {
 		return BloodHost{}, nil
@@ -186,6 +216,11 @@ func findBloodBinary(in BloodHostInput) (string, error) {
 	if binary := bloodBinaryOnPath(in.Getenv(bloodEnvPath)); binary != "" {
 		return binary, nil
 	}
+	if !in.ChoosesRelease {
+		if binary := bloodBinaryFromMise(in); binary != "" {
+			return binary, nil
+		}
+	}
 	return bloodBinaryIn(filepath.Join(in.HomeDir, bloodHomeDir)), nil
 }
 
@@ -244,6 +279,103 @@ func bloodBinaryOnPath(pathList string) string {
 		}
 	}
 	return ""
+}
+
+// bloodBinaryFromMise returns the complete install that mise uses in the project
+// folder, or "" when there is no mise or its answer cannot be used. It finds the
+// install when PATH has only mise's shims, which are links to mise itself.
+//
+// The project's own mise configuration takes part in the answer, and the answer
+// decides which folder is mounted. What stops a cloned repository from choosing
+// that folder is mise's trust check of configuration files, not golem.
+func bloodBinaryFromMise(in BloodHostInput) string {
+	mise := executableOnPath(in.Getenv(bloodEnvPath), miseBinaryName)
+	if mise == "" {
+		return ""
+	}
+	output, err := miseWhichBloodFn(mise, in.ProjectDir)
+	if err != nil {
+		log.Debugf("mise names no Blood for %s: %v", in.ProjectDir, err)
+		return ""
+	}
+	binary := bloodBinaryFromMiseOutput(output, in.HomeDir)
+	if binary == "" {
+		log.Debugf("Ignoring the Blood that mise names, which is no complete install that can be mounted: %q", output)
+	}
+	return binary
+}
+
+// bloodBinaryFromMiseOutput returns the resolved path of the install that the
+// output of "mise which" names. The output must be one line with an absolute
+// path. An install whose files are directly in the home folder or a parent of it
+// is refused, so that mise's answer never mounts the home folder.
+func bloodBinaryFromMiseOutput(output, homeDir string) string {
+	path := strings.TrimSuffix(output, "\n")
+	if !filepath.IsAbs(path) {
+		return ""
+	}
+	binary := completeBloodBinary(path)
+	if binary == "" || !isMountablePath(binary) || holdsHome(filepath.Dir(binary), homeDir) {
+		return ""
+	}
+	return binary
+}
+
+// isMountablePath reports whether path can be the source in a "--mount" value.
+// Docker reads that as comma-separated fields, so a comma would add options.
+func isMountablePath(path string) bool {
+	return !strings.ContainsAny(path, `,"`) && !strings.ContainsFunc(path, unicode.IsControl)
+}
+
+// executableOnPath returns the first executable file called name on pathList.
+// Like for Blood, relative entries are ignored.
+func executableOnPath(pathList, name string) string {
+	for _, dir := range filepath.SplitList(pathList) {
+		if !filepath.IsAbs(dir) {
+			continue
+		}
+		if path, err := exec.LookPath(filepath.Join(dir, name)); err == nil {
+			return path
+		}
+	}
+	return ""
+}
+
+// miseWhichBlood runs "mise which blood" in projectDir and returns its output.
+// It takes at most timeout and miseWaitDelay together.
+func miseWhichBlood(mise, projectDir string, timeout time.Duration) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, mise, "which", bloodBinaryName)
+	cmd.Dir = projectDir
+	cmd.WaitDelay = miseWaitDelay
+	output, err := cmd.Output()
+	if err != nil {
+		return "", miseError(ctx, err, timeout)
+	}
+	return string(output), nil
+}
+
+// miseError says why "mise which" failed: that it ran out of time, or else what
+// it wrote to standard error.
+func miseError(ctx context.Context, err error, timeout time.Duration) error {
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return fmt.Errorf("mise which %s did not answer within %s: %w", bloodBinaryName, timeout, ctx.Err())
+	}
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		if message := firstLines(string(exit.Stderr), miseStderrLines); message != "" {
+			return fmt.Errorf("running mise which %s: %w: %s", bloodBinaryName, err, message)
+		}
+	}
+	return fmt.Errorf("running mise which %s: %w", bloodBinaryName, err)
+}
+
+// firstLines returns the first count lines of text, without the blank space
+// around it.
+func firstLines(text string, count int) string {
+	lines := strings.Split(strings.TrimSpace(text), "\n")
+	return strings.Join(lines[:min(count, len(lines))], "\n")
 }
 
 // completeBloodBinary resolves the symlinks of path and returns the result when

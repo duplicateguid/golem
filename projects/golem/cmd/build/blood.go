@@ -45,8 +45,9 @@ func newBloodCmd() *cobra.Command {
 		Short: "Build a Blood project",
 		Long: `Check, test, lint and build a Blood project inside the build-blood container.
 
-Blood is pre-alpha and releases often. CI builds use the latest release, so
-they are not reproducible.
+Blood is pre-alpha and releases often. CI builds use the release in the build
+image, which can be older than the latest one; --update-blood gets the latest.
+The image follows Blood's releases, so CI builds are not reproducible.
 
 A project is executable when package.blood has an entry field or --entry is
 given, else a library, which is not built. Pass --entry to build one program of
@@ -58,16 +59,22 @@ a workspace, whose root has no entry. --type overrides the detection.
 
 The program is written to artifacts/projects/<name>/<name>.
 
-Outside CI the build uses your own Blood install, found on PATH or in ~/.blood
-(a golem cache folder on a host that is not x86-64 Linux), or the one named by
---blood-dir, which must hold a complete install. With an install made by Blood's
-installer, it must lead to that install's default version (use --env BLOOD_VERSION
-for another). Such an install is updated at most once a day, or now with
---update-blood. One whose root is your home folder or a parent of it is treated as
-made by hand.
+Outside CI the build uses your own Blood install: the first complete one on PATH,
+from mise (the version mise uses in the project) or in ~/.blood. Without one it
+uses the release in the build image, and --update-blood installs a newer one, if
+there is one, in ~/.blood. A host that is not x86-64 Linux uses a golem cache
+folder instead of your install. With --update-blood, --env BLOOD_VERSION or
+--env BLOOD_UPDATE=1, mise is not asked.
+
+--blood-dir names the install to use, which must be complete. With an install made
+by Blood's installer, it must lead to that install's default version (use --env
+BLOOD_VERSION for another). Such an install is updated at most once a day, or now
+with --update-blood. One whose root is your home folder or a parent of it is
+treated as made by hand.
 --blood-dir "" mounts nothing from the host.
-The install and the folder of downloaded packages are mounted writable, so
-build only projects you trust with them.
+An install made by Blood's installer and the folder of downloaded packages are
+mounted writable, so build only projects you trust with them. Other installs,
+normally including mise's, are mounted read-only and never updated.
 
 A project's toolchain pin is honoured; --env BLOOD_VERSION=X.Y.Z picks the
 version of one build.
@@ -107,7 +114,7 @@ three repeatable named channels and fails on anything else:
 	cmd.Flags().StringVar(&p.buildImage, "build-image", "", "Docker image for builds (default: "+builder.DefaultBloodBuildImage+")")
 	cmd.Flags().StringVar(&p.projectType, "type", "", "Project type: executable or library (auto-detected if not set)")
 	cmd.Flags().StringVar(&p.entry, "entry", "", "Entry point to build, such as app.main (default: the one in package.blood)")
-	cmd.Flags().BoolVar(&p.updateBlood, "update-blood", false, "Install the latest Blood release now instead of waiting for the daily check")
+	cmd.Flags().BoolVar(&p.updateBlood, "update-blood", false, "Use the latest Blood release now, not the image's (in CI) or the one of the last daily check")
 	cmd.Flags().StringVar(&bloodDir, flagBloodDir, "", "Blood install to use; an empty value mounts nothing from the host")
 	cmd.Flags().BoolVar(&p.skipLint, "skip-lint", false, "Run check and test but skip the lint step")
 	cmd.Flags().StringVar(&p.pullPolicy, "pull-policy", builder.DefaultPullPolicy, "Docker pull policy for the build image (always, missing, never)")
