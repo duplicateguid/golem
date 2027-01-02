@@ -3,7 +3,7 @@ title = "Python"
 description = "Build systems, lock files, linting, wheels and standalone binaries."
 icon = "terminal"
 date = "2026-12-31T00:00:00+00:00"
-lastmod = "2026-12-31T00:00:00+00:00"
+lastmod = "2027-01-01T00:00:00+00:00"
 draft = false
 toc = true
 weight = 150
@@ -17,7 +17,7 @@ Build a Python project inside the `build-python` container image instead of a pu
 |-----------------|-------------|------------|
 | `pyproject.toml` or `requirements.txt`, in the project directory | Always, and only one of the two | The build fails. It also fails when both are there: migrate to `uv` and remove `requirements.txt` |
 | `uv.lock` or `poetry.lock`, committed | There is a `pyproject.toml` | The build fails, and asks for `uv lock` (recommended) or `poetry lock` |
-| `requires-python` and `.python-version` that allow Python 3.15 | You set either one | The install step fails |
+| `requires-python` and `.python-version` that allow the image's Python (the [newest one](https://github.com/duplicateguid/golem/blob/main/images/build-python/README.md#python-version)) | You set either one | The install step fails |
 | A console script in `[project.scripts]` or `[tool.poetry.scripts]`, or a [main file](#standalone-binaries) | `--output onefile` | The build fails |
 | Tests that `pytest` finds | Never | The test step passes with no tests |
 
@@ -34,7 +34,7 @@ You do not need to add `pytest`, `pytest-cov`, `ruff`, `pylint`, `black` or PyIn
 
 **Legacy requirements.** The `requirements.txt` path is validation-only: `--output wheel` and `--output onefile` require `uv` or `poetry`.
 
-**Python version.** The image carries one interpreter (Python 3.15) with the build tools installed for it, and `uv` does not download others. See [`images/build-python`](https://github.com/duplicateguid/golem/blob/main/images/build-python/README.md).
+**Python version.** The image carries one interpreter, the newest Python of its base, with the build tools installed for it, and `uv` does not download others. A new Python version arrives with a Golem release of the image, with no change in your repository; the release's image SBOM lists the version. See [`images/build-python`](https://github.com/duplicateguid/golem/blob/main/images/build-python/README.md).
 
 ## A minimal project
 

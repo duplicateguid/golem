@@ -3,7 +3,7 @@ title = "Java"
 description = "Maven projects: getting the jar into the output, versions, the Maven cache and Spotless."
 icon = "local_cafe"
 date = "2026-12-31T00:00:00+00:00"
-lastmod = "2026-12-31T00:00:00+00:00"
+lastmod = "2027-01-01T00:00:00+00:00"
 draft = false
 toc = true
 weight = 120
@@ -17,7 +17,7 @@ Build a Java project with Maven, in a container.
 |-----------------|-------------|------------|
 | `pom.xml` in the project directory | Always | The build stops with `pom.xml not found` |
 | **A step in the POM that copies the jar to `artifacts/`** | You want any output | **The build passes, the jar stays in `target/`, and `artifacts/projects/<name>/` gets nothing** |
-| `maven.compiler.release` | Recommended always | The Maven compiler plugin uses its own default, Java 8 today. The build image has JDK 27, which is not a long-term support release |
+| `maven.compiler.release` | Recommended always | The Maven compiler plugin uses its own default, Java 8 today. The build image has the newest JDK of its base, which is usually not a long-term support release, and moves to a new one without a change in your repository |
 | `M2_HOME`, a variable on the host | You want to keep downloads between builds, or format with Spotless | Every build downloads all plugins and dependencies again. See [The Maven cache](#the-maven-cache) |
 
 Only the project directory is mounted in the container, so a parent POM must be inside it or in a Maven repository. Your own `~/.m2/settings.xml` is not used: dependencies come from Maven Central and from the repositories your POM declares.
