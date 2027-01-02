@@ -69,25 +69,25 @@ annotation on the run (`.github/scripts/ensure-build-image.sh`). Only a
 `<major>-latest` tag under `ghcr.io/duplicateguid/golem/` is built, and
 `golem-runner` never is.
 
-The Helm build image is the exception: `golem-build-helm.yaml`, when it runs on
-Golem itself, always builds it from source (`--from-source`), so that `gol` and
-the image are from the same commit.
+There are two exceptions, which always build from source (`--from-source`) and
+attach no warning: `golem-build-helm.yaml`, when it runs on Golem itself, so that
+`gol` and the Helm image are from the same commit, and the Python, pnpm and Blood
+e2e jobs in `integration_tests.yml`, so that they test the images of the commit.
 
 This holds on every event, publishing runs included: a run that carries the
 warning built and tested with an image made from that commit, not with a
 published one. The plugin builds hand the image to their Taskfiles in
 `GOLEM_BUILD_GO_ARGS`.
 
-Before that pull, the jobs in `build_golem.yml`, `build_plugin.yaml` and
-`integration_tests.yml` log in to `ghcr.io` with the run's `github.token`
-(`.github/scripts/ghcr-login.sh`, token on stdin), so the packages can stay
-private. Those jobs declare `packages: read`, and a called workflow cannot hold
+Before that pull, the jobs in `build_golem.yml` and `build_plugin.yaml`, and the
+`integration` job of `integration_tests.yml`, log in to `ghcr.io` with the run's
+`github.token` (`.github/scripts/ghcr-login.sh`, token on stdin), so the packages
+can stay private. Those jobs declare `packages: read`, and a called workflow cannot hold
 a permission its caller did not grant, so every caller (`ci.yaml`,
 `consumer-smoke.yml`) must grant `packages: read` on the calling job or the run
 fails at startup. The login never fails a job: with no token, a fork's or
 Dependabot's restricted token, or a registry error it leaves a warning and the
-image is built from source as above. In the e2e jobs a `REGISTRY_PAT` secret,
-when set, logs in afterwards and replaces the token login.
+image is built from source as above.
 
 `golem-build-helm.yaml` does not log in: it is also called by the ejected
 `ci.yaml` and by the `build-helm` job of `golem-ci.yaml`, neither of which
@@ -140,6 +140,12 @@ A publishing run is a push to `main`, or a manual dispatch on `main`.
 tags, using the run's `GITHUB_TOKEN` with `packages: write`. Only the publishing
 call is granted `packages: write`. On pull requests it builds with a `pr<N>`
 prerelease name and pushes nothing.
+
+Before it publishes anything, and in pull requests too, it tests what it built.
+`.github/scripts/smoke-test-images.sh` runs `images/<image>/tests/smoke.sh` on
+each image, and `images/_shared/tests/blood-args.test.sh` tests how the Blood
+image chooses its compiler. A failure publishes no image. A new image needs an
+executable `tests/smoke.sh`; `golem-runner` has its own verify step instead.
 
 ### The `golem-common` chart
 
