@@ -125,41 +125,28 @@ var updateDriftCases = []updateDriftCase{
 		wantIdempotent: true,
 	},
 	{
-		// Contract: deleting the ENTIRE managed block — both markers and the
-		// body — is recoverable; update re-emits the whole section rather than
-		// treating the absent markers as "nothing is managed here" and doing
-		// nothing. Distinct from the sibling "deleted merge-managed entry" case,
-		// which removes only one line from inside a surviving block.
-		//
-		// This needs a golden rather than treeRestored because the recovered
-		// file is NOT byte-identical to the post-generate one: re-emitting the
-		// section leaves an extra leading blank line. Pinning that exactly is
-		// the point — it is the kind of near-miss a whole-tree assertion would
-		// either miss or over-constrain.
-		name:    "fully deleted managed block is re-emitted",
+		// Contract: with the whole managed block gone the file carries no golem
+		// marker, so it is the user's and is left as it is. Distinct from the
+		// sibling "deleted merge-managed entry" case, which removes only one
+		// line from inside a surviving block.
+		name:    "file with its managed block deleted is the user's",
 		fixture: goFixture(),
 		mutate: func(t *testing.T, dir string) {
 			dropManagedBlock(t, filepath.Join(dir, ".gitignore"), "gitignore-entries")
 		},
-		expectation:    treeGolden,
-		goldenDir:      "update-gitignore-block-restored",
-		checkFiles:     []string{".gitignore"},
-		wantIdempotent: true,
+		wantOutput:  []string{"Workspace is up to date"},
+		expectation: treeUntouched,
 	},
 	{
-		// Contract: a merge-managed file deleted outright is recreated
-		// byte-identically. The existing "deleted generated file is recreated"
-		// case covers a whole-file artifact (sidebar.html); this covers the
-		// merge-managed path, which reconstructs the file from a section
-		// renderer rather than copying a template, and is therefore a different
-		// code path with a different way to go wrong.
-		name:    "deleted merge-managed file is recreated",
+		// Contract: golem keeps no record of what it wrote, so a file deleted
+		// outright is not drift and is not recreated.
+		name:    "deleted merge-managed file is not recreated",
 		fixture: goFixture(),
 		mutate: func(t *testing.T, dir string) {
 			removeFile(t, filepath.Join(dir, ".gitignore"))
 		},
-		expectation:    treeRestored,
-		wantIdempotent: true,
+		wantOutput:  []string{"Workspace is up to date"},
+		expectation: treeUntouched,
 	},
 	{
 		// Contract: text outside the markers is user-owned and survives an apply.
@@ -189,13 +176,13 @@ var updateDriftCases = []updateDriftCase{
 		wantIdempotent: true,
 	},
 	{
-		// Contract: a deleted docs page golem seeds is restored.
-		name:    "deleted docs seed is restored",
+		// Contract: a deleted docs page is not restored.
+		name:    "deleted docs seed is not restored",
 		fixture: goFixture(),
 		mutate: func(t *testing.T, dir string) {
 			removeFile(t, filepath.Join(dir, "docs/content/docs/adrs/_index.md"))
 		},
-		expectation:    treeRestored,
+		expectation:    treeUntouched,
 		wantIdempotent: true,
 	},
 	{

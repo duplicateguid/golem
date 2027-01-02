@@ -101,6 +101,8 @@ updates the files golem manages in your repo:
 
 WHAT IT WILL NOT TOUCH:
 
+  • Files golem has not generated. An absent file is never created (run
+    ` + "`gol generate`" + ` for that), and a file with no golem marker is yours.
   • Files carrying the ` + "`# golem:keep`" + ` marker — steps 1 to 3 skip them,
     apart from the two ci.yaml changes step 3 may offer (the older full
     ci.yaml and the paths filter). The previous-name migration (step 0) changes

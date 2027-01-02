@@ -46,7 +46,7 @@ func updateModel(t *testing.T, m suggestedReviewModel, key string) suggestedRevi
 func sampleChanges() []SuggestedChange {
 	return []SuggestedChange{
 		{Path: "a.yaml", State: DriftModified, Expected: []byte("A\n"), Actual: []byte("a\n")},
-		{Path: "b.yaml", State: DriftMissing, Expected: []byte("B\n")},
+		{Path: "b.yaml", State: DriftModified, Expected: []byte("B\n")},
 		{Path: "c.yaml", State: DriftModified, Expected: []byte("C\n"), Actual: []byte("c\n")},
 	}
 }

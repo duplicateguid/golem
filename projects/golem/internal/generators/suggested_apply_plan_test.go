@@ -46,7 +46,7 @@ func countFiles(t *testing.T, root string) int {
 func TestApplyDecisionsWritesNothingOnAnUnresolvablePlan(t *testing.T) {
 	good := SuggestedChange{
 		Path:     "docs/content/_index.md",
-		State:    DriftMissing,
+		State:    DriftModified,
 		Expected: []byte("# generated\n"),
 	}
 
@@ -62,7 +62,7 @@ func TestApplyDecisionsWritesNothingOnAnUnresolvablePlan(t *testing.T) {
 		},
 		{
 			name:      "unknown decision",
-			bad:       SuggestedChange{Path: "taskfile.yml", State: DriftMissing, Expected: []byte("x\n")},
+			bad:       SuggestedChange{Path: "taskfile.yml", State: DriftModified, Expected: []byte("x\n")},
 			decisions: []Decision{DecisionAccept, Decision(99)},
 		},
 	}
@@ -92,9 +92,9 @@ func TestApplyDecisionsWritesNothingOnAnUnresolvablePlan(t *testing.T) {
 func TestApplyDecisionsAppliesAWholeValidPlan(t *testing.T) {
 	root := t.TempDir()
 	changes := []SuggestedChange{
-		{Path: "docs/content/_index.md", State: DriftMissing, Expected: []byte("# one\n")},
-		{Path: "docs/hugo.toml", State: DriftMissing, Expected: []byte("# two\n")},
-		{Path: "taskfile.yml", State: DriftMissing, Expected: []byte("# three\n")},
+		{Path: "docs/content/_index.md", State: DriftModified, Expected: []byte("# one\n")},
+		{Path: "docs/hugo.toml", State: DriftModified, Expected: []byte("# two\n")},
+		{Path: "taskfile.yml", State: DriftModified, Expected: []byte("# three\n")},
 	}
 	decisions := []Decision{DecisionAccept, DecisionDecline, DecisionAccept}
 

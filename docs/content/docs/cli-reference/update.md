@@ -196,7 +196,8 @@ had before it was Golem is migrated (see
 [Workspace name migration](#workspace-name-migration)). The flow then has three
 stages:
 
-1. **Detect drift** between your workspace and the current reference output.
+1. **Detect drift** between your workspace and the current reference output,
+   in [the files Golem generated](#what-counts-as-drift).
 2. **Silently apply MANDATORY changes** (security / correctness fixes classified `mandatory` in the [severity manifest](../../contributing/development/severity-manifest/)). Because these can overwrite content you may have hand-edited inside the managed markers, each replaced file is reported as a warning — review the changes with `git`.
 3. **Present the remaining SUGGESTED changes** for accept/decline. Declined changes are never recorded, so they re-appear the next time you run the command until you adopt them.
 
@@ -281,8 +282,10 @@ To adopt the current template for one, delete it and re-run `gol update workspac
 ```
 
 The same holds for `.gitignore` entries you wrote outside a managed block: when
-every required entry is already present, nothing is reported. Only a genuinely missing one is drift, and
-accepting it adds a managed block holding it.
+every required entry is already present, nothing is reported. In a file that has a
+Golem marker, a genuinely missing one is drift, and accepting it adds a managed
+block holding it. A `.gitignore` with no marker is yours and
+[is not drift](#what-counts-as-drift).
 
 #### Fat → thin CI migration
 
@@ -368,9 +371,8 @@ Golem writes the files of a docs site once and does not reconcile them afterward
 `update workspace` never changes one that has content. It never touches layouts, archetypes
 or styles, including those an earlier Golem wrote, and it does not move a site to another theme.
 
-It can suggest a file of the scaffold that is missing or empty. The placeholder
-pages (`getting-started`, `configuration`, `contributing`) and the root `mise.toml` are
-suggested only for a repository without a docs site. See
+It can suggest restoring a file of the scaffold that is empty. It never adds one that
+is absent: [`gol generate`](../generate/) does that. See
 [The docs site](../generate/#the-docs-site) for the files, and
 [`docs --update`](../generate/#docs---update-updating-an-existing-site) for updating a site's versions.
 
@@ -482,9 +484,22 @@ CI detected — report-only: 2 golem-managed file(s) out of date; nothing was ap
 Run `gol update workspace` locally to reconcile.
 ```
 
-`update workspace` lists a missing file only when it would create it. A Golem
-workflow your repository does without (for example `documentation.yaml`) is
-neither created nor listed; [`gol generate`](../generate/) adds it.
+### What counts as drift
+
+Drift is reported only for what Golem generated. `update workspace` and the
+preflight below pass over:
+
+- **A file that does not exist.** Golem keeps no record of having written it, so
+  a workflow, a docs site or a `taskfile.yml` your repository does without is
+  neither reported nor created. [`gol generate`](../generate/) adds it.
+- **A file with no Golem marker.** Without `golem:keep` or a `golem:generated`
+  section, a file that differs from the template is yours, for example a
+  `ci.yaml` you wrote by hand. Markers from before the tool was renamed count
+  as Golem's.
+
+A section missing from a file that has `golem:generated` sections is still
+drift. One exception applies to [seed files](../generate/#the-docs-site): an
+empty one is restored.
 
 ### Drift preflight and `--fail-on-drift`
 
@@ -495,19 +510,13 @@ Independently of running `update workspace`, Golem runs a **report-only drift pr
 | Local (interactive) | One-line **nag** naming the remedy, on commands that can act on it |
 | CI | Non-fatal **warning** so stale files are visible in logs |
 
-#### Never generated is not drifted
-
-The message distinguishes two states with different remedies, and names only the
-command that resolves the states actually present:
+The message counts the drifted files and names the command that reconciles them:
 
 ```
-⚠  24 golem-managed files have not been generated yet. Run `gol generate all` to create them.
-⚠  3 golem-managed files have drifted from the current CLI. Run `gol update workspace` to reconcile, or `gol generate all --update` to refresh templates.
+⚠  3 golem-managed files have drifted from the current CLI. Run `gol update workspace` to reconcile.
 ```
 
-A repository that adopted `version.yaml` without ever running `gol generate`
-has nothing for `update workspace` to reconcile, so it is pointed at
-`gol generate all` instead.
+A repository that has never run `gol generate` gets no message.
 
 #### Which commands nag
 
@@ -534,7 +543,7 @@ gol build --fail-on-drift
 When drift is present under this gate, the command exits non-zero:
 
 ```
-✗  2 golem-managed files have drifted from the current CLI. Run `gol update workspace` to reconcile, or `gol generate all --update` to refresh templates. (--fail-on-drift)
+✗  2 golem-managed files have drifted from the current CLI. Run `gol update workspace` to reconcile. (--fail-on-drift)
 ```
 
 The same policy can be made the default (no flag needed) via config:

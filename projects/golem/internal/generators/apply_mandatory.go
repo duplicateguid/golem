@@ -17,8 +17,8 @@ import (
 //     drift is left untouched for the accept/decline diff TUI; the
 //     manifest default is suggested, so unclassified drift is never forced.
 //   - A managed artifact is reconciled only when it exists on disk and has
-//     drifted (DriftModified). Missing artifacts are left to the generate/write
-//     path (write_plan.go); owned (`golem:keep`) files are never touched.
+//     drifted (DriftModified). Absent artifacts are left to the generate/write
+//     path (write_plan.go); user-owned files (DriftOwned) are never touched.
 //   - When a file carries `golem:generated` sections, only the drifting
 //     mandatory sections are replaced in place via ReplaceSection, preserving
 //     every byte of user-owned content between and around the markers. When a
@@ -126,7 +126,7 @@ func (r *ApplyResult) PrintWarnings() {
 // against the reference render stamped for the given CLI version (e.g. "1.0.0"),
 // using the embedded severity manifest. It applies every SeverityMandatory
 // change verbatim — whole-file or per managed-section — and returns a record of
-// what changed. Suggested drift, owned files and missing files are left
+// what changed. Suggested drift, user-owned files and absent files are left
 // untouched.
 //
 // It issues no prompts. Callers that must not force changes in CI
@@ -179,7 +179,7 @@ func applyMandatoryFile(root string, rf RenderedFile, manifest *Manifest, res *A
 	switch fd.State {
 	case DriftModified:
 		// The only actionable state: an existing golem-owned file has drifted.
-	case DriftUpToDate, DriftMissing, DriftOwned:
+	case DriftUpToDate, DriftNotGenerated, DriftOwned:
 		return nil
 	case DriftSeeded:
 		// REACHED on every run: this switch sees each rendered artifact,

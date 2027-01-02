@@ -72,34 +72,8 @@ func runDriftPreflight(cmd *cobra.Command) {
 		}
 		return
 	}
-	emitDriftReport(cmd, driftCounts(report))
+	emitDriftReport(cmd, len(report.Drifted()))
 	emitCIMigrationNag(cmd, root)
-}
-
-// driftCounts reduces a drift report to the per-state breakdown the preflight
-// policy renders from.
-//
-// Splitting missing from modified here — in the composition root, which already
-// depends on generators — is what lets internal/preflight distinguish "never
-// generated" from "generated and diverged" while still depending on neither
-// generators nor any wizard type.
-//
-// DriftOwned and DriftSeeded never reach this function: FileDrift.Drifted()
-// excludes them, because a `golem:keep` file and a scaffold seed the user has
-// written into are both intended end states, not drift.
-func driftCounts(report *generators.DriftReport) preflight.DriftCounts {
-	var counts preflight.DriftCounts
-	for _, fd := range report.Drifted() {
-		switch fd.State {
-		case generators.DriftMissing:
-			counts.Missing++
-		case generators.DriftModified:
-			counts.Modified++
-		case generators.DriftUpToDate, generators.DriftOwned, generators.DriftSeeded:
-			// Not drift; Drifted() already excluded these.
-		}
-	}
-	return counts
 }
 
 // emitCIMigrationNag reports (report-only) that a fat→thin CI migration is
@@ -125,16 +99,17 @@ func emitCIMigrationNag(cmd *cobra.Command, root string) {
 	_, _ = fmt.Fprintln(os.Stderr, generators.StyleWarn.Render(preflight.CIMigrationMessage()))
 }
 
-// emitDriftReport applies the drift policy to a verdict and renders the outcome:
+// emitDriftReport applies the drift policy to count drifted files and renders
+// the outcome:
 // a styled nag/warning to stderr, or — on the opt-in gate — a hard failure.
 //
 // The nag, and ONLY the nag, is withheld on the commands listed in
 // drift_scope.go. DriftActionWarn and DriftActionFail are rendered
 // unconditionally, so a CI run still reports drift and --fail-on-drift still
 // exits non-zero on every command in the CLI (that must not regress).
-func emitDriftReport(cmd *cobra.Command, counts preflight.DriftCounts) {
-	action := preflight.DecideDriftAction(counts.Any(), driftIsCIFn(), failOnDrift || failOnDriftConfigFn())
-	msg := preflight.DriftMessage(action, counts)
+func emitDriftReport(cmd *cobra.Command, count int) {
+	action := preflight.DecideDriftAction(count > 0, driftIsCIFn(), failOnDrift || failOnDriftConfigFn())
+	msg := preflight.DriftMessage(action, count)
 	switch action {
 	case preflight.DriftActionNone:
 		return

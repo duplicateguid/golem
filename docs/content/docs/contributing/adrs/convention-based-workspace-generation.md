@@ -69,7 +69,9 @@ written by a strictly older CLI.
 
 ### Updating a workspace
 
-`gol update workspace` detects drift against the current templates. Merge-mode sections are compared
+`gol update workspace` detects drift against the current templates. Drift is reported only for what
+golem generated: an absent file, and a file with no golem marker, are the user's choice, so neither
+is reported or written. `gol generate` creates files when asked. Merge-mode sections are compared
 against a pristine template reference, not against the merge result. Each change is classified by
 the embedded `severity_manifest.yaml` (unclassified drift defaults to suggested):
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -81,8 +82,8 @@ func TestFileSeverity(t *testing.T) {
 			want:     SeveritySuggested,
 		},
 		{
-			name:     "whole-file missing artifact classified by kind",
-			fd:       FileDrift{Path: ".github/workflows/rel.yaml", State: DriftMissing},
+			name:     "whole-file artifact classified by path kind",
+			fd:       FileDrift{Path: ".github/workflows/rel.yaml", State: DriftModified},
 			pathKind: map[string]string{".github/workflows/rel.yaml": "workflow"},
 			want:     SeverityMandatory,
 		},
@@ -122,7 +123,7 @@ func TestManifestSuggestedClassifier(t *testing.T) {
 func TestDriftedPaths(t *testing.T) {
 	report := &DriftReport{Files: []FileDrift{
 		{Path: "a", State: DriftUpToDate},
-		{Path: "b", State: DriftMissing},
+		{Path: "b", State: DriftModified},
 		{Path: "c", State: DriftOwned},
 		{Path: "d", State: DriftModified},
 	}}
@@ -260,10 +261,11 @@ func TestUpdateWorkspaceFlow(t *testing.T) {
 	}
 }
 
-// TestUpdateWorkspaceCIReportOnly runs the real detection path on a fresh repo in
-// CI mode and proves it reports drift while writing nothing.
+// TestUpdateWorkspaceCIReportOnly runs the real detection path on a drifted
+// repo in CI mode and proves it reports drift while writing nothing.
 func TestUpdateWorkspaceCIReportOnly(t *testing.T) {
-	root, _ := buildDetectedRepo(t)
+	root, _ := generatedWorkspace(t)
+	writeRepoFile(t, root, gitignoreFile, section(t, gitignoreSectionName, "5", "stale\n"))
 	before := snapshotTree(t, root)
 
 	res, err := UpdateWorkspace(root, "5.0.0", UpdateWorkspaceOptions{IsCI: true})
@@ -273,120 +275,46 @@ func TestUpdateWorkspaceCIReportOnly(t *testing.T) {
 	if !res.ReportOnly {
 		t.Error("expected ReportOnly in CI")
 	}
-	if !res.HasDrift || res.DriftCount == 0 {
-		t.Errorf("expected drift on a freshly detected repo, got HasDrift=%v count=%d", res.HasDrift, res.DriftCount)
+	if !res.HasDrift || res.DriftCount != 1 || !slices.Equal(res.DriftedPaths, []string{gitignoreFile}) {
+		t.Errorf("expected only %s to drift, got HasDrift=%v count=%d paths=%v",
+			gitignoreFile, res.HasDrift, res.DriftCount, res.DriftedPaths)
 	}
 	assertSnapshotsEqual(t, before, snapshotTree(t, root))
 }
 
-// TestUpdateWorkspaceReportsOnlyMissingFilesItWrites proves a workflow that does
-// not exist, which this command never creates, is not reported as out of date,
-// while a missing file it does write still is.
-func TestUpdateWorkspaceReportsOnlyMissingFilesItWrites(t *testing.T) {
-	const (
-		written  = ".gitignore"
-		workflow = ".github/workflows/documentation.yaml"
-	)
-	root, _ := generatedWorkspace(t)
-	for _, rel := range []string{written, workflow} {
-		if err := os.Remove(filepath.Join(root, filepath.FromSlash(rel))); err != nil {
-			t.Fatalf("remove %s: %v", rel, err)
-		}
-	}
-
-	res, err := UpdateWorkspace(root, "5.0.0", UpdateWorkspaceOptions{IsCI: true})
-	if err != nil {
-		t.Fatalf("UpdateWorkspace: %v", err)
-	}
-	if !slices.Contains(res.DriftedPaths, written) || slices.Contains(res.DriftedPaths, workflow) {
-		t.Errorf("DriftedPaths = %v, want %s and not %s", res.DriftedPaths, written, workflow)
-	}
-	if res.DriftCount != len(res.DriftedPaths) {
-		t.Errorf("DriftCount = %d for %v", res.DriftCount, res.DriftedPaths)
-	}
-
-	res, err = UpdateWorkspace(root, "5.0.0", UpdateWorkspaceOptions{AssumeYes: true})
-	if err != nil {
-		t.Fatalf("UpdateWorkspace: %v", err)
-	}
-	if slices.Contains(res.DriftedPaths, workflow) || fileExists(t, filepath.Join(root, filepath.FromSlash(workflow))) {
-		t.Errorf("%s reported or written: %v", workflow, res.DriftedPaths)
-	}
-	if !fileExists(t, filepath.Join(root, written)) {
-		t.Errorf("%s was not written", written)
-	}
-}
-
-func TestUpdateWorkspaceNotesMiseConfigOfNewDocsSite(t *testing.T) {
+// TestUpdateWorkspaceNeverCreatesAbsentFiles proves a file that does not exist
+// is neither reported nor written, in CI or locally.
+func TestUpdateWorkspaceNeverCreatesAbsentFiles(t *testing.T) {
+	absent := []string{gitignoreFile, taskfileFile, DocsWorkflowPath, path.Join(docsDirName, hugoTomlFile)}
 	cases := []struct {
-		name   string
-		config string
-		yes    bool
-		want   bool
+		name string
+		opts UpdateWorkspaceOptions
 	}{
-		{name: "site created beside own config", config: ".mise.toml", yes: true, want: true},
-		{name: "site declined", config: ".mise.toml"},
-		{name: "site created with golem's mise.toml", yes: true},
+		{name: "CI report", opts: UpdateWorkspaceOptions{IsCI: true}},
+		{name: "local accept all", opts: UpdateWorkspaceOptions{AssumeYes: true}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			root, _ := generatedWorkspace(t)
-			for _, rel := range []string{docsDirName, miseTomlFile} {
-				if err := os.RemoveAll(filepath.Join(root, rel)); err != nil {
+			for _, rel := range absent {
+				if err := os.Remove(filepath.Join(root, filepath.FromSlash(rel))); err != nil {
 					t.Fatalf("remove %s: %v", rel, err)
 				}
 			}
-			if tc.config != "" {
-				writeRepoFile(t, root, tc.config, "[tools]\n")
-			}
 
-			var out bytes.Buffer
-			if _, err := UpdateWorkspace(root, "5.0.0", UpdateWorkspaceOptions{AssumeYes: tc.yes, Out: &out}); err != nil {
+			res, err := UpdateWorkspace(root, "5.0.0", tc.opts)
+			if err != nil {
 				t.Fatalf("UpdateWorkspace: %v", err)
 			}
-
-			created := fileExists(t, filepath.Join(root, docsDirName, hugoTomlFile))
-			if created != tc.yes {
-				t.Fatalf("docs site created = %v, want %v\n%s", created, tc.yes, out.String())
+			if res.HasDrift {
+				t.Errorf("absent files reported as drift: %v", res.DriftedPaths)
 			}
-			note := tc.config + " already exists"
-			if got := tc.config != "" && strings.Contains(out.String(), note); got != tc.want {
-				t.Errorf("has mise note = %v, want %v\n%s", got, tc.want, out.String())
-			}
-			if tc.config == "" && strings.Contains(out.String(), "already exists, so golem") {
-				t.Errorf("unexpected mise note:\n%s", out.String())
+			for _, rel := range absent {
+				if fileExists(t, filepath.Join(root, filepath.FromSlash(rel))) {
+					t.Errorf("%s was created", rel)
+				}
 			}
 		})
-	}
-}
-
-// TestMissingWorkflowsAreNotSuggested pins what withoutUnwritten relies on: the
-// severity manifest classes workflows as mandatory, so a missing one is neither
-// offered nor written.
-func TestMissingWorkflowsAreNotSuggested(t *testing.T) {
-	root, _ := generatedWorkspace(t)
-	classify, err := manifestClassifierFor(root, "5.0.0")
-	if err != nil {
-		t.Fatalf("manifestClassifierFor: %v", err)
-	}
-	for _, path := range []string{CIWorkflowPath, DocsWorkflowPath} {
-		if suggested, _ := classify(FileDrift{Path: path, State: DriftMissing}); suggested {
-			t.Errorf("a missing %s is suggested; `update workspace` would write it", path)
-		}
-	}
-}
-
-// TestUpdateWorkspaceMissingFileClassifierError propagates a classifier failure
-// met while deciding which missing files to report.
-func TestUpdateWorkspaceMissingFileClassifierError(t *testing.T) {
-	swapUpdateSeam(t, &updateDetectDriftFn, func(string, string) (*DriftReport, error) {
-		return &DriftReport{Files: []FileDrift{{Path: "gone", State: DriftMissing}}}, nil
-	})
-	swapUpdateSeam(t, &updateClassifierFn, func(string, string) (SuggestedClassifier, error) {
-		return nil, errors.New("boom")
-	})
-	if _, err := UpdateWorkspace(t.TempDir(), "5.0.0", UpdateWorkspaceOptions{IsCI: true}); err == nil {
-		t.Fatal("expected the classifier failure")
 	}
 }
 

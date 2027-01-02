@@ -75,38 +75,45 @@ func TestDriftMessage(t *testing.T) {
 	tests := []struct {
 		name        string
 		action      DriftAction
-		counts      DriftCounts
+		count       int
 		wantEmpty   bool
 		wantSubstrs []string
+		wantAbsent  []string
 	}{
-		{name: "none is empty", action: DriftActionNone, counts: DriftCounts{Modified: 3}, wantEmpty: true},
+		{name: "none is empty", action: DriftActionNone, count: 3, wantEmpty: true},
 		{
-			name: "nag mentions remediation and plural", action: DriftActionNag, counts: DriftCounts{Modified: 3},
+			name: "nag mentions remediation and plural", action: DriftActionNag, count: 3,
 			wantSubstrs: []string{DriftRemediationCmd, "3 golem-managed files have", "⚠"},
+			wantAbsent:  []string{"gol generate", "not been generated"},
 		},
 		{
-			name: "warn mentions CI and remediation", action: DriftActionWarn, counts: DriftCounts{Modified: 2},
+			name: "warn mentions CI and remediation", action: DriftActionWarn, count: 2,
 			wantSubstrs: []string{DriftRemediationCmd, "CI", "2 golem-managed files have"},
 		},
 		{
-			name: "fail mentions flag and singular", action: DriftActionFail, counts: DriftCounts{Modified: 1},
+			name: "fail mentions flag and singular", action: DriftActionFail, count: 1,
 			wantSubstrs: []string{DriftRemediationCmd, "--fail-on-drift", "1 golem-managed file has", "✗"},
 		},
-		{name: "unknown is empty", action: DriftAction(99), counts: DriftCounts{Modified: 1}, wantEmpty: true},
-		{name: "zero counts is empty", action: DriftActionNag, counts: DriftCounts{}, wantEmpty: true},
+		{name: "unknown is empty", action: DriftAction(99), count: 1, wantEmpty: true},
+		{name: "zero count is empty", action: DriftActionNag, count: 0, wantEmpty: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := DriftMessage(tt.action, tt.counts)
+			got := DriftMessage(tt.action, tt.count)
 			if tt.wantEmpty {
 				if got != "" {
-					t.Fatalf("DriftMessage(%v,%+v) = %q, want empty", tt.action, tt.counts, got)
+					t.Fatalf("DriftMessage(%v,%d) = %q, want empty", tt.action, tt.count, got)
 				}
 				return
 			}
 			for _, sub := range tt.wantSubstrs {
 				if !strings.Contains(got, sub) {
-					t.Fatalf("DriftMessage(%v,%+v) = %q, want substring %q", tt.action, tt.counts, got, sub)
+					t.Fatalf("DriftMessage(%v,%d) = %q, want substring %q", tt.action, tt.count, got, sub)
+				}
+			}
+			for _, sub := range tt.wantAbsent {
+				if strings.Contains(got, sub) {
+					t.Fatalf("DriftMessage(%v,%d) = %q, want no %q", tt.action, tt.count, got, sub)
 				}
 			}
 		})
