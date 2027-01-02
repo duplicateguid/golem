@@ -202,7 +202,7 @@ func miseNote(root string) string {
 // in the repository at root, or "" when there is none to give. It is for callers
 // that write the render plan instead of running the generator.
 func NewDocsSiteMiseNote(root string) string {
-	if docsSiteExists(root) {
+	if docsSiteExists(root) || externalDocsSite(root) != "" {
 		return ""
 	}
 	return miseNote(root)
