@@ -13,7 +13,7 @@ This guide covers how to set up a development environment for contributing to th
 
 ## Prerequisites
 
-- **Go** (version 1.25+)
+- **Go**, at the version pinned in `mise.toml`. A slightly older Go downloads that version itself, unless `GOTOOLCHAIN` is `local`
 - **[Task](https://taskfile.dev/)** — task runner for build automation
 - **Docker** — for container image builds and validation
 - **Git** — for version control
@@ -86,7 +86,7 @@ installs it atomically, then installs the `semver` plugin (see
 
 The new binary must answer `version` before it replaces the installed one.
 
-No sudo, and `/usr/bin/gol` is never written. Set `GOLEM_BOOTSTRAP` to use a
+No sudo, and the `gol` on your `PATH` is never written. Set `GOLEM_BOOTSTRAP` to use a
 compiler at another path.
 
 #### The semver plugin
@@ -204,10 +204,7 @@ golem/
 │       ├── taskrunner/       # Task command execution
 │       ├── validate/         # Helm validation, Grype security scanning
 │       └── version/          # Git-height/tag helpers consumed by the semver plugin client
-├── images/               # Container image definitions
-│   ├── golem-helm-build/           # Helm chart validation and packaging
-│   ├── golem-runner/        # CI runner with Golem pre-installed
-│   └── golem-semgrep/       # Semgrep security scanner
+├── images/                   # Build images (build-<lang>), golem-helm-build and golem-runner
 ├── docs/                     # This documentation site (Hugo + arcane-docs theme)
 ├── tasks/                    # Shared taskfile includes
 │   ├── go.yml                # Go build/test tasks
@@ -219,7 +216,7 @@ golem/
 ## Development Workflow
 
 1. Make changes in `projects/golem/`
-2. Build and test: `task build-cli`
+2. Build: `task build-cli`, which runs no tests
 3. Test your changes: `./artifacts/projects/golem/gol <command>`
 4. Run the unit tests: `go test ./...` in `projects/golem/`
 5. Run integration tests: `task integration:local` (see [Testing](testing/) for details)
@@ -261,11 +258,12 @@ metadata and the current tree, not the tree's state at build time.
 | `task integration:update-golden` | Regenerate golden test baselines |
 
 {{< alert context="warning" >}}
-`task dev` and `task replace-cli` overwrite `/usr/bin/gol`, which every
-worktree and every concurrent session on the machine shares. Use them when you
+`task dev` and `task replace-cli` overwrite the `gol` on your `PATH`, or install
+to `/usr/local/bin` on Linux (`~/bin` elsewhere) when there is none. Every
+worktree and every concurrent session on the machine shares that binary. Use them when you
 want your build on your `PATH`; do not use them to validate a change. Validation
-is `task build-cli` then `task integration:local`, neither of which reads or
-writes an installed binary.
+is `task build-cli`, the unit tests, then `task integration:local`, none of
+which reads or writes an installed binary.
 {{< /alert >}}
 
 For a detailed guide on writing and running integration and golden tests, see the [Testing](testing/) page.

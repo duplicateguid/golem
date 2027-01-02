@@ -46,10 +46,12 @@ Four task runner commands cover all scenarios:
 **Local run (fastest feedback loop):**
 
 ```bash
+task build-cli
 task integration:local
 ```
 
-This builds the CLI, then runs all integration and golden tests. Total runtime is roughly 12 seconds.
+`task integration:local` does not build the CLI. It runs all integration and golden tests against
+`artifacts/projects/golem/gol`, so build first or you test an old binary.
 
 **Docker run (CI-like environment):**
 
