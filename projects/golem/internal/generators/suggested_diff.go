@@ -48,15 +48,46 @@ type DiffLine struct {
 	Text string
 }
 
+// maxDiffLines bounds the number of lines on each side that the
+// longest-common-subsequence table is built for. The table has
+// (len(a)+1)×(len(b)+1) cells, so past this bound the diff is not minimal:
+// LineDiff instead reports every line of actual as deleted and every line of
+// expected as inserted. Inputs within the bound diff exactly as before.
+const maxDiffLines = 20000
+
 // LineDiff computes the line-level diff transforming actual into expected. The
 // result is an ordered sequence of DiffLine values whose DiffEqual/DiffInsert
 // lines, read together, reproduce expected, and whose DiffEqual/DiffDelete
 // lines reproduce actual. It uses a classic longest-common-subsequence table so
-// the diff is minimal and deterministic.
+// the diff is minimal and deterministic, unless either side holds more than
+// maxDiffLines lines, in which case it is a whole-file replace.
 func LineDiff(actual, expected string) []DiffLine {
 	a := diffSplitLines(actual)
 	b := diffSplitLines(expected)
+	if exceedsDiffBound(a, b) {
+		return replaceDiff(a, b)
+	}
 	return backtrackDiff(a, b, lcsTable(a, b))
+}
+
+// exceedsDiffBound reports whether either side holds more lines than
+// maxDiffLines, in which case no LCS table is built for the pair.
+func exceedsDiffBound(a, b []string) bool {
+	return len(a) > maxDiffLines || len(b) > maxDiffLines
+}
+
+// replaceDiff is the whole-file diff used past the bound: every line of a is
+// DiffDelete, then every line of b is DiffInsert. It does not pre-size its
+// output from the two lengths; the output simply grows with append.
+func replaceDiff(a, b []string) []DiffLine {
+	var out []DiffLine
+	for _, line := range a {
+		out = append(out, DiffLine{Op: DiffDelete, Text: line})
+	}
+	for _, line := range b {
+		out = append(out, DiffLine{Op: DiffInsert, Text: line})
+	}
+	return out
 }
 
 // HasChanges reports whether the diff contains at least one inserted or deleted
@@ -87,7 +118,11 @@ func diffSplitLines(s string) []string {
 // lcsTable builds the (len(a)+1)×(len(b)+1) longest-common-subsequence length
 // table for line slices a and b. Cell [i][j] holds the LCS length of a[i:] and
 // b[j:], filled from the bottom-right so backtrackDiff can walk it forward.
+// Past maxDiffLines it returns nil: backtrackDiff does not read the table then.
 func lcsTable(a, b []string) [][]int {
+	if exceedsDiffBound(a, b) {
+		return nil
+	}
 	table := make([][]int, len(a)+1)
 	for i := range table {
 		table[i] = make([]int, len(b)+1)
@@ -109,7 +144,11 @@ func lcsTable(a, b []string) [][]int {
 // backtrackDiff walks the LCS table from the top-left, emitting DiffEqual for
 // matched lines, DiffDelete for lines only in a, and DiffInsert for lines only
 // in b. Ties prefer deletion before insertion so output ordering is stable.
+// Past maxDiffLines, where the table is nil, it returns the whole-file replace.
 func backtrackDiff(a, b []string, table [][]int) []DiffLine {
+	if exceedsDiffBound(a, b) {
+		return replaceDiff(a, b)
+	}
 	out := make([]DiffLine, 0, len(a)+len(b))
 	i, j := 0, 0
 	for i < len(a) && j < len(b) {

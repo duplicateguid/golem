@@ -222,8 +222,8 @@ func TestDetectDriftSurvivesEmptyCommentInManagedDoc(t *testing.T) {
 			content: "---\ntitle: x\n---\n\n<!-- -->\n",
 		},
 		{
-			name:    "empty html comment in an ADR index",
-			rel:     filepath.Join("docs", "content", "docs", "adrs", "_index.md"),
+			name:    "shortest empty html comment in a markdown page",
+			rel:     filepath.Join("docs", "content", "docs", "_index.md"),
 			content: "<!---->\n",
 		},
 	}

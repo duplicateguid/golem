@@ -64,7 +64,7 @@ vars:
 includes:
   go: `+filepath.Join(repoRootForGuards(t), "tasks", "go.yml")+`
 tasks:
-  install: {cmds: [{task: "go:install", vars: {GO_INSTALL_NAME: "{{.GO_INSTALL_NAME}}"}}]}
+  install: {cmds: [{task: "go:install"}]}
   uninstall: {cmds: [{task: "go:uninstall"}]}
 `)
 	f.env = append(os.Environ(),
@@ -106,25 +106,18 @@ func (f installFixture) bashrc(t *testing.T) string {
 func TestInstallTaskWritesCompletionWhereGolemReports(t *testing.T) {
 	const configured = "@HOME@/.config/golem/gol.completion"
 	tests := []struct {
-		name, configured, installName, want string
+		name, configured, want string
 	}{
 		{name: "default location", configured: configured, want: configured},
 		{name: "custom file", configured: "@HOME@/my dir/comp.sh", want: "@HOME@/my dir/comp.sh"},
-		{name: "second name gets its own file", configured: configured, installName: guardBinary + "-dev",
-			want: "@HOME@/.config/golem/" + guardBinary + "-dev.completion"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newInstallFixture(t, tt.configured)
-			args := []string{"install", "GO_INSTALL_NAME=" + tt.installName}
-			f.task(t, args...)
-			f.task(t, args...)
+			f.task(t, "install")
+			f.task(t, "install")
 
-			installed := tt.installName
-			if installed == "" {
-				installed = guardBinary
-			}
-			if _, err := os.Stat(filepath.Join(f.installDir, installed)); err != nil {
+			if _, err := os.Stat(filepath.Join(f.installDir, guardBinary)); err != nil {
 				t.Errorf("binary was not installed into the fixture: %v", err)
 			}
 			want := strings.ReplaceAll(tt.want, "@HOME@", f.home)

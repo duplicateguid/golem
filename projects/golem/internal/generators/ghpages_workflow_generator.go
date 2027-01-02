@@ -7,7 +7,8 @@ import (
 )
 
 // GHPagesWorkflowGenerator creates the GitHub Pages deployment workflow
-// (documentation.yaml) for Hugo-based documentation.
+// (documentation.yaml) for Hugo-based documentation. It plans nothing in a
+// repository whose docs workflow has another name (see ownDocsWorkflow).
 type GHPagesWorkflowGenerator struct {
 	confirmed bool
 }
@@ -47,6 +48,10 @@ func (g *GHPagesWorkflowGenerator) Generate(root string) error {
 	if !g.confirmed {
 		return nil
 	}
+	if own := ownDocsWorkflow(root); own != "" {
+		PrintSkip(own + " already publishes the docs — no " + docsWorkflowFile)
+		return nil
+	}
 
 	content, err := renderHugoWorkflowFor(root)
 	if err != nil {
@@ -61,6 +66,9 @@ func (g *GHPagesWorkflowGenerator) Generate(root string) error {
 // Render renders the documentation.yaml GitHub Pages workflow to memory without
 // writing.
 func (g *GHPagesWorkflowGenerator) Render(root string) ([]RenderedFile, error) {
+	if ownDocsWorkflow(root) != "" {
+		return nil, nil
+	}
 	content, err := renderHugoWorkflowFor(root)
 	if err != nil {
 		return nil, err

@@ -45,10 +45,9 @@ func TestDetectDriftFileStates(t *testing.T) {
 		drifted   bool
 	}{
 		{
-			name:      "missing file drifts",
+			name:      "absent file does not drift",
 			setup:     func(_ *testing.T, _ string) {},
-			wantState: DriftMissing,
-			drifted:   true,
+			wantState: DriftNotGenerated,
 		},
 		{
 			name:      "up-to-date file does not drift",
@@ -130,7 +129,7 @@ func TestDetectDriftReportHelpers(t *testing.T) {
 	report := &DriftReport{Files: []FileDrift{
 		{Path: "a", State: DriftUpToDate},
 		{Path: "b", State: DriftOwned},
-		{Path: "c", State: DriftMissing},
+		{Path: "c", State: DriftModified},
 		{Path: "d", State: DriftModified},
 	}}
 
@@ -263,7 +262,7 @@ func TestDriftStateString(t *testing.T) {
 		want  string
 	}{
 		{DriftUpToDate, "up-to-date"},
-		{DriftMissing, "missing"},
+		{DriftNotGenerated, "not-generated"},
 		{DriftModified, "modified"},
 		{DriftOwned, "owned-skipped"},
 		{DriftState(99), "unknown"},

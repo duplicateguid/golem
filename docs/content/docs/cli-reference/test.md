@@ -77,7 +77,7 @@ gol test chart my-chart --namespace my-ns            # release installed into my
 
 Run Helm tests for all charts on the target cluster via the `test-charts` task.
 
-The generated `test-charts` task calls `gol test chart` for each chart. Charts must
+The generated `test-charts` task calls `gol test chart` for each chart except library charts. Charts must
 already be deployed (e.g. via `gol deploy`) before running tests.
 
 ```bash

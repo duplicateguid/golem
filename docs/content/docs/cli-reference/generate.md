@@ -33,6 +33,17 @@ Each subcommand maps to exactly one generator:
 | `ci` | `.github/workflows/ci.yaml` | CI Orchestrator |
 | `docs-workflow` | `.github/workflows/documentation.yaml` | GitHub Pages Workflow |
 
+**An existing Taskfile.** `taskfile` adds its tasks to the Taskfile the repository
+already has, whichever of `Taskfile.yml`, `taskfile.yml`, `Taskfile.yaml` or
+`taskfile.yaml` it is; with more than one, the first in that order, as Task reads them.
+Golem creates `taskfile.yml` only when there is none. Where this page says
+`taskfile.yml`, it means that file.
+
+**An existing docs workflow.** A workflow in `.github/workflows` that calls
+`golem-docs.yaml` or deploys GitHub Pages (`actions/deploy-pages` or
+`actions/upload-pages-artifact`) is the repository's docs workflow. `docs-workflow`
+then writes no `documentation.yaml`, unless the repository already has one.
+
 {{% alert context="info" %}}
 **Naming note.** The Hugo deploy workflow subcommand is `docs-workflow` (not `pages`/`ghpages`). This is a deliberate minor asymmetry versus `ci`: `docs` (scaffold) and `docs-workflow` (deploy) pair obviously and tab-complete together, whereas GitHub-specific names would hide the docs relationship.
 {{% /alert %}}
@@ -155,9 +166,14 @@ lines to add instead. Beside a `.tool-versions`, it asks you to add a `mise.toml
 
 **Existing docs site.** A repository has a docs site when `docs/` holds a Hugo
 configuration or a `content/` directory. `generate docs` leaves any existing `docs/`
-directory as it is. `generate all` and `update workspace` do not add the starter pages or a
+directory as it is. `generate all` does not add the starter pages, the decision records section or a
 `mise.toml` to a repository with a docs site, nor a `hugo.toml` beside a Hugo
-configuration of another name. They can add the other files in the table that are missing.
+configuration of another name. It can add the other files in the table that are missing.
+`update workspace` [adds none](../update/#what-counts-as-drift).
+
+**A site somewhere else.** If `docs/` holds no site and another top-level directory,
+such as `static-site/`, holds `hugo.toml`, `hugo.yaml` or `config.toml` beside a
+`content/` directory, Golem writes no `docs/` scaffold and no `mise.toml`.
 
 ### Per-generator matrix
 
@@ -172,7 +188,7 @@ configuration of another name. They can add the other files in the table that ar
 Chart value overrides live under
 `chart-overrides/<cluster>/<profile>/<chart>-overrides.yaml`. You create those
 directories and files: Golem writes none of them, and existing override
-directories are left untouched. For a repository with charts, `taskfile` and the
+directories are left untouched. For a repository with charts other than [library charts](https://helm.sh/docs/topics/library_charts/), `taskfile` and the
 interactive wizard create an empty `chart-overrides/` directory if there is none;
 `generate all` does not.
 

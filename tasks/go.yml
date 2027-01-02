@@ -12,7 +12,6 @@ version: "3"
 #   GO_BUILD_IMAGE   - Docker image for CI builds (defined in the root taskfile.yml,
 #                      read from the pin in .github/go-build-image/Dockerfile)
 #   GO_INSTALL_DIR   - Local install directory
-#   GO_INSTALL_NAME  - Installed binary name (default: GO_BINARY_NAME, e.g. "gol-dev" to avoid conflicts)
 #   GO_MODULE_NAME   - Module name for ldflags (auto-detected from go.mod)
 
 vars:
@@ -278,13 +277,12 @@ tasks:
     requires:
       vars: [GO_BINARY_NAME, GO_ARTIFACT_DIR]
     vars:
-      GO_INSTALL_NAME: "{{.GO_INSTALL_NAME | default .GO_BINARY_NAME}}"
       BASHRC_FILE: "~/.bashrc"
       # Detect where the binary is currently installed so that `task dev`
       # and `gol update` always target the same directory.
       _RESOLVED_INSTALL_DIR:
         sh: |
-          EXISTING="$(command -v "{{.GO_INSTALL_NAME | default .GO_BINARY_NAME}}" 2>/dev/null || true)"
+          EXISTING="$(command -v "{{.GO_BINARY_NAME}}" 2>/dev/null || true)"
           if [ -n "$EXISTING" ] && [ -e "$EXISTING" ] && printf '%s\n' "$EXISTING" | grep -q '/'; then
             RESOLVED="$(readlink -f "$EXISTING" 2>/dev/null || echo "$EXISTING")"
             dirname "$RESOLVED"
@@ -306,22 +304,17 @@ tasks:
             /usr/*|/opt/*) [ "$(uname)" = "Linux" ] && INSTALL_SUDO="sudo";;
           esac
 
-          echo "Installing {{.GO_BINARY_NAME}} as {{.GO_INSTALL_NAME}} to $INSTALL_DIR..."
+          echo "Installing {{.GO_BINARY_NAME}} as {{.GO_BINARY_NAME}} to $INSTALL_DIR..."
           $INSTALL_SUDO mkdir -p "$INSTALL_DIR"
-          $INSTALL_SUDO cp "{{.GO_ARTIFACT_DIR}}/{{.GO_BINARY_NAME}}" "$INSTALL_DIR/{{.GO_INSTALL_NAME}}"
-          $INSTALL_SUDO chmod +x "$INSTALL_DIR/{{.GO_INSTALL_NAME}}"
-          echo "Binary installed to $INSTALL_DIR/{{.GO_INSTALL_NAME}}"
+          $INSTALL_SUDO cp "{{.GO_ARTIFACT_DIR}}/{{.GO_BINARY_NAME}}" "$INSTALL_DIR/{{.GO_BINARY_NAME}}"
+          $INSTALL_SUDO chmod +x "$INSTALL_DIR/{{.GO_BINARY_NAME}}"
+          echo "Binary installed to $INSTALL_DIR/{{.GO_BINARY_NAME}}"
 
           # The binary says where its completion file belongs (the
           # completion-file setting). It is asked and run as the invoking user,
           # whose configuration that is.
-          BIN="$INSTALL_DIR/{{.GO_INSTALL_NAME}}"
+          BIN="$INSTALL_DIR/{{.GO_BINARY_NAME}}"
           if COMPLETION_FILE="$("$BIN" completion bash --print-path)" && [ -n "$COMPLETION_FILE" ]; then
-            # An install under another name (gol-dev) gets a sibling file
-            # rather than overwriting the released one.
-            if [ "{{.GO_INSTALL_NAME}}" != "{{.GO_BINARY_NAME}}" ]; then
-              COMPLETION_FILE="$(dirname "$COMPLETION_FILE")/{{.GO_INSTALL_NAME}}.completion"
-            fi
             echo "Generating bash completion file..."
             if mkdir -p "$(dirname "$COMPLETION_FILE")" && "$BIN" completion bash > "$COMPLETION_FILE"; then
               echo "Completion file generated at $COMPLETION_FILE"
@@ -336,10 +329,10 @@ tasks:
                   echo "Completion already sourced in {{.BASHRC_FILE}}"
                 else
                   # Drop lines naming another location before adding this one.
-                  sed -i '/{{.GO_INSTALL_NAME}}\.completion/d' {{.BASHRC_FILE}}
-                  sed -i '/# Source {{.GO_INSTALL_NAME}} bash completion/d' {{.BASHRC_FILE}}
+                  sed -i '/{{.GO_BINARY_NAME}}\.completion/d' {{.BASHRC_FILE}}
+                  sed -i '/# Source {{.GO_BINARY_NAME}} bash completion/d' {{.BASHRC_FILE}}
                   echo "" >> {{.BASHRC_FILE}}
-                  echo "# Source {{.GO_INSTALL_NAME}} bash completion" >> {{.BASHRC_FILE}}
+                  echo "# Source {{.GO_BINARY_NAME}} bash completion" >> {{.BASHRC_FILE}}
                   echo "[ -f \"$COMPLETION_FILE\" ] && source \"$COMPLETION_FILE\"" >> {{.BASHRC_FILE}}
                   echo "Added completion sourcing to {{.BASHRC_FILE}}"
                 fi
@@ -360,11 +353,10 @@ tasks:
     requires:
       vars: [GO_BINARY_NAME]
     vars:
-      GO_INSTALL_NAME: "{{.GO_INSTALL_NAME | default .GO_BINARY_NAME}}"
       BASHRC_FILE: "~/.bashrc"
       _RESOLVED_INSTALL_DIR:
         sh: |
-          EXISTING="$(command -v "{{.GO_INSTALL_NAME | default .GO_BINARY_NAME}}" 2>/dev/null || true)"
+          EXISTING="$(command -v "{{.GO_BINARY_NAME}}" 2>/dev/null || true)"
           if [ -n "$EXISTING" ] && [ -e "$EXISTING" ] && printf '%s\n' "$EXISTING" | grep -q '/'; then
             RESOLVED="$(readlink -f "$EXISTING" 2>/dev/null || echo "$EXISTING")"
             dirname "$RESOLVED"
@@ -387,13 +379,10 @@ tasks:
           esac
 
           # Ask where the completion file is while the binary is still there.
-          CONFIGURED="$("$INSTALL_DIR/{{.GO_INSTALL_NAME}}" completion bash --print-path 2>/dev/null)" || CONFIGURED=""
-          if [ -n "$CONFIGURED" ] && [ "{{.GO_INSTALL_NAME}}" != "{{.GO_BINARY_NAME}}" ]; then
-            CONFIGURED="$(dirname "$CONFIGURED")/{{.GO_INSTALL_NAME}}.completion"
-          fi
+          CONFIGURED="$("$INSTALL_DIR/{{.GO_BINARY_NAME}}" completion bash --print-path 2>/dev/null)" || CONFIGURED=""
 
-          echo "Removing {{.GO_INSTALL_NAME}} from $INSTALL_DIR..."
-          $INSTALL_SUDO rm -f "$INSTALL_DIR/{{.GO_INSTALL_NAME}}"
+          echo "Removing {{.GO_BINARY_NAME}} from $INSTALL_DIR..."
+          $INSTALL_SUDO rm -f "$INSTALL_DIR/{{.GO_BINARY_NAME}}"
           echo "Binary removed"
 
           # Remove the generated completion file. A file that is not this
@@ -405,9 +394,9 @@ tasks:
 
           # Remove sourcing from .bashrc
           if [ -f {{.BASHRC_FILE}} ]; then
-            if grep -q "{{.GO_INSTALL_NAME}}.completion" {{.BASHRC_FILE}}; then
-              sed -i '/# Source {{.GO_INSTALL_NAME}} bash completion/d' {{.BASHRC_FILE}}
-              sed -i '/{{.GO_INSTALL_NAME}}.completion/d' {{.BASHRC_FILE}}
+            if grep -q "{{.GO_BINARY_NAME}}.completion" {{.BASHRC_FILE}}; then
+              sed -i '/# Source {{.GO_BINARY_NAME}} bash completion/d' {{.BASHRC_FILE}}
+              sed -i '/{{.GO_BINARY_NAME}}.completion/d' {{.BASHRC_FILE}}
               echo "Removed completion sourcing from {{.BASHRC_FILE}}"
             fi
             # A configured file may be named anything; drop the lines that
@@ -419,7 +408,7 @@ tasks:
                 set -- "$@" -e "~/$SHORT" -e "\$HOME/$SHORT" -e "\${HOME}/$SHORT"
               fi
               if grep -qF "$@" {{.BASHRC_FILE}}; then
-                sed -i '/# Source {{.GO_INSTALL_NAME}} bash completion/d' {{.BASHRC_FILE}}
+                sed -i '/# Source {{.GO_BINARY_NAME}} bash completion/d' {{.BASHRC_FILE}}
                 REST="$(mktemp)"
                 # Status 1 means no line is left, which is not a failure.
                 grep -vF "$@" {{.BASHRC_FILE}} > "$REST" || [ $? -eq 1 ]

@@ -126,8 +126,8 @@ func TestPreMarkerTaskfileKeepsCustomisedTasks(t *testing.T) {
 
 // TestEntriesOutsideManagedBlock covers merge-mode files whose required content
 // sits outside any managed block. The merge honours content written anywhere in
-// the file, so drift must too: all present is up to date, and only genuinely
-// missing content is drift — which a run then repairs.
+// the file, so drift must too: all present is up to date, and only content
+// missing from a file golem generated is drift — which a run then repairs.
 func TestEntriesOutsideManagedBlock(t *testing.T) {
 	cases := []struct {
 		name        string
@@ -144,10 +144,17 @@ func TestEntriesOutsideManagedBlock(t *testing.T) {
 			wantDrifted: false,
 		},
 		{
-			name: "gitignore missing a required entry",
+			name: "hand-written gitignore missing a required entry",
 			rel:  gitignoreFile,
 			content: func(*testing.T, string) string {
 				return "*.tmp\n" + joinBlockLines(requiredGitignoreEntries[1:])
+			},
+		},
+		{
+			name: "gitignore block missing a required entry",
+			rel:  gitignoreFile,
+			content: func(t *testing.T, _ string) string {
+				return section(t, gitignoreSectionName, "5", joinBlockLines(requiredGitignoreEntries[1:]))
 			},
 			wantDrifted: true,
 		},

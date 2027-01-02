@@ -53,8 +53,9 @@ const docsWorkflowFile = "documentation.yaml"
 // its managed entries into.
 const gitignoreFile = ".gitignore"
 
-// taskfileFile is the base name of the repo-root Taskfile that Golem creates
-// or merges its required tasks into.
+// taskfileFile is the base name Golem creates a repo-root Taskfile under. A
+// repository's own Taskfile may have another name: resolve it with
+// taskfileName.
 const taskfileFile = "taskfile.yml"
 
 // Generator is the interface every init-wizard category implements.
@@ -365,47 +366,6 @@ func NewWizardContext(root string) *WizardContext {
 
 // dirs returns the directories Projects, Containers and Charts are found in.
 func (ctx *WizardContext) dirs() layout.Dirs { return layout.For(ctx.Root) }
-
-// detectExisting populates ctx.Existing by checking for key files.
-func (ctx *WizardContext) detectExisting(root string) {
-	wfDir := filepath.Join(root, ghWorkflowsDir)
-
-	ctx.Existing["Taskfile Generation"] = FileExists(filepath.Join(root, taskfileFile))
-	ctx.Existing["CI Orchestrator"] = FileExists(filepath.Join(wfDir, ciWorkflowFile))
-	ctx.Existing["Build Projects"] = FileExists(filepath.Join(wfDir, "build_projects.yaml")) ||
-		ciWorkflowReferences(wfDir, "golem-build-projects.yaml")
-	ctx.Existing["Build Containers"] = FileExists(filepath.Join(wfDir, "build_docker.yaml")) ||
-		ciWorkflowReferences(wfDir, "golem-build-docker.yaml")
-	ctx.Existing["Build Helm Charts"] = FileExists(filepath.Join(wfDir, "build_helm.yaml")) ||
-		ciWorkflowReferences(wfDir, "golem-build-helm.yaml")
-	ctx.Existing["GitHub Pages Workflow"] = FileExists(filepath.Join(wfDir, docsWorkflowFile))
-	ctx.Existing["Documentation"] = DirExists(filepath.Join(root, "docs"))
-
-	// .gitignore is "existing" if it already contains all required entries
-	gitignorePath := filepath.Join(root, gitignoreFile)
-	if FileExists(gitignorePath) {
-		data, err := os.ReadFile(gitignorePath)
-		if err == nil {
-			content := string(data)
-			allPresent := true
-			for _, entry := range requiredGitignoreEntries {
-				if !containsLine(content, entry) {
-					allPresent = false
-					break
-				}
-			}
-			ctx.Existing[".gitignore Updates"] = allPresent
-		}
-	}
-}
-
-func ciWorkflowReferences(wfDir, reference string) bool {
-	data, err := os.ReadFile(filepath.Join(wfDir, ciWorkflowFile))
-	if err != nil {
-		return false
-	}
-	return strings.Contains(string(data), reference)
-}
 
 // BackupWorkflows renames .github/workflows/ to .github/workflows.old/ when
 // the directory exists and contains workflow files. This prevents conflicts

@@ -44,17 +44,6 @@ tasks:
 			wantOutput:  "AMBIENT BOOTSTRAP COMPILER",
 		},
 		{
-			name: "bare gol-dev invocation",
-			taskfile: `version: "3"
-tasks:
-  build-cli:
-    cmds:
-      - cmd: gol-dev build go golem
-`,
-			wantFailure: true,
-			wantOutput:  "AMBIENT BOOTSTRAP COMPILER",
-		},
-		{
 			name: "bare invocation hidden in a shell variable",
 			taskfile: `version: "3"
 tasks:

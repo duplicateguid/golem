@@ -110,7 +110,8 @@ version, so the chart always asks for the image that was built with it.
 gol generate taskfile
 ```
 
-This adds an `install-charts` task with one line for each chart, which `gol deploy` runs. In a repository that
+This adds an `install-charts` task with one line for each chart, which `gol deploy` runs. A library chart
+(`type: library` in its `Chart.yaml`) cannot be installed, so it gets none. In a repository that
 already has the task, add the line for the new chart, as in
 [the task's default](../../cli-reference/deploy/#plan-preview).
 

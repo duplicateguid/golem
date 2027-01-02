@@ -117,10 +117,10 @@ func (g *TaskfileGenerator) mergeVars(root *yaml.Node) int {
 }
 
 // mergeChartVars adds chart-deployment variables to the top-level vars
-// mapping when the repo has charts. Uses the same idempotent merge logic
+// mapping when the repo has deployable charts. Uses the same idempotent merge logic
 // as mergeVars, and likewise returns how many it added.
 func (g *TaskfileGenerator) mergeChartVars(root *yaml.Node) int {
-	if len(g.ctx.Charts) == 0 {
+	if len(g.ctx.deployableCharts()) == 0 {
 		return 0
 	}
 

@@ -206,15 +206,13 @@ func unionBody(reference, actual string) string {
 // whose lines were CHANGED is reported in the taskfile, where a definition means
 // something.
 func unionConflict(path string, repaired []byte, section sectionUnion) error {
-	switch filepath.Base(path) {
-	case taskfileFile:
-		if err := yamlUnionConflict(repaired); err != nil {
-			return err
-		}
-		return taskUnionConflict(section)
-	default:
+	if !isTaskfileName(filepath.Base(path)) {
 		return nil
 	}
+	if err := yamlUnionConflict(repaired); err != nil {
+		return err
+	}
+	return taskUnionConflict(section)
 }
 
 // yamlUnionConflict reports a duplicate mapping key in a YAML document.

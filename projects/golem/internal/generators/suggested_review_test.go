@@ -29,7 +29,7 @@ func TestCollectSuggested(t *testing.T) {
 	report := &DriftReport{Files: []FileDrift{
 		{Path: "a.yaml", State: DriftModified, Expected: []byte("new"), Actual: []byte("old")},
 		{Path: "b.yaml", State: DriftUpToDate, Expected: []byte("x"), Actual: []byte("x")},
-		{Path: "c.yaml", State: DriftMissing, Expected: []byte("gen")},
+		{Path: "c.yaml", State: DriftModified, Expected: []byte("gen")},
 		{Path: "d.yaml", State: DriftOwned, Expected: []byte("y")},
 		{Path: "e.yaml", State: DriftModified, Expected: []byte("z2"), Actual: []byte("z1")},
 	}}
@@ -102,7 +102,7 @@ func TestApplyDecisions(t *testing.T) {
 			root := t.TempDir()
 			change := SuggestedChange{
 				Path:     "config.yaml",
-				State:    DriftMissing,
+				State:    DriftModified,
 				Expected: []byte("generated: true\n"),
 			}
 			res, err := ApplyDecisions(root, []SuggestedChange{change}, []Decision{tc.decision})
@@ -127,7 +127,7 @@ func TestApplyDecisions(t *testing.T) {
 
 func TestApplyDecisionsMismatchedCounts(t *testing.T) {
 	root := t.TempDir()
-	changes := []SuggestedChange{{Path: "a", State: DriftMissing, Expected: []byte("x")}}
+	changes := []SuggestedChange{{Path: "a", State: DriftModified, Expected: []byte("x")}}
 	_, err := ApplyDecisions(root, changes, nil)
 	if err == nil {
 		t.Fatal("expected error for mismatched decision count")
@@ -219,8 +219,8 @@ func TestReviewAndApplySuggestedNoChanges(t *testing.T) {
 func TestReviewAndApplySuggestedAssumeYes(t *testing.T) {
 	root := t.TempDir()
 	changes := []SuggestedChange{
-		{Path: "a.yaml", State: DriftMissing, Expected: []byte("a\n")},
-		{Path: "b.yaml", State: DriftMissing, Expected: []byte("b\n")},
+		{Path: "a.yaml", State: DriftModified, Expected: []byte("a\n")},
+		{Path: "b.yaml", State: DriftModified, Expected: []byte("b\n")},
 	}
 	res, err := ReviewAndApplySuggested(root, changes, ReviewOptions{AssumeYes: true})
 	if err != nil {
@@ -240,7 +240,7 @@ func TestReviewAndApplySuggestedNonTTYNagsAndWritesNothing(t *testing.T) {
 	root := t.TempDir()
 	var buf bytes.Buffer
 	changes := []SuggestedChange{
-		{Path: "a.yaml", State: DriftMissing, Expected: []byte("a\n"), Reason: "new best practice"},
+		{Path: "a.yaml", State: DriftModified, Expected: []byte("a\n"), Reason: "new best practice"},
 	}
 	res, err := ReviewAndApplySuggested(root, changes, ReviewOptions{IsTTY: false, Out: &buf})
 	if err != nil {
@@ -265,8 +265,8 @@ func TestReviewAndApplySuggestedNonTTYNagsAndWritesNothing(t *testing.T) {
 func TestReviewAndApplySuggestedInteractive(t *testing.T) {
 	root := t.TempDir()
 	changes := []SuggestedChange{
-		{Path: "a.yaml", State: DriftMissing, Expected: []byte("a\n")},
-		{Path: "b.yaml", State: DriftMissing, Expected: []byte("b\n")},
+		{Path: "a.yaml", State: DriftModified, Expected: []byte("a\n")},
+		{Path: "b.yaml", State: DriftModified, Expected: []byte("b\n")},
 	}
 	// Inject a fake runner: accept the first, decline the second.
 	orig := reviewRunner
@@ -291,7 +291,7 @@ func TestReviewAndApplySuggestedInteractive(t *testing.T) {
 
 func TestReviewAndApplySuggestedAbortWritesNothing(t *testing.T) {
 	root := t.TempDir()
-	changes := []SuggestedChange{{Path: "a.yaml", State: DriftMissing, Expected: []byte("a\n")}}
+	changes := []SuggestedChange{{Path: "a.yaml", State: DriftModified, Expected: []byte("a\n")}}
 	orig := reviewRunner
 	t.Cleanup(func() { reviewRunner = orig })
 	reviewRunner = func([]SuggestedChange) ([]Decision, bool, error) {
@@ -313,11 +313,11 @@ func TestNagSuggested(t *testing.T) {
 	var buf bytes.Buffer
 	changes := []SuggestedChange{
 		{Path: "a.yaml", State: DriftModified, Reason: "faster"},
-		{Path: "b.yaml", State: DriftMissing},
+		{Path: "b.yaml", State: DriftModified},
 	}
 	NagSuggested(&buf, changes)
 	out := buf.String()
-	for _, want := range []string{"2 suggested", "a.yaml", "modified", "faster", "b.yaml", "missing"} {
+	for _, want := range []string{"2 suggested", "a.yaml", "modified", "faster", "b.yaml"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("nag output missing %q:\n%s", want, out)
 		}

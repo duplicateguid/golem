@@ -95,11 +95,6 @@ tasks:
       # - build-golem-plugin-manager
     cmds:
       - task: stage-artifacts
-      - task: go:install
-        vars:
-          GO_BINARY_NAME: "{{.CLI_BINARY_NAME}}"
-          GO_ARTIFACT_DIR: "./artifacts/projects/golem"
-          GO_INSTALL_NAME: "{{.CLI_BINARY_NAME}}-dev"
 
   bootstrap:
     desc: Installs the Golem CLI that builds this repo (the latest release, else built from source)
@@ -430,7 +425,6 @@ tasks:
         vars:
           GO_BINARY_NAME: "{{.CLI_BINARY_NAME}}"
           GO_ARTIFACT_DIR: "./artifacts/projects/golem"
-          GO_INSTALL_NAME: "{{.CLI_BINARY_NAME}}"
 
   build-cli-cover:
     desc: Builds a coverage-instrumented Golem CLI binary for integration test coverage

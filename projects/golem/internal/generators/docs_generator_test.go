@@ -322,7 +322,6 @@ func TestDocsRenderPlan(t *testing.T) {
 	// established is the plan of a site that exists: no starter pages, no mise.toml.
 	established := []string{
 		"docs/content/docs/_index.md",
-		"docs/content/docs/adrs/_index.md",
 		"docs/go.mod",
 		"docs/hugo.toml",
 	}
