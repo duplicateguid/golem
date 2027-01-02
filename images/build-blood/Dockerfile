@@ -56,6 +56,7 @@ ADD --checksum=sha256:${INSTALLER_SHA256} --chmod=755 \
     https://raw.githubusercontent.com/anomalyco/blood/${INSTALLER_COMMIT}/tools/install/install.sh \
     /usr/share/blood/install.sh
 COPY --chmod=755 build.sh /usr/bin/build.sh
+COPY --chmod=644 blood-compiler.sh /usr/bin/blood-compiler.sh
 COPY --chmod=755 entrypoint.sh /usr/bin/entrypoint.sh
 
 RUN mkdir -p /app/artifacts \
