@@ -4,9 +4,9 @@ The Go build image `gol build go` runs in by default
 (`builder.DefaultGoBuildImage`, `ghcr.io/duplicateguid/golem/build-go:<MAJOR>-latest`),
 and the image this repository's own Go tasks use (`.github/go-build-image/Dockerfile`).
 
-Multi-stage on `cgr.dev/chainguard/go:latest-dev`, pinned by digest (the free
-tier has no version tags; the digest is moved by hand). `gotestsum` is built in a
-builder stage.
+Multi-stage on `cgr.dev/chainguard/go:latest-dev`. The base follows that tag,
+without a digest (the free tier has no version tags), so each release of the
+image takes the newest Go. `gotestsum` is built in a builder stage.
 
 ## Build
 

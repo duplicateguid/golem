@@ -10,9 +10,10 @@
 # entrypoint.sh is staged into this context from images/_shared by the root
 # taskfile's stage-artifacts-build-go task (run by `gol build images`).
 #
-# The base is pinned by digest: the free Chainguard tier publishes no version
-# tags. Move the digest by hand.
-ARG GO_IMAGE=cgr.dev/chainguard/go:latest-dev@sha256:8c6110ee798e99781e25bc6e4b2267d5532aa9b605a2950f4d425fbe44f77a76
+# The base follows its tag, without a digest (the free Chainguard tier publishes
+# no version tags), so a fresh build takes the newest base. To hold back a bad
+# one, add its @sha256 digest to the ARG for a while.
+ARG GO_IMAGE=cgr.dev/chainguard/go:latest-dev
 
 # ── builder: tools the wrapper needs, built from source ─────────────────────
 FROM ${GO_IMAGE} AS builder

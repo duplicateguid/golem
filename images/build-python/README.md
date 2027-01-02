@@ -3,8 +3,9 @@
 The Python build image `gol build python` runs in
 (`builder.DefaultPythonBuildImage`, `build-python:<MAJOR>-latest`).
 
-Multi-stage on `cgr.dev/chainguard/python:latest-dev`, pinned by digest (the
-free tier has no version tags; the digest is moved by hand). The base supplies
+Multi-stage on `cgr.dev/chainguard/python:latest-dev`. The base follows that
+tag, without a digest (the free tier has no version tags), so each release of
+the image takes the newest Python. The base supplies
 Python, `uv` and `pip`. The image adds `ldd` (for PyInstaller), Poetry in its
 own venv (`/opt/poetry`), and these tools in the system site-packages:
 `pytest`, `pytest-cov`, `ruff`, `pylint`, `black`, `build` and `pyinstaller`.
@@ -25,9 +26,10 @@ its published name.
 
 ## Python version
 
-The image has one interpreter, the base's (Python 3.15 at the pinned digest),
-and `uv` is set not to download others (`UV_PYTHON_DOWNLOADS=never`), because
-the tools above are installed for that interpreter only. A project whose
+The image has one interpreter, the base's (the newest Python; the release's
+image SBOM lists the version), and `uv` is set not to download others
+(`UV_PYTHON_DOWNLOADS=never`), because the tools above are installed for that
+interpreter only. A project whose
 `requires-python` or `.python-version` excludes it fails at install time.
 
 ## CLI contract (`build.sh`)

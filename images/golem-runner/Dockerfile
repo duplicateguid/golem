@@ -16,16 +16,17 @@
 # deterministic. Rebuild the image whenever the manifest changes — see
 # images/golem-runner/README.md and the smoke test under ./tests.
 #
-# Multi-stage on public, credential-free upstreams only. Every FROM is pinned by
-# its multi-arch index digest. The pinned toolchain (task, docker CLI, syft,
-# grype, helm, kubectl, jq, yq, gh, hauler) comes from the aqua bake below; the
-# final stage adds only what aqua does not manage (bash, curl, git, aws-cli-v2
-# and semgrep).
+# Multi-stage on public, credential-free upstreams only. The Chainguard bases
+# follow their tags, without a digest, so a fresh build takes the newest ones;
+# to hold back a bad one, add its @sha256 digest to the FROM line for a while.
+# The pinned toolchain (task, docker CLI, syft, grype, helm, kubectl, jq, yq,
+# gh, hauler) comes from the aqua bake below; the final stage adds only what
+# aqua does not manage (bash, curl, git, aws-cli-v2 and semgrep).
 
 # semgrep: there is no free semgrep image, so it is installed with pip into a
-# virtualenv that the final stage copies. The final stage installs the same
-# Python minor version (PYTHON_VERSION), so the venv's interpreter link resolves.
-FROM cgr.dev/chainguard/python:latest-dev@sha256:8aa291043c782ef184f3a7a1a68ce5c61f39d9e5b6d260d5dcb811a67c45e4b4 AS semgrep
+# virtualenv that the final stage copies. The final stage installs the venv's
+# Python minor version, so the venv's interpreter link resolves.
+FROM cgr.dev/chainguard/python:latest-dev AS semgrep
 # semgrep and its dependencies are pinned with hashes in semgrep.lock. Bump it by hand,
 # regenerating the lock in this stage's image (pip install uv) with the new version:
 #   echo 'semgrep==<version>' | uv pip compile - --universal --python-version 3.15 --generate-hashes --no-annotate -o semgrep.lock
@@ -35,14 +36,16 @@ RUN python -m venv /opt/semgrep && \
     /opt/semgrep/bin/pip install --no-cache-dir --require-hashes --no-deps -r /tmp/semgrep.lock && \
     /opt/semgrep/bin/semgrep --version
 
-FROM cgr.dev/chainguard/wolfi-base:latest@sha256:cfff18f50a493b2187d38f35387a4ba2c906ecbc9fc80c3434fdb526837ed063
-
-# Must match the Python minor version of the semgrep stage above.
-ARG PYTHON_VERSION=3.15
-
-RUN apk add --no-cache bash curl git aws-cli-v2 "python-${PYTHON_VERSION}"
+FROM cgr.dev/chainguard/wolfi-base:latest
 
 COPY --from=semgrep /opt/semgrep /opt/semgrep
+
+# The venv's Python minor version is read from the venv, so it follows the semgrep stage.
+RUN set -eu; \
+    python_version="$(sed -n 's/^version = \([0-9]*\.[0-9]*\)\..*/\1/p' /opt/semgrep/pyvenv.cfg)"; \
+    [ -n "$python_version" ] || { echo "ERROR: no Python version in /opt/semgrep/pyvenv.cfg" >&2; exit 1; }; \
+    apk add --no-cache bash curl git aws-cli-v2 "python-${python_version}"
+
 # Only semgrep goes on PATH: the whole venv bin directory would shadow the system python3 and pip.
 RUN mkdir -p /usr/local/bin && ln -s /opt/semgrep/bin/semgrep /usr/local/bin/semgrep
 
@@ -53,7 +56,7 @@ ENV SEMGREP_LOG_FILE=/tmp/.semgrep/semgrep.log \
     SEMGREP_SEND_METRICS=off \
     SEMGREP_ENABLE_VERSION_CHECK=0
 
-# Fail the build if the venv does not run on this stage's Python (PYTHON_VERSION mismatch) or aws is broken.
+# Fail the build if the venv does not run on this stage's Python or aws is broken.
 RUN semgrep --version && aws --version && rm -rf /tmp/.semgrep
 
 ARG WORKDIR=/app
