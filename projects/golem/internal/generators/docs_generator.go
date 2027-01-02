@@ -34,7 +34,8 @@ const convertDocsNote = "docs/ does not import " + arcaneDocsModule + ". golem d
 	"to move it, see https://duplicateguid.github.io/golem/docs/cli-reference/generate/" +
 	"#moving-an-existing-docs-site-to-arcane-docs"
 
-// DocsGenerator scaffolds a Hugo documentation site under docs/.
+// DocsGenerator scaffolds a Hugo documentation site under docs/, unless the
+// repository keeps its site elsewhere (see externalDocsSite).
 type DocsGenerator struct {
 	confirmed bool
 	update    bool
@@ -53,7 +54,7 @@ func (g *DocsGenerator) Description() string {
 
 func (g *DocsGenerator) Requires() []string { return nil }
 
-func (g *DocsGenerator) Detect(_ string) bool { return true }
+func (g *DocsGenerator) Detect(root string) bool { return externalDocsSite(root) == "" }
 
 func (g *DocsGenerator) SetConfirmed(v bool) { g.confirmed = v }
 
@@ -80,6 +81,10 @@ func (g *DocsGenerator) Generate(root string) error {
 	if !g.confirmed {
 		return nil
 	}
+	if dir := externalDocsSite(root); dir != "" {
+		reportExternalDocsSite(dir)
+		return nil
+	}
 
 	if !DirExists(filepath.Join(root, docsDirName)) {
 		PrintInfo("Scaffolding docs/ directory")
@@ -99,6 +104,9 @@ func (g *DocsGenerator) Generate(root string) error {
 // pages, nor a hugo.toml beside a Hugo configuration of another name, which
 // would convert it.
 func (g *DocsGenerator) Render(root string) ([]RenderedFile, error) {
+	if externalDocsSite(root) != "" {
+		return nil, nil
+	}
 	existingSite := docsSiteExists(root)
 	var files []RenderedFile
 	for path, content := range g.scaffoldFiles(docsDirName) {
