@@ -53,8 +53,9 @@ const docsWorkflowFile = "documentation.yaml"
 // its managed entries into.
 const gitignoreFile = ".gitignore"
 
-// taskfileFile is the base name of the repo-root Taskfile that Golem creates
-// or merges its required tasks into.
+// taskfileFile is the base name Golem creates a repo-root Taskfile under. A
+// repository's own Taskfile may have another name: resolve it with
+// taskfileName.
 const taskfileFile = "taskfile.yml"
 
 // Generator is the interface every init-wizard category implements.
