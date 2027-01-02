@@ -33,6 +33,17 @@ Each subcommand maps to exactly one generator:
 | `ci` | `.github/workflows/ci.yaml` | CI Orchestrator |
 | `docs-workflow` | `.github/workflows/documentation.yaml` | GitHub Pages Workflow |
 
+**An existing Taskfile.** `taskfile` adds its tasks to the Taskfile the repository
+already has, whichever of `Taskfile.yml`, `taskfile.yml`, `Taskfile.yaml` or
+`taskfile.yaml` it is; with more than one, the first in that order, as Task reads them.
+Golem creates `taskfile.yml` only when there is none. Where this page says
+`taskfile.yml`, it means that file.
+
+**An existing docs workflow.** A workflow in `.github/workflows` that calls
+`golem-docs.yaml` or deploys GitHub Pages (`actions/deploy-pages` or
+`actions/upload-pages-artifact`) is the repository's docs workflow. `docs-workflow`
+then writes no `documentation.yaml`, unless the repository already has one.
+
 {{% alert context="info" %}}
 **Naming note.** The Hugo deploy workflow subcommand is `docs-workflow` (not `pages`/`ghpages`). This is a deliberate minor asymmetry versus `ci`: `docs` (scaffold) and `docs-workflow` (deploy) pair obviously and tab-complete together, whereas GitHub-specific names would hide the docs relationship.
 {{% /alert %}}
@@ -159,6 +170,10 @@ directory as it is. `generate all` does not add the starter pages or a
 `mise.toml` to a repository with a docs site, nor a `hugo.toml` beside a Hugo
 configuration of another name. It can add the other files in the table that are missing.
 `update workspace` [adds none](../update/#what-counts-as-drift).
+
+**A site somewhere else.** If `docs/` holds no site and another top-level directory,
+such as `static-site/`, holds `hugo.toml`, `hugo.yaml` or `config.toml` beside a
+`content/` directory, Golem writes no `docs/` scaffold and no `mise.toml`.
 
 ### Per-generator matrix
 
