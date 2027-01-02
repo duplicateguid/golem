@@ -25,6 +25,10 @@ func applyTestManifest() *Manifest {
 	}
 }
 
+// predecessorMarked marks an on-disk fixture as generated under the tool's
+// previous name: golem's own, yet neither kept nor sectioned.
+const predecessorMarked = "# " + PreviousName + ":keep\n"
+
 // readRepoFile reads a repo-relative file as a string, failing the test on error.
 func readRepoFile(t *testing.T, root, rel string) string {
 	t.Helper()
@@ -71,9 +75,15 @@ func TestApplyMandatoryPlan(t *testing.T) {
 		{
 			name:        "mandatory whole-file replaced verbatim",
 			file:        RenderedFile{Path: ".github/workflows/rel.yaml", Content: []byte("name: rel\nnew\n"), Kind: "workflow", Mode: WriteModeOverwriteGuarded},
-			onDisk:      "name: rel\nold-tampered\n",
+			onDisk:      predecessorMarked + "name: rel\nold-tampered\n",
 			wantContent: "name: rel\nnew\n",
 			wantApplied: &AppliedFile{Path: ".github/workflows/rel.yaml", WholeFile: true},
+		},
+		{
+			name:        "hand-written whole file left untouched even when mandatory",
+			file:        RenderedFile{Path: ".github/workflows/hand.yaml", Content: []byte("name: golem\n"), Kind: "workflow", Mode: WriteModeOverwriteGuarded},
+			onDisk:      "name: mine\n",
+			wantContent: "name: mine\n",
 		},
 		{
 			name:        "mandatory section replaced in place, user content preserved",
@@ -177,7 +187,7 @@ func TestApplyMandatoryIdempotent(t *testing.T) {
 		{
 			name:   "whole file",
 			file:   RenderedFile{Path: ".github/workflows/rel.yaml", Content: []byte("name: rel\nv2\n"), Kind: "workflow", Mode: WriteModeOverwriteGuarded},
-			onDisk: "name: rel\nv1\n",
+			onDisk: predecessorMarked + "name: rel\nv1\n",
 			wantWF: true,
 		},
 		{
@@ -238,7 +248,7 @@ func TestApplyMandatoryEndToEnd(t *testing.T) {
 	}
 	// Seed the reference output, then tamper the mandatory workflow and the
 	// suggested docs artifact.
-	writeRepoFile(t, root, workflow, "name: tampered\n")
+	writeRepoFile(t, root, workflow, predecessorMarked+"name: tampered\n")
 	writeRepoFile(t, root, suggested, "tampered docs\n")
 
 	res, err := ApplyMandatory(root, version)

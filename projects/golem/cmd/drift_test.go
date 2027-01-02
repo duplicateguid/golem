@@ -27,11 +27,11 @@ func workspaceDir(t *testing.T) string {
 }
 
 // driftReport builds a DriftReport whose Drifted() slice has the requested
-// number of missing files, so tests can drive the drift verdict deterministically.
+// number of drifted files, so tests can drive the drift verdict deterministically.
 func driftReport(drifted int) *generators.DriftReport {
 	r := &generators.DriftReport{}
 	for i := 0; i < drifted; i++ {
-		r.Files = append(r.Files, generators.FileDrift{Path: "f", State: generators.DriftMissing})
+		r.Files = append(r.Files, generators.FileDrift{Path: "f", State: generators.DriftModified})
 	}
 	return r
 }
@@ -127,17 +127,17 @@ func TestRunDriftPreflight_DetectionErrorSwallowed(t *testing.T) {
 func TestEmitDriftReport(t *testing.T) {
 	tests := []struct {
 		name     string
-		counts   preflight.DriftCounts
+		count    int
 		isCI     bool
 		flag     bool
 		config   bool
 		wantExit bool
 	}{
 		{name: "no drift does nothing"},
-		{name: "drift local nags", counts: preflight.DriftCounts{Modified: 2}, isCI: false},
-		{name: "drift CI warns", counts: preflight.DriftCounts{Modified: 1}, isCI: true},
-		{name: "drift flag gate fails", counts: preflight.DriftCounts{Modified: 1}, isCI: false, flag: true, wantExit: true},
-		{name: "drift config gate fails", counts: preflight.DriftCounts{Modified: 1}, isCI: true, config: true, wantExit: true},
+		{name: "drift local nags", count: 2, isCI: false},
+		{name: "drift CI warns", count: 1, isCI: true},
+		{name: "drift flag gate fails", count: 1, isCI: false, flag: true, wantExit: true},
+		{name: "drift config gate fails", count: 1, isCI: true, config: true, wantExit: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -151,7 +151,7 @@ func TestEmitDriftReport(t *testing.T) {
 					t.Errorf("exit code = %d, want 1", code)
 				}
 			})
-			emitDriftReport(&cobra.Command{Use: "build"}, tt.counts)
+			emitDriftReport(&cobra.Command{Use: "build"}, tt.count)
 			if exited != tt.wantExit {
 				t.Errorf("exited = %v, want %v", exited, tt.wantExit)
 			}

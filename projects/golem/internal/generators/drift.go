@@ -47,6 +47,9 @@ import (
 // expected output. It is a typed enum; every switch over a DriftState must
 // handle all five cases.
 //
+// Drift is reported only for what golem generated: a file that is absent, or
+// that carries no golem marker, is not drift.
+//
 // The `default:` arms on those switches do NOT provide that guarantee — they
 // silently swallow a newly added state. Adding a constant here means visiting
 // each switch by hand: String and Drifted below, applyAccepted
@@ -57,14 +60,16 @@ const (
 	// DriftUpToDate means the on-disk bytes are byte-identical to the expected
 	// output — no action needed.
 	DriftUpToDate DriftState = iota
-	// DriftMissing means the artifact is expected but absent from disk — it
-	// should be created.
-	DriftMissing
+	// DriftNotGenerated means the artifact is absent from disk. Golem keeps no
+	// record of having written it, so it is not drift: `gol generate` creates
+	// it when asked.
+	DriftNotGenerated
 	// DriftModified means the artifact exists on disk but its bytes differ from
 	// the expected output — it has drifted.
 	DriftModified
-	// DriftOwned means the artifact is user-owned (`golem:keep`) and was
-	// skipped: golem never overwrites it, so it can never be reported as drift.
+	// DriftOwned means the artifact is user-owned and can never be reported as
+	// drift: it carries the `golem:keep` marker, or it differs from the
+	// template and carries no golem marker at all, so golem did not generate it.
 	DriftOwned
 	// DriftSeeded means the artifact is a WriteModeCreate scaffold seed that the
 	// user has written into. Golem seeds such a file once and never touches it
@@ -84,8 +89,8 @@ func (s DriftState) String() string {
 	switch s {
 	case DriftUpToDate:
 		return "up-to-date"
-	case DriftMissing:
-		return "missing"
+	case DriftNotGenerated:
+		return "not-generated"
 	case DriftModified:
 		return "modified"
 	case DriftOwned:
@@ -123,13 +128,13 @@ type FileDrift struct {
 	Reference []ManagedSection
 }
 
-// Drifted reports whether the file requires action: it is missing or modified.
-// Up-to-date and owned-skipped files are not drift.
+// Drifted reports whether the file requires action: golem generated it and it
+// has since diverged from the template.
 func (f FileDrift) Drifted() bool {
 	switch f.State {
-	case DriftMissing, DriftModified:
+	case DriftModified:
 		return true
-	case DriftUpToDate, DriftOwned, DriftSeeded:
+	case DriftUpToDate, DriftNotGenerated, DriftOwned, DriftSeeded:
 		return false
 	default:
 		return false
@@ -155,7 +160,7 @@ func (r *DriftReport) HasDrift() bool {
 	return false
 }
 
-// Drifted returns only the files that require action (missing or modified),
+// Drifted returns only the files that require action,
 // preserving the report's Path ordering.
 func (r *DriftReport) Drifted() []FileDrift {
 	out := make([]FileDrift, 0, len(r.Files))
@@ -206,7 +211,7 @@ func DetectDriftForContext(ctx *WizardContext) (*DriftReport, error) {
 // classifyFile compares one expected artifact against its on-disk counterpart
 // and returns the drift verdict. It reads the on-disk file but never writes. An
 // unexpected read error (anything other than "not found") is returned to the
-// caller; a missing file is classified as DriftMissing.
+// caller; an absent file is classified as DriftNotGenerated.
 //
 // The whole-file verdict is the OR of two independent questions: do the bytes
 // differ, and has any managed section drifted? Both are needed. Once only
@@ -222,7 +227,7 @@ func classifyFile(root string, ef ExpectedFile) (FileDrift, error) {
 	actual, err := os.ReadFile(filepath.Join(root, ef.Path))
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			fd.State = DriftMissing
+			fd.State = DriftNotGenerated
 			return fd, nil
 		}
 		return FileDrift{}, err
@@ -231,6 +236,9 @@ func classifyFile(root string, ef ExpectedFile) (FileDrift, error) {
 	fd.Reference = claimedReference(ef, referenceForFile(ef, actual), actual)
 	fd.Sections = diffSections(ef.Path, fd.Reference, actual, beginMarkerHashes(ef.Content, MarkerStyleForFilename(ef.Path)))
 	fd.State = classifyContent(ef, actual, fd.Sections)
+	if fd.State == DriftOwned {
+		fd.Reference, fd.Sections = nil, nil
+	}
 	return fd, nil
 }
 
@@ -287,6 +295,9 @@ func claimedReference(ef ExpectedFile, reference []ManagedSection, actual []byte
 // a create-mode artifact the user has written into is theirs, and that
 // holds however its content differs. A seed carries no Reference, so its
 // sections are still derived from Content and cannot manufacture drift for it.
+//
+// Any other file that differs is drift only if golem generated it, see
+// golemGenerated.
 func classifyContent(ef ExpectedFile, actual []byte, sections []SectionDrift) DriftState {
 	if bytes.Equal(actual, ef.Content) && !anySectionDrifted(sections) {
 		return DriftUpToDate
@@ -294,7 +305,26 @@ func classifyContent(ef ExpectedFile, actual []byte, sections []SectionDrift) Dr
 	if seedAuthored(ef.Mode, actual) {
 		return DriftSeeded
 	}
+	if !golemGenerated(ef, actual) {
+		return DriftOwned
+	}
 	return DriftModified
+}
+
+// golemGenerated reports whether an unkept file on disk is one golem generated:
+// it carries a `golem:generated` marker line, or a marker from before the tool
+// was renamed (name_migration.go), or it is a blank scaffold seed, which holds
+// nothing of the user's and is restored (seed_contract.go).
+//
+// Every whole-file template golem writes with no sections is stamped
+// `golem:keep`, so such a file is settled by ownership before it gets here, and
+// one without that marker or a section marker is the user's own.
+func golemGenerated(ef ExpectedFile, actual []byte) bool {
+	if ef.Mode == WriteModeCreate {
+		return true
+	}
+	return hasSectionMarker(string(actual), MarkerStyleForFilename(ef.Path)) ||
+		previousMarkerLineRe.Match(actual)
 }
 
 // anySectionDrifted reports whether any managed section requires action.

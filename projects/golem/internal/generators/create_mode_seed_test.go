@@ -224,10 +224,9 @@ func TestClassifyCreateModeSeed(t *testing.T) {
 		drifted   bool
 	}{
 		{
-			name:      "missing seed is created",
+			name:      "absent seed is not drift",
 			absent:    true,
-			wantState: DriftMissing,
-			drifted:   true,
+			wantState: DriftNotGenerated,
 		},
 		{
 			name:      "zero-byte seed is repaired",
@@ -294,6 +293,8 @@ func TestClassifyCreateModeSeed(t *testing.T) {
 func TestClassifyFileByWriteMode(t *testing.T) {
 	const rel = "artifact.txt"
 	const template = "managed line\n"
+	marked := section(t, "block", "1", "edited\n")
+	lone, _, _ := strings.Cut(marked, "edited")
 
 	cases := []struct {
 		name      string
@@ -302,22 +303,21 @@ func TestClassifyFileByWriteMode(t *testing.T) {
 		absent    bool
 		wantState DriftState
 	}{
-		{name: "merge edited drifts", mode: WriteModeMerge, content: "edited\n", wantState: DriftModified},
-		{name: "merge blank drifts", mode: WriteModeMerge, content: "", wantState: DriftModified},
+		{name: "merge with markers edited drifts", mode: WriteModeMerge, content: marked, wantState: DriftModified},
+		{name: "merge with a lone marker drifts", mode: WriteModeMerge, content: lone, wantState: DriftModified},
+		{name: "merge with a predecessor's marker drifts", mode: WriteModeMerge, content: predecessorMarked, wantState: DriftModified},
+		{name: "merge without markers is the user's", mode: WriteModeMerge, content: "edited\n", wantState: DriftOwned},
+		{name: "merge blank is the user's", mode: WriteModeMerge, content: "", wantState: DriftOwned},
 		{name: "merge matching is up to date", mode: WriteModeMerge, content: template, wantState: DriftUpToDate},
-		{name: "merge missing", mode: WriteModeMerge, absent: true, wantState: DriftMissing},
+		{name: "merge absent", mode: WriteModeMerge, absent: true, wantState: DriftNotGenerated},
+		{name: "guarded with markers drifts", mode: WriteModeOverwriteGuarded, content: marked, wantState: DriftModified},
 		{
-			name:      "guarded edited drifts",
+			name:      "guarded without markers is the user's",
 			mode:      WriteModeOverwriteGuarded,
 			content:   "edited\n",
-			wantState: DriftModified,
+			wantState: DriftOwned,
 		},
-		{
-			name:      "guarded missing",
-			mode:      WriteModeOverwriteGuarded,
-			absent:    true,
-			wantState: DriftMissing,
-		},
+		{name: "guarded absent", mode: WriteModeOverwriteGuarded, absent: true, wantState: DriftNotGenerated},
 		{name: "create edited is preserved", mode: WriteModeCreate, content: "edited\n", wantState: DriftSeeded},
 		{name: "create blank is repaired", mode: WriteModeCreate, content: "", wantState: DriftModified},
 		{
@@ -332,7 +332,7 @@ func TestClassifyFileByWriteMode(t *testing.T) {
 			content:   template,
 			wantState: DriftUpToDate,
 		},
-		{name: "create missing", mode: WriteModeCreate, absent: true, wantState: DriftMissing},
+		{name: "create absent", mode: WriteModeCreate, absent: true, wantState: DriftNotGenerated},
 	}
 
 	for _, tc := range cases {
@@ -538,7 +538,7 @@ func TestApplyMandatoryStillOverwrites(t *testing.T) {
 
 	const wf = ".github/workflows/documentation.yaml"
 	reference := readRepoFile(t, root, wf)
-	writeRepoFile(t, root, wf, "# locally edited, no keep marker\n")
+	writeRepoFile(t, root, wf, predecessorMarked+"locally edited\n")
 
 	manifest, err := DefaultSeverityManifest()
 	if err != nil {

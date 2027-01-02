@@ -18,54 +18,6 @@ import "fmt"
 // runs it.
 const DriftRemediationCmd = "gol update workspace"
 
-// GenerateRemediationCmd is the command a user runs to create managed files that
-// have never been generated.
-//
-// This is a DIFFERENT remedy from [DriftRemediationCmd] and pointing at the
-// wrong one was half of the problem: a repository that has adopted version.yaml without
-// ever running `gol generate` has no managed files to reconcile, so
-// `update workspace` has nothing to do there. The file must be created first.
-const GenerateRemediationCmd = "gol generate all"
-
-// RefreshRemediationCmd refreshes existing overwrite-guarded templates in place.
-//
-// It is named alongside [DriftRemediationCmd] in the drift message because the
-// nag previously mentioned only `update workspace`, so the tool repeatedly
-// recommended one of the two reconciling commands and never disclosed that the
-// other existed.
-const RefreshRemediationCmd = "gol generate all --update"
-
-// DriftCounts is the per-state breakdown of a drift verdict.
-//
-// The split exists because "missing" and "modified" are not two shades of one
-// condition — they have DIFFERENT REMEDIES, and collapsing them into a single
-// total is what made the preflight tell users that files which had never
-// existed were "out of date".
-//
-// This is deliberately two ints rather than a richer per-file cause. Carrying a
-// cause here would require this package to name a generators type, and the whole
-// point of the file (see the header comment) is that the policy layer depends on
-// neither generators nor any wizard type.
-type DriftCounts struct {
-	// Missing counts managed artifacts that are absent from the workspace —
-	// never generated. Not stale: nonexistent.
-	Missing int
-	// Modified counts managed artifacts that exist and have diverged from what
-	// the current CLI would generate. This is drift proper, and
-	// an unreconcilable managed section report here persistently by design.
-	Modified int
-}
-
-// Total returns the number of managed artifacts requiring action.
-func (c DriftCounts) Total() int {
-	return c.Missing + c.Modified
-}
-
-// Any reports whether any managed artifact requires action.
-func (c DriftCounts) Any() bool {
-	return c.Total() > 0
-}
-
 // DriftAction is the report-only action the preflight takes for a workspace
 // whose golem-managed files have drifted from what the current CLI version
 // would generate. It is a typed enum; every switch over a DriftAction must
@@ -131,14 +83,17 @@ func DecideDriftAction(hasDrift, isCI, failOnDrift bool) DriftAction {
 }
 
 // DriftMessage renders the user-facing one-line message for a drift action, or
-// "" for DriftActionNone. counts carries the per-state breakdown; the sentence
-// names the remedy appropriate to the states actually present. The caller
-// applies terminal styling.
-func DriftMessage(action DriftAction, counts DriftCounts) string {
-	if !counts.Any() {
+// "" for DriftActionNone or when nothing has drifted. count is the number of
+// generated files that have drifted. The caller applies terminal styling.
+//
+// The remedy is `gol update workspace` alone: it changes only files golem
+// generated, where a generate command would also create ones the repository
+// does without.
+func DriftMessage(action DriftAction, count int) string {
+	if count == 0 {
 		return ""
 	}
-	body := driftBody(counts)
+	body := driftBody(count)
 	switch action {
 	case DriftActionNone:
 		return ""
@@ -153,28 +108,14 @@ func DriftMessage(action DriftAction, counts DriftCounts) string {
 	}
 }
 
-// driftBody renders the subject and remedy for a drift verdict.
-//
-// Each branch names only the command that can actually resolve the states
-// present. A workspace with nothing but missing files is never pointed at
-// `update workspace`, which would have nothing to reconcile there.
-func driftBody(counts DriftCounts) string {
-	switch {
-	case counts.Modified == 0:
-		return fmt.Sprintf("%s not been generated yet. Run `%s` to create them.",
-			driftFilesPhrase(counts.Missing), GenerateRemediationCmd)
-	case counts.Missing == 0:
-		return fmt.Sprintf("%s drifted from the current CLI. Run `%s` to reconcile, or `%s` to refresh templates.",
-			driftFilesPhrase(counts.Modified), DriftRemediationCmd, RefreshRemediationCmd)
-	default:
-		return fmt.Sprintf("%s out of sync: %d not generated yet, %d drifted. Run `%s` to create, then `%s` to reconcile.",
-			driftFilesPhrase(counts.Total()), counts.Missing, counts.Modified,
-			GenerateRemediationCmd, DriftRemediationCmd)
-	}
+// driftBody renders the subject and remedy for count drifted files.
+func driftBody(count int) string {
+	return fmt.Sprintf("%s drifted from the current CLI. Run `%s` to reconcile.",
+		driftFilesPhrase(count), DriftRemediationCmd)
 }
 
 // driftFilesPhrase returns a pluralized subject for count managed files,
-// agreeing with the verb "have" that every driftBody branch follows it with.
+// agreeing with the verb "have" that driftBody follows it with.
 func driftFilesPhrase(count int) string {
 	if count == 1 {
 		return "1 golem-managed file has"
