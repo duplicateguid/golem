@@ -3,14 +3,15 @@
 The .NET build image `gol build dotnet` runs in
 (`builder.DefaultDotnetBuildImage`, `build-dotnet:<MAJOR>-latest`).
 
-Multi-stage on `cgr.dev/chainguard/dotnet-sdk:latest-dev`, pinned by digest
-(the free tier has no version tags; the digest is moved by hand). `yq`, which the
-wrapper reads `build-config.yaml` with, is built in a builder stage.
+Multi-stage on `cgr.dev/chainguard/dotnet-sdk:latest-dev`. The bases follow
+their tags, without a digest (the free tier has no version tags), so each release
+of the image takes the newest ones. `yq`, which the wrapper reads
+`build-config.yaml` with, is built in a builder stage.
 
-The image carries only the newest SDK and runtime (.NET 11 at the pinned
-digest). Older target frameworks still build, with their targeting packs
-restored from NuGet, and `DOTNET_ROLL_FORWARD=Major` runs their tests on the
-newer runtime.
+The image carries only the newest SDK and runtime, so a new .NET major arrives
+with a release of the image; the release's image SBOM lists the version. Older
+target frameworks still build, with their targeting packs restored from NuGet,
+and `DOTNET_ROLL_FORWARD=Major` runs their tests on the newer runtime.
 
 ## Build
 

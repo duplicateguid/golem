@@ -9,9 +9,11 @@
 # as the host user with the project mounted at /app, so there is no wrapper and
 # no privilege-dropping entrypoint. See images/build-pnpm/README.md.
 #
-# The base is pinned by digest: the free Chainguard tier publishes no version
-# tags. Move the digest by hand. There is no free pnpm image.
-ARG NODE_IMAGE=cgr.dev/chainguard/node:latest-dev@sha256:cd6411a6487a418a7b43c3d4eb08a392b7ba2a1c7cada742713de01f28c7cfa1
+# The base follows its tag, without a digest (the free Chainguard tier publishes
+# no version tags), so a fresh build takes the newest base. To hold back a bad
+# one, add its @sha256 digest to the ARG for a while.
+# There is no free pnpm image.
+ARG NODE_IMAGE=cgr.dev/chainguard/node:latest-dev
 
 # ── builder: the pinned pnpm, fetched and verified by corepack ──────────────
 FROM ${NODE_IMAGE} AS builder

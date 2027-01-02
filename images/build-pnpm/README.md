@@ -3,11 +3,12 @@
 The pnpm/Node build image `gol build pnpm` runs in
 (`builder.DefaultPnpmBuildImage`, `build-pnpm:<MAJOR>-latest`).
 
-Built on `cgr.dev/chainguard/node:latest-dev`, pinned by digest (the free tier
-has no version tags; the digest is moved by hand). There is no free pnpm image,
-so a builder stage fetches a pinned pnpm with corepack, which verifies its
-SHA-512, and it replaces the pnpm the base ships. `pnpm` is called directly,
-not through a corepack shim. To move the pin, change `PNPM_VERSION` and
+Built on `cgr.dev/chainguard/node:latest-dev`. The base follows that tag,
+without a digest (the free tier has no version tags), so each release of the
+image takes the newest Node.js. There is no free pnpm image, so a builder stage
+fetches a pinned pnpm with corepack, which verifies its SHA-512, and it replaces
+the pnpm the base ships. `pnpm` is called directly, not through a corepack shim.
+To move the pin, change `PNPM_VERSION` and
 `PNPM_SHA512` in the Dockerfile together:
 
 ```sh

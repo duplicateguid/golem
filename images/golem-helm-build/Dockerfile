@@ -1,12 +1,14 @@
-# golem-helm-build: a multi-stage build on public, credential-free upstreams only. Every FROM is pinned by its
-# multi-arch index digest; bump a digest (and the tag next to it) to take an upstream update.
+# golem-helm-build: a multi-stage build on public, credential-free upstreams only. The Chainguard bases follow their
+# tags, without a digest, so a fresh build takes the newest ones; to hold back a bad one, add its @sha256 digest here
+# for a while. kubeconform is pinned by its multi-arch index digest: bump the digest (and the tag next to it) to
+# take an upstream update.
 
 # Base for the builder stages and the final image.
-ARG WOLFI_BASE=cgr.dev/chainguard/wolfi-base:latest@sha256:cfff18f50a493b2187d38f35387a4ba2c906ecbc9fc80c3434fdb526837ed063
+ARG WOLFI_BASE=cgr.dev/chainguard/wolfi-base:latest
 
 # helm and kubectl: Chainguard maintains these images, so the binaries are copied rather than installed.
-FROM cgr.dev/chainguard/helm:latest@sha256:da8192650a9f85cc9a17aa0725f09d1495fd82717384bc1f34a296e941c4f99b AS helm
-FROM cgr.dev/chainguard/kubectl:latest@sha256:d1c68e7c6d9d49b41be63b97b038aa47529e67de66375970569536306303832e AS kubectl
+FROM cgr.dev/chainguard/helm:latest AS helm
+FROM cgr.dev/chainguard/kubectl:latest AS kubectl
 
 # kubeconform: there is no free Chainguard image, so the binary comes from the upstream image.
 FROM ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e AS kubeconform
@@ -35,8 +37,8 @@ RUN set -eu; \
     /usr/local/bin/task --version
 
 # semgrep: there is no free semgrep image, so it is installed with pip into a virtualenv that the final stage copies.
-# The final stage installs the same Python minor version (PYTHON_VERSION), so the venv's interpreter link resolves.
-FROM cgr.dev/chainguard/python:latest-dev@sha256:8aa291043c782ef184f3a7a1a68ce5c61f39d9e5b6d260d5dcb811a67c45e4b4 AS semgrep
+# The final stage installs the venv's Python minor version, so the venv's interpreter link resolves.
+FROM cgr.dev/chainguard/python:latest-dev AS semgrep
 # semgrep and its dependencies are pinned with hashes in semgrep.lock. Bump it by hand,
 # regenerating the lock in this stage's image (pip install uv) with the new version:
 #   echo 'semgrep==<version>' | uv pip compile - --universal --python-version 3.15 --generate-hashes --no-annotate -o semgrep.lock
@@ -47,12 +49,6 @@ RUN python -m venv /opt/semgrep && \
     /opt/semgrep/bin/semgrep --version
 
 FROM ${WOLFI_BASE}
-
-# Must match the Python minor version of the semgrep stage above (python -V in cgr.dev/chainguard/python).
-ARG PYTHON_VERSION=3.15
-
-# Runtime tools the taskfile and scripts call: bash, git, jq and yq, plus the Python the semgrep venv runs on.
-RUN apk add --no-cache bash git jq yq "python-${PYTHON_VERSION}"
 
 ARG WORKDIR=/app
 WORKDIR ${WORKDIR}
@@ -70,6 +66,14 @@ COPY --from=kubectl /usr/bin/kubectl /usr/bin/
 COPY --from=kubeconform /kubeconform /usr/bin/
 COPY --from=task /usr/local/bin/task /usr/bin/
 COPY --from=semgrep /opt/semgrep /opt/semgrep
+
+# Runtime tools the taskfile and scripts call: bash, git, jq and yq, plus the Python the semgrep venv runs on. Its
+# minor version is read from the venv, so it follows the semgrep stage.
+RUN set -eu; \
+    python_version="$(sed -n 's/^version = \([0-9]*\.[0-9]*\)\..*/\1/p' /opt/semgrep/pyvenv.cfg)"; \
+    [ -n "$python_version" ] || { echo "ERROR: no Python version in /opt/semgrep/pyvenv.cfg" >&2; exit 1; }; \
+    apk add --no-cache bash git jq yq "python-${python_version}"
+
 # Only semgrep goes on PATH: the whole venv bin directory would shadow the system python3 and pip.
 RUN mkdir -p /usr/local/bin && ln -s /opt/semgrep/bin/semgrep /usr/local/bin/semgrep
 

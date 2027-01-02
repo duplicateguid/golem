@@ -8,8 +8,10 @@ The container runs as `root` inside the container so that it can read bind-mount
 
 ## Image Composition
 
-The Dockerfile is a multi-stage build on public upstreams only, so it builds with no registry credentials. Every
-`FROM` is pinned by its multi-arch index digest; to take an upstream update, bump the digest together with the tag.
+The Dockerfile is a multi-stage build on public upstreams only, so it builds with no registry credentials. The
+`cgr.dev/chainguard` bases follow their tags, without a digest, so each release of the image takes the newest ones.
+`kubeconform` is pinned by its multi-arch index digest; to take an upstream update, bump the digest together with
+the tag.
 
 | Tool | Source |
 | --- | --- |
@@ -18,7 +20,7 @@ The Dockerfile is a multi-stage build on public upstreams only, so it builds wit
 | `kubectl` | copied from `cgr.dev/chainguard/kubectl` |
 | `kubeconform` | copied from the upstream `ghcr.io/yannh/kubeconform` image |
 | `task` | downloaded from its GitHub release in a builder stage and checked against the sha256 pinned in the Dockerfile (`TASK_VERSION` follows `go-task/task` in the toolchain manifest) |
-| `semgrep` | installed with pip from the hash-pinned `semgrep.lock` (`--require-hashes --no-deps`; bumped by hand with the command in the Dockerfile) into `/opt/semgrep` in a `cgr.dev/chainguard/python:latest-dev` stage, with only `semgrep` linked onto `PATH`; `PYTHON_VERSION` in the final stage must match that stage's Python minor version |
+| `semgrep` | installed with pip from the hash-pinned `semgrep.lock` (`--require-hashes --no-deps`; bumped by hand with the command in the Dockerfile) into `/opt/semgrep` in a `cgr.dev/chainguard/python:latest-dev` stage, with only `semgrep` linked onto `PATH`; the final stage reads the Python minor version to install from that virtualenv |
 
 The build runs the Semgrep rule tests and the chart smoke test (`tests/charts/smoke.sh`), so a broken image fails to build.
 
