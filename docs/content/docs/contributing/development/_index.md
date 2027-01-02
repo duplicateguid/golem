@@ -63,7 +63,7 @@ The `build-cli` task:
 3. Writes the binary to `artifacts/projects/golem/gol`
 
 It does **not** install anything. To put your build on your `PATH`, run
-`task replace-cli` (as `gol`) or `task build-projects` (also as `gol-dev`).
+`task replace-cli` (as `gol`).
 
 ### The bootstrap compiler
 
@@ -227,7 +227,7 @@ Steps 2, 4 and 5 must pass before you open or update the pull request. What runs
 on it afterwards is described in [Golem's Own CI](../golem-own-ci/#pull-request-checks).
 
 Step 3 runs the artifact directly rather than an installed name. Installed names
-(`gol`, `gol-dev`) are shared by every worktree on the machine, so what
+(`gol`) is shared by every worktree on the machine, so what
 they point at is whichever build installed last — not necessarily yours.
 `task integration:local` runs the artifact for the same reason.
 
@@ -249,7 +249,7 @@ metadata and the current tree, not the tree's state at build time.
 | `task verify-artifact` | Prove the built binary came from `HEAD` on a clean tree |
 | `task replace-cli` | Install built binary as `gol` (replaces PATH version, machine-wide) |
 | `task dev` | `build-cli` + `replace-cli`. Not a validation command — see the note below |
-| `task build` / `task build-projects` | Full project build pipeline (also installs `gol-dev`) |
+| `task build` / `task build-projects` | Full project build pipeline (does not install anything) |
 | `task stage-artifacts` | Copy binary into container build context |
 | `task ve` | Display all build variables |
 | `task integration:local` | Run integration + golden tests locally (Linux) |

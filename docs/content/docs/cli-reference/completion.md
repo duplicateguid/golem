@@ -25,8 +25,7 @@ Requires exactly one argument: `bash`, `zsh`, `fish`, or `powershell`.
 `--print-path` (bash only) prints where the script belongs, the
 [`completion-file`](../../configuration/config-yaml/) setting, instead of the
 script itself. The repository's install and uninstall tasks use it, so they
-write and remove the same file an update refreshes. An install under another
-name, such as `gol-dev`, gets `<name>.completion` in the same directory.
+write and remove the same file an update refreshes.
 
 ## Setup
 
