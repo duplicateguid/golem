@@ -13,9 +13,10 @@
 # entrypoint.sh is staged into this context from images/_shared by the root
 # taskfile's stage-artifacts-build-maven task (run by `gol build images`).
 #
-# The base is pinned by digest: the free Chainguard tier publishes no version
-# tags. Move the digest by hand.
-ARG MAVEN_IMAGE=cgr.dev/chainguard/maven:latest-dev@sha256:162b49f8655eff39a99f0adaf1553d3d5da2ca8181d02afafe03f4d271945569
+# The base follows its tag, without a digest (the free Chainguard tier publishes
+# no version tags), so a fresh build takes the newest base. To hold back a bad
+# one, add its @sha256 digest to the ARG for a while.
+ARG MAVEN_IMAGE=cgr.dev/chainguard/maven:latest-dev
 
 FROM ${MAVEN_IMAGE}
 

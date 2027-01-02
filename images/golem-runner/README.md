@@ -12,17 +12,17 @@ which holds the user's configuration only.
 ## Base image
 
 The Dockerfile is a multi-stage build on public upstreams only, so it builds
-with no credentials. Every `FROM` is pinned by its
-multi-arch index digest:
+with no credentials. The `cgr.dev/chainguard` bases follow their tags, without a
+digest, so each release of the image takes the newest ones:
 
 - the final stage is `cgr.dev/chainguard/wolfi-base`, plus `bash`, `curl`,
   `git`, `aws-cli-v2` and Python from Wolfi packages;
 - `semgrep` is installed with pip from the hash-pinned `semgrep.lock`
   (`--require-hashes --no-deps`) into `/opt/semgrep` in a
   `cgr.dev/chainguard/python:latest-dev` stage and copied in; only
-  `/opt/semgrep/bin/semgrep` is linked onto `PATH`. `PYTHON_VERSION` must match
-  that stage's Python minor version, and the build runs `semgrep --version` and
-  `aws --version` to prove it. Bump the lock by
+  `/opt/semgrep/bin/semgrep` is linked onto `PATH`. The final stage reads the
+  Python minor version to install from that virtualenv, and the build runs
+  `semgrep --version` and `aws --version` to prove it works. Bump the lock by
   hand with the command in the Dockerfile;
 - semgrep's log and settings files go to `/tmp/.semgrep` (the default under
   `/opt/config` is not writable by a non-root user), with metrics and the

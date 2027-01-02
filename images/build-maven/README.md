@@ -3,10 +3,11 @@
 The Maven build image `gol build java` runs in
 (`builder.DefaultJavaBuildImage`, `build-maven:<MAJOR>-latest`).
 
-Built on `cgr.dev/chainguard/maven:latest-dev`, pinned by digest (the free tier
-has no version tags; the digest is moved by hand). The JDK is therefore the one
-that tag carries (27 at the pinned digest), not a long-term support release; a
-project picks its language level with `maven.compiler.release`.
+Built on `cgr.dev/chainguard/maven:latest-dev`. The base follows that tag,
+without a digest (the free tier has no version tags), so each release of the
+image takes the newest one. The JDK is therefore the newest that tag carries,
+not a long-term support release, and the release's image SBOM lists the version;
+a project picks its language level with `maven.compiler.release`.
 
 ## Build
 
