@@ -18,7 +18,9 @@ readonly BLOOD_SCRIPT="${REPO_ROOT}/images/build-blood/build.sh"
 readonly APP_NAME="my-app"
 readonly LATEST="0.0.28"
 readonly OLDER="0.0.27"
+readonly NEWER="0.0.29"
 readonly OFFICIAL_URL="https://github.com/anomalyco/blood.git"
+readonly OTHER_REPO="someone/blood"
 readonly ALL_STEPS="check,test,lint,build"
 readonly PASSING='{"choices":[{"name":"app.ok","path":"main.blood","observation":{"stop":"Complete"}}],"refusals":[],"failed":0,"exit_code":0}'
 readonly FAILING='{"choices":[{"name":"app.a <&>\" b","path":"main.blood","observation":{"stop":"Failed","detail":"1 != 2 <x>\u001b","rerun":"blood test app.a"}}],"refusals":[],"failed":1,"exit_code":1}'
@@ -31,6 +33,7 @@ CASE_DIR=""
 PROJECT=""
 BLOOD_HOME_DIR=""
 HOST_INSTALL=""
+BAKED_INSTALL=""
 CHECK_DIR=""
 ARTIFACTS=""
 REPORT=""
@@ -46,7 +49,8 @@ for arg in "$@"; do line+=" [${arg}]"; done
 printf '%s\n' "${line}" >> "${ARGV_LOG:?}"
 if [ "$1" = "--version" ]; then
   version="$(basename "$(dirname "$(readlink -f "$0")")")"
-  printf 'blood %s (#stub)\n' "${BLOOD_TOOLCHAIN:-${version#v}}" | sed 's/blood local/blood '"${version#v}"'/'
+  # Like Blood, report the project's pin unless BLOOD_TOOLCHAIN overrides it.
+  printf 'blood %s (#stub)\n' "${BLOOD_TOOLCHAIN:-${STUB_PIN:-${version#v}}}" | sed 's/blood local/blood '"${version#v}"'/'
   exit 0
 fi
 for arg in "$@"; do
@@ -108,25 +112,36 @@ new_case() {
   REPORT="${ARTIFACTS}/test-results/TEST-results.xml"
   BLOOD_HOME_DIR="${CASE_DIR}/home"
   HOST_INSTALL="${CASE_DIR}/blood-host"
+  BAKED_INSTALL="${CASE_DIR}/blood-baked"
   CHECK_DIR="${CASE_DIR}/blood-check"
   mkdir -p -- "${PROJECT}" "${BLOOD_HOME_DIR}" "${CHECK_DIR}"
+  add_baked "${LATEST}"
+}
+
+# put_toolchain <dir> makes a complete install of the stub blood, which reports
+# the version its folder is named after.
+put_toolchain() {
+  mkdir -p -- "$1/std-store"
+  echo store > "$1/std-store/sysroot.k2"
+  cp -- "${TMP_ROOT}/blood" "$1/blood"
+}
+
+# add_baked <version> makes it the Blood the image holds.
+add_baked() {
+  put_toolchain "${CASE_DIR}/baked/v$1"
+  ln -sfn "${CASE_DIR}/baked/v$1" "${BAKED_INSTALL}"
 }
 
 # add_version <version> puts an installed toolchain under HOME, as the default.
 add_version() {
-  local dir="${BLOOD_HOME_DIR}/.blood/toolchains/v$1"
-  mkdir -p -- "${dir}/std-store"
-  echo store > "${dir}/std-store/sysroot.k2"
-  cp -- "${TMP_ROOT}/blood" "${dir}/blood"
+  put_toolchain "${BLOOD_HOME_DIR}/.blood/toolchains/v$1"
   ln -sfn "toolchains/v$1" "${BLOOD_HOME_DIR}/.blood/default"
 }
 
 # add_host_install <version> mounts an install golem did not make.
 add_host_install() {
   local dir="${CASE_DIR}/host/v$1"
-  mkdir -p -- "${dir}/std-store"
-  echo store > "${dir}/std-store/sysroot.k2"
-  cp -- "${TMP_ROOT}/blood" "${dir}/blood"
+  put_toolchain "${dir}"
   ln -sfn "${dir}" "${HOST_INSTALL}"
 }
 
@@ -140,9 +155,11 @@ run_blood() {
   shift
   run_script "${case_name}" "${BLOOD_SCRIPT}" \
     -u BLOOD_VERSION -u BLOOD_UPDATE -u BLOOD_TOOLCHAIN -u BLOOD_PKG_OFFICIAL_REPO \
+    -u BLOOD_TOOLCHAIN_REPO -u BLOOD_RELEASE_REPO \
     HOME="${BLOOD_HOME_DIR}" TMPDIR="${TMP_ROOT}" \
     BUILD_ARTIFACTS_DIR="${ARTIFACTS}" BUILD_BLOOD_INSTALLER="${TMP_ROOT}/install.sh" \
     BUILD_BLOOD_HOST_DIR="${HOST_INSTALL}" BUILD_BLOOD_CHECK_DIR="${CHECK_DIR}" \
+    BUILD_BLOOD_BAKED_DIR="${BAKED_INSTALL}" \
     STUB_BLOOD="${TMP_ROOT}/blood" STUB_LATEST="${LATEST}" STUB_TEST_JSON="${PASSING}" \
     ${envs[@]+"${envs[@]}"} -- --workdir "${PROJECT}" "$@"
 }
@@ -310,17 +327,107 @@ no_install() { never_ran "install ["; }
 checked_recently() { [ $(($(date +%s) - $(stat -c '%Y' "${CHECK_DIR}/last-check"))) -lt 60 ]; }
 check_time_is() { [ "$(stat -c '%Y' "${CHECK_DIR}/last-check")" -eq "$(date -d "$1" +%s)" ]; }
 
+# uses <version> holds when the build reports that compiler.
+uses() { printed "Using blood $1"; }
+
+# baked_case <case> [env...] -- builds in a project with no install of its own.
+baked_case() {
+  new_case
+  build "$1" check "${@:2}"
+}
+
+# BLOOD_UPDATE=1 without an install, which older gol versions send from CI.
+baked_update_cases() {
+  baked_case "update, baked current" BLOOD_UPDATE=1 --
+  check "BLOOD_UPDATE=1 with nothing newer uses the image's Blood" 0 eval \
+    "no_install && uses ${LATEST} && printed 'No Blood release is newer'"
+  check "the lookup is recorded as a check" 0 checked_recently
+
+  baked_case "update, baked ahead" BLOOD_UPDATE=1 STUB_LATEST="${OLDER}" --
+  check "BLOOD_UPDATE=1 never goes back to an older release" 0 eval "no_install && uses ${LATEST}"
+
+  baked_case "update, baked outdated" BLOOD_UPDATE=1 STUB_LATEST="${NEWER}" --
+  check "BLOOD_UPDATE=1 installs a newer release than the image's" 0 eval \
+    "latest_install && uses ${NEWER} && checked_recently"
+
+  baked_case "update, install fails" BLOOD_UPDATE=1 STUB_LATEST="${NEWER}" STUB_INSTALL_FAILS=1 --
+  check "a failed install of a newer release fails the build" 1 eval \
+    "printed 'network access' && never_ran '[check]'"
+
+  baked_case "update, lookup fails" BLOOD_UPDATE=1 STUB_CURL_FAILS=1 --
+  check "a failed lookup leaves the latest release to the installer" 0 eval \
+    "latest_install && uses ${LATEST} && checked_recently"
+
+  baked_case "update, offline" BLOOD_UPDATE=1 STUB_CURL_FAILS=1 STUB_INSTALL_FAILS=1 --
+  check "BLOOD_UPDATE=1 fails when neither finds the latest release" 1 eval \
+    "latest_install && printed 'network access' && never_ran '[check]'"
+}
+
+# The image's Blood comes from the default repository.
+other_repo_cases() {
+  local variable
+  for variable in BLOOD_TOOLCHAIN_REPO BLOOD_RELEASE_REPO; do
+    baked_case "update, ${variable}" BLOOD_UPDATE=1 "${variable}=${OTHER_REPO}" --
+    check "BLOOD_UPDATE=1 with ${variable} installs from that repository" 0 eval \
+      "latest_install && never_ran curl"
+
+    baked_case "version, ${variable}" BLOOD_VERSION="${LATEST}" "${variable}=${OTHER_REPO}" --
+    check "BLOOD_VERSION of the image's number with ${variable} is installed" 0 called \
+      "install [--root] [${BLOOD_HOME_DIR}/.blood] [--version] [${LATEST}] [--no-default]"
+  done
+
+  baked_case "default repository named" BLOOD_VERSION="${LATEST}" BLOOD_TOOLCHAIN_REPO=anomalyco/blood --
+  check "naming the default repository keeps the image's Blood" 0 no_install
+
+  baked_case "other repository, nothing asked" BLOOD_TOOLCHAIN_REPO="${OTHER_REPO}" --
+  check "without BLOOD_VERSION or BLOOD_UPDATE the image's Blood is used" 0 eval "no_install && never_ran curl"
+}
+
+# The image's version is read whatever the project pins.
+baked_pin_cases() {
+  baked_case "pinned, update" BLOOD_UPDATE=1 STUB_PIN="${OLDER}" --
+  check "a pin does not change the image's version for BLOOD_UPDATE=1" 0 no_install
+
+  baked_case "pinned, version" BLOOD_VERSION="${LATEST}" STUB_PIN="${OLDER}" --
+  check "a pin does not change the image's version for BLOOD_VERSION" 0 no_install
+}
+
+baked_cases() {
+  baked_case "nothing installed" --
+  check "with nothing installed the image's Blood is used" 0 eval \
+    "uses ${LATEST} && no_install && never_ran curl"
+  check "nothing is recorded or installed under HOME" 0 eval \
+    "test ! -e '${CHECK_DIR}/last-check' && test ! -e '${BLOOD_HOME_DIR}/.blood'"
+
+  baked_case "nothing installed, offline" STUB_INSTALL_FAILS=1 STUB_CURL_FAILS=1 --
+  check "with nothing installed no network is needed" 0 eval "uses ${LATEST} && never_ran curl"
+
+  new_case
+  add_version "${OLDER}"
+  rm -- "${BLOOD_HOME_DIR}/.blood/default/std-store/sysroot.k2"
+  build "incomplete default" check --
+  check "an incomplete default falls back to the image's Blood" 0 eval "uses ${LATEST} && no_install"
+
+  new_case
+  rm -- "${BAKED_INSTALL}/std-store/sysroot.k2"
+  build "incomplete image" check --
+  check "an image without a complete Blood fails" 1 printed "no complete Blood install"
+
+  baked_update_cases
+  other_repo_cases
+  baked_pin_cases
+}
+
 own_install_cases() {
   new_case
-  build "nothing installed" check --
-  check "with nothing installed the latest release is installed" 0 eval "latest_install && checked_recently"
-
-  build "reused" check --
-  check "a recent check means no installer and no network" 0 eval "no_install && never_ran curl"
+  add_version "${OLDER}"
+  checked_at "now"
+  build "own before image" check --
+  check "a complete default wins over the image's Blood" 0 eval "uses ${OLDER} && no_install && never_ran curl"
   check "a reused copy says when it was checked" 0 printed "Last checked for a newer Blood release:"
 
   build "forced update" check BLOOD_UPDATE=1 --
-  check "BLOOD_UPDATE=1 installs although no check is due" 0 latest_install
+  check "BLOOD_UPDATE=1 installs although no check is due" 0 eval "latest_install && uses ${LATEST}"
 
   checked_at "2 days ago"
   build "stale check" check --
@@ -334,11 +441,6 @@ own_install_cases() {
 
   build "offline update" check BLOOD_UPDATE=1 STUB_INSTALL_FAILS=1 --
   check "a failed BLOOD_UPDATE fails the build" 1 printed "network access"
-
-  new_case
-  build "offline first build" check STUB_INSTALL_FAILS=1 --
-  check "with nothing installed a failure fails the build" 1 eval \
-    "printed 'network access' && never_ran 'blood ['"
 
   new_case
   add_version "${LATEST}"
@@ -361,14 +463,22 @@ pinned_version_cases() {
   build "BLOOD_VERSION" check BLOOD_VERSION="v${OLDER}" BLOOD_UPDATE=1 --
   check "BLOOD_VERSION installs without changing the default" 0 called \
     "install [--root] [${BLOOD_HOME_DIR}/.blood] [--version] [${OLDER}] [--no-default]"
-  check "BLOOD_VERSION is the version used" 0 printed "Using blood ${OLDER}"
+  check "BLOOD_VERSION is the version used" 0 uses "${OLDER}"
   check "BLOOD_VERSION leaves the check time alone" 0 check_time_is "2000-01-01 00:00 UTC"
   build "BLOOD_VERSION present" check BLOOD_VERSION="${OLDER}" --
   check "an installed BLOOD_VERSION is not installed again" 0 no_install
+
+  new_case
+  add_version "${OLDER}"
+  add_host_install "${OLDER}"
+  build "BLOOD_VERSION of the image" check BLOOD_VERSION="v${LATEST}" BLOOD_UPDATE=1 --
+  check "BLOOD_VERSION of the image's Blood installs nothing" 0 eval \
+    "uses ${LATEST} && no_install && never_ran curl"
 }
 
 host_install_cases() {
   new_case
+  add_version "${NEWER}"
   add_host_install "${OLDER}"
   build "host, first check" check --
   check "a host install is used, not installed over" 0 eval "no_install && printed 'Using blood ${OLDER}'"
@@ -387,8 +497,8 @@ host_install_cases() {
   build "host, update" check BLOOD_UPDATE=1 --
   check "BLOOD_UPDATE is refused for a host install" 1 printed "managed outside golem"
 
-  build "host, BLOOD_VERSION" check BLOOD_VERSION="${LATEST}" --
-  check "BLOOD_VERSION installs inside the container" 0 ran "[--version] [${LATEST}] [--no-default]"
+  build "host, BLOOD_VERSION" check BLOOD_VERSION="0.0.26" --
+  check "BLOOD_VERSION installs inside the container" 0 ran "[--version] [0.0.26] [--no-default]"
 
   rm -- "${CASE_DIR}/host/v${OLDER}/std-store/sysroot.k2"
   build "host, incomplete" check --
@@ -436,6 +546,7 @@ main() {
   passthrough_cases
   rejection_cases
   result_cases
+  baked_cases
   own_install_cases
   pinned_version_cases
   host_install_cases
