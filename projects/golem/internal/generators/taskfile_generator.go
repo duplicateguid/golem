@@ -10,7 +10,8 @@ import (
 	"udit.ca/golem/internal/chartprofile"
 )
 
-// TaskfileGenerator creates or updates taskfile.yml with required tasks.
+// TaskfileGenerator creates or updates the root taskfile with required tasks,
+// under the name the repository already gives it (see taskfileName).
 type TaskfileGenerator struct {
 	ctx       *WizardContext
 	confirmed bool
@@ -60,7 +61,7 @@ func (g *TaskfileGenerator) Generate(root string) error {
 		return nil
 	}
 
-	taskfilePath := filepath.Join(root, taskfileFile)
+	taskfilePath := filepath.Join(root, taskfileName(root))
 
 	// Detect external COPY/ADD sources BEFORE rewriting, so staging
 	// tasks can reference the original repo-relative paths.
@@ -100,7 +101,7 @@ func (g *TaskfileGenerator) Generate(root string) error {
 // and re-ejecting an already-ejected step stays a clean no-op instead of
 // failing to resolve.
 func (g *TaskfileGenerator) Render(root string) ([]RenderedFile, error) {
-	taskfilePath := filepath.Join(root, taskfileFile)
+	taskfilePath := filepath.Join(root, taskfileName(root))
 
 	// Populate the external-source cache from the current (un-rewritten)
 	// Dockerfiles so staging tasks render identically to Generate. This only
@@ -120,7 +121,7 @@ func (g *TaskfileGenerator) Render(root string) ([]RenderedFile, error) {
 	if !exists {
 		mode = WriteModeCreate
 	}
-	taskfile := newRenderedFile(taskfileFile, content, mode, KindTaskfile)
+	taskfile := newRenderedFile(filepath.Base(taskfilePath), content, mode, KindTaskfile)
 	if taskfile.Reference, err = g.referenceSections(root); err != nil {
 		return nil, err
 	}
@@ -161,7 +162,7 @@ func appendUnclaimedUnits(file *RenderedFile) {
 // can tell "golem manages this and it is already yours" from "golem manages
 // this and it is on disk".
 func (g *TaskfileGenerator) appendOwnedUnits(path string, file *RenderedFile) error {
-	owned := OwnedUnits(filepath.Dir(path), taskfileFile, KindTaskfile)
+	owned := OwnedUnits(filepath.Dir(path), filepath.Base(path), KindTaskfile)
 	if len(owned) == 0 {
 		return nil
 	}
@@ -173,7 +174,7 @@ func (g *TaskfileGenerator) appendOwnedUnits(path string, file *RenderedFile) er
 	for _, u := range file.Units {
 		present[u.Name] = true
 	}
-	for _, u := range unitsFromContent(taskfileFile, full) {
+	for _, u := range unitsFromContent(filepath.Base(path), full) {
 		if !owned[u.Name] || present[u.Name] {
 			continue
 		}
@@ -199,7 +200,7 @@ func (g *TaskfileGenerator) renderTaskfileContent(path string) (content []byte, 
 	if err != nil {
 		return nil, nil, false, err
 	}
-	owned := OwnedUnits(filepath.Dir(path), taskfileFile, KindTaskfile)
+	owned := OwnedUnits(filepath.Dir(path), filepath.Base(path), KindTaskfile)
 	return g.renderTaskfileFromSource(owned, src, existed)
 }
 
@@ -220,7 +221,7 @@ func (g *TaskfileGenerator) renderTaskfileContent(path string) (content []byte, 
 // exactly as it is excluded from the merge, so eject remains the escape hatch
 // from managed-body enforcement rather than a source of permanent drift.
 func (g *TaskfileGenerator) referenceSections(root string) ([]ManagedSection, error) {
-	content, _, _, err := g.renderTaskfileFromSource(OwnedUnits(root, taskfileFile, KindTaskfile), taskfileSkeleton(), false)
+	content, _, _, err := g.renderTaskfileFromSource(OwnedUnits(root, taskfileName(root), KindTaskfile), taskfileSkeleton(), false)
 	if err != nil {
 		return nil, err
 	}
@@ -329,20 +330,20 @@ func taskfileSource(path string, existed bool) ([]byte, error) {
 // ---------- full creation via skeleton + merge ----------
 
 func (g *TaskfileGenerator) createTaskfile(path string) error {
-	PrintInfo("Creating new taskfile.yml")
+	PrintInfo("Creating new " + filepath.Base(path))
 
 	// Merge the required tasks into a minimal skeleton in memory so that both
 	// fresh and existing repos share one renderer, eliminating drift between a
 	// Go template and the YAML-aware merge logic.
 	content, added, _, err := g.renderTaskfileFromSource(
-		OwnedUnits(filepath.Dir(path), taskfileFile, KindTaskfile), taskfileSkeleton(), false)
+		OwnedUnits(filepath.Dir(path), filepath.Base(path), KindTaskfile), taskfileSkeleton(), false)
 	if err != nil {
 		return err
 	}
 	if err := os.WriteFile(path, content, 0644); err != nil {
 		return fmt.Errorf("writing taskfile: %w", err)
 	}
-	PrintStatus(fmt.Sprintf("Added tasks to taskfile.yml: %v", added))
+	PrintStatus(fmt.Sprintf("Added tasks to %s: %v", filepath.Base(path), added))
 	return nil
 }
 
@@ -355,7 +356,7 @@ func taskfileSkeleton() []byte {
 // ---------- YAML-aware merge ----------
 
 func (g *TaskfileGenerator) mergeTaskfile(path string) error {
-	PrintInfo("Merging required tasks into existing taskfile.yml")
+	PrintInfo("Merging required tasks into existing " + filepath.Base(path))
 
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -363,12 +364,12 @@ func (g *TaskfileGenerator) mergeTaskfile(path string) error {
 	}
 
 	content, added, changed, err := g.renderTaskfileFromSource(
-		OwnedUnits(filepath.Dir(path), taskfileFile, KindTaskfile), data, true)
+		OwnedUnits(filepath.Dir(path), filepath.Base(path), KindTaskfile), data, true)
 	if err != nil {
 		return err
 	}
 	if !changed {
-		PrintInfo("All required tasks already present in taskfile.yml")
+		PrintInfo("All required tasks already present in " + filepath.Base(path))
 		return nil
 	}
 
@@ -376,7 +377,7 @@ func (g *TaskfileGenerator) mergeTaskfile(path string) error {
 		return fmt.Errorf("writing taskfile: %w", err)
 	}
 
-	PrintStatus(fmt.Sprintf("Added tasks to taskfile.yml: %v", added))
+	PrintStatus(fmt.Sprintf("Added tasks to %s: %v", filepath.Base(path), added))
 	return nil
 }
 
