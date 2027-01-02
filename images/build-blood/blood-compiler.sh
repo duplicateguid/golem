@@ -7,6 +7,8 @@
 # The paths golem mounts or reads. Overridable so the argument tests can run on
 # a host.
 readonly INSTALLER="${BUILD_BLOOD_INSTALLER:-/usr/share/blood/install.sh}"
+# The release the image holds.
+readonly BAKED_DIR="${BUILD_BLOOD_BAKED_DIR:-/opt/blood}"
 readonly HOST_DIR="${BUILD_BLOOD_HOST_DIR:-/opt/blood-host}"
 readonly CHECK_DIR="${BUILD_BLOOD_CHECK_DIR:-/tmp/blood-check}"
 readonly LAST_CHECK="${CHECK_DIR}/last-check"
@@ -59,21 +61,57 @@ report_last_check() {
   log "Last checked for a newer Blood release: $(date -u -d "@${checked}" '+%Y-%m-%d %H:%M UTC')"
 }
 
-# install_version <version> installs it, only if missing, without changing the
-# default, and makes this build use it whatever the project pins.
-install_version() {
+version_of() { "$1" --version | awk 'NR == 1 { print $2 }'; }
+
+require_baked() {
+  is_complete "${BAKED_DIR}" || die "${BAKED_DIR} holds no complete Blood install (blood with ${SYSROOT})."
+}
+
+# The version of the image's Blood, whatever the project pins.
+baked_version() {
+  require_baked
+  BLOOD_TOOLCHAIN=local version_of "${BAKED_DIR}/blood"
+}
+
+use_baked() {
+  require_baked
+  BLOOD="${BAKED_DIR}/blood"
+}
+
+# use_installed_version <version> installs it, only if missing, without changing
+# the default.
+use_installed_version() {
   local version="$1" dir="${TOOLCHAINS_DIR}/v$1"
   if ! is_complete "${dir}"; then
     run_installer --version "${version}" --no-default || die "could not install Blood ${version}."
   fi
-  export BLOOD_TOOLCHAIN="${version}"
   BLOOD="${dir}/blood"
+}
+
+# The repository releases come from, resolved as Blood's installer does.
+release_repo() { printf '%s\n' "${BLOOD_TOOLCHAIN_REPO:-${BLOOD_RELEASE_REPO:-${DEFAULT_REPO}}}"; }
+
+# The image's Blood is a release of the default repository, so it stands for no
+# other one's.
+is_default_repo() { [ "$(release_repo)" = "${DEFAULT_REPO}" ]; }
+
+# use_version <version> makes this build use it whatever the project pins: the
+# image's Blood if it is that version, else an installed one.
+use_version() {
+  local version="$1" baked
+  baked="$(baked_version)"
+  if is_default_repo && [ "${version}" = "${baked}" ]; then
+    use_baked
+  else
+    use_installed_version "${version}"
+  fi
+  export BLOOD_TOOLCHAIN="${version}"
 }
 
 # latest_release prints the newest release's version, without the 'v'.
 latest_release() {
   local repo url
-  repo="${BLOOD_TOOLCHAIN_REPO:-${BLOOD_RELEASE_REPO:-${DEFAULT_REPO}}}"
+  repo="$(release_repo)"
   url="$(curl -fsSLI --proto '=https' --connect-timeout 30 --max-time 60 -o /dev/null \
     -w '%{url_effective}' -- "https://github.com/${repo}/releases/latest")" || return 1
   case "${url}" in
@@ -81,8 +119,6 @@ latest_release() {
     *) return 1 ;;
   esac
 }
-
-version_of() { "$1" --version | awk 'NR == 1 { print $2 }'; }
 
 is_newer() {
   [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n 1)" = "$1" ]
@@ -122,29 +158,62 @@ install_latest() {
   run_installer --version latest && record_check
 }
 
+require_latest_install() {
+  install_latest || die "could not install the latest Blood release. The build needs network access to GitHub."
+}
+
+# use_default_install resolves the default once: another build or 'blood update'
+# may move it while this one runs.
+use_default_install() {
+  BLOOD="$(readlink -f -- "${INSTALL_ROOT}/default")/blood"
+}
+
+# An install under HOME is kept up to date: once a day, or on BLOOD_UPDATE=1.
 use_own_install() {
-  local default_dir="${INSTALL_ROOT}/default"
-  if [ "${BLOOD_UPDATE:-}" = 1 ] || ! is_complete "${default_dir}"; then
-    install_latest || die "could not install the latest Blood release. The build needs network access to GitHub."
+  if [ "${BLOOD_UPDATE:-}" = 1 ]; then
+    require_latest_install
   elif ! check_is_due; then
     report_last_check
   elif ! install_latest; then
     warn "could not update Blood; using the installed version."
     report_last_check
   fi
-  # Resolved once: another build or 'blood update' may move the default while
-  # this one runs.
-  BLOOD="$(readlink -f -- "${default_dir}")/blood"
+  use_default_install
 }
 
-# BLOOD_VERSION wins, then the mounted host install, then the one under HOME.
+# use_newest_release serves BLOOD_UPDATE=1 with no install under HOME, which
+# released gol versions send from every CI build. The image's Blood serves it
+# when no newer release exists. Otherwise, and when the lookup fails, the
+# installer decides: it has other ways to find the latest release.
+use_newest_release() {
+  local latest baked
+  if is_default_repo && latest="$(latest_release)"; then
+    baked="$(baked_version)"
+    if ! is_newer "${latest}" "${baked}"; then
+      record_check
+      log "No Blood release is newer than the image's ${baked}."
+      use_baked
+      return 0
+    fi
+  fi
+  require_latest_install
+  use_default_install
+}
+
+# BLOOD_VERSION wins, then the mounted host install, then a complete one under
+# HOME, then the newest release if BLOOD_UPDATE=1, else the image's Blood.
 select_compiler() {
   if [ -n "${BLOOD_VERSION:-}" ]; then
-    install_version "${BLOOD_VERSION}"
+    use_version "${BLOOD_VERSION}"
   elif [ -d "${HOST_DIR}" ]; then
     use_host_install
-  else
+  elif is_complete "${INSTALL_ROOT}/default"; then
     use_own_install
+  elif [ "${BLOOD_UPDATE:-}" = 1 ]; then
+    use_newest_release
+  else
+    log "Using the image's Blood; BLOOD_UPDATE=1 (gol build blood --update-blood) looks for a newer release."
+    use_baked
   fi
 }
 

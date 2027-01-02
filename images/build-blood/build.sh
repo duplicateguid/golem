@@ -1,9 +1,10 @@
 #!/bin/bash
 #
-# build-blood wrapper: picks the Blood compiler to use (the mounted host
-# install, or one it installs under $HOME) and runs the requested steps on the
-# project. Arguments are only ever passed to blood as argv elements; none is
-# evaluated by a shell. Steps run in a fixed order (check, test, lint, build),
+# build-blood wrapper: picks the Blood compiler to use (the one the image holds,
+# the mounted host install, or one it installs under $HOME; see
+# blood-compiler.sh) and runs the requested steps on the project. Arguments are
+# only ever passed to blood as argv elements; none is evaluated by a shell.
+# Steps run in a fixed order (check, test, lint, build),
 # after 'blood pkg fetch' when the project has a package.lock.
 # See usage() and images/build-blood/README.md.
 set -euo pipefail
@@ -61,7 +62,9 @@ verbatim and in order). An unrecognised argument is an error.
   --build-arg <v>  -> blood build
 
 Environment: BLOOD_VERSION=X.Y.Z builds with that version only;
-BLOOD_UPDATE=1 installs the latest release even when a check is not due.
+BLOOD_UPDATE=1 builds with the latest release even when no check is due.
+With neither, a build with no install of its own uses the image's Blood and
+needs no network.
 
 Examples:
   build.sh --commands check,test,lint,build --name app
