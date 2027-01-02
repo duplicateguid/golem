@@ -133,7 +133,7 @@ func omittedForExistingSite(root, path string) bool {
 
 // starterDocsSections are the scaffold's placeholder content sections, written
 // only when golem creates a docs site from scratch.
-var starterDocsSections = []string{"getting-started", "configuration", "contributing"}
+var starterDocsSections = []string{"getting-started", "configuration", "contributing", "adrs"}
 
 // isStarterDocsPage reports whether path (as produced by scaffoldFiles) is one
 // of the scaffold's placeholder content pages.
@@ -276,6 +276,6 @@ func (g *DocsGenerator) scaffoldFiles(docsDir string) map[string]string {
 		filepath.Join(docsDir, dirContent, docsDirName, starterDocsSections[0], indexFile): gettingStartedTmpl,
 		filepath.Join(docsDir, dirContent, docsDirName, starterDocsSections[1], indexFile): configurationTmpl,
 		filepath.Join(docsDir, dirContent, docsDirName, starterDocsSections[2], indexFile): contributingTmpl,
-		filepath.Join(docsDir, dirContent, docsDirName, "adrs", indexFile):                 adrsIndexTmpl,
+		filepath.Join(docsDir, dirContent, docsDirName, starterDocsSections[3], indexFile): adrsIndexTmpl,
 	}
 }

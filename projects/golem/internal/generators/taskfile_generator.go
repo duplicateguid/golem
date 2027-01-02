@@ -384,12 +384,12 @@ func (g *TaskfileGenerator) mergeTaskfile(path string) error {
 // ---------- chart-overrides seeding ----------
 
 // seedChartOverrides creates the chart-overrides/ root of a repo that has
-// charts, and nothing beneath it. Every override file is scoped to a cluster
+// deployable charts, and nothing beneath it. Every override file is scoped to a cluster
 // (chart-overrides/<cluster>/<profile>/<chart>-overrides.yaml) and only the
 // user knows their cluster names, so no per-cluster directory or file is
 // seeded. Whatever the tree already holds is left untouched.
 func (g *TaskfileGenerator) seedChartOverrides(root string) error {
-	if len(g.ctx.Charts) == 0 {
+	if len(g.ctx.deployableCharts()) == 0 {
 		return nil
 	}
 
