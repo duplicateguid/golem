@@ -139,6 +139,16 @@ func TestBuildBlood(t *testing.T) {
 			wantFiles:  []string{artifact},
 		},
 		{
+			name:       "CI looks for a newer Blood only on --update-blood",
+			ci:         "true",
+			files:      map[string]string{"package.blood": bloodProgram},
+			args:       []string{"build", "blood", bloodProject, "--update-blood"},
+			wantOutput: "Blood build complete",
+			wantArgs:   []string{bloodUpdateIt},
+			notArgs:    []string{"dst=/tmp/.blood"},
+			wantFiles:  []string{artifact},
+		},
+		{
 			name:       "library",
 			ci:         "false",
 			files:      map[string]string{"package.blood": bloodLibrary},
