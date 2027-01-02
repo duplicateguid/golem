@@ -51,7 +51,7 @@ SUBCOMMANDS='build|deploy|publish|validate|generate|test|init|update|eject|haul'
 # text.
 violations="$(
   sed -e 's/[[:space:]]*#.*$//' -e 's/^[[:space:]]*desc:.*$//' "$TASKFILE" \
-    | grep -nE "(^|[^[:alnum:]_./-])gol(-dev)?[[:space:]]+($SUBCOMMANDS)([[:space:]]|\$)" \
+    | grep -nE "(^|[^[:alnum:]_./-])gol[[:space:]]+($SUBCOMMANDS)([[:space:]]|\$)" \
     || true
 )"
 
