@@ -46,8 +46,8 @@ func (g *TaskfileGenerator) requiredTasks() []requiredTask {
 		})
 	}
 
-	// Install charts task (only if charts exist)
-	if len(g.ctx.Charts) > 0 {
+	// Install charts task (only if deployable charts exist)
+	if len(g.ctx.deployableCharts()) > 0 {
 		tasks = append(tasks, requiredTask{name: "install-charts", yaml: g.installChartsTaskYAML(), section: sectionCharts})
 		tasks = append(tasks, requiredTask{name: "test-charts", yaml: g.testChartsTaskYAML()})
 	}
@@ -223,8 +223,7 @@ const installChartsCmdFormat = "gol deploy chart %s {{.CLUSTER_ARG}} {{.HELM_TIM
 const testChartsCmdFormat = "gol test chart %s {{.CLUSTER_ARG}} {{.HELM_TIMEOUT_ARG}} {{.NAMESPACE_ARG}} {{.VERBOSE_ARG}}"
 
 func (g *TaskfileGenerator) installChartsTaskYAML() string {
-	charts := make([]string, len(g.ctx.Charts))
-	copy(charts, g.ctx.Charts)
+	charts := g.ctx.deployableCharts()
 	sort.Strings(charts)
 
 	yamlString := ""
@@ -239,8 +238,7 @@ func (g *TaskfileGenerator) installChartsTaskYAML() string {
 }
 
 func (g *TaskfileGenerator) testChartsTaskYAML() string {
-	charts := make([]string, len(g.ctx.Charts))
-	copy(charts, g.ctx.Charts)
+	charts := g.ctx.deployableCharts()
 	sort.Strings(charts)
 
 	yamlString := ""

@@ -39,12 +39,11 @@ const seedSentinel = "SENTINEL_USER_CONTENT_MARKER"
 // It is written out rather than derived so the test states the blast radius as
 // a fact to be met; a generator that adds or drops a create-mode seed must
 // update this list deliberately. The starter content pages (getting-started,
-// configuration, contributing) are absent: once a docs site exists they are
-// never planned again (DocsGenerator.Render), and neither is the mise.toml of a
+// configuration, contributing) and the decision records section are absent:
+// once a docs site exists they are never planned again (DocsGenerator.Render), and neither is the mise.toml of a
 // new site.
 var createModeBlastRadius = []string{
 	"docs/content/docs/_index.md",
-	"docs/content/docs/adrs/_index.md",
 	"docs/go.mod",
 	"docs/hugo.toml",
 }

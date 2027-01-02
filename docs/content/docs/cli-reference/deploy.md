@@ -633,7 +633,7 @@ run by default. Pass `--run-helm-tests` to execute Helm tests after installation
 If no `helm-charts/` subdirectories are found the command prints a skip message and returns
 successfully without invoking the task runner.
 
-The generated `install-charts` task calls `gol deploy chart` for each chart, forwarding
+The generated `install-charts` task calls `gol deploy chart` for each chart except library charts, forwarding
 `--cluster`, `--profile`, `--namespace` and `--create-namespace` to every invocation. `deploy charts` therefore resolves override
 files exactly as the singular form does — it is the same code path, reached once per chart —
 so a profile applies uniformly across the whole chart set. For the same reason a chart whose
