@@ -3,7 +3,7 @@ title = ".NET"
 description = "Solutions, the build configuration file, test categories, and what is published or packed."
 icon = "apps"
 date = "2026-12-31T00:00:00+00:00"
-lastmod = "2026-12-31T00:00:00+00:00"
+lastmod = "2027-01-01T00:00:00+00:00"
 draft = false
 toc = true
 weight = 130
@@ -133,7 +133,7 @@ The steps run in this order, all in the `Release` configuration, and the first f
 
 The repository's version is passed as `VersionPrefix`. A project that sets `<Version>` itself keeps its own version.
 
-The image has only the newest SDK, .NET 11 now. Projects for an older target framework still build, and their tests run on the newer runtime. NuGet packages are not kept between builds, so each build downloads them again.
+The image has only the newest SDK of its base, and moves to a new one without a change in your repository; the release's image SBOM lists the version. Projects for an older target framework still build, and their tests run on the newer runtime. NuGet packages are not kept between builds, so each build downloads them again.
 
 ## The build configuration file
 
