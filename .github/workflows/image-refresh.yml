@@ -1,0 +1,125 @@
+# golem:keep — golem will not overwrite this file
+#
+# Every Monday, opens a pull request that raises golem's patch version, and moves
+# the build-blood image to the newest Blood release if there is one. Merging it
+# rebuilds and publishes every image on the newest Chainguard bases, as each merge
+# to main does. It merges itself when the required checks pass.
+#
+# If Blood cannot be looked up or verified, the run fails and releases nothing. A
+# pull request that is still open a week later is replaced. So is one that fell
+# behind main, which the ruleset does not merge: run this workflow by hand to
+# replace it sooner.
+#
+# A run also fails, after it has made the new pull request and turned on its
+# auto-merge, if the previous one was still open or if the version on main has no
+# release tag. A run started by hand to replace a pull request fails that way too.
+#
+# Turning off auto-merge on the pull request does not hold it back: the next run
+# replaces it and turns auto-merge on again. To hold, disable this workflow.
+#
+# SETUP, once. A GitHub App makes the branch and the pull request, because events
+# made with a workflow's own token start no other workflows, so the required checks
+# would never run.
+#   1. Create a GitHub App (Settings > Developer settings > GitHub Apps) with no
+#      webhook and two repository permissions: Contents, read and write; Pull
+#      requests, read and write.
+#   2. Install it on this repository only.
+#   3. Generate a private key for it.
+#   4. Store two repository secrets (Settings > Secrets and variables > Actions):
+#        IMAGE_REFRESH_APP_ID           the App's ID (its client ID works too)
+#        IMAGE_REFRESH_APP_PRIVATE_KEY  the whole .pem file
+#   5. Keep "Allow auto-merge" and "Allow rebase merging" on.
+# Until then the pull-request job fails and names the missing secrets.
+#
+# The two jobs keep that credential away from what is downloaded: `blood` handles
+# the release with a read-only token, and hands over two versions and a hash,
+# which `pull-request` checks again. It checks the pair it writes to the
+# Dockerfile before it asks for the App's token.
+#
+# The shell is in .github/scripts/image-refresh.sh and is covered by
+# projects/golem/tests/integration/image_refresh_test.go.
+name: Image refresh
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: image-refresh
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  blood:
+    name: Find the newest Blood
+    # A run started by hand on another branch does nothing.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      release: ${{ steps.find.outputs.blood_release }}
+      sha256: ${{ steps.find.outputs.blood_sha256 }}
+      newest: ${{ steps.find.outputs.blood_newest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Find and verify the newest Blood release
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/image-refresh.sh find-blood
+
+  pull-request:
+    name: Open the pull request
+    needs: blood
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      # Only whether the secrets exist, not their values.
+      - name: Check that the GitHub App is set up
+        env:
+          APP_ID_SET: ${{ secrets.IMAGE_REFRESH_APP_ID != '' }}
+          APP_PRIVATE_KEY_SET: ${{ secrets.IMAGE_REFRESH_APP_PRIVATE_KEY != '' }}
+        run: bash .github/scripts/image-refresh.sh require-app
+
+      - name: Change the versions
+        env:
+          BLOOD_RELEASE: ${{ needs.blood.outputs.release }}
+          BLOOD_SHA256: ${{ needs.blood.outputs.sha256 }}
+        run: bash .github/scripts/image-refresh.sh apply
+
+      # With neither `owner` nor `repositories`, the token covers this repository
+      # only. The action revokes it when the job ends.
+      - name: Get the App's token
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.IMAGE_REFRESH_APP_ID }}
+          private-key: ${{ secrets.IMAGE_REFRESH_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Push the branch and open the pull request
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPO: ${{ github.repository }}
+          BLOOD_NEWEST: ${{ needs.blood.outputs.newest }}
+        run: bash .github/scripts/image-refresh.sh publish
