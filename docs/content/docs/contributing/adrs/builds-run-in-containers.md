@@ -62,10 +62,38 @@ the host user with the project at `/app`.
 
 ### Blood specifics
 
-Blood is pre-alpha and releases often, so for now the image holds no compiler, only Blood's
-installer. CI builds download the latest release and are not reproducible. Local builds mount the
-developer's own install and downloaded packages; see
-[`gol build blood`](../../../languages/blood/).
+Blood is pre-alpha and releases often. The `build-blood` image holds one release, named with its
+hash in the Dockerfile, and Blood's installer. A build with no install of its own, CI builds among
+them, uses that release. Local builds mount the developer's own install, including one from mise, and
+downloaded packages; see [`gol build blood`](../../../languages/blood/).
+
+- **The compiler is in the image**, not downloaded by each build. Builds with one image then use the
+  same compiler and need no release download. It costs about as much in the image pull as each CI
+  build downloaded before.
+- **CI uses the image's release**, which can be about a week old. A project that cannot wait passes
+  `--update-blood` or `--env BLOOD_VERSION=X.Y.Z`.
+- **The installer stays in the image**, a few KB, for `BLOOD_VERSION`, `--update-blood` and the daily
+  update of a developer's `~/.blood`.
+- **mise is not in the image.** Golem asks the host's mise for a developer's install.
+
+### Base images and the weekly rebuild
+
+- **Chainguard bases follow their tag**, with no digest, in every image. The free tier publishes no
+  version tags, and a pinned digest would have no update to take. So each publish of the images takes
+  the newest bases, also a language version that no commit names, and each release's image SBOM lists
+  what it holds. A bad base turns unrelated pull requests red and blocks releases until it is fixed
+  upstream or [pinned for a while](../../golem-own-ci/#holding-back-a-base-image). Other downloads,
+  such as kubeconform and the tools pinned by version and hash, stay pinned.
+- **Each image is smoke tested before it is published**, in pull requests and on `main`, because the
+  bases can change between the two runs.
+- **A [weekly workflow](../../golem-own-ci/#the-weekly-image-refresh) releases**, also when Blood has
+  no new release: no line in the repository changes when a base does, so the bases would stay old. It
+  costs a patch release a week, and a `version.yaml` conflict a week for open branches that bump it.
+- **Its pull request merges itself** once the required checks pass. It is the one exception to review
+  of every pull request to `main`: the diff is a few lines and does not show what changed in the
+  bases, so CI is the check either way.
+- **A GitHub App makes that pull request**, because events made with a workflow's own token start no
+  other workflows, so the required checks would not run.
 
 ### pnpm specifics
 
@@ -81,8 +109,10 @@ each service's Dockerfile builds that.
 ## Consequences
 
 - The same toolchain builds locally and in CI, and the images are versioned and tested with the CLI
-  that drives them. Blood is the exception while it is pre-alpha: CI and local builds can use
-  different releases.
+  that drives them. Blood is the exception while it is pre-alpha: a developer's own install can
+  differ from the image's release.
+- The toolchains in the images move with their bases, so a release of Golem can bring a newer
+  language version that no change to the CLI asked for.
 - One general pass-through replaces a flag per need. Values are never re-split or evaluated, and
   caller values beat Golem's defaults.
 - Pass-through arguments are not validated: a wrong flag fails in the underlying tool.

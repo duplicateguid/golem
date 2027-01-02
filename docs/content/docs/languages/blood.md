@@ -3,22 +3,22 @@ title = "Blood"
 description = "What a Blood project needs, which compiler a build uses, packages and lock files."
 icon = "bloodtype"
 date = "2026-12-31T00:00:00+00:00"
-lastmod = "2026-12-31T00:00:00+00:00"
+lastmod = "2027-01-01T00:00:00+00:00"
 draft = false
 toc = true
 weight = 140
 +++
 
 {{< blood-banner >}}
-**CI builds download the newest Blood compiler every time, on purpose.** Blood is pre-alpha and
-changes almost daily, with no backward compatibility, so the build image holds no compiler.
-**CI builds are not reproducible**: the same commit can pass today and fail tomorrow. Local builds
-use your own install, which can be older. If Blood's installer made it, they update it once a day at
-most; otherwise they never change it. This will change once Blood is stable.
+**CI builds use the Blood release that the build image holds.** Blood is pre-alpha and changes
+almost daily, with no backward compatibility. Golem moves the image to the newest release about once
+a week, so **CI builds are not reproducible**: the same commit can pass today and fail after the image
+is next published. Local builds use your own install if you have one, which can be older or newer
+than the image's. This will change once Blood is stable.
 
 To fix the version, set `toolchain` in the [manifest](#fixing-a-version), or pass
-`--env BLOOD_VERSION=X.Y.Z` to `gol build blood`. With a `toolchain`, CI still downloads the newest
-compiler first, but builds with yours.
+`--env BLOOD_VERSION=X.Y.Z` to `gol build blood`. To try a release that is newer than the image's,
+pass `--update-blood`. A `toolchain` that builds today can be [refused later](#fixing-a-version).
 {{< /blood-banner >}}
 
 Check, test, lint and build a [Blood](https://github.com/anomalyco/blood) project inside the
@@ -31,7 +31,7 @@ Check, test, lint and build a [Blood](https://github.com/anomalyco/blood) projec
 | `package.blood` or `workspace.blood` in the project directory | Always | The directory is not a Blood project, and `gol build blood` fails |
 | `entry` in `package.blood`, or `--entry` | You want a program | The project counts as a [library](#projects-libraries-and-workspaces): it is checked, tested and linted, but not built |
 | `package.lock` | A package has a dependency that Blood downloads, such as one of Blood's own packages | `blood check` fails. Run `blood pkg lock` and commit the file |
-| `toolchain` in the manifest | You want a [fixed compiler version](#fixing-a-version) | CI builds with the newest release, a local build with your installed one |
+| `toolchain` in the manifest | You want a [fixed compiler version](#fixing-a-version) | CI builds with the image's release, a local build with your installed one, else the image's |
 | Tests | Never | The build passes, with a warning |
 
 Only the project directory is mounted into the container, so a dependency in a directory outside it
@@ -91,7 +91,7 @@ was built with Blood 0.0.28; a later release may need changes to it.
 
 ## What the build does
 
-1. Chooses the compiler, and downloads it if needed: see [Which Blood is used](#which-blood-is-used).
+1. Chooses the compiler, and downloads one only if needed: see [Which Blood is used](#which-blood-is-used).
 2. Fetches the packages, if there is a `package.lock`.
 3. Runs `blood check`, `blood test`, `blood lint` and `blood build`, in that order. The first one that
    fails ends the build.
@@ -131,13 +131,32 @@ and does **not stamp a version** into the program.
 
 ## Which Blood is used
 
-**In CI** (when the `CI` variable is set to a true value) nothing is taken from the runner: every
-build downloads the latest release from GitHub, or only the requested version with `BLOOD_VERSION`,
-so it needs network access. `--blood-dir` is ignored. The build runs the latest release unless the
-project's `toolchain` or `BLOOD_VERSION` names another.
+The `build-blood` image holds one Blood release, which its
+[Dockerfile](https://github.com/duplicateguid/golem/blob/main/images/build-blood/Dockerfile) names
+with its hash. A build that brings no install of its own uses that release and downloads no compiler.
+A weekly workflow moves the image to the newest release: see
+[Golem's Own CI](../../contributing/golem-own-ci/#the-weekly-image-refresh).
 
-**Outside CI**, the build uses your own Blood install. It is mounted into the container, not
-copied. On an x86-64 Linux host, Golem takes the first complete install (`blood` with
+These choose another one:
+
+- `--env BLOOD_VERSION=X.Y.Z` uses that version, downloading it unless it is the image's, or the
+  build mounts an installer's root that already has it. It also overrides the project's
+  [`toolchain`](#fixing-a-version).
+- A `toolchain` in the manifest that differs from the compiler is downloaded.
+- `--update-blood` uses the latest release. It installs one only when it is newer than the image's,
+  or when you already have an install that it can update.
+
+### In CI
+
+When the `CI` variable is set to a true value, nothing is taken from the runner, and `--blood-dir` is
+ignored. The build uses the image's release. CI pulls the image by a
+[rolling tag](../../cli-reference/build/#build-image-registry), so the compiler moves when Golem
+publishes its images.
+
+### On your machine
+
+Outside CI, the build uses your own Blood install. It is mounted into the container, not copied.
+On an x86-64 Linux host, Golem takes the first complete install (`blood` with
 `std-store/sysroot.k2` beside it) from:
 
 1. `--blood-dir`: the directory holding `blood`, or an installer's root such as `~/.blood`. A
@@ -147,51 +166,91 @@ copied. On an x86-64 Linux host, Golem takes the first complete install (`blood`
    `~/.blood/default` leads to another version: use `--env BLOOD_VERSION=X.Y.Z` for that.
    An empty value (`--blood-dir ""`) mounts nothing from the host.
 2. `blood` on `PATH`, with symlinks resolved.
-3. `~/.blood`.
+3. [mise](https://mise.jdx.dev), when `mise` is on `PATH`: Golem runs `mise which blood` in the
+   project directory, so the project's own mise configuration picks the version. This finds Blood
+   also when only mise's shims are on `PATH`. Golem does not ask mise with `--update-blood`,
+   `--env BLOOD_VERSION` or `--env BLOOD_UPDATE=1`.
+4. `~/.blood`.
 
 A `blood` on `PATH` that lies in a non-default version directory of an install made by Blood's
 installer is not an error: Golem mounts the whole install, and the build uses its default version,
 not that one, unless `BLOOD_VERSION` or the project's `toolchain` pin names another.
 
-If there is none, Golem creates `~/.blood` and the build installs Blood there. On other hosts, such
-as a Mac, your own install cannot run in the container: without `--blood-dir` (which must then hold
-an x86-64 Linux install), Golem uses a separate install in `golem/blood` in your user cache directory, with the same rules.
+If there is none, Golem creates `~/.blood`, and the build uses the image's release. Once
+`--update-blood` has installed a newer release there, later builds use that install. On other hosts,
+such as a Mac, your own install cannot run in the container: without `--blood-dir` (which must then
+hold an x86-64 Linux install), Golem uses a separate install in `golem/blood` in your user cache
+directory, with the same rules.
 
-How an install is treated depends on how it was made:
+{{< alert context="warning" >}}
+**If mise fails, the build goes on without it.** When `mise which blood` fails or takes more than
+5 seconds, for example because mise does not trust the project's `mise.toml`, or when it names
+something that is not a complete install, Golem uses `~/.blood` or the image's Blood instead. It says
+why only with `--verbose`. The build's `Using blood X.Y.Z` line shows the version it used.
+{{< /alert >}}
+
+### Installing Blood
+
+[mise](https://mise.jdx.dev) is the recommended way to install Blood on your machine:
+
+```bash
+mise use --global blood
+```
+
+mise hides a release until it is a day old; set `MISE_MINIMUM_RELEASE_AGE=0s` to get a newer one.
+Golem mounts such an install read-only and never updates it: update it with mise.
+
+Blood's own installer works too. Golem then keeps that install up to date, as described below.
+
+### How an install is treated
 
 | Install | Recognised by | Mounted | Updated |
 |---------|---------------|---------|---------|
 | By Blood's installer | the binary is in `<root>/toolchains/v<version>/` and `<root>/default` leads to a version directory directly inside the same `<root>/toolchains`, and `<root>` is not `/`, your home folder or a parent of it | the root, writable | yes, at most daily |
-| By hand or a package manager | anything else | the binary's directory, read-only | no; used as it is, and once a day the build says when a newer release exists |
+| By hand, mise or a package manager | anything else | the binary's directory, read-only | no; used as it is, and once a day the build says when a newer release exists |
 
-**Daily update.** A local build installs the latest release when no successful check for one is
-recorded, as on the first build, or the last one is 24 hours old or more. The installer makes it the default, so `blood` in your terminal moves
-with it. If the update fails, for example offline, the build warns and uses the installed version.
+**Daily update.** For an install made by Blood's installer, a local build installs the latest release
+when no successful check for one is recorded, or the last one is 24 hours old or more. The installer
+makes it the default, so `blood` in your terminal moves with it. If the update fails, for example
+offline, the build warns and uses the installed version.
 
 `--update-blood` checks now instead of waiting, and the build fails if it cannot. It cannot update
-an install made by hand or by a package manager, and stops with an error for one.
+an install that `--blood-dir` or `PATH` leads to and that was made by hand, by mise or by a package
+manager, and stops with an error for one.
 
 **Old versions.** Golem deletes none. When more than five are installed, the build says how many
 and where. Remove the ones you no longer need by deleting their `toolchains/v<version>` directories,
 keeping the default.
 
-**Network.** CI builds need network access to GitHub. A local build needs it when Blood is not
-installed yet, or for a version or package that is not downloaded yet; a failed update check only
-warns. To build offline with `gol build blood`, also pass `--pull missing`: the default pull policy,
-`always`, contacts the image registry.
+**Network.** A build that uses the image's release, or an installed one, needs no network for the
+compiler. It needs it for a version or package that is not downloaded yet, and for `--update-blood`;
+a failed daily check only warns. To build offline with `gol build blood`, also pass `--pull missing`:
+the default pull policy, `always`, contacts the image registry.
+
+**Another release repository.** `--env BLOOD_TOOLCHAIN_REPO=<owner>/<repo>`, or
+`BLOOD_RELEASE_REPO`, names where releases come from. The image's release is from `anomalyco/blood`,
+so the build installs from your repository only with `--env BLOOD_VERSION=X.Y.Z` or
+`--env BLOOD_UPDATE=1`; without either, and with no install of your own, it still uses the image's.
 
 ### Fixing a version
 
 - **For every build**, set `toolchain: "X.Y.Z"` in the manifest: `workspace.blood` for a workspace, or
   `package.blood` for a package on its own. In a member's `package.blood` it is an error. The
-  version is downloaded if needed. A CI build first downloads the latest release all the same, and fails if it
-  cannot; a local build still does its daily update.
+  version is downloaded if needed; a local build with an install made by Blood's installer still does
+  its daily update.
 - **For one build**, `gol build blood <name> --env BLOOD_VERSION=X.Y.Z` uses that version and
   overrides the `toolchain`. It downloads no other version and changes no default. Only this flag
   sets it: a `BLOOD_VERSION` in the environment of your shell or CI runner has no effect. `gol build`
   and `gol build projects` have no `--env` flag, so use `toolchain` with them.
 
-With an install made by hand or by a package manager, a version that differs from the install is
+**Old pins.** Blood refuses a `toolchain` older than the minimum that the running compiler accepts:
+0.0.30 refuses every pin older than 0.0.30. So a pin that works today can be refused after the next
+weekly image, with no change in your repository. Only `--env BLOOD_VERSION=X.Y.Z` keeps a version
+working: raise the pin, or build with that flag. With `gol build` and `gol build projects`, put that command in a
+`build-<name>` task.
+
+When the build mounts an install read-only (one made by hand, by mise or by a package manager), a
+`toolchain` that differs from that install, and a `BLOOD_VERSION` other than the image's, are
 downloaded inside the container on every build.
 
 ## Packages and lock files
@@ -208,11 +267,13 @@ are locked to the compiler's release, so a new release makes the lock stale. The
 {{< alert context="warning" >}}
 An install made by Blood's installer and the package folder are mounted **writable**, so code a build
 runs (your tests, for example) can change the compiler and packages you later use on the host. An
-install made by hand or by a package manager is read-only, but the package folder is writable either
-way. Golem never mounts `/`, your home folder (with symlinks resolved) or a parent of it writable as
+install made by hand, by mise or by a package manager is read-only, but the package folder is writable
+either way. A project's mise configuration that you trust can name any install, and one laid out like
+the installer's is mounted writable with its whole root, even when that is a folder above the project.
+Golem never mounts `/`, your home folder (with symlinks resolved) or a parent of it writable as
 an install: it mounts only the version directory, read-only, and does not update it.
 
-`--blood-dir ""` mounts neither, and each build then downloads Blood and its packages again. The flag
+`--blood-dir ""` mounts neither: the build uses the image's Blood and downloads its packages again. The flag
 exists only on `gol build blood`: locally, `gol build` and `gol build projects` mount the install and
 the packages. For a project you do not trust, build it with `gol build blood <name> --blood-dir ""`.
 {{< /alert >}}
@@ -227,7 +288,7 @@ the packages. For a project you do not trust, build it with `gol build blood <na
 | `--build-image` | string | *(built-in default)* | Docker image for builds |
 | `--type` | string | *(auto-detected)* | `executable` or `library` |
 | `--entry` | string | *(from `package.blood`)* | Entry point to build, such as `app.main`; ignored for `--type library` |
-| `--update-blood` | bool | `false` | Install the latest Blood release now instead of waiting for the daily check |
+| `--update-blood` | bool | `false` | Use the latest Blood release now, not the image's or the one of the last daily check |
 | `--blood-dir` | string | *(found as above)* | Blood install to use; an empty value mounts nothing from the host |
 | `--skip-lint` | bool | `false` | Run check and test but skip the lint step |
 | `--pull-policy` / `--pull` | string | `always` | Docker pull policy (`always`, `missing`, `never`) |

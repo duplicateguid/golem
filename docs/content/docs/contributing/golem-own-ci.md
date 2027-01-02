@@ -3,7 +3,7 @@ title = "Golem's Own CI"
 description = "The workflows that build, check and release Golem itself, the pull-request checks, and how images, the golem-common chart and releases are published."
 icon = "build_circle"
 date = "2026-12-16T00:00:00+00:00"
-lastmod = "2026-12-25T00:00:00+00:00"
+lastmod = "2027-01-01T00:00:00+00:00"
 draft = false
 toc = true
 weight = 200
@@ -27,6 +27,7 @@ them. The release branch is `main`.
 | `publish_chart.yml` | called by `ci.yaml` on a publishing run | Publishes `helm-charts/golem-common`. |
 | `publish_release.yml` | called by `ci.yaml` on a publishing run | Creates the GitHub release and moves the `v<major>` tag. |
 | `golem-stats.yaml` | called by `ci.yaml` on a publishing run, also after a failure | Saves the times of the runs on `main` and in pull requests, and the security scans of `main`, in the `golem-stats` branch, for the picture in the README. |
+| `image-refresh.yml` | Mondays, manual dispatch | Opens the pull request that [releases the images anew](#the-weekly-image-refresh), with the newest Blood and Chainguard bases. |
 | `documentation.yaml` | push to `main` under `docs/`, manual dispatch | Builds and deploys this site by calling `golem-docs.yaml`. |
 | `consumer-smoke.yml` | pull requests and pushes to `main` that touch `golem-*.yaml` or an action | Runs `golem-ci.yaml` against this repository the way a consumer would, with `golem-source: artifact` and `publish: false`, and asserts the conclusion of each of its jobs. |
 | `consumer-smoke-docs.yml` | pull requests to `main` that touch `docs/` or a root `*.md` file | On a docs-only one, runs `golem-ci.yaml` with the released `gol` and asserts that the build stages are skipped, the docs are validated and `CI result` passes. |
@@ -68,25 +69,25 @@ annotation on the run (`.github/scripts/ensure-build-image.sh`). Only a
 `<major>-latest` tag under `ghcr.io/duplicateguid/golem/` is built, and
 `golem-runner` never is.
 
-The Helm build image is the exception: `golem-build-helm.yaml`, when it runs on
-Golem itself, always builds it from source (`--from-source`), so that `gol` and
-the image are from the same commit.
+There are two exceptions, which always build from source (`--from-source`) and
+attach no warning: `golem-build-helm.yaml`, when it runs on Golem itself, so that
+`gol` and the Helm image are from the same commit, and the Python, pnpm and Blood
+e2e jobs in `integration_tests.yml`, so that they test the images of the commit.
 
 This holds on every event, publishing runs included: a run that carries the
 warning built and tested with an image made from that commit, not with a
 published one. The plugin builds hand the image to their Taskfiles in
 `GOLEM_BUILD_GO_ARGS`.
 
-Before that pull, the jobs in `build_golem.yml`, `build_plugin.yaml` and
-`integration_tests.yml` log in to `ghcr.io` with the run's `github.token`
-(`.github/scripts/ghcr-login.sh`, token on stdin), so the packages can stay
-private. Those jobs declare `packages: read`, and a called workflow cannot hold
+Before that pull, the jobs in `build_golem.yml` and `build_plugin.yaml`, and the
+`integration` job of `integration_tests.yml`, log in to `ghcr.io` with the run's
+`github.token` (`.github/scripts/ghcr-login.sh`, token on stdin), so the packages
+can stay private. Those jobs declare `packages: read`, and a called workflow cannot hold
 a permission its caller did not grant, so every caller (`ci.yaml`,
 `consumer-smoke.yml`) must grant `packages: read` on the calling job or the run
 fails at startup. The login never fails a job: with no token, a fork's or
 Dependabot's restricted token, or a registry error it leaves a warning and the
-image is built from source as above. In the e2e jobs a `REGISTRY_PAT` secret,
-when set, logs in afterwards and replaces the token login.
+image is built from source as above.
 
 `golem-build-helm.yaml` does not log in: it is also called by the ejected
 `ci.yaml` and by the `build-helm` job of `golem-ci.yaml`, neither of which
@@ -140,6 +141,12 @@ tags, using the run's `GITHUB_TOKEN` with `packages: write`. Only the publishing
 call is granted `packages: write`. On pull requests it builds with a `pr<N>`
 prerelease name and pushes nothing.
 
+Before it publishes anything, and in pull requests too, it tests what it built.
+`.github/scripts/smoke-test-images.sh` runs `images/<image>/tests/smoke.sh` on
+each image, and `images/_shared/tests/blood-args.test.sh` tests how the Blood
+image chooses its compiler. A failure publishes no image. A new image needs an
+executable `tests/smoke.sh`; `golem-runner` has its own verify step instead.
+
 ### The `golem-common` chart
 
 `publish_chart.yml` packages `helm-charts/golem-common` and pushes it to
@@ -181,6 +188,75 @@ stay without one. See
 [`gol update`](../../cli-reference/update/#integrity-verification) for how the
 CLI handles an unattested release.
 
+## The weekly image refresh
+
+Every Monday, `image-refresh.yml` opens a pull request titled `chore: refresh the build images`,
+followed by `and move Blood to X.Y.Z` when it does, from the branch `chore/image-refresh`. It raises `patch` in `version.yaml` by one, and moves
+`BLOOD_RELEASE` and `BLOOD_SHA256` in `images/build-blood/Dockerfile` to the newest
+[Blood](../../languages/blood/) release, if there is a newer one with a Linux x86-64 archive that
+passes `gh release verify-asset`. It turns on rebase auto-merge, so the pull request merges once the
+required checks pass, and the merge publishes every image on the newest bases, as every merge to
+`main` does. The release happens also when Blood has not changed. If Blood cannot be looked up or
+verified, the run fails and opens nothing.
+
+- **A pull request still open a week later is replaced** by the next run, and so is one that fell
+  behind `main`, which the ruleset does not merge. To replace it sooner, run the workflow by hand.
+- **To hold the refresh back, disable the workflow.** Turning off auto-merge on the pull request does
+  not hold it: the next run replaces it and turns auto-merge on again.
+- **A run can end red after it made its pull request.** That happens when the previous refresh pull
+  request was still open, or when the version on `main` has no release tag: its release failed or
+  has not finished. So a run started by hand before `main`'s release has finished ends red.
+
+### The GitHub App
+
+Events made with a workflow's own token start no other workflows, so the required checks would never
+run on such a pull request. A GitHub App makes the branch and the pull request instead. Set it up
+once:
+
+1. Create a GitHub App (your account's **Settings > Developer settings > GitHub Apps**) with no webhook and two
+   repository permissions: **Contents** and **Pull requests**, both read and write.
+2. Install it on this repository only.
+3. Generate a private key for it.
+4. Store two repository secrets (the repository's **Settings > Secrets and variables > Actions**):
+   `IMAGE_REFRESH_APP_ID`, the App's client ID, and `IMAGE_REFRESH_APP_PRIVATE_KEY`, the whole
+   `.pem` file.
+5. Keep **Allow auto-merge** and **Allow rebase merging** on.
+
+Until then the run fails and names the missing secrets; other builds are not affected. The App's token
+is made in a job that does not run downloaded code: a separate, read-only job handles the Blood
+release.
+
+## Base images
+
+Every image takes its Chainguard bases by tag, without a digest, so any build that publishes takes
+the newest ones, and a new language version can arrive without a commit. Each release's image SBOMs
+list what an image holds. [Builds Run in Containers](../adrs/builds-run-in-containers/#base-images-and-the-weekly-rebuild)
+has the reasons.
+
+**To reproduce a CI failure that a moved base caused**, pull the base first, for example
+`podman pull cgr.dev/chainguard/go:latest-dev` (or `docker pull`), and then run `gol build images`.
+A local build reuses the base that is already in your image store.
+
+### Holding back a base image
+
+Add the digest of a good base after the tag, in the `ARG` or `FROM` line of the image's Dockerfile:
+
+```dockerfile
+ARG GO_IMAGE=cgr.dev/chainguard/go:latest-dev@sha256:<digest>
+```
+
+The log of the last good build shows the digest it used after each base's name. Several images can
+share a base, so search all of `images/` for it. Remove the digest once upstream has fixed the base:
+nothing moves it for you.
+
+### A new Python minor version
+
+`golem-helm-build` and `golem-runner` install semgrep with pip from a hash-pinned `semgrep.lock`,
+resolved for one Python minor version. When `cgr.dev/chainguard/python:latest-dev` moves to a new one,
+regenerate both lock files with the command in each Dockerfile, with the new `--python-version`. If
+semgrep's dependencies have no wheels for that version yet, hold the base back until they do.
+`build-python` installs hash-pinned tools too, and can need the same.
+
 ## Proving the consumer surface
 
 `consumer-smoke.yml` builds `gol` with `build_golem.yml` and calls
@@ -204,8 +280,9 @@ the smoke run exercises a changed action too.
 
 - `task -d helm-charts/golem-common test`, the chart's own tests, is not run by any
   workflow.
-- Nothing proposes version bumps. Every pin is raised by hand, including the
-  Semgrep image digest and the Trivy version and sha256 in
+- Nothing proposes new versions of pins, except that the
+  [weekly refresh](#the-weekly-image-refresh) moves the Blood release of `build-blood`. The others are
+  raised by hand, including the Semgrep image digest and the Trivy version and sha256 in
   `security-scanning.yml`, and the zizmor pair in `zizmor.yml`, each version
   with its sha256.
 - The aqua version `setup-golem` installs is a literal in its `action.yml`. A
