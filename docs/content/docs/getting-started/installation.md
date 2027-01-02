@@ -149,7 +149,7 @@ This needs Task and Go.
 git clone https://github.com/duplicateguid/golem
 cd golem
 
-# One-time: install the pinned release that compiles the CLI. It downloads
+# Install the latest release, which compiles the CLI. It downloads
 # with gh when gh is logged in; with no release to download it builds this
 # checkout from source instead.
 task bootstrap

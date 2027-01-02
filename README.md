@@ -65,7 +65,7 @@ If `gol tools install` ends with lines to add to your shell's startup file, add 
 git clone https://github.com/duplicateguid/golem
 cd golem
 
-task bootstrap     # one-time: installs the compiler for the CLI
+task bootstrap     # installs or updates the compiler for the CLI
 task build-cli     # writes artifacts/projects/golem/gol
 task replace-cli   # optional: installs it as the production binary
 ```

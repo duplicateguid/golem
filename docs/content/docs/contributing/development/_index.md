@@ -3,7 +3,7 @@ title = "Development"
 description = "Set up a local development environment for contributing to Golem."
 icon = "developer_mode"
 date = "2026-02-26T00:00:00+00:00"
-lastmod = "2026-12-28T00:00:00+00:00"
+lastmod = "2027-01-02T00:00:00+00:00"
 draft = false
 toc = true
 weight = 100
@@ -35,7 +35,7 @@ winget install Task.Task
 ## Building the CLI
 
 The CLI compiles itself, so a `gol` binary is needed to build `gol`. That
-bootstrap is a **pinned release** installed under your home directory — not
+bootstrap is a **released copy** installed under your home directory — not
 whatever `gol` happens to be on your `PATH`. See
 [The bootstrap compiler](#the-bootstrap-compiler) below.
 
@@ -44,7 +44,7 @@ whatever `gol` happens to be on your `PATH`. See
 git clone https://github.com/duplicateguid/golem
 cd golem
 
-# One-time: install the pinned bootstrap compiler
+# Install the bootstrap compiler, or update it to the latest release
 task bootstrap
 
 # Build the CLI into artifacts/projects/golem/
@@ -72,11 +72,11 @@ It does **not** install anything. To put your build on your `PATH`, run
 installs it atomically, then installs the `semver` plugin (see
 [The semver plugin](#the-semver-plugin)):
 
-1. It downloads the release pinned by `BOOTSTRAP_VERSION` in `taskfile.yml` from
-   `BOOTSTRAP_REPO`, with `gh` when it is logged in to github.com and over
-   anonymous HTTPS otherwise. This path is inactive for now:
-   the pinned release, `1.0.0`, was never published. No checksum is verified.
-2. When there is no such release (any other failure stops the task), it
+1. It downloads the latest release of `BOOTSTRAP_REPO` (`taskfile.yml`), with `gh`
+   when it is logged in to github.com and over anonymous HTTPS otherwise. No checksum
+   is verified. An installed compiler is replaced unless it is that release already;
+   when the release cannot be looked up, it stays, with a warning.
+2. When there is no release and no compiler is installed (any other failure stops the task), it
    builds this checkout with the Go
    version pinned in `mise.toml` (through `mise exec`, or `GOTOOLCHAIN` when
    mise is absent), stamped with the bare `version.yaml` release number so the
@@ -152,9 +152,7 @@ There is no default mode, on purpose: a default is how a new call site silently
 inherits the wrong property, which is exactly the failure this control had on
 its first attempt.
 
-Bumping the bootstrap means changing `BOOTSTRAP_VERSION`. The download is not
-checksum-verified yet (there is no published release to pin a digest for); that
-returns once releases are published. See
+To move to a newer release, run `task bootstrap` again: no build does it for you. See
 [ADR: Golem builds itself]({{< ref "/docs/contributing/adrs/golem-builds-itself" >}}).
 
 ### Replacing the Production Binary
@@ -244,7 +242,7 @@ metadata and the current tree, not the tree's state at build time.
 
 | Task | Description |
 |------|-------------|
-| `task bootstrap` | Install the compiler for the CLI and the `semver` plugin (one-time) |
+| `task bootstrap` | Install the compiler for the CLI, or update it to the latest release, and install the `semver` plugin |
 | `task build-cli` | Build the CLI into `artifacts/projects/golem/` |
 | `task verify-artifact` | Prove the built binary came from `HEAD` on a clean tree |
 | `task replace-cli` | Install built binary as `gol` (replaces PATH version, machine-wide) |

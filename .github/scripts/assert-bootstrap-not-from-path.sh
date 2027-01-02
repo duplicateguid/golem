@@ -16,7 +16,7 @@
 # version by hand before trusting a result: a workaround propagated by
 # discipline, which fails the instant someone reads a prompt carelessly.
 #
-# The taskfile now calls {{.GOLEM_BOOTSTRAP}}, a pinned release that only
+# The taskfile now calls {{.GOLEM_BOOTSTRAP}}, a release that only
 # `task bootstrap` writes. Restoring a bare `gol <subcommand>` anywhere in
 # the taskfile would quietly reinstate the ambient compiler and change no
 # output whatsoever, which is exactly the class of regression this repository
@@ -69,7 +69,7 @@ $(printf '%s\n' "$violations" | sed 's/^/    /')
   this CLI becomes whichever build installed last — including an unmerged
   feature build, and including one that changes midway through a verification.
 
-  Use the pinned bootstrap instead:
+  Use the designated bootstrap instead:
 
       "{{.GOLEM_BOOTSTRAP}}" build go golem
 
@@ -80,4 +80,4 @@ EOF
   exit 1
 fi
 
-echo "  ✓ every gol invocation uses the pinned bootstrap"
+echo "  ✓ every gol invocation uses the designated bootstrap"

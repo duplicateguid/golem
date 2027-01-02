@@ -91,7 +91,7 @@ RECOVERY=$(cat <<'EOF'
 
       task bootstrap
 
-  which downloads the pinned released golem, or builds this checkout from
+  which downloads the latest released golem, or builds this checkout from
   source when no release is published, and installs it for this user only. It needs no sudo and does not touch
   /usr/bin/gol, so it cannot disturb another worktree mid-build.
 
@@ -173,8 +173,8 @@ case "$MODE" in
     #
     # IT IS NOT THE PROVENANCE CONTROL, AND MUST NOT BE READ AS ONE.
     # Nothing verifies provenance by content today: `task bootstrap` compares no
-    # checksum. It either downloads the release named by BOOTSTRAP_VERSION over
-    # HTTPS or, when that returns 404, builds the checkout and stamps the
+    # checksum. It either downloads the latest release over HTTPS or, when
+    # there is none, builds the checkout and stamps the
     # version itself. This check only catches a compiler that reports itself as
     # a prerelease.
     #

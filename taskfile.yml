@@ -23,9 +23,9 @@ vars:
   # installed last" and let it change between two commands of one verification.
   #
   # It is now an explicitly designated path that no build task writes. Locally
-  # `task bootstrap` installs it there: the pinned release when one is
-  # published, otherwise a build from this checkout's source with the
-  # mise-pinned Go. In CI the `setup-golem` action exports GOLEM_BOOTSTRAP
+  # `task bootstrap` installs the latest release there, and replaces an older one
+  # when it is run again. With no release published, it builds this checkout's
+  # source with the mise-pinned Go. In CI the `setup-golem` action exports GOLEM_BOOTSTRAP
   # pointing at the golem artifact built earlier in the same run.
   # .github/scripts/assert-bootstrap-compiler.sh refuses to build with anything
   # undesignated, in either environment.
@@ -34,10 +34,8 @@ vars:
   #
   # The default lives under $XDG_DATA_HOME, apart from Golem's config directory.
   #
-  # BOOTSTRAP_VERSION is the release `task bootstrap` downloads. 1.0.0 is the
-  # first release; until it is published the download answers 404 and the
-  # bootstrap builds from source.
-  BOOTSTRAP_VERSION: "1.0.0"
+  # Nothing else updates it: a build never changes its own compiler, so two
+  # commands of one verification use the same one.
   BOOTSTRAP_REPO: "duplicateguid/golem"
   GOLEM_BOOTSTRAP:
     sh: echo "${GOLEM_BOOTSTRAP:-${XDG_DATA_HOME:-$HOME/.local/share}/golem/bootstrap/{{.CLI_BINARY_NAME}}}"
@@ -104,7 +102,7 @@ tasks:
           GO_INSTALL_NAME: "{{.CLI_BINARY_NAME}}-dev"
 
   bootstrap:
-    desc: Installs the Golem CLI that builds this repo (pinned release, else built from source)
+    desc: Installs the Golem CLI that builds this repo (the latest release, else built from source)
     cmds:
       - cmd: |
           set -e
@@ -128,50 +126,93 @@ tasks:
             echo "bootstrap: set GOLEM_SEMVER_SOURCE to a golem-plugins checkout's projects/golem-semver and run \`task bootstrap\` again, or run \`$DEST plugin install semver --from-source duplicateguid/golem-plugins\`. Add --force to \`plugin install\` to replace a broken copy; re-enable a disabled one with \`$DEST plugin enable semver\`" >&2
           }
 
-          if [ -x "$DEST" ]; then
-            echo "Bootstrap already pinned at $DEST ($("$DEST" version))"
-            ensure_semver
-            exit 0
-          fi
-
           mkdir -p "$(dirname "$DEST")"
           TMP="$(mktemp "$(dirname "$DEST")/golem.XXXXXX")"
           trap 'rm -f "$TMP"' EXIT
 
-          # The release is fetched with gh when gh is installed and logged in
-          # to github.com, so a private {{.BOOTSTRAP_REPO}} downloads with the
-          # user's own login (no token in argv or a URL). Without gh it falls
-          # back to anonymous HTTPS, which works once the repository is public.
-          # Either way, only a definite "no such release" builds from source;
-          # any other failure stops here rather than silently swapping in a
-          # source build. NO_RELEASE says why the source build happens.
-          NO_RELEASE=""
+          # gh is used when it is installed and logged in to github.com, so a
+          # private {{.BOOTSTRAP_REPO}} works with the user's own login (no token
+          # in argv or a URL). Without it, anonymous HTTPS works for a public one.
+          WITH_GH=false
           if command -v gh >/dev/null 2>&1 && gh auth status --hostname github.com >/dev/null 2>&1; then
-            echo "Downloading golem {{.BOOTSTRAP_VERSION}} with gh..."
-            RC=0
-            GH_ERR="$(gh release download "{{.BOOTSTRAP_VERSION}}" --repo "{{.BOOTSTRAP_REPO}}" \
-              --pattern "{{.CLI_BINARY_NAME}}" --output "$TMP" --clobber 2>&1)" || RC=$?
-            if [ "$RC" -eq 0 ]; then
-              echo "Using released golem {{.BOOTSTRAP_VERSION}}"
-            elif [ "$GH_ERR" = "release not found" ]; then
-              NO_RELEASE="No release {{.BOOTSTRAP_VERSION}} in {{.BOOTSTRAP_REPO}}"
-            else
-              echo "bootstrap: gh release download {{.BOOTSTRAP_VERSION}} --repo {{.BOOTSTRAP_REPO}} failed (exit $RC): $GH_ERR" >&2
-              exit 1
+            WITH_GH=true
+          fi
+
+          # Look up the latest release. Only a definite "no release" may build
+          # from source: NO_RELEASE says why. Any other failure is LOOKUP_ERR.
+          # $TMP holds what the command wrote to stderr until the download.
+          LATEST=""
+          NO_RELEASE=""
+          LOOKUP_ERR=""
+          if [ "$WITH_GH" = true ]; then
+            if ! LATEST="$(gh api "repos/{{.BOOTSTRAP_REPO}}/releases/latest" --jq .tag_name 2>"$TMP")"; then
+              LATEST=""
+              LOOKUP_ERR="$(cat "$TMP")"
+              case "$LOOKUP_ERR" in
+                *"(HTTP 404)"*) NO_RELEASE="{{.BOOTSTRAP_REPO}} has no release" ;;
+              esac
             fi
           else
-            URL="https://github.com/{{.BOOTSTRAP_REPO}}/releases/download/{{.BOOTSTRAP_VERSION}}/{{.CLI_BINARY_NAME}}"
-            echo "Downloading golem {{.BOOTSTRAP_VERSION}} anonymously (gh is not installed or not logged in)..."
-            RC=0
-            HTTP_CODE="$(curl -fsSL --retry 2 -o "$TMP" -w '%{http_code}' "$URL")" || RC=$?
-            if [ "$RC" -eq 0 ]; then
-              echo "Using released golem {{.BOOTSTRAP_VERSION}}"
-            elif [ "$HTTP_CODE" = "404" ]; then
-              NO_RELEASE="GitHub answered 404 for $URL. Either release {{.BOOTSTRAP_VERSION}} does not exist, or {{.BOOTSTRAP_REPO}} is private and anonymous requests cannot see it: install gh and run \`gh auth login\` to download the release instead"
-            else
-              echo "bootstrap: download failed (curl exit $RC, HTTP $HTTP_CODE): $URL" >&2
-              exit 1
+            # It redirects to the page of the latest release, whose address ends in the tag.
+            URL="https://github.com/{{.BOOTSTRAP_REPO}}/releases/latest"
+            ANSWER="$(curl -sSIL --retry 2 -o /dev/null -w '%{http_code} %{url_effective}' "$URL" 2>"$TMP")" || true
+            case "$ANSWER" in
+              "200 "*/releases/tag/*) LATEST="${ANSWER##*/releases/tag/}" ;;
+              "200 "*/releases) NO_RELEASE="{{.BOOTSTRAP_REPO}} has no release" ;;
+              "404 "*) NO_RELEASE="GitHub answered 404 for $URL. Either {{.BOOTSTRAP_REPO}} has no release, or it is private and anonymous requests cannot see it: install gh and run \`gh auth login\` to download the release instead" ;;
+              *) LOOKUP_ERR="$URL: HTTP ${ANSWER%% *} $(cat "$TMP")" ;;
+            esac
+          fi
+          if [ -z "$NO_RELEASE$LOOKUP_ERR" ]; then
+            case "$LATEST" in
+              [0-9]*.[0-9]*.[0-9]*) ;;
+              *) LOOKUP_ERR="unexpected tag '$LATEST'" ;;
+            esac
+            case "$LATEST" in
+              *[!0-9.]*) LOOKUP_ERR="unexpected tag '$LATEST'" ;;
+            esac
+          fi
+
+          # An installed compiler is replaced only by a release, so that it
+          # still works offline.
+          if [ -x "$DEST" ]; then
+            INSTALLED="$("$DEST" version 2>/dev/null)" || INSTALLED="unknown"
+            KEEP=""
+            if [ -n "$NO_RELEASE" ]; then
+              KEEP="$NO_RELEASE"
+            elif [ -n "$LOOKUP_ERR" ]; then
+              echo "bootstrap: warning: could not look up the latest release: $LOOKUP_ERR" >&2
+              KEEP="it may not be the latest release"
+            elif [ "$INSTALLED" = "$LATEST" ]; then
+              KEEP="the latest release"
             fi
+            if [ -n "$KEEP" ]; then
+              echo "Keeping the bootstrap at $DEST ($INSTALLED): $KEEP"
+              ensure_semver
+              exit 0
+            fi
+            echo "Replacing the bootstrap $INSTALLED with the latest release, $LATEST"
+          elif [ -z "$NO_RELEASE" ] && [ -n "$LOOKUP_ERR" ]; then
+            echo "bootstrap: could not look up the latest release: $LOOKUP_ERR" >&2
+            exit 1
+          fi
+
+          if [ -n "$NO_RELEASE" ]; then
+            :
+          elif [ "$WITH_GH" = true ]; then
+            echo "Downloading golem $LATEST with gh..."
+            gh release download "$LATEST" --repo "{{.BOOTSTRAP_REPO}}" \
+              --pattern "{{.CLI_BINARY_NAME}}" --output "$TMP" --clobber || {
+              echo "bootstrap: could not download golem $LATEST from {{.BOOTSTRAP_REPO}}" >&2
+              exit 1
+            }
+          else
+            URL="https://github.com/{{.BOOTSTRAP_REPO}}/releases/download/$LATEST/{{.CLI_BINARY_NAME}}"
+            echo "Downloading golem $LATEST anonymously (gh is not installed or not logged in)..."
+            curl -fsSL --retry 2 -o "$TMP" "$URL" || {
+              echo "bootstrap: download failed: $URL" >&2
+              exit 1
+            }
           fi
           if [ -n "$NO_RELEASE" ]; then
             # No published release (ADR "Golem Builds Itself"): build
@@ -269,7 +310,7 @@ tasks:
       - cmd: .github/scripts/assert-bootstrap-not-from-path.sh taskfile.yml
 
   build-cli:
-    desc: Builds the Golem CLI with the pinned bootstrap compiler
+    desc: Builds the Golem CLI with the bootstrap compiler
     # method: none — never skip. This task once declared `generates:`
     # with no `sources:`, and go-task fingerprints a task only when BOTH are
     # present: it rebuilt unconditionally BY ACCIDENT, which is the only reason
@@ -310,10 +351,9 @@ tasks:
       # run, pointing at the wrong culprit. An interaction defect between two
       # individually correct controls.
       #
-      # This repo pins BOOTSTRAP_VERSION, but the download is not checksum
-      # verified and the source fallback builds whatever is checked out. The
-      # flag is passed so no compiler's default matters: a version bump is a
-      # one-line change that would silently move the artifact.
+      # `task bootstrap` installs whatever release is the latest, and its source
+      # fallback builds whatever is checked out. The flag is passed so no
+      # compiler's default matters: a new release could silently move the artifact.
       # Pinning makes the location DETERMINED; the flag makes it EXPLICIT, and
       # only the explicit form fails loudly when the two stop matching.
       #

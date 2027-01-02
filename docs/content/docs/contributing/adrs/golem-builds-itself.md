@@ -29,8 +29,8 @@ This repository's tasks never resolve the compiler through `PATH`. They use a de
 `GOLEM_BOOTSTRAP`, which defaults to `${XDG_DATA_HOME:-~/.local/share}/golem/bootstrap/gol`. There is
 no fallback: a missing compiler fails with the command that installs it.
 
-`task bootstrap` is the only thing that writes that path. It downloads the release named by
-`BOOTSTRAP_VERSION` from `BOOTSTRAP_REPO` over HTTPS. When that release does not exist, it builds the
+`task bootstrap` is the only thing that writes that path. It downloads the latest release of
+`BOOTSTRAP_REPO` over HTTPS, also when an older one is installed. When there is no release, it builds the
 compiler from the current checkout with the mise-pinned Go, refusing a dirty tree, and stamps it
 with the bare `version.yaml` number. It checks that the new binary runs and installs it by atomic
 rename (`mv`), so a build already running keeps the copy it opened.
@@ -70,12 +70,14 @@ built from the commit under test, which the `setup-golem` action designates as `
 
 ## Consequences
 
-- `task bootstrap` runs once per machine, not per worktree. It leaves an installed compiler alone
-  ("already pinned"), so after a bootstrap version bump, delete the installed compiler and run it
-  again.
-- Until a release exists, the local bootstrap is built from the current source, so `--released` is
-  met by its version string alone and does not break the self-hosting circularity; the check is
-  meaningful once releases are published.
+- `task bootstrap` runs once per machine, not per worktree. Run it again to move to the latest
+  release. Builds never do that themselves, so the compiler cannot change between two commands of one
+  verification, and a build needs no network for it. When the lookup fails, an installed compiler
+  stays, with a warning.
+- No version is pinned, so nothing depends on an old release that the
+  [clean-up of old versions](../../golem-own-ci/#old-versions) deletes.
+- Without a release, the local bootstrap is built from the current source, so `--released` is met by
+  its version string alone and does not break the self-hosting circularity.
 - The bootstrap download is not checksum-verified.
 - `task dev` and `task replace-cli` still install a `gol` on `PATH` for interactive use, but no
   build reads that copy.
@@ -89,3 +91,5 @@ built from the commit under test, which the `setup-golem` action designates as `
 - **A copy per worktree.** Rejected: N compilers that drift apart.
 - **Build the local bootstrap from the working tree, as CI does.** Rejected for local validation:
   the instrument and the specimen would be the same code.
+- **Pin one release.** Rejected: nobody raised the pin, so machines kept building with the release
+  they were set up with.

@@ -96,7 +96,7 @@ gol deploy chart collab-api --repo internal --version 1.0.0 --cluster staging
 ## Development
 
 ```bash
-# One-time: install the pinned release that compiles the CLI
+# Install the latest release, which compiles the CLI
 task bootstrap
 
 # Build the CLI (output: artifacts/projects/golem/gol)
