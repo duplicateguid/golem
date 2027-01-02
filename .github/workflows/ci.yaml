@@ -270,8 +270,6 @@ jobs:
   integration_tests:
     needs: build_golem
     uses: $/.github/workflows/integration_tests.yml
-    secrets:
-      REGISTRY_PAT: ${{ secrets.REGISTRY_PAT }}
     permissions:
       contents: read
       packages: read

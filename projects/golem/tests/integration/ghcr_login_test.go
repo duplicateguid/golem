@@ -158,13 +158,6 @@ func TestJobsLogInBeforeTheyPull(t *testing.T) {
 		{"build_golem.yml", "build", ensureGoImageStep},
 		{"build_plugin.yaml", "build", ensureGoImageStep},
 		{"integration_tests.yml", "integration", ensureGoImageStep},
-		// The token login precedes the REGISTRY_PAT login, which replaces it.
-		{"integration_tests.yml", "python_e2e", "Log in to ghcr.io"},
-		{"integration_tests.yml", "pnpm_e2e", "Log in to ghcr.io"},
-		{"integration_tests.yml", "blood_e2e", "Log in to ghcr.io"},
-		{"integration_tests.yml", "python_e2e", "Ensure the hardened python image is present"},
-		{"integration_tests.yml", "pnpm_e2e", "Ensure the hardened pnpm image is present"},
-		{"integration_tests.yml", "blood_e2e", "Ensure the hardened blood image is present"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.file+"/"+tc.job+"/"+tc.before, func(t *testing.T) {

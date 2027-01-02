@@ -265,11 +265,12 @@ type ensureWiring struct {
 
 func e2eWiring(language, image string) ensureWiring {
 	return ensureWiring{
-		file:      "integration_tests.yml",
-		job:       language + "_e2e",
-		ensure:    "Ensure the hardened " + language + " image is present",
-		consumer:  "Run " + language + " e2e suite against the real image",
-		ensureHas: []string{ensureImageScript + ` "$E2E_IMAGE" >/dev/null`},
+		file:     "integration_tests.yml",
+		job:      language + "_e2e",
+		ensure:   "Ensure the hardened " + language + " image is present",
+		consumer: "Run " + language + " e2e suite against the real image",
+		// The suite tests this commit's image, not the last published one.
+		ensureHas: []string{ensureImageScript + ` --from-source "$E2E_IMAGE" >/dev/null`},
 		// One reference per job: the image ensured is the image tested.
 		jobEnv: map[string]string{"E2E_IMAGE": image},
 		consumerEnv: map[string]string{

@@ -2,10 +2,6 @@ name: integration tests
 
 on:
   workflow_call:
-    secrets:
-      REGISTRY_PAT:
-        description: Optional token for the ghcr.io login that pulls the build images; the run's token is tried first.
-        required: false
 
 permissions: {}
 
@@ -210,17 +206,14 @@ jobs:
   # actual build.sh entrypoint in the hardened python image against every
   # supported mechanism.
   #
-  # The job pulls the published image and, when that fails, builds it from
-  # images/build-python under the same reference, with a warning annotation,
-  # so the suite also runs before the first release. That holds on every event,
-  # publishing runs included: a run that carries the warning tested the image
-  # this commit builds, not the published one.
+  # The job builds the image from images/build-python under the reference golem
+  # uses (--from-source), on every event, so the suite tests this commit's image
+  # and not the last published one. It needs no registry login.
   python_e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
-      packages: read
 
     env:
       # Fully qualified so docker pull, the test's docker image inspect, and
@@ -242,32 +235,11 @@ jobs:
         with:
           go-version-file: projects/golem/go.mod
 
-      # Log in with the run token (needs packages: read), then with
-      # REGISTRY_PAT when it is set, which replaces the first login. Both are
-      # best effort; an image that then cannot be pulled is built from source
-      # below.
-      - name: Log in to ghcr.io with the run token
-        env:
-          GHCR_TOKEN: ${{ github.token }}
-        run: .github/scripts/ghcr-login.sh
-
-      - name: Log in to ghcr.io
-        env:
-          REGISTRY_USR: ${{ vars.REGISTRY_USR }}
-          REGISTRY_PAT: ${{ secrets.REGISTRY_PAT }}
-        run: |
-          if [ -z "$REGISTRY_PAT" ]; then
-            echo "REGISTRY_PAT is not set; not logging in"
-            exit 0
-          fi
-          echo "$REGISTRY_PAT" | docker login ghcr.io \
-            --username "$REGISTRY_USR" --password-stdin
-
-      # Fetched here (the suite runs with --pull never) so an image that can be
-      # neither pulled nor built fails the job, before the e2e TestMain can
+      # Built here (the suite runs with --pull never) so an image that cannot be
+      # built fails the job, before the e2e TestMain can
       # silently skip on a locally-absent image.
       - name: Ensure the hardened python image is present
-        run: .github/scripts/ensure-build-image.sh "$E2E_IMAGE" >/dev/null
+        run: .github/scripts/ensure-build-image.sh --from-source "$E2E_IMAGE" >/dev/null
 
       # The suite runs `gol build python` with CI=true, and core's preflight
       # requires task for it, so install the manifest-pinned task first (see
@@ -309,7 +281,7 @@ jobs:
         run: go test -tags=e2e -count=1 -timeout 25m -v ./tests/e2e/...
 
   # Real-image end-to-end gate for `gol build pnpm`. Mirrors python_e2e,
-  # including when the image may be built from source: it runs the actual
+  # building the image from this commit: it runs the actual
   # install -> lint -> build -> test:coverage pipeline in the hardened pnpm
   # image against dependency-free fixtures, asserting the produced build
   # artifact and staged lcov coverage. The fixtures carry a real (empty)
@@ -320,7 +292,6 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-      packages: read
 
     env:
       # Fully qualified so docker pull, the test's docker image inspect, and
@@ -342,28 +313,11 @@ jobs:
         with:
           go-version-file: projects/golem/go.mod
 
-      - name: Log in to ghcr.io with the run token
-        env:
-          GHCR_TOKEN: ${{ github.token }}
-        run: .github/scripts/ghcr-login.sh
-
-      - name: Log in to ghcr.io
-        env:
-          REGISTRY_USR: ${{ vars.REGISTRY_USR }}
-          REGISTRY_PAT: ${{ secrets.REGISTRY_PAT }}
-        run: |
-          if [ -z "$REGISTRY_PAT" ]; then
-            echo "REGISTRY_PAT is not set; not logging in"
-            exit 0
-          fi
-          echo "$REGISTRY_PAT" | docker login ghcr.io \
-            --username "$REGISTRY_USR" --password-stdin
-
-      # Fetched here (the suite runs with --pull never) so an image that can be
-      # neither pulled nor built fails the job, before the e2e requireImage can
+      # Built here (the suite runs with --pull never) so an image that cannot be
+      # built fails the job, before the e2e requireImage can
       # silently skip on a locally-absent image.
       - name: Ensure the hardened pnpm image is present
-        run: .github/scripts/ensure-build-image.sh "$E2E_IMAGE" >/dev/null
+        run: .github/scripts/ensure-build-image.sh --from-source "$E2E_IMAGE" >/dev/null
 
       # The suite runs `gol build pnpm` with CI=true, and core's preflight
       # requires task for it (see python_e2e above).
@@ -399,14 +353,13 @@ jobs:
         run: go test -tags=e2e -count=1 -timeout 25m -v ./tests/e2e/...
 
   # Real-image end-to-end gate for `gol build blood`. Mirrors python_e2e,
-  # including when the image may be built from source. The suite builds with a
-  # fixed Blood release, which the image downloads at run time.
+  # building the image from this commit. The suite builds with the Blood the
+  # image holds, and installs an older release for the paths outside CI.
   blood_e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
-      packages: read
 
     env:
       # Fully qualified so docker pull, the test's docker image inspect, and
@@ -428,28 +381,11 @@ jobs:
         with:
           go-version-file: projects/golem/go.mod
 
-      - name: Log in to ghcr.io with the run token
-        env:
-          GHCR_TOKEN: ${{ github.token }}
-        run: .github/scripts/ghcr-login.sh
-
-      - name: Log in to ghcr.io
-        env:
-          REGISTRY_USR: ${{ vars.REGISTRY_USR }}
-          REGISTRY_PAT: ${{ secrets.REGISTRY_PAT }}
-        run: |
-          if [ -z "$REGISTRY_PAT" ]; then
-            echo "REGISTRY_PAT is not set; not logging in"
-            exit 0
-          fi
-          echo "$REGISTRY_PAT" | docker login ghcr.io \
-            --username "$REGISTRY_USR" --password-stdin
-
-      # Fetched here (the suite runs with --pull never) so an image that can be
-      # neither pulled nor built fails the job, before the e2e requireImage can
+      # Built here (the suite runs with --pull never) so an image that cannot be
+      # built fails the job, before the e2e requireImage can
       # silently skip on a locally-absent image.
       - name: Ensure the hardened blood image is present
-        run: .github/scripts/ensure-build-image.sh "$E2E_IMAGE" >/dev/null
+        run: .github/scripts/ensure-build-image.sh --from-source "$E2E_IMAGE" >/dev/null
 
       # The suite runs `gol build blood` with CI=true, and core's preflight
       # requires task for it (see python_e2e above).
