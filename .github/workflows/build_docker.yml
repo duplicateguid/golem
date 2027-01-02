@@ -17,7 +17,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The build, the smoke test of every image one after another, and, when
+    # publishing, the push and the SBOMs.
+    timeout-minutes: 45
     # No permissions block: the job inherits its caller's. ci.yaml grants
     # packages: write only to the caller that publishes, and GitHub would reject
     # the read-only caller if this job asked for more than it grants.
@@ -134,6 +136,18 @@ jobs:
           GOLEM_TOKEN: ${{ secrets.GOLEM_TOKEN }}
         run: gol build images
 
+      # The smoke tests write into containers and download compilers and
+      # packages, and Syft unpacks each local image under /tmp: the built images
+      # leave too little of the runner's disk for either. Drop preinstalled
+      # toolchains this job never uses and the build cache; the images stay.
+      - name: Free runner disk space
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          docker builder prune --all --force
+          df -h /
+
       # ─── Gate: the runner image is current and its preflight passes ────
       # Runs against the image just built, BEFORE anything is published, so a
       # stale or broken golem-runner never leaves this job:
@@ -174,6 +188,25 @@ jobs:
           docker run --rm --network=none --env GOLEM_CONFIG_DIR=/opt/golem-plugins --entrypoint gol "$image" \
             stats ci --dir /tmp --list
 
+      # ─── Gate: every other image passes its smoke test ─────────────────
+      # Nothing below runs when one of these fails, so an image that does not
+      # work is not published. The weekly refresh pull request merges itself
+      # when CI passes, and the bases follow their tags, so a publishing run
+      # tests the images it built itself.
+
+      # The one test of build-blood's failed-install and never-downgrade paths.
+      # It runs the image's scripts on the runner, with stubs.
+      - name: Test the Blood image's compiler selection
+        run: images/_shared/tests/blood-args.test.sh
+
+      - name: Smoke test the images
+        if: github.event_name == 'pull_request' || inputs.publish
+        env:
+          # The tests bind-mount their temporary folders; the runner's
+          # temporary folder is shared with a Docker-in-Docker daemon, /tmp is not.
+          TMPDIR: ${{ runner.temp }}
+        run: .github/scripts/smoke-test-images.sh
+
       # gol logs in with `docker login <registry> --password-stdin` (the token
       # never reaches argv) before pushing the exact version plus
       # <major>-latest and <major>.<minor>-latest. docker stores the login
@@ -188,18 +221,6 @@ jobs:
           CI_ARTIFACTORY_PAT: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gol publish images --registry "ghcr.io/duplicateguid/golem"
-
-      # Syft unpacks each local image under /tmp, and the built images leave
-      # too little of the runner's disk for that. Drop preinstalled toolchains
-      # this job never uses and the build cache; the images themselves stay.
-      - name: Free runner disk space
-        if: inputs.publish
-        shell: bash
-        run: |
-          set -euo pipefail
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          docker builder prune --all --force
-          df -h /
 
       - name: Install Syft
         if: inputs.publish

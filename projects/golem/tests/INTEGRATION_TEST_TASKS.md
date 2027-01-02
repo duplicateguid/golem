@@ -170,7 +170,7 @@ integration and golden tests with coverage collection. Output goes to
 | `build go` | [x] | [x] 3 subtests (default, executable, library) | [x] invalid `--type` | docker, task | `--type` |
 | `build java` | [x] | [x] smoke (exit code ignored) | — | docker, task | — |
 | `build dotnet` | [x] | [x] smoke (exit code ignored) | — | docker, task | — |
-| `build blood` | [ ] | [x] 6 subtests (executable, CI, library, workspace member, workspace root, via `build projects`) | [x] no program written | docker, task | `--entry`, `--update-blood`, `--blood-dir`, `--skip-lint`, `--skip-validation` |
+| `build blood` | [ ] | [x] 7 subtests (executable, CI, CI with `--update-blood`, library, workspace member, workspace root, via `build projects`) | [x] no program written | docker, task | `--entry`, `--update-blood`, `--blood-dir`, `--skip-lint`, `--skip-validation` |
 | `build sbom` | [x] | [x] syft+docker stub exit 0 | [ ] | syft, docker | — |
 | `build sbom --repo` | [x] | [x] syft stub exit 0 (repo only) | [ ] | syft | `--repo` |
 | `build sbom --images` | [x] | [x] syft+docker stub exit 0 (images only) | [ ] | syft, docker | `--images` |
@@ -452,4 +452,44 @@ GOLEM_PYTHON_E2E_IMAGE=registry.example.com/team/python:1.0.0 task integration:e
 cd projects/golem
 GOLEM_BIN="$PWD/../../artifacts/projects/golem/gol" \
   go test -v -count=1 -tags=e2e ./tests/e2e/...
+```
+
+---
+
+## E2E images in CI and the Blood suite
+
+The Python, pnpm and Blood e2e jobs in `.github/workflows/integration_tests.yml`
+build their image from the commit under test
+(`.github/scripts/ensure-build-image.sh --from-source`), so they never pull a
+published one.
+
+`tests/e2e/blood_e2e_test.go` covers both Blood installs the CLI can choose:
+
+- `TestBloodE2E_Build` — CI builds use the Blood release baked into the image,
+  with no network, and the suite checks that it is the `BLOOD_RELEASE` named in
+  `images/build-blood/Dockerfile`.
+- `TestBloodE2E_LocalInstall` — local builds use the developer's own Blood: a
+  toolchain in `$HOME`, a pinned `BLOOD_VERSION`, and a `mise` install of which
+  only a shim is on `PATH`. A stub `mise` hides any real one on the machine.
+
+---
+
+## Image smoke tests
+
+`.github/workflows/build_docker.yml` tests every image a run builds before it
+publishes any of them, in pull requests and on `main`:
+
+- `.github/scripts/smoke-test-images.sh` runs `images/<name>/tests/smoke.sh` on
+  the image just built. Every image except `golem-runner`, which has its own
+  verify step, must have an executable one.
+- `images/_shared/tests/blood-args.test.sh` tests how the Blood image chooses
+  its compiler, including a failed install and never downgrading.
+
+`tests/integration/smoke_images_test.go` covers the script and its place in the
+workflow. To run the smoke tests locally:
+
+```bash
+task build-cli
+artifacts/projects/golem/gol build images
+.github/scripts/smoke-test-images.sh
 ```
