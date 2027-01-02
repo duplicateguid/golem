@@ -18,7 +18,8 @@ func (ctx *WizardContext) detectExisting(root string) {
 		ciWorkflowReferences(wfDir, "golem-build-docker.yaml")
 	ctx.Existing["Build Helm Charts"] = FileExists(filepath.Join(wfDir, "build_helm.yaml")) ||
 		ciWorkflowReferences(wfDir, "golem-build-helm.yaml")
-	ctx.Existing["GitHub Pages Workflow"] = FileExists(filepath.Join(wfDir, docsWorkflowFile))
+	ctx.Existing["GitHub Pages Workflow"] = FileExists(filepath.Join(wfDir, docsWorkflowFile)) ||
+		ownDocsWorkflow(root) != ""
 	ctx.Existing["Documentation"] = DirExists(filepath.Join(root, "docs"))
 
 	// .gitignore is "existing" if it already contains all required entries
