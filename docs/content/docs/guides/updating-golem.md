@@ -62,30 +62,17 @@ gol update workspace
 ```
 
 In a terminal it shows each suggested change and asks whether to apply it. Without a terminal it only lists
-them, as here, in a repository without a docs site to which a project was added:
+them, as here, in a repository to which a project was added:
 
 ```text
-10 suggested workspace update(s) available — run `gol update workspace` to review:
+2 suggested workspace update(s) available — run `gol update workspace` to review:
   • .gitignore (modified)
-  • docs/content/docs/_index.md (missing)
-  • docs/content/docs/adrs/_index.md (missing)
-  • docs/content/docs/configuration/_index.md (missing)
-  • docs/content/docs/contributing/_index.md (missing)
-  • docs/content/docs/getting-started/_index.md (missing)
-  • docs/go.mod (missing)
-  • docs/hugo.toml (missing)
-  • mise.toml (missing)
   • taskfile.yml (modified)
-10 suggested change(s) left as-is — re-run `gol update workspace` to review again.
+2 suggested change(s) left as-is — re-run `gol update workspace` to review again.
 ```
 
-`modified` is a file you have that differs. `missing` is a file Golem would add.
-
-{{< callout type="warning" >}}
-**`--yes` accepts everything, the `missing` files too.** In a repository without a docs site it creates one,
-and [CI then tries to publish it](../setting-up-github-actions/#4-decide-about-docs). If you do not want
-the site, review the changes in a terminal and decline those files.
-{{< /callout >}}
+`modified` is a file Golem generated that differs from what it would generate now. A file Golem never
+wrote is not listed and is never created here: `gol generate` adds those, when you ask for them.
 
 A security or correctness fix is not a suggestion: Golem applies it
 [without asking](../../cli-reference/update/#gol-update-workspace) and names the file. That is one more reason
