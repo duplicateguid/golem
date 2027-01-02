@@ -124,7 +124,7 @@ func (u UnreconciledSection) Remedy() string {
 // since it costs the user a round trip to discover the report is wrong about
 // its own fix.
 func (u UnreconciledSection) resolutions() string {
-	if filepath.Base(u.Path) == taskfileFile {
+	if isTaskfileName(filepath.Base(u.Path)) {
 		return fmt.Sprintf(
 			"Restore the managed body, run `gol eject task %s` to own that task permanently, "+
 				"or re-run with --force-managed-sections to replace it.", u.Name)
