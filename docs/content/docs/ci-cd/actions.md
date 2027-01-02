@@ -1,9 +1,9 @@
 +++
 title = "Composite Actions"
-description = "setup-golem, golem-version, golem-release and golem-pr-check: the composite actions in duplicateguid/golem that the reusable workflows use."
+description = "setup-golem, golem-version, golem-release, golem-pr-check and golem-prune-releases: the composite actions in duplicateguid/golem that the reusable workflows use."
 icon = "extension"
 date = "2026-12-16T00:00:00+00:00"
-lastmod = "2026-12-23T00:00:00+00:00"
+lastmod = "2027-01-02T00:00:00+00:00"
 draft = false
 toc = true
 weight = 420
@@ -91,3 +91,16 @@ Checks the title, the commits and the version of a pull request, as
 | `github-token` | `github.token` | Token that can read the repository's contents and pull requests. |
 
 The job needs `contents: read` and `pull-requests: read`.
+
+## `golem-prune-releases`
+
+Deletes old GitHub releases, as [`golem-prune.yaml`](../reusable-workflows/#deleting-old-versions)
+describes. It needs no checkout and no `gol`.
+
+| Input | Default | Meaning |
+|-------|---------|---------|
+| `keep` | `"20"` | How many of the newest releases stay. |
+| `delete` | `"false"` | `"true"` deletes; `"false"` only lists what would be deleted. |
+| `token` | required | Token with `contents: write`. |
+
+The job needs `contents: write`.

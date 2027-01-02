@@ -3,7 +3,7 @@ title = "CI/CD Integration"
 description = "Run Golem in GitHub Actions with the generated ci.yaml, or call its reusable workflows and actions from your own."
 icon = "sync"
 date = "2026-02-26T00:00:00+00:00"
-lastmod = "2026-12-31T00:00:00+00:00"
+lastmod = "2027-01-02T00:00:00+00:00"
 draft = false
 toc = true
 weight = 400
@@ -31,6 +31,7 @@ without regenerating anything.
 | Only a GitHub release with files attached | [`golem-release`](actions/#golem-release) |
 | Build times and a picture of them in your README | [`golem-stats.yaml`](reusable-workflows/#build-stats-in-the-readme) |
 | Checked commit messages and version bumps in pull requests | [`golem-pr-check.yaml`](reusable-workflows/#pull-request-checks) |
+| Old releases and images deleted after each release | [`golem-prune.yaml`](reusable-workflows/#deleting-old-versions) |
 | Only a Hugo site on GitHub Pages | `golem-docs.yaml`, which needs no `gol` |
 
 ## Calling them
@@ -75,7 +76,7 @@ Golem itself and are not meant to be called from elsewhere. They are described i
   runs, ejection, and moving CI generated against the old shared repositories
 - [Reusable Workflows](reusable-workflows/): inputs, permissions, artifacts and the tag policy
 - [Composite Actions](actions/): inputs and outputs of `setup-golem`,
-  `golem-version`, `golem-release` and `golem-pr-check`
+  `golem-version`, `golem-release`, `golem-pr-check` and `golem-prune-releases`
 - [Mandatory tool preflight](mandatory-tool-preflight/): the tools a command needs, and
   their supported versions
 - [Installing the Toolchain](../getting-started/installation/#installing-the-toolchain): install those tools

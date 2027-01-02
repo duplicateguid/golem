@@ -30,9 +30,9 @@ installed binary; it runs `artifacts/projects/golem/gol`, the artifact
 while costing every neighbouring session its footing. Run `task dev` when you
 want your build on your `PATH`, not when you want a result.
 
-`task build-cli` compiles with the pinned bootstrap at `$GOLEM_BOOTSTRAP`
+`task build-cli` compiles with the bootstrap at `$GOLEM_BOOTSTRAP`
 (default `${XDG_DATA_HOME:-~/.local/share}/golem/bootstrap/gol`). On a worktree that has never had one it
-fails closed and names the fix; run `task bootstrap` once per machine.
+fails closed and names the fix; run `task bootstrap`.
 
 Before writing "validated at `<sha>`" anywhere, run `task verify-artifact`. Two
 exit codes do not identify the binary they were produced from.

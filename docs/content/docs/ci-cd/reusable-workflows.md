@@ -3,7 +3,7 @@ title = "Reusable Workflows"
 description = "The reusable workflows a consuming repository calls from duplicateguid/golem: inputs, permissions, artifacts and the @v1 tag policy."
 icon = "account_tree"
 date = "2026-12-16T00:00:00+00:00"
-lastmod = "2026-12-26T00:00:00+00:00"
+lastmod = "2027-01-02T00:00:00+00:00"
 draft = false
 toc = true
 weight = 410
@@ -56,7 +56,7 @@ local and self-hosted use, but it is no longer part of the consumer contract.
 
 ## Common inputs and secret
 
-`golem-docs.yaml`, `golem-stats.yaml` and `golem-pr-check.yaml` take only `runs-on` of
+`golem-docs.yaml`, `golem-stats.yaml`, `golem-pr-check.yaml` and `golem-prune.yaml` take only `runs-on` of
 these. The others accept all:
 
 | Input | Default | Meaning |
@@ -79,8 +79,8 @@ To set it, pass it by name:
 ```
 
 `secrets: inherit` also works, but hands the workflow every secret of your
-repository. Do not name a secret in a call to `golem-docs.yaml`, `golem-stats.yaml` or
-`golem-pr-check.yaml`: they declare none, and GitHub rejects the call. Image and chart pushes use
+repository. Do not name a secret in a call to `golem-docs.yaml`, `golem-stats.yaml`,
+`golem-pr-check.yaml` or `golem-prune.yaml`: they declare none, and GitHub rejects the call. Image and chart pushes use
 the run's own `GITHUB_TOKEN` with `packages: write`; no registry secret is read.
 
 ## The workflows
@@ -96,6 +96,7 @@ the run's own `GITHUB_TOKEN` with `packages: write`; no registry secret is read.
 | `golem-docs.yaml` | `deploy` (`true`), `docs-path` (`docs`), `hugo-version` (`0.173.2`), `pagefind-version`, `fail-on-warnings` (`false`) | Builds the Hugo site and deploys it to GitHub Pages. See [Docs sites](#docs-sites). Needs no `gol` and takes neither `golem-version` nor `GOLEM_TOKEN`. |
 | `golem-stats.yaml` | `stats-branch` (`golem-stats`) | Saves how long the runs of your workflow took, and what a security scan of their SBOMs counted, in a branch, with an SVG for the README. See [Build stats in the README](#build-stats-in-the-readme). |
 | `golem-pr-check.yaml` | `version` (`true`), `commits` (`true`) | Checks the title, the commits and the version of a pull request. Needs no `gol`. See [Pull request checks](#pull-request-checks). |
+| `golem-prune.yaml` | `keep` (`20`), `delete` (`false`), `releases` (`true`), `images` | Deletes old releases and old image versions, or only lists them. Needs no `gol`. See [Deleting old versions](#deleting-old-versions). |
 
 Artifact names are part of the contract: `version-info`, `build-projects`,
 `chart-inputs`, `charts`, `sbom-repo`, `sbom-images`.
@@ -267,6 +268,42 @@ With `card: full` and `detail: summary`, the sections that need findings are lef
 - The scan never fails the job. When it cannot run, the job shows a warning and saves the times.
 - It needs a `golem-runner` image with `gol` 1.18.0 and version 1.3.0 of the `stats` plugin. With an older image the job saves only the times, with a warning. An older `gol` elsewhere in your CI or on a developer's machine [stops on the `stats` key](../../configuration/golem-yaml/#ci-stats-detail).
 
+### Deleting old versions
+
+`golem-prune.yaml` keeps the newest 20 releases and the newest 20 versions of each image you
+name, and deletes the older ones. Nothing runs it for you: add it as a job after the one that
+publishes.
+
+```yaml
+jobs:
+  ci:
+    uses: duplicateguid/golem/.github/workflows/golem-ci.yaml@v1
+    # ... as generated
+
+  prune:
+    needs: ci
+    uses: duplicateguid/golem/.github/workflows/golem-prune.yaml@v1
+    permissions:
+      contents: write   # deletes releases
+      packages: write   # deletes image versions
+    with:
+      images: my-app,my-worker   # without ghcr.io/<owner>/; leave out to prune only releases
+      # delete: true             # add it once the list in the log is right
+```
+
+- **It deletes nothing until you set `delete: true`.** Without it, the log lists what would go.
+- **The last version of every major stays**, however old: the highest release, and the image that
+  has the `<major>-latest` tag. So after `2.0.0`, the last `1.x` is still there.
+- Releases are ordered by version, and only those tagged `X.Y.Z` or `vX.Y.Z` are counted or
+  deleted. Git tags, drafts and prereleases are left alone.
+- Images are ordered by the date GitHub last updated them. A prerelease image counts as a version.
+  The `<major>.<minor>-latest` tag of a deleted image goes with it.
+- **A deleted version cannot be downloaded any more**, also by whoever pinned it. GitHub can
+  restore a deleted image version for 30 days, but not a release.
+- It does nothing outside the default branch. Both permissions must be granted even when you prune
+  only one of the two, or GitHub rejects the call.
+- The images must give the repository the admin role. They do when its workflows published them.
+
 ## Permissions
 
 Every workflow except `golem-docs.yaml` sets `permissions: {}` at the top and gives each job only what it
@@ -282,6 +319,7 @@ needs:
 | publish release | `contents: write`, `actions: read` |
 | stats | `contents: write`, `actions: read` |
 | pull request check | `contents: read`, `pull-requests: read` |
+| prune | `contents: write` (releases), `packages: write` (images) |
 
 `golem-docs.yaml` declares no `permissions:` of its own. Its jobs inherit what
 the caller grants, so the caller must grant `pages: write` and `id-token: write`

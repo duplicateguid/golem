@@ -3,7 +3,7 @@ title = "Golem's Own CI"
 description = "The workflows that build, check and release Golem itself, the pull-request checks, and how images, the golem-common chart and releases are published."
 icon = "build_circle"
 date = "2026-12-16T00:00:00+00:00"
-lastmod = "2027-01-01T00:00:00+00:00"
+lastmod = "2027-01-02T00:00:00+00:00"
 draft = false
 toc = true
 weight = 200
@@ -26,6 +26,7 @@ them. The release branch is `main`.
 | `build_docker.yml` | called by `ci.yaml` | Builds the images and, on a publishing run, pushes them to `ghcr.io/duplicateguid/golem`. |
 | `publish_chart.yml` | called by `ci.yaml` on a publishing run | Publishes `helm-charts/golem-common`. |
 | `publish_release.yml` | called by `ci.yaml` on a publishing run | Creates the GitHub release and moves the `v<major>` tag. |
+| `golem-prune.yaml` | called by `ci.yaml` on a publishing run, after the release | [Deletes old releases and images](#old-versions), or only lists them. |
 | `golem-stats.yaml` | called by `ci.yaml` on a publishing run, also after a failure | Saves the times of the runs on `main` and in pull requests, and the security scans of `main`, in the `golem-stats` branch, for the picture in the README. |
 | `image-refresh.yml` | Mondays, manual dispatch | Opens the pull request that [releases the images anew](#the-weekly-image-refresh), with the newest Blood and Chainguard bases. |
 | `documentation.yaml` | push to `main` under `docs/`, manual dispatch | Builds and deploys this site by calling `golem-docs.yaml`. |
@@ -187,6 +188,17 @@ it was private, up to 1.5.0, the step skipped the attestation, and those release
 stay without one. See
 [`gol update`](../../cli-reference/update/#integrity-verification) for how the
 CLI handles an unattested release.
+
+### Old versions
+
+After each release, the `prune_versions` job calls
+[`golem-prune.yaml`](../../ci-cd/reusable-workflows/#deleting-old-versions), which keeps the newest 20
+releases, the newest 20 versions of every image, and the last one of each major. It runs after the
+release, so its failure turns the run red but holds nothing back.
+
+It **only lists what it would delete** until the repository variable `PRUNE_OLD_VERSIONS`
+(**Settings > Secrets and variables > Actions > Variables**) is `true`. Remove the variable to stop
+deleting. A new image must be added to the job's `images`; a test compares them with `images/`.
 
 ## The weekly image refresh
 

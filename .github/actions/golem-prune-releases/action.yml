@@ -1,0 +1,30 @@
+name: Golem prune releases
+description: >-
+  Delete old GitHub releases. The newest `keep` stay, and so does the last one of
+  every major version. Drafts, prereleases, releases with any other tag than X.Y.Z
+  or vX.Y.Z, and all git tags are left alone. Needs no checkout.
+
+inputs:
+  keep:
+    description: How many of the newest releases stay, from 1 to 9999.
+    required: false
+    default: "20"
+  delete:
+    description: "'true' deletes, 'false' only lists what would be deleted."
+    required: false
+    default: "false"
+  token:
+    description: Token with contents:write (typically github.token).
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Delete old releases
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        REPO: ${{ github.repository }}
+        KEEP: ${{ inputs.keep }}
+        DELETE: ${{ inputs.delete }}
+      run: bash "$GITHUB_ACTION_PATH/prune-releases.sh"

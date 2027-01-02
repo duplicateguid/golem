@@ -3,6 +3,7 @@
 package integration
 
 import (
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,7 +16,7 @@ import (
 // else from the network. Nothing reaches GitHub, and HOME is a temp directory.
 
 const (
-	bootstrapTestVersion = "1.0.0"
+	bootstrapTestVersion = "1.10.2" // the latest release
 	bootstrapTestRepo    = "duplicateguid/golem"
 	releasedGolOutput    = "released-gol"
 	sourceGolOutput      = "source-gol"
@@ -29,13 +30,16 @@ echo "gh $*" >> "$FAKE_LOG"
 case "$1" in
 auth) [ "$*" = "auth status --hostname github.com" ] || { echo "unexpected: gh $*" >&2; exit 96; }
   [ "$FAKE_GH_AUTH" = 1 ] && exit 0; echo "You are not logged into any GitHub hosts." >&2; exit 1 ;;
+api) [ "$*" = "api repos/` + bootstrapTestRepo + `/releases/latest --jq .tag_name" ] || { echo "unexpected: gh $*" >&2; exit 96; }
+  echo "hint: on stderr" >&2
+  [ -z "$FAKE_LOOKUP" ] && { echo "${FAKE_TAG:-` + bootstrapTestVersion + `}"; exit 0; }
+  echo '{"message":"failed"}'; echo "gh: $FAKE_LOOKUP" >&2; exit 1 ;;
 release)
   out=""; prev=""
   for a in "$@"; do [ "$prev" = "--output" ] && out="$a"; prev="$a"; done
   case "$FAKE_GH_DOWNLOAD" in
   ok) if [ -n "$FAKE_RELEASED_FILE" ]; then cat "$FAKE_RELEASED_FILE" > "$out"; exit 0; fi
     printf '#!/bin/sh\necho ` + releasedGolOutput + `\n' > "$out"; exit 0 ;;
-  notfound) echo "release not found" >&2; exit 1 ;;
   *) echo "$FAKE_GH_DOWNLOAD" >&2; exit 1 ;;
   esac ;;
 esac
@@ -45,8 +49,16 @@ exit 97
 echo "curl $*" >> "$FAKE_LOG"
 out=""; prev=""
 for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done
-if [ "$FAKE_CURL" = 200 ]; then printf '#!/bin/sh\necho ` + releasedGolOutput + `\n' > "$out"; printf 200; exit 0; fi
-printf '%s' "$FAKE_CURL"; exit 22
+case "$*" in *%{url_effective}*)
+  case "$FAKE_LOOKUP" in
+  "") printf '200 https://github.com/` + bootstrapTestRepo + `/releases/tag/%s' "${FAKE_TAG:-` + bootstrapTestVersion + `}" ;;
+  none) printf '200 https://github.com/` + bootstrapTestRepo + `/releases' ;;
+  offline) printf '000 x'; echo "curl: (6) Could not resolve host" >&2; exit 6 ;;
+  *) printf '%s x' "$FAKE_LOOKUP" ;;
+  esac; exit 0 ;;
+esac
+if [ "$FAKE_CURL" = 200 ]; then printf '#!/bin/sh\necho ` + releasedGolOutput + `\n' > "$out"; exit 0; fi
+echo "curl: (22) The requested URL returned error: $FAKE_CURL" >&2; exit 22
 `,
 	"git": `#!/bin/sh
 echo "git $*" >> "$FAKE_LOG"
@@ -86,7 +98,6 @@ func bootstrapScript(t *testing.T, dest string) string {
 	script := strings.NewReplacer(
 		"{{.GOLEM_BOOTSTRAP}}", dest,
 		"{{.BOOTSTRAP_REPO}}", bootstrapTestRepo,
-		"{{.BOOTSTRAP_VERSION}}", bootstrapTestVersion,
 		"{{.CLI_BINARY_NAME}}", "gol",
 		"{{.PROJECT_DIR}}", "projects/golem",
 		"{{.GIT_COMMIT}}", "abc1234",
@@ -105,8 +116,9 @@ type bootstrapRun struct {
 }
 
 // runBootstrap runs the rendered task in a sandboxed checkout. withGh decides
-// whether gh is on PATH at all.
-func runBootstrap(t *testing.T, withGh bool, env map[string]string) bootstrapRun {
+// whether gh is on PATH at all, and installed is the script of the bootstrap
+// that is there already, if any.
+func runBootstrap(t *testing.T, withGh bool, installed string, env map[string]string) bootstrapRun {
 	t.Helper()
 	root := t.TempDir()
 	bin := filepath.Join(root, "bin")
@@ -142,6 +154,12 @@ func runBootstrap(t *testing.T, withGh bool, env map[string]string) bootstrapRun
 	}
 
 	dest := filepath.Join(root, "home", "bootstrap", "gol")
+	if installed != "" {
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeExecutable(t, dest, installed)
+	}
 	logFile := filepath.Join(root, "fake.log")
 	cmd := exec.Command(filepath.Join(bin, "bash"), "-c", bootstrapScript(t, dest))
 	cmd.Dir = work
@@ -192,18 +210,24 @@ func TestBootstrapDownload(t *testing.T) {
 			notInLog:      []string{"curl", "go build"},
 		},
 		{
-			name: "authenticated gh with no such release builds from source", withGh: true,
-			env:           map[string]string{"FAKE_GH_AUTH": "1", "FAKE_GH_DOWNLOAD": "notfound"},
+			name: "authenticated gh with no release builds from source", withGh: true,
+			env:           map[string]string{"FAKE_GH_AUTH": "1", "FAKE_LOOKUP": "Not Found (HTTP 404)"},
 			wantInstalled: sourceGolOutput,
-			wantOut:       []string{"No release " + bootstrapTestVersion + " in " + bootstrapTestRepo + "; building golem 1.0.0 from source"},
+			wantOut:       []string{bootstrapTestRepo + " has no release; building golem 1.0.0 from source"},
 			wantLog:       []string{"go build"},
-			notInLog:      []string{"curl"},
+			notInLog:      []string{"curl", "gh release"},
 		},
 		{
 			name: "authenticated gh with an auth error stops", withGh: true,
-			env:      map[string]string{"FAKE_GH_AUTH": "1", "FAKE_GH_DOWNLOAD": "HTTP 401: Bad credentials"},
-			wantOut:  []string{"gh release download " + bootstrapTestVersion + " --repo " + bootstrapTestRepo + " failed", "Bad credentials"},
-			notInLog: []string{"go build", "curl"},
+			env:      map[string]string{"FAKE_GH_AUTH": "1", "FAKE_LOOKUP": "Bad credentials (HTTP 401)"},
+			wantOut:  []string{"could not look up the latest release", "Bad credentials"},
+			notInLog: []string{"go build", "curl", "gh release"},
+		},
+		{
+			name: "a tag that is not a release version stops", withGh: true,
+			env:      map[string]string{"FAKE_GH_AUTH": "1", "FAKE_TAG": "1.2.3-rc.1"},
+			wantOut:  []string{"unexpected tag '1.2.3-rc.1'"},
+			notInLog: []string{"go build", "gh release"},
 		},
 		{
 			name: "authenticated gh with a missing asset stops", withGh: true,
@@ -215,26 +239,38 @@ func TestBootstrapDownload(t *testing.T) {
 			name:          "without gh the release downloads anonymously",
 			env:           map[string]string{"FAKE_CURL": "200"},
 			wantInstalled: releasedGolOutput,
-			wantLog:       []string{"curl -fsSL --retry 2 -o "},
+			wantLog:       []string{"curl -fsSL --retry 2 -o ", "/releases/download/" + bootstrapTestVersion + "/gol"},
 		},
 		{
 			name: "gh not logged in and anonymous 404 explains the private repository, then builds from source", withGh: true,
-			env:           map[string]string{"FAKE_GH_AUTH": "0", "FAKE_CURL": "404"},
+			env:           map[string]string{"FAKE_GH_AUTH": "0", "FAKE_LOOKUP": "404"},
 			wantInstalled: sourceGolOutput,
 			wantOut:       []string{"GitHub answered 404", "is private", "gh auth login", "building golem 1.0.0 from source"},
 			wantLog:       []string{"gh auth status", "curl", "go build"},
-			notInLog:      []string{"gh release"},
+			notInLog:      []string{"gh release", "gh api"},
+		},
+		{
+			name:          "anonymous lookup without a release builds from source",
+			env:           map[string]string{"FAKE_LOOKUP": "none"},
+			wantInstalled: sourceGolOutput,
+			wantOut:       []string{bootstrapTestRepo + " has no release; building"},
+		},
+		{
+			name:     "anonymous lookup without a network stops",
+			env:      map[string]string{"FAKE_LOOKUP": "offline"},
+			wantOut:  []string{"could not look up the latest release", "Could not resolve host"},
+			notInLog: []string{"go build", "/releases/download/"},
 		},
 		{
 			name:     "anonymous download failing otherwise stops",
 			env:      map[string]string{"FAKE_CURL": "500"},
-			wantOut:  []string{"download failed (curl exit 22, HTTP 500)"},
+			wantOut:  []string{"returned error: 500", "download failed: https://github.com/"},
 			notInLog: []string{"go build"},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			run := runBootstrap(t, tt.withGh, tt.env)
+			run := runBootstrap(t, tt.withGh, "", tt.env)
 			if tt.wantInstalled == "" {
 				if run.err == nil {
 					t.Errorf("bootstrap succeeded, want a failure:\n%s", run.out)
@@ -267,13 +303,15 @@ func TestBootstrapDownload(t *testing.T) {
 	}
 }
 
-// pinnedGolFake is an already pinned bootstrap. It logs its argv, and its
+// installedGolFake is an installed bootstrap. It logs its argv, reports
+// $FAKE_INSTALLED or else the latest release as its version, and its
 // repo-version works when $FAKE_SEMVER is "installed", or is "missing" and a
 // plugin install has run. An install fails when $FAKE_SEMVER is "unavailable",
 // and succeeds without giving a working plugin when it is "broken".
-const pinnedGolFake = `#!/bin/sh
+const installedGolFake = `#!/bin/sh
 echo "gol $*" >> "$FAKE_LOG"
 case "$1 $2" in
+"version ") echo "${FAKE_INSTALLED:-` + bootstrapTestVersion + `}" ;;
 "repo-version --json")
   [ "$FAKE_SEMVER" = installed ] && exit 0
   [ "$FAKE_SEMVER" = missing ] && [ -f "$FAKE_LOG.installed" ] && exit 0
@@ -282,16 +320,16 @@ case "$1 $2" in
 esac
 `
 
-// probeError is what pinnedGolFake's failing repo-version reports.
+// probeError is what installedGolFake's failing repo-version reports.
 const probeError = "semver plugin probe failed"
 
 // TestBootstrapFreshInstallInstallsTheSemverPlugin covers a machine with no
 // bootstrap yet: the one just downloaded installs the plugin and probes it.
 func TestBootstrapFreshInstallInstallsTheSemverPlugin(t *testing.T) {
 	released := filepath.Join(t.TempDir(), "released")
-	writeExecutable(t, released, pinnedGolFake)
+	writeExecutable(t, released, installedGolFake)
 
-	run := runBootstrap(t, true, map[string]string{
+	run := runBootstrap(t, true, "", map[string]string{
 		"FAKE_GH_AUTH": "1", "FAKE_GH_DOWNLOAD": "ok",
 		"FAKE_RELEASED_FILE": released, "FAKE_SEMVER": "missing",
 	})
@@ -332,32 +370,68 @@ func TestBootstrapInstallsTheSemverPlugin(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			root := t.TempDir()
-			dest := filepath.Join(root, "gol")
-			writeExecutable(t, dest, pinnedGolFake)
-			logFile := filepath.Join(root, "fake.log")
-			cmd := exec.Command("bash", "-c", bootstrapScript(t, dest))
-			cmd.Dir = root
-			cmd.Env = []string{
-				"PATH=" + os.Getenv("PATH"), "HOME=" + root, "FAKE_LOG=" + logFile,
-				"FAKE_SEMVER=" + tt.state, "GOLEM_SEMVER_SOURCE=" + tt.source,
+			run := runBootstrap(t, true, installedGolFake, map[string]string{
+				"FAKE_GH_AUTH": "1", "FAKE_SEMVER": tt.state, "GOLEM_SEMVER_SOURCE": tt.source,
+			})
+			if run.err != nil {
+				t.Fatalf("bootstrap failed: %v\n%s", run.err, run.out)
 			}
-			out, err := cmd.CombinedOutput()
-			if err != nil {
-				t.Fatalf("bootstrap failed: %v\n%s", err, out)
+			if tt.wantInstall == "" && strings.Contains(run.log, install) {
+				t.Errorf("unexpected install:\n%s", run.log)
 			}
-			log, err := os.ReadFile(logFile)
-			if err != nil {
-				t.Fatal(err)
+			if !strings.Contains(run.log, tt.wantInstall) {
+				t.Errorf("no call containing %q:\n%s", tt.wantInstall, run.log)
 			}
-			if tt.wantInstall == "" && strings.Contains(string(log), install) {
-				t.Errorf("unexpected install:\n%s", log)
+			if !strings.Contains(run.out, tt.wantOut) {
+				t.Errorf("output lacks %q:\n%s", tt.wantOut, run.out)
 			}
-			if !strings.Contains(string(log), tt.wantInstall) {
-				t.Errorf("no call containing %q:\n%s", tt.wantInstall, log)
+		})
+	}
+}
+
+// TestBootstrapUpdatesAnInstalledCompiler covers a machine that has a bootstrap.
+func TestBootstrapUpdatesAnInstalledCompiler(t *testing.T) {
+	tests := []struct {
+		name         string
+		withGh       bool
+		env          map[string]string
+		wantReplaced bool
+		wantErr      bool
+		wantOut      string
+	}{
+		{name: "older, with gh", withGh: true, env: map[string]string{"FAKE_INSTALLED": "1.9.9", "FAKE_GH_DOWNLOAD": "ok"},
+			wantReplaced: true, wantOut: "Replacing the bootstrap 1.9.9 with the latest release, " + bootstrapTestVersion},
+		{name: "older, without gh", env: map[string]string{"FAKE_INSTALLED": "1.9.9", "FAKE_CURL": "200"},
+			wantReplaced: true, wantOut: "Replacing the bootstrap 1.9.9"},
+		{name: "the latest already", withGh: true, wantOut: "(" + bootstrapTestVersion + "): the latest release"},
+		{name: "lookup fails", withGh: true, env: map[string]string{"FAKE_INSTALLED": "1.9.9", "FAKE_LOOKUP": "connection refused"},
+			wantOut: "warning: could not look up the latest release"},
+		{name: "offline without gh", env: map[string]string{"FAKE_INSTALLED": "1.9.9", "FAKE_LOOKUP": "offline"},
+			wantOut: "(1.9.9): it may not be the latest release"},
+		{name: "no release", withGh: true, env: map[string]string{"FAKE_LOOKUP": "Not Found (HTTP 404)"}, wantOut: "has no release"},
+		{name: "download fails", withGh: true, env: map[string]string{"FAKE_INSTALLED": "1.9.9", "FAKE_GH_DOWNLOAD": "no assets"},
+			wantErr: true, wantOut: "could not download golem " + bootstrapTestVersion},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			env := map[string]string{"FAKE_GH_AUTH": "1", "FAKE_SEMVER": "installed"}
+			maps.Copy(env, tt.env)
+			run := runBootstrap(t, tt.withGh, installedGolFake, env)
+			if (run.err != nil) != tt.wantErr {
+				t.Fatalf("error = %v, want error %t\n%s", run.err, tt.wantErr, run.out)
 			}
-			if !strings.Contains(string(out), tt.wantOut) {
-				t.Errorf("output lacks %q:\n%s", tt.wantOut, out)
+			replaced := readFile(t, run.dest) != installedGolFake
+			if replaced != tt.wantReplaced {
+				t.Errorf("replaced = %t, want %t\n%s", replaced, tt.wantReplaced, run.out)
+			}
+			if !tt.wantReplaced && !tt.wantErr && strings.Contains(run.log, "release download") {
+				t.Errorf("downloaded a release it did not install:\n%s", run.log)
+			}
+			if strings.Contains(run.log, "go build") {
+				t.Errorf("replaced an installed compiler with a source build:\n%s", run.log)
+			}
+			if !strings.Contains(run.out, tt.wantOut) {
+				t.Errorf("output lacks %q:\n%s", tt.wantOut, run.out)
 			}
 		})
 	}

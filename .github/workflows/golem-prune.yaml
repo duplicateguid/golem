@@ -1,0 +1,95 @@
+# Delete old releases and old container images of the calling repository.
+#
+# Consumers call it at duplicateguid/golem/.github/workflows/golem-prune.yaml@v1
+# as a job after the one that publishes. It keeps the newest `keep` of each, and
+# the last one of every major version, and only lists what it would delete until
+# `delete` is true. It runs only on the default branch and needs no gol, so it
+# takes no GOLEM_TOKEN.
+name: Golem prune
+
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: Runner label every job runs on.
+        type: string
+        required: false
+        default: ubuntu-latest
+      keep:
+        description: How many of the newest releases, and of the newest versions of each image, stay. From 2 to 9999.
+        type: number
+        required: false
+        default: 20
+      delete:
+        description: Delete them. False only lists what would be deleted.
+        type: boolean
+        required: false
+        default: false
+      releases:
+        description: Prune the GitHub releases.
+        type: boolean
+        required: false
+        default: true
+      images:
+        description: >-
+          Comma-separated images to prune, without the ghcr.io/<owner>/ in front.
+          Empty prunes none. The repository's token must be able to administer
+          them, as it is when its workflows published them.
+        type: string
+        required: false
+        default: ""
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  releases:
+    name: Old releases
+    if: ${{ inputs.releases && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 10
+    permissions:
+      contents: write # deletes releases
+    steps:
+      - name: Delete old releases
+        uses: $/.github/actions/golem-prune-releases
+        with:
+          keep: ${{ inputs.keep }}
+          delete: ${{ inputs.delete }}
+          token: ${{ github.token }}
+
+  images:
+    name: Old images
+    if: ${{ inputs.images != '' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 20
+    permissions:
+      packages: write # deletes image versions
+    steps:
+      # The image of each <major>-latest tag is kept by that tag and is not
+      # counted below. The newest image has one, so one less is counted.
+      - name: Count the other images to keep
+        id: count
+        env:
+          KEEP: ${{ inputs.keep }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$KEEP" =~ ^[1-9][0-9]{0,3}$ ]] || [ "$KEEP" -lt 2 ]; then
+            echo "::error::keep is '${KEEP}', want a number from 2 to 9999"
+            exit 1
+          fi
+          echo "others=$((KEEP - 1))" >> "$GITHUB_OUTPUT"
+
+      # An image is an index with untagged parts, which this action deletes and
+      # keeps together with it.
+      - name: Delete old images
+        uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
+        with:
+          packages: ${{ inputs.images }}
+          use-regex: true
+          exclude-tags: ^[0-9]+-latest$
+          keep-n-tagged: ${{ steps.count.outputs.others }}
+          dry-run: ${{ !inputs.delete }}
