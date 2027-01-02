@@ -184,8 +184,8 @@ CLI handles an unattested release.
 
 ## The weekly image refresh
 
-Every Monday, `image-refresh.yml` opens a pull request titled `chore: refresh the build images`
-from the branch `chore/image-refresh`. It raises `patch` in `version.yaml` by one, and moves
+Every Monday, `image-refresh.yml` opens a pull request titled `chore: refresh the build images`,
+followed by `and move Blood to X.Y.Z` when it does, from the branch `chore/image-refresh`. It raises `patch` in `version.yaml` by one, and moves
 `BLOOD_RELEASE` and `BLOOD_SHA256` in `images/build-blood/Dockerfile` to the newest
 [Blood](../../languages/blood/) release, if there is a newer one with a Linux x86-64 archive that
 passes `gh release verify-asset`. It turns on rebase auto-merge, so the pull request merges once the
@@ -207,12 +207,12 @@ Events made with a workflow's own token start no other workflows, so the require
 run on such a pull request. A GitHub App makes the branch and the pull request instead. Set it up
 once:
 
-1. Create a GitHub App (**Settings > Developer settings > GitHub Apps**) with no webhook and two
+1. Create a GitHub App (your account's **Settings > Developer settings > GitHub Apps**) with no webhook and two
    repository permissions: **Contents** and **Pull requests**, both read and write.
 2. Install it on this repository only.
 3. Generate a private key for it.
-4. Store two repository secrets (**Settings > Secrets and variables > Actions**):
-   `IMAGE_REFRESH_APP_ID`, the App's ID or client ID, and `IMAGE_REFRESH_APP_PRIVATE_KEY`, the whole
+4. Store two repository secrets (the repository's **Settings > Secrets and variables > Actions**):
+   `IMAGE_REFRESH_APP_ID`, the App's client ID, and `IMAGE_REFRESH_APP_PRIVATE_KEY`, the whole
    `.pem` file.
 5. Keep **Allow auto-merge** and **Allow rebase merging** on.
 

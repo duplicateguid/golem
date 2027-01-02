@@ -18,7 +18,7 @@ than the image's. This will change once Blood is stable.
 
 To fix the version, set `toolchain` in the [manifest](#fixing-a-version), or pass
 `--env BLOOD_VERSION=X.Y.Z` to `gol build blood`. To try a release that is newer than the image's,
-pass `--update-blood`.
+pass `--update-blood`. A `toolchain` that builds today can be [refused later](#fixing-a-version).
 {{< /blood-banner >}}
 
 Check, test, lint and build a [Blood](https://github.com/anomalyco/blood) project inside the
@@ -139,8 +139,9 @@ A weekly workflow moves the image to the newest release: see
 
 These choose another one:
 
-- `--env BLOOD_VERSION=X.Y.Z` uses that version, downloading it unless it is installed or is the
-  image's. It also overrides the project's [`toolchain`](#fixing-a-version).
+- `--env BLOOD_VERSION=X.Y.Z` uses that version, downloading it unless it is the image's, or the
+  build mounts an installer's root that already has it. It also overrides the project's
+  [`toolchain`](#fixing-a-version).
 - A `toolchain` in the manifest that differs from the compiler is downloaded.
 - `--update-blood` uses the latest release. It installs one only when it is newer than the image's,
   or when you already have an install that it can update.
@@ -243,12 +244,14 @@ so the build installs from your repository only with `--env BLOOD_VERSION=X.Y.Z`
   and `gol build projects` have no `--env` flag, so use `toolchain` with them.
 
 **Old pins.** Blood refuses a `toolchain` older than the minimum that the running compiler accepts:
-0.0.30 refuses every pin older than 0.0.30. Raise the pin, or build that one version with
-`--env BLOOD_VERSION=X.Y.Z`. With `gol build` and `gol build projects`, put that command in a
+0.0.30 refuses every pin older than 0.0.30. So a pin that works today can be refused after the next
+weekly image, with no change in your repository. Only `--env BLOOD_VERSION=X.Y.Z` keeps a version
+working: raise the pin, or build with that flag. With `gol build` and `gol build projects`, put that command in a
 `build-<name>` task.
 
-With an install made by hand, by mise or by a package manager, a version that differs from the
-install is downloaded inside the container on every build.
+When the build mounts an install read-only (one made by hand, by mise or by a package manager), a
+`toolchain` that differs from that install, and a `BLOOD_VERSION` other than the image's, are
+downloaded inside the container on every build.
 
 ## Packages and lock files
 
