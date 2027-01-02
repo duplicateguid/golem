@@ -30,7 +30,11 @@ const (
 	bloodArtifactsDir = "artifacts"
 	// bloodTestResultsDir is build.sh's folder for the test report.
 	bloodTestResultsDir = "test-results"
-	bloodUpdateEnv      = "BLOOD_UPDATE=1"
+	bloodUpdateKey      = "BLOOD_UPDATE"
+	// bloodUpdateOn is the one value of BLOOD_UPDATE that build.sh acts on.
+	bloodUpdateOn   = "1"
+	bloodUpdateEnv  = bloodUpdateKey + "=" + bloodUpdateOn
+	bloodVersionKey = "BLOOD_VERSION"
 
 	// bloodBuildLabel starts the build's step name and its errors.
 	bloodBuildLabel = "blood build"
@@ -65,7 +69,7 @@ type BloodBuildOptions struct {
 	// manifest's own entry.
 	Entry string
 	// UpdateBlood installs the latest Blood release even when no check is due.
-	// CI builds always do.
+	// Without it a CI build uses the release in the build image.
 	UpdateBlood bool
 	// BloodDir is the value of --blood-dir: nil when not given, empty to
 	// mount nothing from the host.
@@ -150,16 +154,44 @@ func (o *BloodBuildOptions) buildCommands() string {
 // caller's.
 func (o *BloodBuildOptions) containerEnv() []string {
 	env := append([]string{}, bloodContainerEnv...)
-	if o.UpdateBlood || preflight.IsCI() {
+	if o.UpdateBlood {
 		env = append(env, bloodUpdateEnv)
 	}
 	return env
 }
 
+// choosesRelease reports whether the caller picks the Blood release: with
+// --update-blood, or with a non-empty BLOOD_VERSION or BLOOD_UPDATE=1 among the
+// --env entries.
+func (o *BloodBuildOptions) choosesRelease() bool {
+	return o.UpdateBlood || o.extraEnvValue(bloodVersionKey) != "" ||
+		o.extraEnvValue(bloodUpdateKey) == bloodUpdateOn
+}
+
+// extraEnvValue returns the value the --env entries give key in the container,
+// empty when none does. As for "docker run", the last entry wins and one without
+// "=" takes the host's value, or changes nothing when the host does not set it.
+func (o *BloodBuildOptions) extraEnvValue(key string) string {
+	value := ""
+	for _, entry := range o.ExtraEnv {
+		name, assigned, found := strings.Cut(entry, "=")
+		if name != key {
+			continue
+		}
+		if !found {
+			if assigned, found = os.LookupEnv(key); !found {
+				continue
+			}
+		}
+		value = assigned
+	}
+	return value
+}
+
 // dockerArgs assembles the "docker run" arguments, creating the host folders
 // the build mounts.
 func (o *BloodBuildOptions) dockerArgs(absDir string) ([]string, error) {
-	host, err := resolveLocalBloodHost(o.BloodDir)
+	host, err := resolveLocalBloodHost(o.BloodDir, absDir, o.choosesRelease())
 	if err != nil {
 		return nil, err
 	}
@@ -186,11 +218,15 @@ func (o *BloodBuildOptions) dockerArgs(absDir string) ([]string, error) {
 	return append(args, o.ExtraArgs...), nil
 }
 
-// resolveLocalBloodHost reads this machine's Blood install and package folder.
+// resolveLocalBloodHost reads this machine's Blood install and package folder
+// for a build of the project in projectDir, an absolute path.
 // The user's folders are looked up only when something may be mounted, so that
 // a CI build does not depend on them.
-func resolveLocalBloodHost(bloodDir *string) (BloodHost, error) {
-	in := BloodHostInput{GOOS: runtime.GOOS, GOARCH: runtime.GOARCH, Getenv: os.Getenv, BloodDir: bloodDir}
+func resolveLocalBloodHost(bloodDir *string, projectDir string, choosesRelease bool) (BloodHost, error) {
+	in := BloodHostInput{
+		GOOS: runtime.GOOS, GOARCH: runtime.GOARCH, Getenv: os.Getenv,
+		ProjectDir: projectDir, BloodDir: bloodDir, ChoosesRelease: choosesRelease,
+	}
 	if !preflight.IsCI() && (bloodDir == nil || *bloodDir != "") {
 		var err error
 		if in.HomeDir, err = os.UserHomeDir(); err != nil {
