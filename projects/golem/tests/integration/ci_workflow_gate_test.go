@@ -20,6 +20,7 @@ const (
 	ciIntegrationTestsJob   = "integration_tests"
 	ciBuildPluginManagerJob = "build_plugin_manager"
 	ciPublishReleaseJob     = "publish_release"
+	ciPruneVersionsJob      = "prune_versions"
 	ciStatsJob              = "stats"
 	ciDocsLinkCheckJob      = "docs_link_check"
 
@@ -29,7 +30,7 @@ const (
 // ciPlannedJobs are the jobs the plan step of ci.yaml decides on.
 var ciPlannedJobs = []string{
 	ciAssertGAShapeJob, ciBuildGolemJob, ciIntegrationTestsJob, ciBuildPluginManagerJob, buildDockerJob,
-	validateDockerJob, publishChartJob, ciPublishReleaseJob, ciStatsJob, ciDocsLinkCheckJob,
+	validateDockerJob, publishChartJob, ciPublishReleaseJob, ciPruneVersionsJob, ciStatsJob, ciDocsLinkCheckJob,
 }
 
 func TestCIWorkflowPlan(t *testing.T) {
@@ -44,7 +45,7 @@ func TestCIWorkflowPlan(t *testing.T) {
 	build := []string{ciBuildGolemJob, ciIntegrationTestsJob, ciBuildPluginManagerJob}
 	validate := slices.Concat(build, []string{validateDockerJob})
 	checked := slices.Concat(validate, []string{ciDocsLinkCheckJob})
-	published := slices.Concat(build, []string{buildDockerJob, publishChartJob, ciPublishReleaseJob, ciStatsJob})
+	published := slices.Concat(build, []string{buildDockerJob, publishChartJob, ciPublishReleaseJob, ciPruneVersionsJob, ciStatsJob})
 
 	tests := []struct {
 		name    string
@@ -101,6 +102,7 @@ func TestCIWorkflowJobsFollowThePlan(t *testing.T) {
 		validateDockerJob:       strings.Replace(publishGateIf, "==", "!=", 1),
 		publishChartJob:         publishGateIf,
 		ciPublishReleaseJob:     publishGateIf,
+		ciPruneVersionsJob:      publishGateIf,
 		ciStatsJob:              "${{ !cancelled() && " + named(ciStatsJob) + " }}",
 		ciDocsLinkCheckJob:      named(ciDocsLinkCheckJob),
 	}

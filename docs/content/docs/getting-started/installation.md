@@ -3,7 +3,7 @@ title = "Installation"
 description = "How to install the Golem CLI on your system."
 icon = "download"
 date = "2026-02-26T00:00:00+00:00"
-lastmod = "2026-12-31T00:00:00+00:00"
+lastmod = "2027-01-02T00:00:00+00:00"
 draft = false
 toc = true
 weight = 110
@@ -170,7 +170,7 @@ gol version
 ## Specific Version
 
 ```bash
-# Replace VERSION with the desired version tag (e.g., 1.0.0)
+# Replace VERSION with the tag of a release that still exists
 gh release download VERSION --repo duplicateguid/golem --pattern 'gol' --output gol
 chmod +x gol
 sudo mv gol /usr/local/bin/

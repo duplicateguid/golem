@@ -46,6 +46,7 @@ jobs:
       run-validate_docker: ${{ steps.plan.outputs.run-validate_docker }}
       run-publish_chart: ${{ steps.plan.outputs.run-publish_chart }}
       run-publish_release: ${{ steps.plan.outputs.run-publish_release }}
+      run-prune_versions: ${{ steps.plan.outputs.run-prune_versions }}
       run-stats: ${{ steps.plan.outputs.run-stats }}
       run-docs_link_check: ${{ steps.plan.outputs.run-docs_link_check }}
     steps:
@@ -213,6 +214,7 @@ jobs:
           plan validate_docker "$code" "$validate"
           plan publish_chart "$code" "$PUBLISH"
           plan publish_release "$code" "$PUBLISH"
+          plan prune_versions "$code" "$PUBLISH"
           plan stats "$code" "$PUBLISH"
           plan docs_link_check "$LINK_CHECK"
 
@@ -343,9 +345,24 @@ jobs:
       id-token: write
       attestations: write
 
+  # After the release, so a failed clean-up cannot hold one back.
+  prune_versions:
+    needs: [gate, publish_release]
+    if: needs.gate.outputs.publish == 'true'
+    uses: $/.github/workflows/golem-prune.yaml
+    permissions:
+      contents: write # deletes releases
+      packages: write # deletes image versions
+    with:
+      keep: 20
+      # It only lists what it would delete until this repository variable is `true`.
+      delete: ${{ vars.PRUNE_OLD_VERSIONS == 'true' }}
+      # Every directory of images/ with a Dockerfile.
+      images: golem/build-blood,golem/build-dotnet,golem/build-go,golem/build-maven,golem/build-pnpm,golem/build-python,golem/golem-helm-build,golem/golem-runner
+
   # Last, so that every job above has a time. It also runs after a failure.
   stats:
-    needs: [gate, integration_tests, build_plugin_manager, build_docker, publish_chart, publish_release]
+    needs: [gate, integration_tests, build_plugin_manager, build_docker, publish_chart, publish_release, prune_versions]
     if: ${{ !cancelled() && needs.gate.outputs.run-stats == 'true' }}
     uses: $/.github/workflows/golem-stats.yaml
     permissions:
@@ -368,7 +385,7 @@ jobs:
   # job; a new job is added to `needs`, to the plan step and to RESULTS.
   ci-result:
     name: CI result
-    needs: [gate, assert_main_pr_is_ga_shaped, build_golem, integration_tests, build_plugin_manager, build_docker, validate_docker, publish_chart, publish_release, stats, docs_link_check]
+    needs: [gate, assert_main_pr_is_ga_shaped, build_golem, integration_tests, build_plugin_manager, build_docker, validate_docker, publish_chart, publish_release, prune_versions, stats, docs_link_check]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -389,6 +406,7 @@ jobs:
             validate_docker ${{ needs.gate.outputs.run-validate_docker }} ${{ needs.validate_docker.result }}
             publish_chart ${{ needs.gate.outputs.run-publish_chart }} ${{ needs.publish_chart.result }}
             publish_release ${{ needs.gate.outputs.run-publish_release }} ${{ needs.publish_release.result }}
+            prune_versions ${{ needs.gate.outputs.run-prune_versions }} ${{ needs.prune_versions.result }}
             stats ${{ needs.gate.outputs.run-stats }} ${{ needs.stats.result }}
             docs_link_check ${{ needs.gate.outputs.run-docs_link_check }} ${{ needs.docs_link_check.result }}
         run: |
