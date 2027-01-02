@@ -132,3 +132,7 @@ owner of `/app`, so build output belongs to the caller.
 images/_shared/tests/blood-args.test.sh   # host, no container; needs jq
 images/build-blood/tests/smoke.sh [IMAGE] # real image; needs network
 ```
+
+The smoke test gates publishing, so it runs on the Dockerfile's
+`BLOOD_RELEASE`. Its last cases use the newest Blood release on GitHub and only
+warn when they fail.

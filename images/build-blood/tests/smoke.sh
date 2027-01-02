@@ -9,6 +9,10 @@
 #
 # An outdated image is imitated by mounting an older Blood over the image's.
 #
+# The cases that gate publishing run on the Dockerfile's BLOOD_RELEASE, which a
+# wrapper of curl names as the newest release. The ones on GitHub's real newest
+# release run last and only warn.
+#
 # Usage: images/build-blood/tests/smoke.sh [IMAGE]
 #   IMAGE defaults to localhost/build-blood:<MAJOR>-latest, MAJOR read from
 #   version.yaml. Needs docker (or podman as docker), python3, curl and network
@@ -43,9 +47,10 @@ readonly GOLEM_ENV=(-e HOME=/tmp -e BLOOD_CACHE_DIR=/tmp/blood-cache -e BLOOD_TO
 # shellcheck source-path=SCRIPTDIR source=../../_shared/tests/build-image-smoke-lib.sh
 . "${SCRIPT_DIR}/../../_shared/tests/build-image-smoke-lib.sh"
 
-LATEST=""
 # Docker options of the next build: mounts, network and environment.
 DOCKER_OPTS=()
+# The mount that makes the Dockerfile's release the newest one.
+PINNED=()
 
 # This test also writes the install, check and package folders, and overrides the
 # library's cleanup to remove them.
@@ -62,10 +67,29 @@ in_image() {
 
 mount_of() { printf 'type=bind,src=%s,dst=%s' "${WORK}/$1" "$2"; }
 
+# A release made after this commit must not change what the test runs on. The
+# wrapper rewrites the one address that names the newest release and keeps the
+# real network, so an offline build still fails its lookup.
+pin_newest_release() {
+  cat > "${WORK}/curl-pinned" <<EOF
+#!/bin/sh
+for arg; do
+  shift
+  case "\$arg" in
+    https://github.com/*/releases/latest) arg="\${arg%/latest}/tag/v${BAKED}" ;;
+  esac
+  set -- "\$@" "\$arg"
+done
+exec /usr/bin/curl "\$@"
+EOF
+  chmod 755 "${WORK}/curl-pinned"
+  PINNED=(--mount "$(mount_of curl-pinned /usr/local/bin/curl),readonly")
+}
+
 # local_opts sets the mounts of a build outside CI: the install, check and
 # package folders.
 local_opts() {
-  DOCKER_OPTS=(-u "${HOST_USER}" "${GOLEM_ENV[@]}"
+  DOCKER_OPTS=(-u "${HOST_USER}" "${GOLEM_ENV[@]}" ${PINNED[@]+"${PINNED[@]}"}
     --mount "$(mount_of install "${INSTALL_MOUNT}")"
     --mount "$(mount_of check "${CHECK_MOUNT}")"
     --mount "$(mount_of pkgs "${PKGS_MOUNT}")" -e "BLOOD_PKG_CACHE=${PKGS_MOUNT}")
@@ -156,6 +180,12 @@ run_binary() {
 }
 
 default_version() { in_image 'readlink /w/install/default'; }
+
+installed_release() {
+  local dir
+  dir="$(default_version)"
+  printf '%s\n' "${dir##*/v}"
+}
 
 check_time() { in_image "stat -c '%Y' /w/check/last-check"; }
 
@@ -255,23 +285,25 @@ check_other_version() {
   in_image "cp -a /w/install/toolchains/v${OLDER}/. /w/old/"
 }
 
-# An image older than the latest release: BLOOD_UPDATE=1 installs that release.
-check_update_outdated() {
-  local label="BLOOD_UPDATE, image outdated" before
+# build_outdated <label> builds outside CI with BLOOD_UPDATE=1 on an image older
+# than the newest release, which installs that release.
+build_outdated() {
   prepare app
   local_opts
   outdate_image
   DOCKER_OPTS+=(-e BLOOD_UPDATE=1)
-  before="$(latest_release)"
-  must_build "${label}" "${ALL_STEPS}"
-  LATEST="$(default_version)"
-  LATEST="${LATEST##*/v}"
-  # A release may appear while the build runs.
-  [ "${LATEST}" = "${before}" ] || [ "${LATEST}" = "$(latest_release)" ] ||
-    fail "${label}: installed ${LATEST}, not the latest release"
-  logged "${label}" "Using blood ${LATEST}"
-  [ -n "$(check_time)" ] || fail "${label}: the check was not recorded"
-  pass "${label}: installs and uses the latest Blood (${LATEST})"
+  must_build "$1" "${ALL_STEPS}"
+  logged "$1" "Using blood $(installed_release)"
+  [ -n "$(check_time)" ] || fail "$1: the check was not recorded"
+}
+
+# The later cases run on the install this one makes.
+check_update_outdated() {
+  local label="BLOOD_UPDATE, image outdated"
+  build_outdated "${label}"
+  [ "$(installed_release)" = "${BAKED}" ] ||
+    fail "${label}: installed $(installed_release), not ${BAKED}"
+  pass "${label}: installs and uses the newest Blood (${BAKED})"
 }
 
 # The image's Blood must still see a project's pin.
@@ -304,7 +336,7 @@ check_reuse_and_update() {
   set_default "${OLDER}"
   must_build "older default" check
   logged "older default" "Using blood ${OLDER}"
-  set_default "${LATEST}"
+  set_default "${BAKED}"
   pass "older default: wins over the image's Blood"
 
   age_check
@@ -339,7 +371,7 @@ check_version_beside_default() {
   before="$(check_time)"
   must_build "${label}" check
   logged "${label}" "Using blood ${OLDER}"
-  [ "$(default_version)" = "toolchains/v${LATEST}" ] || fail "${label}: the default changed"
+  [ "$(default_version)" = "toolchains/v${BAKED}" ] || fail "${label}: the default changed"
   [ "$(check_time)" = "${before}" ] || fail "${label}: the check time changed"
   pass "${label}: default and check time unchanged"
 }
@@ -362,12 +394,12 @@ check_many_versions() {
 check_host_install() {
   local label="read-only host install" before
   new_dir host
-  in_image "cp -a /w/install/toolchains/v${LATEST}/. /w/host/ && rm /w/host/.source-repo"
+  in_image "cp -a /w/install/toolchains/v${BAKED}/. /w/host/ && rm /w/host/.source-repo"
   prepare app
   host_opts host
   in_image 'rm -f /w/check/last-check'
   must_build "${label}" "${ALL_STEPS}"
-  logged "${label}" "Using blood ${LATEST}"
+  logged "${label}" "Using blood ${BAKED}"
   not_logged "${label}" "${INSTALLING}"
   [ -n "$(check_time)" ] || fail "${label}: the daily check was not recorded"
   pass "${label}: ${ALL_STEPS} with its compiler"
@@ -427,8 +459,8 @@ check_packages() {
   prepare csv
   new_dir pkgs
   local_opts
-  blood_tool "${LATEST}" pkg lock
-  blood_tool "${LATEST}" pkg fetch
+  blood_tool "${BAKED}" pkg lock
+  blood_tool "${BAKED}" pkg fetch
   DOCKER_OPTS+=(--network none)
   must_build "${label}" check,test
   logged "${label}" "Fetching packages"
@@ -520,22 +552,49 @@ check_users() {
   check_owner "arbitrary UID" 12345 "${MOUNT}" "${BINARY}"
 }
 
-# What older gol versions do in CI, against GitHub itself.
+# Older gol versions send BLOOD_UPDATE=1 from CI, which needs GitHub.
 check_ci_update() {
-  local label="BLOOD_UPDATE in CI"
+  local label="BLOOD_UPDATE in CI, offline"
+  prepare app
+  ci_opts
+  DOCKER_OPTS+=(-e BLOOD_UPDATE=1 --network none)
+  must_fail "${label}" "needs network access to GitHub" --commands check
+}
+
+# ── GitHub's newest release ──────────────────────────────────────────────────
+
+check_on_newest_release() {
+  local label="newest release, image outdated" before installed
+  PINNED=()
+  new_dir install && new_dir check
+  before="$(latest_release)"
+  build_outdated "${label}"
+  installed="$(installed_release)"
+  # A release may appear while the build runs.
+  [ "${installed}" = "${before}" ] || [ "${installed}" = "$(latest_release)" ] ||
+    fail "${label}: installed ${installed}, not the latest release"
+  pass "${label}: installs and uses it (${installed})"
+
+  label="newest release, CI"
   prepare app
   ci_opts
   DOCKER_OPTS+=(-e BLOOD_UPDATE=1)
   must_build "${label}" check
   logged "${label}" "Using blood $(latest_release)"
-  pass "${label}: the latest Blood"
-  DOCKER_OPTS+=(--network none)
-  must_fail "${label}, offline" "needs network access to GitHub" --commands check
+  pass "${label}: BLOOD_UPDATE=1 builds with it"
+}
+
+# A new release is not this commit's doing: one that behaves differently, or has
+# no archive yet, must not block every publish, so these cases only warn.
+warn_on_newest_release() {
+  (check_on_newest_release) ||
+    printf '::warning title=Newest Blood release::The image builds failed with it; see the smoke test log.\n'
 }
 
 main() {
   smoke_init build-blood "${1:-}"
   check_image_labels build-blood
+  pin_newest_release
   check_executable
   check_empty_install
   check_image_pins
@@ -555,6 +614,7 @@ main() {
   check_failures
   check_users
   check_ci_update
+  warn_on_newest_release
   printf 'SMOKE TEST PASSED\n'
 }
 
