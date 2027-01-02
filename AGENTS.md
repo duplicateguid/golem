@@ -6,7 +6,8 @@ For setup, project structure and all tasks, see the
 
 ## Validation
 
-Before you open or update a pull request, run these in order from the repository root. All must exit 0:
+Before you open or update a pull request, run these in order from the repository root. All must exit 0, except as described
+under [When a check already fails](#when-a-check-already-fails):
 
 1. `task build-cli`: builds `artifacts/projects/golem/gol`. It runs no tests.
 2. `(cd projects/golem && go test ./...)`: the unit tests. No task runs only these.
@@ -14,11 +15,20 @@ Before you open or update a pull request, run these in order from the repository
    On other platforms use `task integration:run`, which runs them in a container.
 
 - Cite only these commands in the Testing section of a pull request. Other raw `go` commands, such as `go build ./...`,
-  are for iteration and do not replace a step.
+  are for iteration and do not replace a step. The commands under "When a check already fails" may be cited too.
 - Do not validate with `task dev` or `task replace-cli`. They overwrite the `gol` on your PATH, which every worktree on
   the machine shares.
 - Before you write "validated at `<sha>`" anywhere, run `task verify-artifact`. It fails unless the binary was built
   from the current `HEAD` and the working tree is clean.
+
+### When a check already fails
+
+- Run the failing test on an unmodified checkout of the base branch. If it fails there too, name it in the Testing
+  section and continue. If it passes there, fix it.
+- Your own Golem or Git configuration can make unit tests fail. Run them again with an empty home directory:
+  `(cd projects/golem && env -u XDG_CONFIG_HOME GOMODCACHE="$(go env GOMODCACHE)" GOCACHE="$(go env GOCACHE)" HOME="$(mktemp -d)" go test ./...)`
+- `task integration:local` stops before the golden tests when an integration test fails. Run them directly:
+  `(cd projects/golem && GOLEM_BIN="$PWD/../../artifacts/projects/golem/gol" go test -count=1 -tags=golden ./tests/golden/...)`
 
 ## Bootstrap compiler
 
@@ -50,5 +60,6 @@ A new task that runs `{{.GOLEM_BOOTSTRAP}}` needs `assert-bootstrap-released` (b
 ## Read when relevant
 
 - Before changing the architecture: [docs/agents/domain.md](docs/agents/domain.md), on finding and citing ADRs.
+- Before editing the docs site: [docs/README.md](docs/README.md). A local build changes `docs/go.mod`; do not commit that.
 - Working with GitHub issues: [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md).
 - Triaging issues: [docs/agents/triage-labels.md](docs/agents/triage-labels.md).

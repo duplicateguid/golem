@@ -13,7 +13,7 @@ This guide covers how to set up a development environment for contributing to th
 
 ## Prerequisites
 
-- **Go** (version 1.25+)
+- **Go**, at the version pinned in `mise.toml`. A slightly older Go downloads that version itself, unless `GOTOOLCHAIN` is `local`
 - **[Task](https://taskfile.dev/)** — task runner for build automation
 - **Docker** — for container image builds and validation
 - **Git** — for version control
@@ -204,10 +204,7 @@ golem/
 │       ├── taskrunner/       # Task command execution
 │       ├── validate/         # Helm validation, Grype security scanning
 │       └── version/          # Git-height/tag helpers consumed by the semver plugin client
-├── images/               # Container image definitions
-│   ├── golem-helm-build/           # Helm chart validation and packaging
-│   ├── golem-runner/        # CI runner with Golem pre-installed
-│   └── golem-semgrep/       # Semgrep security scanner
+├── images/                   # Build images (build-<lang>), golem-helm-build and golem-runner
 ├── docs/                     # This documentation site (Hugo + arcane-docs theme)
 ├── tasks/                    # Shared taskfile includes
 │   ├── go.yml                # Go build/test tasks
