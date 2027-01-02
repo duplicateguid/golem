@@ -155,9 +155,10 @@ lines to add instead. Beside a `.tool-versions`, it asks you to add a `mise.toml
 
 **Existing docs site.** A repository has a docs site when `docs/` holds a Hugo
 configuration or a `content/` directory. `generate docs` leaves any existing `docs/`
-directory as it is. `generate all` and `update workspace` do not add the starter pages or a
+directory as it is. `generate all` does not add the starter pages or a
 `mise.toml` to a repository with a docs site, nor a `hugo.toml` beside a Hugo
-configuration of another name. They can add the other files in the table that are missing.
+configuration of another name. It can add the other files in the table that are missing.
+`update workspace` [adds none](../update/#what-counts-as-drift).
 
 ### Per-generator matrix
 

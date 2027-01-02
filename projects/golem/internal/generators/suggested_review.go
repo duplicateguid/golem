@@ -70,12 +70,12 @@ func (d Decision) String() string {
 type SuggestedChange struct {
 	// Path is the repo-relative path of the drifted artifact.
 	Path string
-	// State is the whole-file drift classification (DriftMissing or
-	// DriftModified for a real suggested change).
+	// State is the whole-file drift classification (DriftModified for a real
+	// suggested change).
 	State DriftState
 	// Expected is the byte-exact content golem would generate.
 	Expected []byte
-	// Actual is the on-disk content, or nil when the file is missing.
+	// Actual is the on-disk content.
 	Actual []byte
 	// Reason is an optional human-readable justification from the severity
 	// manifest, shown in the nag and the TUI.
@@ -156,8 +156,8 @@ func SuggestedAll(FileDrift) (bool, string) { return true, "" }
 
 // CollectSuggested walks a drift report and returns the suggested changes to
 // review, in the report's Path order. Only files that actually require action
-// (missing or modified) and that classify as suggested are included; up-to-date
-// and owned files are skipped. A nil report yields no changes.
+// and that classify as suggested are included; up-to-date, absent and owned
+// files are skipped. A nil report yields no changes.
 func CollectSuggested(report *DriftReport, classify SuggestedClassifier) []SuggestedChange {
 	if report == nil {
 		return nil
@@ -356,8 +356,7 @@ func planDecisions(
 }
 
 // planAccepted resolves one accepted change to its write, reading nothing and
-// writing nothing. A missing file is created from the expected content; a
-// modified file is reconciled so user-owned regions around AND INSIDE managed
+// writing nothing. A modified file is reconciled so user-owned regions around AND INSIDE managed
 // sections survive. The switch is exhaustive over DriftState.
 //
 // A reconciliation that resolves to the bytes already on disk plans no write, so
@@ -365,14 +364,12 @@ func planDecisions(
 func planAccepted(root string, c SuggestedChange, force bool) (plannedWrite, error) {
 	pw := plannedWrite{rel: c.Path, path: filepath.Join(root, filepath.FromSlash(c.Path))}
 	switch c.State {
-	case DriftMissing:
-		pw.content, pw.write = c.Expected, true
 	case DriftModified:
 		content, unreconciled := reconcileAcceptedContent(c, force)
 		pw.content = content
 		pw.unreconciled = unreconciled
 		pw.write = !bytes.Equal(content, c.Actual)
-	case DriftUpToDate, DriftOwned:
+	case DriftUpToDate, DriftNotGenerated, DriftOwned:
 		// Never offered as a change; accepting one is a no-op.
 	case DriftSeeded:
 		// UNREACHABLE by construction, and stated as such rather than left to

@@ -82,11 +82,7 @@ $ gol generate gitignore
 `taskfile.yml` holds the build steps, one task per project. `.gitignore` keeps build output out of git. That is
 all you need to build on your own machine.
 
-Golem can write more, and until it has, most commands print a line like this one. You can ignore it:
-
-```
-⚠  10 golem-managed files have not been generated yet. Run `gol generate all` to create them.
-```
+Golem can write more, when you ask it to.
 
 {{% alert context="info" %}}
 `gol generate all` would write 12 files here, among them a docs site you may not want.

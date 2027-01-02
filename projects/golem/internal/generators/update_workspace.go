@@ -10,7 +10,8 @@
 //     inserts `golem:generated` section markers into a pre-marker repo so the
 //     subsequent drift pass can reason at section granularity. It is idempotent
 //     and skipped in CI (report-only writes nothing).
-//   - DetectDrift computes the read-only drift report.
+//   - DetectDrift computes the read-only drift report. Only files golem
+//     generated can drift, so this command never creates one.
 //   - In CI (opts.IsCI), the flow is REPORT-ONLY: nothing is written and no
 //     prompt is shown, matching the mandatory-apply contract that forbids silent
 //     writes in CI.
@@ -26,10 +27,7 @@
 package generators
 
 import (
-	"fmt"
 	"io"
-	"path"
-	"slices"
 )
 
 // Seams for deterministic orchestration tests. The heavy, render-backed steps
@@ -82,7 +80,7 @@ type UpdateWorkspaceResult struct {
 	// HasDrift reports whether any managed file had drifted from the reference
 	// render.
 	HasDrift bool
-	// DriftCount is the number of drifted managed files (missing or modified).
+	// DriftCount is the number of drifted managed files.
 	DriftCount int
 	// DriftedPaths lists the repo-relative paths of the drifted files, in the
 	// report's Path order.
@@ -152,9 +150,6 @@ func reconcileWorkspace(root, version string, opts UpdateWorkspaceOptions) (Upda
 	if err != nil {
 		return UpdateWorkspaceResult{}, err
 	}
-	if report, err = withoutUnwritten(root, version, report); err != nil {
-		return UpdateWorkspaceResult{}, err
-	}
 	res := UpdateWorkspaceResult{
 		HasDrift:        report.HasDrift(),
 		DriftCount:      len(report.Drifted()),
@@ -169,32 +164,6 @@ func reconcileWorkspace(root, version string, opts UpdateWorkspaceOptions) (Upda
 		return res, err
 	}
 	return suggestedPhase(root, version, report, opts, res)
-}
-
-// withoutUnwritten returns report without the missing files this command never
-// creates: mandatory drift is only applied to a file that exists, and only
-// suggested changes are offered. Reporting one, say a workflow the repository
-// does without, would announce a difference in a file that is not there.
-//
-// A missing workflow is left out because the severity manifest classes every
-// change of kind workflow as mandatory. Were workflows suggested instead, one
-// the repository does without would be offered, written and reported.
-func withoutUnwritten(root, version string, report *DriftReport) (*DriftReport, error) {
-	missing := func(fd FileDrift) bool { return fd.State == DriftMissing }
-	if !slices.ContainsFunc(report.Files, missing) {
-		return report, nil
-	}
-	classify, err := updateClassifierFn(root, version)
-	if err != nil {
-		return nil, err
-	}
-	return &DriftReport{Files: slices.DeleteFunc(slices.Clone(report.Files), func(fd FileDrift) bool {
-		if !missing(fd) {
-			return false
-		}
-		suggested, _ := classify(fd)
-		return !suggested
-	})}, nil
 }
 
 // migrateMarkersPhase runs the one-time `golem:generated` marker migration
@@ -242,29 +211,17 @@ func suggestedPhase(
 		return res, err
 	}
 	HintOldSharedRefs(opts.Out, root, changedPaths(changes))
-	// Asked before the review writes, while a new docs site does not yet exist.
-	miseNote := NewDocsSiteMiseNote(root)
 	review, err := ReviewAndApplySuggested(root, changes, ReviewOptions{
 		AssumeYes:            opts.AssumeYes,
 		IsTTY:                opts.IsTTY,
 		ForceManagedSections: opts.ForceManagedSections,
 		Out:                  opts.Out,
 	})
-	printDocsSiteNote(opts.Out, miseNote, review.Applied)
 	if err != nil {
 		return res, err
 	}
 	res.Review = review
 	return res, nil
-}
-
-// printDocsSiteNote writes note to out when the review created the docs site.
-func printDocsSiteNote(out io.Writer, note string, applied []string) {
-	if note == "" || !slices.Contains(applied, path.Join(docsDirName, hugoTomlFile)) {
-		return
-	}
-	// The note is advice; a failed write must not fail the update.
-	_, _ = fmt.Fprintln(resolveOut(out), note)
 }
 
 // appendCIMigration appends the fat→thin CI migration to the collected suggested

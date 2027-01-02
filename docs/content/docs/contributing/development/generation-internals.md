@@ -108,7 +108,7 @@ The discriminator is content, and it needs no new on-disk state:
 
 | On disk | Drift state | Outcome |
 |---|---|---|
-| absent | `DriftMissing` | created |
+| absent | `DriftNotGenerated` | not drift; `generate` creates it |
 | empty / whitespace-only | `DriftModified` | **repaired** from the template |
 | byte-equal to the template | `DriftUpToDate` | nothing to do |
 | anything else | `DriftSeeded` | **preserved** — never overwritten |
@@ -297,6 +297,16 @@ forever. An unknown or equal version never upgrades.
 The merge render is the authority on these stamps. Drift and reconciliation
 read an unstamped section on disk through `withRenderedStamp`, which adopts the
 stamp the render gives the same section when it certifies that body.
+
+### Which files can drift
+
+Only a file Golem generated can drift. `classifyFile` reports an absent file as
+`DriftNotGenerated`, and an existing one that differs but carries no
+`golem:generated` marker line as `DriftOwned`, the verdict of a `golem:keep`
+file. Neither is drift. The whole-file templates without sections (the
+workflows) are all stamped `golem:keep`. Marker lines from before the rename
+count too, so that such a repository is still told to run `update workspace`.
+A blank create-mode seed is the exception above: it is restored.
 
 ### Which sections Golem claims
 

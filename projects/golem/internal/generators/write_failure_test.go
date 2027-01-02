@@ -183,7 +183,7 @@ func TestReviewAndApplySuggestedPropagatesRunnerError(t *testing.T) {
 		return nil, false, want
 	})
 	res, err := ReviewAndApplySuggested(t.TempDir(),
-		[]SuggestedChange{{Path: "out.yaml", State: DriftMissing, Expected: []byte("x\n")}},
+		[]SuggestedChange{{Path: "out.yaml", State: DriftModified, Expected: []byte("x\n")}},
 		ReviewOptions{IsTTY: true})
 	if !errors.Is(err, want) {
 		t.Fatalf("ReviewAndApplySuggested error = %v, want %v", err, want)
@@ -215,7 +215,7 @@ func TestFileDriftDriftedIsExhaustive(t *testing.T) {
 		state DriftState
 		want  bool
 	}{
-		{state: DriftMissing, want: true},
+		{state: DriftNotGenerated},
 		{state: DriftModified, want: true},
 		{state: DriftUpToDate},
 		{state: DriftOwned},

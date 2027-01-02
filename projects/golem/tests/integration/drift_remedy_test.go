@@ -44,33 +44,26 @@ type driftRemedyCase struct {
 // release's tree is covered by the unit tier (TestUpdateUpgradesReleasedTaskfile).
 func TestPrintedDriftRemediesClearDrift(t *testing.T) {
 	const (
-		generateAll     = "gol generate all"
 		refresh         = "gol generate all --update"
 		updateWorkspace = "gol update workspace"
 	)
 	cases := []driftRemedyCase{
 		{
-			name:     "never generated",
-			setup:    writeReleaseInputs,
-			printed:  []string{generateAll},
-			remedies: [][]string{{generateAll}},
-		},
-		{
 			name:     "managed gitignore entry removed",
 			setup:    generatedWithoutGitignoreEntry,
-			printed:  []string{updateWorkspace, refresh},
+			printed:  []string{updateWorkspace},
 			remedies: [][]string{{updateWorkspace}, {refresh}},
 		},
 		{
-			name: "gitignore entry removed and a file missing",
+			name: "gitignore entry removed and a file deleted",
 			setup: func(t *testing.T, root string) {
 				generatedWithoutGitignoreEntry(t, root)
 				if err := os.Remove(filepath.Join(root, ".github", "workflows", "documentation.yaml")); err != nil {
 					t.Fatalf("removing a generated file: %v", err)
 				}
 			},
-			printed:  []string{generateAll, updateWorkspace},
-			remedies: [][]string{{generateAll, updateWorkspace}},
+			printed:  []string{updateWorkspace},
+			remedies: [][]string{{updateWorkspace}},
 		},
 	}
 	for _, tc := range cases {
@@ -177,5 +170,37 @@ func commitAll(t *testing.T, root string) {
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v\n%s", args, err, out)
 		}
+	}
+}
+
+// TestFilesGolemDidNotGenerateAreNotDrift runs the gate on repositories golem
+// wrote nothing, or nothing of the file in question, in.
+func TestFilesGolemDidNotGenerateAreNotDrift(t *testing.T) {
+	cases := []struct {
+		name  string
+		setup func(t *testing.T, root string)
+	}{
+		{name: "never generated", setup: writeReleaseInputs},
+		{
+			name: "hand-written workflow",
+			setup: func(t *testing.T, root string) {
+				writeReleaseInputs(t, root)
+				dir := filepath.Join(root, ".github", "workflows")
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatalf("mkdir: %v", err)
+				}
+				writeFile(t, filepath.Join(dir, "ci.yaml"), "name: ci\non: [push]\n")
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := filepath.Join(t.TempDir(), harness.FixtureRepoName)
+			tc.setup(t, root)
+			commitAll(t, root)
+			if out, code := runDriftGate(t, root); code != 0 {
+				t.Fatalf("the drift gate failed (exit %d):\n%s", code, out)
+			}
+		})
 	}
 }

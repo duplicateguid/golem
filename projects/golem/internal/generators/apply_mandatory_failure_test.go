@@ -97,7 +97,7 @@ func TestApplyMandatoryPlanReportsWriteFailure(t *testing.T) {
 			path:    ".github/workflows/ci.yaml",
 			kind:    "workflow",
 			content: "expected\n",
-			onDisk:  "drifted\n",
+			onDisk:  predecessorMarked + "drifted\n",
 		},
 		{
 			name:    "managed sections",
