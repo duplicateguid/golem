@@ -79,6 +79,25 @@ docs/
 └── local-hugo        # Starts the local server
 ```
 
+## Writing pages
+
+A section is a directory under `content/docs/` with an `_index.md`. Keep that file to a short introduction: the
+theme shows it above cards for the child pages, and the sidebar header links to it. Put the content in separate `.md`
+files beside it. A new section needs the directory, its `_index.md` and at least one page.
+
+Each page starts with TOML front matter:
+
+```toml
++++
+title = "Page Title"
+description = "One-line summary."
+icon = "developer_mode"   # a Google Material Symbols name, https://fonts.google.com/icons
+draft = false
+toc = true
+weight = 110              # order in the sidebar, lowest first
++++
+```
+
 ## Theme
 
 The theme is [arcane-docs](https://github.com/duplicateguid/arcane-docs), imported as

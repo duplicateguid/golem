@@ -216,7 +216,7 @@ golem/
 ## Development Workflow
 
 1. Make changes in `projects/golem/`
-2. Build and test: `task build-cli`
+2. Build: `task build-cli`, which runs no tests
 3. Test your changes: `./artifacts/projects/golem/gol <command>`
 4. Run the unit tests: `go test ./...` in `projects/golem/`
 5. Run integration tests: `task integration:local` (see [Testing](testing/) for details)

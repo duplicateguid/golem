@@ -379,19 +379,19 @@ task integration:local
 
 # Run integration tests only
 cd projects/golem
-GOLEM_BIN=../../artifacts/projects/golem/gol \
+GOLEM_BIN="$PWD/../../artifacts/projects/golem/gol" \
   go test -v -race -count=1 -tags=integration ./tests/integration/...
 
 # Run golden tests only
 cd projects/golem
-GOLEM_BIN=../../artifacts/projects/golem/gol \
+GOLEM_BIN="$PWD/../../artifacts/projects/golem/gol" \
   go test -v -count=1 -tags=golden ./tests/golden/...
 
 # Regenerate golden baselines (review diff before committing)
 task integration:update-golden
 
 # Run a single test
-GOLEM_BIN=../../artifacts/projects/golem/gol \
+GOLEM_BIN="$PWD/../../artifacts/projects/golem/gol" \
   go test -v -count=1 -tags=integration -run TestBuildGoSubcommand ./tests/integration/...
 ```
 
@@ -450,6 +450,6 @@ GOLEM_PYTHON_E2E_IMAGE=registry.example.com/team/python:1.0.0 task integration:e
 
 # Run directly (skips cleanly if the image is absent)
 cd projects/golem
-GOLEM_BIN=../../artifacts/projects/golem/gol \
+GOLEM_BIN="$PWD/../../artifacts/projects/golem/gol" \
   go test -v -count=1 -tags=e2e ./tests/e2e/...
 ```
