@@ -80,7 +80,6 @@ func flagValues(args []string, flag string) []string {
 func TestBuildBloodProjectArguments(t *testing.T) {
 	goldenEnv := []string{"HOME=/tmp", "BLOOD_CACHE_DIR=/tmp/blood-cache", "BLOOD_TOOLCHAIN_AUTO=1"}
 	localEnv := append(slices.Clone(goldenEnv), "BLOOD_PKG_CACHE=/tmp/blood-pkgs")
-	ciEnv := append(slices.Clone(goldenEnv), bloodUpdateEnv)
 	emptyDir := ""
 	tests := []struct {
 		name       string
@@ -111,32 +110,35 @@ func TestBuildBloodProjectArguments(t *testing.T) {
 			},
 			commands: "check,test,lint", env: append(slices.Clone(localEnv), "BLOOD_PKG_CACHE=/elsewhere"),
 			mounts: []string{bloodRootTarget, bloodCheckTarget, bloodPkgsTarget}},
-		{name: "CI", ci: "true", manifest: bloodEntryManifest, commands: "check,test,lint,build", env: ciEnv},
+		{name: "CI", ci: "true", manifest: bloodEntryManifest, commands: "check,test,lint,build", env: goldenEnv},
+		{name: "CI update", ci: "true", manifest: bloodLibManifest,
+			edit:     func(o *BloodBuildOptions) { o.UpdateBlood = true },
+			commands: "check,test,lint", env: append(slices.Clone(goldenEnv), bloodUpdateEnv)},
 		{name: "caller env comes last", ci: "true", manifest: bloodLibManifest,
 			edit: func(o *BloodBuildOptions) {
 				o.ExtraEnv = []string{"BLOOD_VERSION=0.0.28"}
 				o.ExtraArgs = []string{"--test-arg", "-k"}
 			},
-			commands: "check,test,lint", env: append(slices.Clone(ciEnv), "BLOOD_VERSION=0.0.28"),
+			commands: "check,test,lint", env: append(slices.Clone(goldenEnv), "BLOOD_VERSION=0.0.28"),
 			extra: []string{"--test-arg", "-k"}},
 		{name: "entry is passed", ci: "true", manifest: bloodLibManifest,
 			edit:     func(o *BloodBuildOptions) { o.Entry = "app.other" },
-			commands: "check,test,lint,build", env: ciEnv, extra: []string{"--entry", "app.other"}},
+			commands: "check,test,lint,build", env: goldenEnv, extra: []string{"--entry", "app.other"}},
 		{name: "entry is dropped for a library", ci: "true", manifest: bloodLibManifest,
 			edit:     func(o *BloodBuildOptions) { o.Entry = "app.other"; o.ProjectType = ProjectTypeLibrary },
-			commands: "check,test,lint", env: ciEnv},
+			commands: "check,test,lint", env: goldenEnv},
 		{name: "skip validation", ci: "true", manifest: bloodEntryManifest,
 			edit:     func(o *BloodBuildOptions) { o.SkipValidation = true; o.SkipLint = true },
-			commands: "build", env: ciEnv},
+			commands: "build", env: goldenEnv},
 		{name: "skip validation of a library", ci: "true", manifest: bloodLibManifest,
 			edit:     func(o *BloodBuildOptions) { o.SkipValidation = true },
-			commands: "check", env: ciEnv},
+			commands: "check", env: goldenEnv},
 		{name: "skip lint", ci: "true", manifest: bloodEntryManifest,
 			edit:     func(o *BloodBuildOptions) { o.SkipLint = true },
-			commands: "check,test,build", env: ciEnv},
+			commands: "check,test,build", env: goldenEnv},
 		{name: "skip lint of a library", ci: "true", manifest: bloodLibManifest,
 			edit:     func(o *BloodBuildOptions) { o.SkipLint = true },
-			commands: "check,test", env: ciEnv},
+			commands: "check,test", env: goldenEnv},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -454,7 +456,7 @@ func TestResolveLocalBloodHostNeedsNoFolders(t *testing.T) {
 			t.Setenv("CI", tt.ci)
 			t.Setenv("HOME", "")
 			t.Setenv("XDG_CACHE_HOME", "")
-			host, err := resolveLocalBloodHost(tt.bloodDir)
+			host, err := resolveLocalBloodHost(tt.bloodDir, t.TempDir(), false)
 			if err != nil || len(host.Mounts) != 0 {
 				t.Errorf("host = %+v, err = %v", host, err)
 			}

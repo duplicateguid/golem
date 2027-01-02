@@ -129,13 +129,13 @@ func TestBuildBlood(t *testing.T) {
 			wantFiles: []string{artifact},
 		},
 		{
-			name:       "CI mounts nothing and updates",
+			name:       "CI mounts nothing and uses the image's Blood",
 			ci:         "true",
 			files:      map[string]string{"package.blood": bloodProgram},
 			args:       []string{"build", "blood", bloodProject},
 			wantOutput: "Blood build complete",
-			wantArgs:   []string{bloodUpdateIt},
-			notArgs:    []string{"dst=/tmp/.blood", "blood-pkgs"},
+			wantArgs:   []string{"-e HOME=/tmp"},
+			notArgs:    []string{bloodUpdateIt, "dst=/tmp/.blood", "blood-pkgs"},
 			wantFiles:  []string{artifact},
 		},
 		{
