@@ -1,0 +1,174 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="782" viewBox="0 0 720 782" role="img" aria-label="Builds of duplicateguid/golem in the last 30 days: 199 builds, 81% passed, typically 15m 45s on main">
+<style>text{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;font-size:13px}.v{font-size:22px;font-weight:700}.b{font-weight:700}.s{font-size:11.5px}.bg{fill:#FFFFFF}.brand{fill:#5A46E0}.accent{fill:#B5207A}.text{fill:#1B1C26}.sub{fill:#3F4352}.muted{fill:#5C6070}.ok{fill:#0D7034}.info{fill:#056896}.warn{fill:#875400}.bad{fill:#C21E3A}.track{fill:#EBE9FB}.stone{fill:#6B7084}.shade{fill:#4A4E61}.cold{fill:#0284BE}.glow{fill:#D9730D}.edge{stroke:#EBE9FB}@media(prefers-color-scheme:dark){.bg{fill:#1A1B26}.brand{fill:#9D90FF}.accent{fill:#FF6AC1}.text{fill:#E4E6F0}.sub{fill:#B8BCCC}.muted{fill:#9EA3B6}.ok{fill:#5EEA8F}.info{fill:#4FC3F7}.warn{fill:#FFC857}.bad{fill:#FF7089}.track{fill:#32304D}.stone{fill:#C3C7D6}.shade{fill:#8A90A6}.cold{fill:#4FC3F7}.glow{fill:#FF9F43}.edge{stroke:#32304D}}</style>
+<rect class="bg edge" x=".5" y=".5" width="719" height="781" rx="8"/>
+<g transform="translate(665.79 12) scale(0.5625)">
+<path class="stone" d="M24 2L40 2L38.5 21L32 28L25.5 21Z"/>
+<path class="stone" d="M21 3L13.5 9L10.5 23L22 20.5L23 17Z"/>
+<path class="stone" d="M10.3 25.5L22.5 22.8L30.8 30.5L30.8 35L24 31.5L10.5 30Z"/>
+<path class="stone" d="M30.6 37L33.4 37L36.5 46L32 48.3L27.5 46Z"/>
+<path class="stone" d="M10.5 33L13 36L20 41.3L27.3 40.3L24.5 46.5L20.5 49L19 54L11.2 45.5Z"/>
+<path class="shade" d="M43 3L50.5 9L53.5 23L42 20.5L41 17Z"/>
+<path class="shade" d="M53.7 25.5L41.5 22.8L33.2 30.5L33.2 35L40 31.5L53.5 30Z"/>
+<path class="shade" d="M53.5 33L51 36L44 41.3L36.7 40.3L39.5 46.5L43.5 49L45 54L52.8 45.5Z"/>
+<path class="shade" d="M20.8 55.5L22.6 50.6L41.4 50.6L43.2 55.5L40 62L24 62Z"/>
+<path class="cold" d="M14.5 33L23.5 34L28 37.5L20 38.5Z"/>
+<path class="glow" d="M49.5 33L40.5 34L36 37.5L44 38.5Z"/>
+<path class="glow" d="M32 7L35.2 13L32 19L28.8 13Z"/>
+</g>
+<text class="b ok" x="24.0" y="34.0">❯</text>
+<text class="b text" x="39.8" y="34.0">gol stats</text>
+<text class="b brand" x="24.0" y="64.0">duplicateguid/golem</text>
+<text class="muted" x="696.0" y="64.0" text-anchor="end">last 30 days</text>
+<text class="v text" x="24.0" y="102.0">199</text>
+<text class="v ok" x="192.0" y="102.0">81%</text>
+<text class="v info" x="360.0" y="102.0">15m 45s</text>
+<text class="v accent" x="528.0" y="102.0">40h 14m</text>
+<text class="s muted" x="24.0" y="122.0">builds</text>
+<text class="s muted" x="192.0" y="122.0">passed</text>
+<text class="s muted" x="360.0" y="122.0">typical on main</text>
+<text class="s muted" x="528.0" y="122.0">spent building</text>
+<text class="b text" x="24.0" y="154.0">Security</text>
+<text class="s" x="103.0" y="154.0"><tspan class="bad">25 critical,</tspan> <tspan class="bad">266 high,</tspan> <tspan class="warn">222 medium,</tspan> <tspan class="sub">41 low,</tspan> <tspan class="sub">7 other</tspan></text>
+<text class="s muted" x="696.0" y="154.0" text-anchor="end">482 of 561 fixable · scanned 1m ago</text>
+<text class="b text" x="24.0" y="190.0">Build time</text>
+<text class="muted" x="110.9" y="190.0">latest 40</text>
+<rect class="brand" x="24.0" y="233.3" width="12.9" height="26.7" rx="1.5"/>
+<circle class="bad" cx="47.3" cy="267.0" r="2"/>
+<rect class="bad" x="40.9" y="234.3" width="12.9" height="25.7" rx="1.5"/>
+<rect class="brand" x="57.8" y="229.2" width="12.9" height="30.8" rx="1.5"/>
+<rect class="brand" x="74.7" y="230.3" width="12.9" height="29.7" rx="1.5"/>
+<rect class="brand" x="91.6" y="231.7" width="12.9" height="28.3" rx="1.5"/>
+<rect class="brand" x="108.5" y="228.2" width="12.9" height="31.8" rx="1.5"/>
+<rect class="brand" x="125.4" y="229.4" width="12.9" height="30.6" rx="1.5"/>
+<rect class="brand" x="142.3" y="236.2" width="12.9" height="23.8" rx="1.5"/>
+<rect class="info" x="159.2" y="217.3" width="12.9" height="42.7" rx="1.5"/>
+<rect class="brand" x="176.1" y="232.2" width="12.9" height="27.8" rx="1.5"/>
+<rect class="brand" x="193.0" y="233.7" width="12.9" height="26.3" rx="1.5"/>
+<circle class="bad" cx="216.3" cy="267.0" r="2"/>
+<rect class="bad" x="209.9" y="242.0" width="12.9" height="18.0" rx="1.5"/>
+<rect class="brand" x="226.8" y="230.9" width="12.9" height="29.1" rx="1.5"/>
+<rect class="info" x="243.7" y="219.4" width="12.9" height="40.6" rx="1.5"/>
+<circle class="bad" cx="267.0" cy="267.0" r="2"/>
+<rect class="bad" x="260.6" y="240.8" width="12.9" height="19.2" rx="1.5"/>
+<rect class="brand" x="277.5" y="228.9" width="12.9" height="31.1" rx="1.5"/>
+<rect class="brand" x="294.4" y="229.9" width="12.9" height="30.1" rx="1.5"/>
+<rect class="brand" x="311.3" y="229.5" width="12.9" height="30.5" rx="1.5"/>
+<rect class="brand" x="328.2" y="232.9" width="12.9" height="27.1" rx="1.5"/>
+<rect class="brand" x="345.1" y="229.3" width="12.9" height="30.7" rx="1.5"/>
+<circle class="bad" cx="368.4" cy="267.0" r="2"/>
+<rect class="bad" x="362.0" y="247.9" width="12.9" height="12.1" rx="1.5"/>
+<rect class="brand" x="378.9" y="230.5" width="12.9" height="29.5" rx="1.5"/>
+<rect class="brand" x="395.8" y="235.0" width="12.9" height="25.0" rx="1.5"/>
+<circle class="bad" cx="419.1" cy="267.0" r="2"/>
+<rect class="bad" x="412.7" y="253.1" width="12.9" height="6.9" rx="1.5"/>
+<rect class="brand" x="429.6" y="231.8" width="12.9" height="28.2" rx="1.5"/>
+<circle class="bad" cx="452.9" cy="267.0" r="2"/>
+<rect class="bad" x="446.5" y="233.6" width="12.9" height="26.4" rx="1.5"/>
+<rect class="brand" x="463.4" y="216.2" width="12.9" height="43.8" rx="1.5"/>
+<rect class="brand" x="480.3" y="211.7" width="12.9" height="48.3" rx="1.5"/>
+<rect class="info" x="497.2" y="214.0" width="12.9" height="46.0" rx="1.5"/>
+<rect class="brand" x="514.1" y="211.3" width="12.9" height="48.7" rx="1.5"/>
+<circle class="bad" cx="537.5" cy="267.0" r="2"/>
+<rect class="bad" x="531.0" y="247.5" width="12.9" height="12.5" rx="1.5"/>
+<rect class="info" x="547.9" y="206.7" width="12.9" height="53.3" rx="1.5"/>
+<circle class="bad" cx="571.2" cy="267.0" r="2"/>
+<rect class="bad" x="564.8" y="242.6" width="12.9" height="17.4" rx="1.5"/>
+<rect class="brand" x="581.7" y="215.4" width="12.9" height="44.6" rx="1.5"/>
+<rect class="brand" x="598.6" y="213.8" width="12.9" height="46.2" rx="1.5"/>
+<rect class="brand" x="615.5" y="212.7" width="12.9" height="47.3" rx="1.5"/>
+<rect class="brand" x="632.4" y="219.4" width="12.9" height="40.6" rx="1.5"/>
+<rect class="info" x="649.3" y="204.0" width="12.9" height="56.0" rx="1.5"/>
+<rect class="brand" x="666.2" y="214.7" width="12.9" height="45.3" rx="1.5"/>
+<rect class="brand" x="683.1" y="218.6" width="12.9" height="41.4" rx="1.5"/>
+<rect class="info" x="24.0" y="280.0" width="8.0" height="8.0" rx="1.5"/>
+<text class="s muted" x="38.0" y="288.0">main</text>
+<rect class="brand" x="87.8" y="280.0" width="8.0" height="8.0" rx="1.5"/>
+<text class="s muted" x="101.8" y="288.0">pull request</text>
+<rect class="bad" x="208.4" y="280.0" width="8.0" height="8.0" rx="1.5"/>
+<text class="s muted" x="222.4" y="288.0">failed</text>
+<text class="b text" x="24.0" y="322.0">Slowest</text>
+<text class="b text" x="376.0" y="322.0">Fails most</text>
+<text class="sub" x="24.0" y="344.0">build_docker</text>
+<rect class="track" x="196.0" y="337.0" width="84.0" height="5.0" rx="1.5"/>
+<rect class="accent" x="196.0" y="337.0" width="84.0" height="5.0" rx="1.5"/>
+<text class="muted" x="344.0" y="344.0" text-anchor="end">8m 01s</text>
+<text class="sub" x="24.0" y="366.0">validate_docker</text>
+<rect class="track" x="196.0" y="359.0" width="84.0" height="5.0" rx="1.5"/>
+<rect class="accent" x="196.0" y="359.0" width="42.5" height="5.0" rx="1.5"/>
+<text class="muted" x="344.0" y="366.0" text-anchor="end">4m 04s</text>
+<text class="sub" x="24.0" y="388.0">build_golem</text>
+<rect class="track" x="196.0" y="381.0" width="84.0" height="5.0" rx="1.5"/>
+<rect class="accent" x="196.0" y="381.0" width="40.5" height="5.0" rx="1.5"/>
+<text class="muted" x="344.0" y="388.0" text-anchor="end">3m 52s</text>
+<text class="sub" x="376.0" y="344.0">CI result</text>
+<rect class="track" x="548.0" y="337.0" width="84.0" height="5.0" rx="1.5"/>
+<rect class="bad" x="548.0" y="337.0" width="84.0" height="5.0" rx="1.5"/>
+<text class="muted" x="696.0" y="344.0" text-anchor="end">23×</text>
+<text class="sub" x="376.0" y="366.0">build_golem</text>
+<rect class="track" x="548.0" y="359.0" width="84.0" height="5.0" rx="1.5"/>
+<rect class="bad" x="548.0" y="359.0" width="21.9" height="5.0" rx="1.5"/>
+<text class="muted" x="696.0" y="366.0" text-anchor="end">6×</text>
+<text class="sub" x="376.0" y="388.0">build_docker</text>
+<rect class="track" x="548.0" y="381.0" width="84.0" height="5.0" rx="1.5"/>
+<rect class="bad" x="548.0" y="381.0" width="11.0" height="5.0" rx="1.5"/>
+<text class="muted" x="696.0" y="388.0" text-anchor="end">3×</text>
+<text class="b text" x="24.0" y="424.0">Achievements</text>
+<text class="s muted" x="134.6" y="424.0">7 of 19 earned, all time</text>
+<g transform="translate(58.00 438.00) scale(0.6875)"><path d="M32 3L57 17.5L57 46.5L32 61L7 46.5L7 17.5Z" fill="#CF8250" stroke="#8A4B22" stroke-width="3" stroke-linejoin="round"/><g transform="translate(17 14) scale(1.25)" fill="none" stroke="#331704" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4"/></g><circle cx="32.0" cy="51" r="1.9" fill="#331704"/></g>
+<text class="s text" x="80.0" y="496.0" text-anchor="middle">Ten in a row</text>
+<text class="s muted" x="80.0" y="510.0" text-anchor="middle">bronze</text>
+<g transform="translate(170.00 438.00) scale(0.6875)"><path d="M32 3L57 17.5L57 46.5L32 61L7 46.5L7 17.5Z" fill="none" stroke="#7F859B" stroke-width="3" stroke-linejoin="round"/><g transform="translate(17 17) scale(1.25)" fill="none" stroke="#7F859B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"/></g></g>
+<text class="s text" x="192.0" y="496.0" text-anchor="middle">Quick fix</text>
+<text class="s muted" x="192.0" y="510.0" text-anchor="middle">35%</text>
+<g transform="translate(282.00 438.00) scale(0.6875)"><path d="M32 3L57 17.5L57 46.5L32 61L7 46.5L7 17.5Z" fill="none" stroke="#7F859B" stroke-width="3" stroke-linejoin="round"/><g transform="translate(17 14) scale(1.25)" fill="none" stroke="#7F859B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 22-1-4"/><path d="M19 14a1 1 0 0 0 1-1v-1a2 2 0 0 0-2-2h-3a1 1 0 0 1-1-1V4a2 2 0 0 0-4 0v5a1 1 0 0 1-1 1H6a2 2 0 0 0-2 2v1a1 1 0 0 0 1 1"/><path d="M19 14H5l-1.973 6.767A1 1 0 0 0 4 22h16a1 1 0 0 0 .973-1.233z"/><path d="m8 22 1-4"/></g></g>
+<text class="s text" x="304.0" y="496.0" text-anchor="middle">Spring cleaning</text>
+<text class="s muted" x="304.0" y="510.0" text-anchor="middle">31%</text>
+<g transform="translate(394.00 438.00) scale(0.6875)"><path d="M32 3L57 17.5L57 46.5L32 61L7 46.5L7 17.5Z" fill="none" stroke="#7F859B" stroke-width="3" stroke-linejoin="round"/><g transform="translate(17 14) scale(1.25)" fill="none" stroke="#7F859B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2" ry="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></g></g>
+<text class="s text" x="416.0" y="496.0" text-anchor="middle">Golem keeper</text>
+<text class="s muted" x="416.0" y="510.0" text-anchor="middle">39%</text>
+<g transform="translate(506.00 438.00) scale(0.6875)"><path d="M32 3L57 17.5L57 46.5L32 61L7 46.5L7 17.5Z" fill="#FFC94D" stroke="#B07A08" stroke-width="3" stroke-linejoin="round"/><g transform="translate(17 17) scale(1.25)" fill="none" stroke="#453000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></g></g>
+<text class="s text" x="528.0" y="496.0" text-anchor="middle">First try</text>
+<text class="s muted" x="528.0" y="510.0" text-anchor="middle">earned</text>
+<g transform="translate(618.00 438.00) scale(0.6875)"><path d="M32 3L57 17.5L57 46.5L32 61L7 46.5L7 17.5Z" fill="none" stroke="#7F859B" stroke-width="3" stroke-linejoin="round"/><g transform="translate(17 17) scale(1.25)" fill="none" stroke="#7F859B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></g></g>
+<text class="s text" x="640.0" y="496.0" text-anchor="middle">Under a minute</text>
+<text class="s muted" x="640.0" y="510.0" text-anchor="middle">5%</text>
+<g transform="translate(58.00 522.00) scale(0.6875)"><path d="M32 3L57 17.5L57 46.5L32 61L7 46.5L7 17.5Z" fill="none" stroke="#7F859B" stroke-width="3" stroke-linejoin="round"/><g transform="translate(17 17) scale(1.25)" fill="none" stroke="#7F859B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m10 20-1.25-2.5L6 18"/><path d="M10 4 8.75 6.5 6 6"/><path d="m14 20 1.25-2.5L18 18"/><path d="m14 4 1.25 2.5L18 6"/><path d="m17 21-3-6h-4"/><path d="m17 3-3 6 1.5 3"/><path d="M2 12h6.5L10 9"/><path d="m20 10-1.5 2 1.5 2"/><path d="M22 12h-6.5L14 15"/><path d="m4 10 1.5 2L4 14"/><path d="m7 21 3-6-1.5-3"/><path d="m7 3 3 6h4"/></g></g>
+<text class="s text" x="80.0" y="580.0" text-anchor="middle">Flake hunter</text>
+<text class="s muted" x="80.0" y="594.0" text-anchor="middle">0%</text>
+<g transform="translate(170.00 522.00) scale(0.6875)"><path d="M32 3L57 17.5L57 46.5L32 61L7 46.5L7 17.5Z" fill="#FFC94D" stroke="#B07A08" stroke-width="3" stroke-linejoin="round"/><g transform="translate(17 17) scale(1.25)" fill="none" stroke="#453000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 5h4"/><path d="M20 3v4"/><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></g></g>
+<text class="s text" x="192.0" y="580.0" text-anchor="middle">Night owl</text>
+<text class="s muted" x="192.0" y="594.0" text-anchor="middle">earned</text>
+<g transform="translate(282.00 522.00) scale(0.6875)"><path d="M32 3L57 17.5L57 46.5L32 61L7 46.5L7 17.5Z" fill="#FFC94D" stroke="#B07A08" stroke-width="3" stroke-linejoin="round"/><g transform="translate(17 17) scale(1.25)" fill="none" stroke="#453000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 7h.01"/><path d="M3.4 18H12a8 8 0 0 0 8-8V7a4 4 0 0 0-7.28-2.3L2 20"/><path d="m20 7 2 .5-2 .5"/><path d="M10 18v3"/><path d="M14 17.75V21"/><path d="M7 18a6 6 0 0 0 3.84-10.61"/></g></g>
+<text class="s text" x="304.0" y="580.0" text-anchor="middle">Early bird</text>
+<text class="s muted" x="304.0" y="594.0" text-anchor="middle">earned</text>
+<g transform="translate(394.00 522.00) scale(0.6875)"><path d="M32 3L57 17.5L57 46.5L32 61L7 46.5L7 17.5Z" fill="none" stroke="#7F859B" stroke-width="3" stroke-linejoin="round"/><g transform="translate(17 17) scale(1.25)" fill="none" stroke="#7F859B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v3"/><path d="M16 2v3"/><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><path d="M3 9h18"/><path d="m9 15 2 2 4-4"/></g></g>
+<text class="s text" x="416.0" y="580.0" text-anchor="middle">Daily driver</text>
+<text class="s muted" x="416.0" y="594.0" text-anchor="middle">13%</text>
+<g transform="translate(506.00 522.00) scale(0.6875)"><path d="M32 3L57 17.5L57 46.5L32 61L7 46.5L7 17.5Z" fill="#FFC94D" stroke="#B07A08" stroke-width="3" stroke-linejoin="round"/><g transform="translate(17 17) scale(1.25)" fill="none" stroke="#453000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></g></g>
+<text class="s text" x="528.0" y="580.0" text-anchor="middle">Comeback</text>
+<text class="s muted" x="528.0" y="594.0" text-anchor="middle">earned</text>
+<g transform="translate(618.00 522.00) scale(0.6875)"><path d="M32 3L57 17.5L57 46.5L32 61L7 46.5L7 17.5Z" fill="none" stroke="#7F859B" stroke-width="3" stroke-linejoin="round"/><g transform="translate(17 17) scale(1.25)" fill="none" stroke="#7F859B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></g></g>
+<text class="s text" x="640.0" y="580.0" text-anchor="middle">Clean sweep</text>
+<text class="s muted" x="640.0" y="594.0" text-anchor="middle">0%</text>
+<g transform="translate(58.00 606.00) scale(0.6875)"><path d="M32 3L57 17.5L57 46.5L32 61L7 46.5L7 17.5Z" fill="none" stroke="#7F859B" stroke-width="3" stroke-linejoin="round"/><g transform="translate(17 17) scale(1.25)" fill="none" stroke="#7F859B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/></g></g>
+<text class="s text" x="80.0" y="664.0" text-anchor="middle">Clean streak</text>
+<text class="s muted" x="80.0" y="678.0" text-anchor="middle">3%</text>
+<g transform="translate(170.00 606.00) scale(0.6875)"><path d="M32 3L57 17.5L57 46.5L32 61L7 46.5L7 17.5Z" fill="none" stroke="#7F859B" stroke-width="3" stroke-linejoin="round"/><g transform="translate(17 17) scale(1.25)" fill="none" stroke="#7F859B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 10.01h.01"/><path d="M10 14.01h.01"/><path d="M14 10.01h.01"/><path d="M14 14.01h.01"/><path d="M18 6v12"/><path d="M6 6v12"/><rect x="2" y="6" width="20" height="12" rx="2" ry="2"/></g></g>
+<text class="s text" x="192.0" y="664.0" text-anchor="middle">Patch Tuesday</text>
+<text class="s muted" x="192.0" y="678.0" text-anchor="middle">21%</text>
+<g transform="translate(282.00 606.00) scale(0.6875)"><path d="M32 3L57 17.5L57 46.5L32 61L7 46.5L7 17.5Z" fill="#FFC94D" stroke="#B07A08" stroke-width="3" stroke-linejoin="round"/><g transform="translate(17 17) scale(1.25)" fill="none" stroke="#453000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></g></g>
+<text class="s text" x="304.0" y="664.0" text-anchor="middle">Zero-day zero</text>
+<text class="s muted" x="304.0" y="678.0" text-anchor="middle">earned</text>
+<g transform="translate(394.00 606.00) scale(0.6875)"><path d="M32 3L57 17.5L57 46.5L32 61L7 46.5L7 17.5Z" fill="#CF8250" stroke="#8A4B22" stroke-width="3" stroke-linejoin="round"/><g transform="translate(17 14) scale(1.25)" fill="none" stroke="#331704" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20v-8"/><path d="M12.656 7H14a4 4 0 0 1 4 4v1.344"/><path d="M14.12 3.88 16 2"/><path d="M17.123 17.123A6 6 0 0 1 6 14v-3a4 4 0 0 1 1.72-3.287"/><path d="m2 2 20 20"/><path d="M21 5a4 4 0 0 1-3.55 3.97"/><path d="M22 13h-3.344"/><path d="M3 21a4 4 0 0 1 3.81-4"/><path d="M3 5a4 4 0 0 0 3.55 3.97"/><path d="M6 13H2"/><path d="m8 2 1.88 1.88"/><path d="M9.712 4.06A3 3 0 0 1 15 6v1.13"/></g><circle cx="32.0" cy="51" r="1.9" fill="#331704"/></g>
+<text class="s text" x="416.0" y="664.0" text-anchor="middle">Exterminator</text>
+<text class="s muted" x="416.0" y="678.0" text-anchor="middle">bronze</text>
+<g transform="translate(506.00 606.00) scale(0.6875)"><path d="M32 3L57 17.5L57 46.5L32 61L7 46.5L7 17.5Z" fill="none" stroke="#7F859B" stroke-width="3" stroke-linejoin="round"/><g transform="translate(17 17) scale(1.25)" fill="none" stroke="#7F859B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22V12"/><path d="M16 17h6"/><path d="M21 13V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.729l7 4a2 2 0 0 0 2 .001l1.675-.955"/><path d="M3.29 7 12 12l8.71-5"/><path d="m7.5 4.27 8.997 5.148"/></g></g>
+<text class="s text" x="528.0" y="664.0" text-anchor="middle">Diet</text>
+<text class="s muted" x="528.0" y="678.0" text-anchor="middle">12%</text>
+<g transform="translate(618.00 606.00) scale(0.6875)"><path d="M32 3L57 17.5L57 46.5L32 61L7 46.5L7 17.5Z" fill="none" stroke="#7F859B" stroke-width="3" stroke-linejoin="round"/><g transform="translate(17 17) scale(1.25)" fill="none" stroke="#7F859B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></g></g>
+<text class="s text" x="640.0" y="664.0" text-anchor="middle">Watchful</text>
+<text class="s muted" x="640.0" y="678.0" text-anchor="middle">10%</text>
+<g transform="translate(58.00 690.00) scale(0.6875)"><path d="M32 3L57 17.5L57 46.5L32 61L7 46.5L7 17.5Z" fill="none" stroke="#7F859B" stroke-width="3" stroke-linejoin="round"/><g transform="translate(17 17) scale(1.25)" fill="none" stroke="#7F859B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="15" r="4"/><circle cx="18" cy="15" r="4"/><path d="M14 15a2 2 0 0 0-2-2 2 2 0 0 0-2 2"/><path d="M2.5 13 5 7c.7-1.3 1.4-2 3-2"/><path d="M21.5 13 19 7c-.7-1.3-1.5-2-3-2"/></g></g>
+<text class="s text" x="80.0" y="748.0" text-anchor="middle">Fresh eyes</text>
+<text class="s muted" x="80.0" y="762.0" text-anchor="middle">55%</text>
+</svg>
